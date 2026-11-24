@@ -1,0 +1,42 @@
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;0,9..144,500;1,9..144,400&family=Manrope:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+@import 'tailwindcss';
+
+:root {
+  --graphite: #131210;
+  --panel: #1b1916;
+  --panel-2: #221f1b;
+  --line: #2e2a25;
+  --text: #ebe6e0;
+  --muted: #9a9087;
+  --ember: #f37b20;
+  --amber: #f2a23a;
+  --gold: #e9c77b;
+  --silver: #b8bcc4;
+
+  --color-bg-light: var(--graphite);
+  --font-display: 'Fraunces', Georgia, serif;
+  --font-body: 'Manrope', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+html, body, #root { background: var(--graphite); margin: 0; }
+body {
+  font-family: var(--font-body);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+
+.grain::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 40; opacity: .06;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.serif { font-family: var(--font-display); font-optical-sizing: auto; letter-spacing: -0.02em; font-weight: 400; }
+.mono { font-family: var(--font-mono); }
+.eyebrow { font-family: var(--font-mono); font-size: 1.7vmin; letter-spacing: .2em; text-transform: uppercase; color: var(--muted); }
+.panel { background: linear-gradient(180deg, #1d1a17, #171513); border: 1px solid var(--line); border-radius: 1.6vmin; }
+.outlined { color: transparent; -webkit-text-stroke: 1px rgba(242,162,58,.75); }
+
+@keyframes flicker { 0%,100% { transform: scaleY(1); } 40% { transform: scaleY(1.05) translateY(-0.4px); } 70% { transform: scaleY(.97); } }
+.flicker { transform-origin: 50% 90%; animation: flicker 2.4s ease-in-out infinite; }
+
+.video-media-frame { box-sizing: border-box; height: 100%; overflow: hidden; width: 100%; }

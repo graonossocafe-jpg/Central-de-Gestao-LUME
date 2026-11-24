@@ -1,0 +1,29 @@
+kind = "video"
+videoAspectRatio = "16:9"
+previewPath = "/lume-film/"
+title = "LUME · Da intenção à ação"
+description = "Vídeo animado de 30 segundos em português sobre a base atual da Central LUME para web e aplicativo, com identidade grafite, âmbar e chama, sem apresentar módulos planejados como concluídos."
+version = "1.0.0"
+id = "artifacts/lume-film"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/lume-film/" ]
+localPort = 19559
+
+[services.development]
+run = "pnpm --filter @workspace/lume-film run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/lume-film", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/lume-film/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "19559"
+BASE_PATH = "/lume-film/"

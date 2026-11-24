@@ -1,0 +1,9 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "Gt5J4vm0VL8FeRPFhBe7A"
+uri = "file://artifacts/lume-film/public/audio/bg_music.mp3"
+type = "audio"
+title = "background music"
+description = "Generated music: Cinematic minimal piano with soft warm analog synth pads and a subtle pulsing low beat, 84 BPM, instrumental background music scoring a premium brand film. Patient dark intro, clear …"
