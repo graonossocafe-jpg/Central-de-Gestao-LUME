@@ -1,0 +1,627 @@
+openapi: 3.1.0
+info:
+  title: Api
+  version: 0.1.0
+  description: Serviços compartilhados da Central LUME para web e mobile.
+servers:
+  - url: /api
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HealthStatus" }
+  /lume/me:
+    get:
+      operationId: getMe
+      responses:
+        "200":
+          description: Contexto de acesso confirmado no servidor.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Viewer" }
+  /lume/dashboard:
+    get:
+      operationId: getDashboard
+      responses:
+        "200":
+          description: Resumo de registros autorizados.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Dashboard" }
+  /lume/products:
+    get:
+      operationId: listProducts
+      responses:
+        "200":
+          description: Catálogo atual
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Product" }
+  /lume/products/{id}:
+    patch:
+      operationId: updateProduct
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProductUpdate" }
+      responses:
+        "200":
+          description: Nova versão do catálogo; contratos anteriores preservados.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Product" }
+  /lume/participants:
+    get:
+      operationId: listParticipants
+      parameters:
+        - { name: search, in: query, schema: { type: string } }
+        - { name: product, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Pessoas acessíveis
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Participant" }
+    post:
+      operationId: createParticipant
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ParticipantInput" }
+      responses:
+        "201":
+          description: Pessoa criada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Participant" }
+  /lume/participants/{id}:
+    get:
+      operationId: getParticipant
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "200":
+          description: Ficha autorizada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ParticipantDetail" }
+    patch:
+      operationId: updateParticipant
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ParticipantUpdate" }
+      responses:
+        "200":
+          description: Cadastro atualizado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Participant" }
+  /lume/participants/{id}/enrollments:
+    post:
+      operationId: createEnrollment
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EnrollmentInput" }
+      responses:
+        "201":
+          description: Contratação confirmada com fotografia da oferta
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Enrollment" }
+  /lume/tasks:
+    get:
+      operationId: listTasks
+      parameters:
+        - { name: participantId, in: query, schema: { type: string } }
+        - { name: search, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Quadro autorizado
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Task" }
+    post:
+      operationId: createTask
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TaskInput" }
+      responses:
+        "201":
+          description: Tarefa persistida
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Task" }
+  /lume/tasks/{id}:
+    patch:
+      operationId: updateTask
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TaskUpdate" }
+      responses:
+        "200":
+          description: Tarefa atualizada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Task" }
+  /lume/meetings:
+    get:
+      operationId: listMeetings
+      responses:
+        "200":
+          description: Agenda da central, sem sincronização externa presumida
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Meeting" }
+    post:
+      operationId: createMeeting
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MeetingInput" }
+      responses:
+        "201":
+          description: Encontro registrado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Meeting" }
+  /lume/meetings/{id}:
+    patch:
+      operationId: updateMeeting
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MeetingUpdate" }
+      responses:
+        "200":
+          description: Encontro atualizado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Meeting" }
+  /lume/activity:
+    get:
+      operationId: listActivity
+      responses:
+        "200":
+          description: Alterações recentes do escopo
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Activity" }
+  /lume/settings:
+    get:
+      operationId: getSettings
+      responses:
+        "200":
+          description: Conteúdos, dependências e situação de integrações
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Settings" }
+    patch:
+      operationId: updateSettings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SettingsInput" }
+      responses:
+        "200":
+          description: Configuração salva
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Settings" }
+  /lume/contacts:
+    post:
+      operationId: createContact
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ContactInput" }
+      responses:
+        "201":
+          description: Contato registrado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Contact" }
+  /lume/game:
+    get:
+      operationId: getGame
+      parameters:
+        - { name: period, in: query, schema: { type: string, enum: [monthly, yearly, perpetual], default: monthly } }
+      responses:
+        "200":
+          description: Pontos válidos do período
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Game" }
+components:
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string }
+  schemas:
+    HealthStatus:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string }
+    Viewer:
+      type: object
+      required: [id, name, role, demo, participantId]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        role: { type: string, enum: [admin, mentor, professional, operational, participant] }
+        demo: { type: boolean }
+        participantId: { type: [string, "null"] }
+    Product:
+      type: object
+      required: [id, name, description, version, ecosystemMonths, upgradeMonths, programDuration, individualSessions, extraOnboarding, benefits]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        description: { type: string }
+        version: { type: integer }
+        ecosystemMonths: { type: integer }
+        upgradeMonths: { type: integer }
+        programDuration: { type: string }
+        individualSessions: { type: integer }
+        extraOnboarding: { type: boolean }
+        benefits:
+          type: array
+          items: { type: string }
+    ProductUpdate:
+      type: object
+      required: [description, version]
+      properties:
+        description: { type: string, minLength: 1, maxLength: 2000 }
+        version: { type: integer, minimum: 1 }
+    ParticipantInput:
+      type: object
+      required: [name, email, productId]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 120 }
+        email: { type: string, format: email, maxLength: 200 }
+        productId: { type: string, enum: [jornada, circulo, black] }
+        goal: { type: string, maxLength: 2000 }
+        mentor: { type: string, maxLength: 120 }
+    ParticipantUpdate:
+      type: object
+      required: [version]
+      properties:
+        version: { type: integer }
+        name: { type: string, minLength: 2, maxLength: 120 }
+        goal: { type: string, maxLength: 2000 }
+        pointA: { type: string, maxLength: 2000 }
+        pointB: { type: string, maxLength: 2000 }
+        mentor: { type: string, maxLength: 120 }
+        productId: { type: string, enum: [jornada, circulo, black] }
+    Participant:
+      type: object
+      required: [id, name, email, productId, confirmedProductId, status, goal, pointA, pointB, mentor, initials, color, onboardingProgress, sessionsTotal, sessionsDone, ecosystemStart, ecosystemEnd, lastContact, version, createdAt]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        email: { type: string }
+        productId: { type: string }
+        confirmedProductId: { type: [string, "null"] }
+        status: { type: string, enum: [pending, active, paused, ended] }
+        goal: { type: string }
+        pointA: { type: string }
+        pointB: { type: string }
+        mentor: { type: string }
+        initials: { type: string }
+        color: { type: string }
+        onboardingProgress: { type: integer }
+        sessionsTotal: { type: integer }
+        sessionsDone: { type: integer }
+        ecosystemStart: { type: [string, "null"] }
+        ecosystemEnd: { type: [string, "null"] }
+        lastContact: { type: [string, "null"] }
+        version: { type: integer }
+        createdAt: { type: string }
+    EnrollmentInput:
+      type: object
+      required: [productId, mode, ecosystemStart, ecosystemEnd, contractReference, reason, requestId]
+      properties:
+        productId: { type: string, enum: [jornada, circulo, black] }
+        mode: { type: string, enum: [initial, upgrade, renewal, exception] }
+        ecosystemStart: { type: string, format: date }
+        ecosystemEnd: { type: string, format: date }
+        programStart: { type: [string, "null"], format: date }
+        programEnd: { type: [string, "null"], format: date }
+        contractReference: { type: string, minLength: 1, maxLength: 500 }
+        reason: { type: string, minLength: 1, maxLength: 1000 }
+        requestId: { type: string, minLength: 8, maxLength: 120 }
+    Enrollment:
+      type: object
+      required: [id, participantId, productId, productName, productVersion, mode, ecosystemStart, ecosystemEnd, programStart, programEnd, sessionsTotal, sessionsDone, extraOnboarding, contractReference, createdAt]
+      properties:
+        id: { type: string }
+        participantId: { type: string }
+        productId: { type: string }
+        productName: { type: string }
+        productVersion: { type: integer }
+        mode: { type: string }
+        ecosystemStart: { type: string }
+        ecosystemEnd: { type: string }
+        programStart: { type: [string, "null"] }
+        programEnd: { type: [string, "null"] }
+        sessionsTotal: { type: integer }
+        sessionsDone: { type: integer }
+        extraOnboarding: { type: boolean }
+        contractReference: { type: string }
+        createdAt: { type: string }
+    ParticipantDetail:
+      type: object
+      required: [participant, enrollments, tasks, meetings, contacts, activity]
+      properties:
+        participant: { $ref: "#/components/schemas/Participant" }
+        enrollments:
+          type: array
+          items: { $ref: "#/components/schemas/Enrollment" }
+        tasks:
+          type: array
+          items: { $ref: "#/components/schemas/Task" }
+        meetings:
+          type: array
+          items: { $ref: "#/components/schemas/Meeting" }
+        contacts:
+          type: array
+          items: { $ref: "#/components/schemas/Contact" }
+        activity:
+          type: array
+          items: { $ref: "#/components/schemas/Activity" }
+    TaskInput:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 250 }
+        description: { type: string, maxLength: 5000 }
+        participantId: { type: [string, "null"] }
+        status: { type: string, enum: [later, week, progress, done, not_done], default: week }
+        priority: { type: string, enum: [low, medium, high], default: medium }
+        dueDate: { type: [string, "null"], format: date }
+        plannedDate: { type: [string, "null"], format: date }
+        assignee: { type: string, maxLength: 120 }
+        area: { type: string, maxLength: 120 }
+        visibility: { type: string, enum: [private, shared, team], default: team }
+    TaskUpdate:
+      type: object
+      required: [version]
+      properties:
+        version: { type: integer }
+        title: { type: string, minLength: 1, maxLength: 250 }
+        description: { type: string, maxLength: 5000 }
+        status: { type: string, enum: [later, week, progress, done, not_done] }
+        priority: { type: string, enum: [low, medium, high] }
+        dueDate: { type: [string, "null"], format: date }
+        plannedDate: { type: [string, "null"], format: date }
+        archived: { type: boolean }
+    Task:
+      type: object
+      required: [id, title, description, participantId, participantName, status, priority, dueDate, plannedDate, assignee, area, visibility, origin, version, createdAt]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        description: { type: string }
+        participantId: { type: [string, "null"] }
+        participantName: { type: [string, "null"] }
+        status: { type: string, enum: [later, week, progress, done, not_done] }
+        priority: { type: string, enum: [low, medium, high] }
+        dueDate: { type: [string, "null"] }
+        plannedDate: { type: [string, "null"] }
+        assignee: { type: string }
+        area: { type: string }
+        visibility: { type: string }
+        origin: { type: string }
+        version: { type: integer }
+        createdAt: { type: string }
+    MeetingInput:
+      type: object
+      required: [title, participantId, type, startsAt, duration, requestId]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 250 }
+        participantId: { type: string }
+        enrollmentId: { type: [string, "null"] }
+        type: { type: string, enum: [onboarding, individual, group, black_group, extra] }
+        startsAt: { type: string, format: date-time }
+        duration: { type: integer, minimum: 10, maximum: 480 }
+        mentor: { type: string, maxLength: 120 }
+        requestId: { type: string, minLength: 8, maxLength: 120 }
+    MeetingUpdate:
+      type: object
+      required: [version]
+      properties:
+        version: { type: integer }
+        status: { type: string, enum: [scheduled, completed, rescheduled, cancelled, absent] }
+        startsAt: { type: string, format: date-time }
+        summary: { type: string, maxLength: 5000 }
+    Meeting:
+      type: object
+      required: [id, title, participantId, participantName, enrollmentId, type, startsAt, duration, mentor, status, summary, version]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        participantId: { type: string }
+        participantName: { type: string }
+        enrollmentId: { type: [string, "null"] }
+        type: { type: string }
+        startsAt: { type: string }
+        duration: { type: integer }
+        mentor: { type: string }
+        status: { type: string }
+        summary: { type: string }
+        version: { type: integer }
+    ContactInput:
+      type: object
+      required: [participantId, type, summary]
+      properties:
+        participantId: { type: string }
+        type: { type: string, enum: [attempted_call, completed_call, message, followup] }
+        summary: { type: string, minLength: 1, maxLength: 3000 }
+    Contact:
+      type: object
+      required: [id, participantId, type, summary, author, createdAt]
+      properties:
+        id: { type: string }
+        participantId: { type: string }
+        type: { type: string }
+        summary: { type: string }
+        author: { type: string }
+        createdAt: { type: string }
+    Activity:
+      type: object
+      required: [id, title, description, kind, participantId, author, createdAt]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        description: { type: string }
+        kind: { type: string }
+        participantId: { type: [string, "null"] }
+        author: { type: string }
+        createdAt: { type: string }
+    ProductCount:
+      type: object
+      required: [id, name, count]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        count: { type: integer }
+    Dashboard:
+      type: object
+      required: [updatedAt, activeParticipants, pendingApprovals, meetingsThisWeek, completedMeetings, openTasks, overdueTasks, needsContact, productCounts, priorities, upcomingMeetings, attention, activity, dose]
+      properties:
+        updatedAt: { type: string }
+        activeParticipants: { type: integer }
+        pendingApprovals: { type: integer }
+        meetingsThisWeek: { type: integer }
+        completedMeetings: { type: integer }
+        openTasks: { type: integer }
+        overdueTasks: { type: integer }
+        needsContact: { type: integer }
+        productCounts:
+          type: array
+          items: { $ref: "#/components/schemas/ProductCount" }
+        priorities:
+          type: array
+          items: { $ref: "#/components/schemas/Task" }
+        upcomingMeetings:
+          type: array
+          items: { $ref: "#/components/schemas/Meeting" }
+        attention:
+          type: array
+          items: { $ref: "#/components/schemas/Participant" }
+        activity:
+          type: array
+          items: { $ref: "#/components/schemas/Activity" }
+        dose: { type: [string, "null"] }
+    SettingsInput:
+      type: object
+      required: [version]
+      properties:
+        version: { type: integer }
+        bigFiveUrl: { type: string, maxLength: 2000 }
+        predominanceUrl: { type: string, maxLength: 2000 }
+        communityUrl: { type: string, maxLength: 2000 }
+        hotmartVideoUrl: { type: string, maxLength: 2000 }
+        externalTestInstructions: { type: string, maxLength: 5000 }
+        kitDescription: { type: string, maxLength: 2000 }
+        operationName: { type: string, minLength: 1, maxLength: 120 }
+    Dependency:
+      type: object
+      required: [id, title, owner, status, description]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        owner: { type: string }
+        status: { type: string }
+        description: { type: string }
+    Settings:
+      type: object
+      required: [version, bigFiveUrl, predominanceUrl, communityUrl, hotmartVideoUrl, externalTestInstructions, kitDescription, operationName, timezone, googleCalendarStatus, luaStatus, dependencies]
+      properties:
+        version: { type: integer }
+        bigFiveUrl: { type: string }
+        predominanceUrl: { type: string }
+        communityUrl: { type: string }
+        hotmartVideoUrl: { type: string }
+        externalTestInstructions: { type: string }
+        kitDescription: { type: string }
+        operationName: { type: string }
+        timezone: { type: string }
+        googleCalendarStatus: { type: string }
+        luaStatus: { type: string }
+        dependencies:
+          type: array
+          items: { $ref: "#/components/schemas/Dependency" }
+    GameRule:
+      type: object
+      required: [id, title, points, description, status]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        points: { type: integer }
+        description: { type: string }
+        status: { type: string }
+    RankEntry:
+      type: object
+      required: [participantId, name, productId, points, position]
+      properties:
+        participantId: { type: string }
+        name: { type: string }
+        productId: { type: string }
+        points: { type: integer }
+        position: { type: integer }
+    Game:
+      type: object
+      required: [period, reference, rules, ranking, migrationStatus]
+      properties:
+        period: { type: string }
+        reference: { type: string }
+        rules:
+          type: array
+          items: { $ref: "#/components/schemas/GameRule" }
+        ranking:
+          type: array
+          items: { $ref: "#/components/schemas/RankEntry" }
+        migrationStatus: { type: string }

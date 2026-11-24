@@ -1,0 +1,242 @@
+import { useEffect, useRef, type ReactNode } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ClerkProvider, SignIn, SignUp, Show, useClerk } from '@clerk/react';
+import { publishableKeyFromHost } from '@clerk/react/internal';
+import { dark } from '@clerk/themes';
+import { ptBR } from '@clerk/localizations';
+import { Route, Switch, Redirect, useLocation, Router as WouterRouter } from 'wouter';
+import { setDemoMode } from '@workspace/api-client-react';
+import { ErrorBoundary } from '@/components/error-boundary';
+import { Toaster } from '@/components/ui/toaster';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { Shell } from '@/components/shell';
+import { Flame } from '@/components/lume-ui';
+import { ModeContext, type Mode } from '@/lib/lume';
+import NotFound from '@/pages/not-found';
+import Dashboard from '@/pages/dashboard';
+import Participants from '@/pages/participants';
+import ParticipantDetail from '@/pages/participant-detail';
+import Quadro from '@/pages/quadro';
+import Agenda from '@/pages/agenda';
+import Produtos from '@/pages/produtos';
+import Pulse from '@/pages/pulse';
+import Game from '@/pages/game';
+import Configuracoes from '@/pages/configuracoes';
+import Fases from '@/pages/fases';
+import Perfil from '@/pages/perfil';
+
+const clerkPubKey = publishableKeyFromHost(
+  window.location.hostname,
+  import.meta.env.VITE_CLERK_PUBLISHABLE_KEY,
+);
+
+const clerkProxyUrl = import.meta.env.VITE_CLERK_PROXY_URL;
+
+const basePath = import.meta.env.BASE_URL.replace(/\/$/, '');
+
+function stripBase(path: string): string {
+  return basePath && path.startsWith(basePath)
+    ? path.slice(basePath.length) || '/'
+    : path;
+}
+
+if (!clerkPubKey) {
+  throw new Error('Missing VITE_CLERK_PUBLISHABLE_KEY in .env file');
+}
+
+const makeClient = () => new QueryClient({
+  defaultOptions: {
+    queries: { staleTime: 20_000, refetchOnWindowFocus: true, refetchInterval: 60_000, refetchIntervalInBackground: false, retry: (n, e) => n < 2 && ![401, 403, 404].includes((e as { status?: number })?.status ?? 0) },
+  },
+});
+// Separate caches so demo data never leaks into the real namespace.
+const demoClient = makeClient();
+const appClient = makeClient();
+
+const clerkAppearance = {
+  theme: dark,
+  cssLayerName: 'clerk',
+  options: {
+    logoPlacement: 'inside' as const,
+    logoLinkUrl: basePath || '/',
+    logoImageUrl: `${window.location.origin}${basePath}/logo.svg`,
+  },
+  variables: {
+    colorPrimary: 'hsl(24 90% 54%)',
+    colorForeground: 'hsl(36 22% 90%)',
+    colorMutedForeground: 'hsl(30 10% 64%)',
+    colorDanger: 'hsl(4 70% 58%)',
+    colorBackground: 'hsl(24 7% 10%)',
+    colorInput: 'hsl(24 7% 13%)',
+    colorInputForeground: 'hsl(36 22% 92%)',
+    colorNeutral: 'hsl(36 22% 90%)',
+    fontFamily: "'Manrope', system-ui, sans-serif",
+    borderRadius: '0.75rem',
+  },
+  elements: {
+    rootBox: 'w-full flex justify-center',
+    cardBox: 'bg-[hsl(24_7%_10%)] border border-[hsl(24_6%_18%)] rounded-2xl w-[440px] max-w-full overflow-hidden shadow-[0_30px_80px_-30px_hsl(24_90%_30%/.45)]',
+    card: '!shadow-none !border-0 !bg-transparent !rounded-none',
+    footer: '!shadow-none !border-0 !bg-transparent !rounded-none',
+    headerTitle: "text-[hsl(36_22%_92%)] font-normal text-2xl [font-family:'Fraunces',serif]",
+    headerSubtitle: 'text-[hsl(30_10%_64%)]',
+    socialButtonsBlockButtonText: 'text-[hsl(36_22%_90%)]',
+    formFieldLabel: 'text-[hsl(36_18%_82%)]',
+    footerActionLink: 'text-[hsl(38_92%_62%)] hover:text-[hsl(38_92%_70%)]',
+    footerActionText: 'text-[hsl(30_10%_64%)]',
+    dividerText: 'text-[hsl(30_10%_58%)]',
+    identityPreviewEditButton: 'text-[hsl(38_92%_62%)]',
+    formFieldSuccessText: 'text-[hsl(150_35%_68%)]',
+    alertText: 'text-[hsl(36_22%_90%)]',
+    logoBox: 'h-12',
+    logoImage: 'h-12 w-12',
+    socialButtonsBlockButton: 'border-[hsl(24_6%_20%)] bg-[hsl(24_7%_12%)] hover:bg-[hsl(24_7%_15%)]',
+    formButtonPrimary: 'bg-[hsl(24_90%_54%)] text-[hsl(24_20%_7%)] font-semibold',
+    formFieldInput: 'bg-[hsl(24_7%_13%)] border-[hsl(24_6%_20%)] text-[hsl(36_22%_92%)]',
+    footerAction: 'bg-transparent',
+    dividerLine: 'bg-[hsl(24_6%_20%)]',
+    alert: 'bg-[hsl(4_40%_14%)] border-[hsl(4_50%_30%)]',
+    otpCodeFieldInput: 'bg-[hsl(24_7%_13%)] border-[hsl(24_6%_22%)] text-[hsl(36_22%_92%)]',
+    formFieldRow: '',
+    main: '',
+  },
+};
+
+function AuthFrame({ children }: { children: ReactNode }) {
+  return (
+    <div className="relative flex min-h-[100dvh] flex-col items-center justify-center gap-6 overflow-hidden px-4 py-10">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(500px_300px_at_50%_0%,hsl(24_90%_45%/.16),transparent)]" />
+      <div className="relative text-center">
+        <Flame className="mx-auto h-10 w-10" />
+        <p className="font-display mt-3 text-xl">Central <span className="text-amber">LUME</span></p>
+        <p className="mt-1 text-xs text-muted-foreground">Contas novas entram como pendentes. A equipe confirma seu acesso.</p>
+      </div>
+      <div className="relative w-full">{children}</div>
+    </div>
+  );
+}
+
+function SignInPage() {
+  return <AuthFrame><SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`} /></AuthFrame>;
+}
+
+function SignUpPage() {
+  return <AuthFrame><SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in`} /></AuthFrame>;
+}
+
+function ClerkQueryClientCacheInvalidator() {
+  const { addListener } = useClerk();
+  const prevUserIdRef = useRef<string | null | undefined>(undefined);
+
+  useEffect(() => {
+    const unsubscribe = addListener(({ user }) => {
+      const userId = user?.id ?? null;
+      if (prevUserIdRef.current !== undefined && prevUserIdRef.current !== userId) {
+        appClient.clear();
+      }
+      prevUserIdRef.current = userId;
+    });
+    return unsubscribe;
+  }, [addListener]);
+
+  return null;
+}
+
+function Area({ mode, children }: { mode: Mode; children: ReactNode }) {
+  // Set synchronously during render so child queries carry the right header.
+  setDemoMode(mode.demo);
+  const [location] = useLocation();
+  return (
+    <QueryClientProvider client={mode.demo ? demoClient : appClient}>
+      <ModeContext.Provider value={mode}>
+        <Shell><ErrorBoundary resetKey={location}>{children}</ErrorBoundary></Shell>
+      </ModeContext.Provider>
+    </QueryClientProvider>
+  );
+}
+
+function Pages({ base }: { base: '/demo' | '/app' }) {
+  return (
+    <Switch>
+      <Route path={base} component={Dashboard} />
+      <Route path={`${base}/iluminados`} component={Participants} />
+      <Route path={`${base}/iluminados/:id`} component={ParticipantDetail} />
+      <Route path={`${base}/quadro`} component={Quadro} />
+      <Route path={`${base}/agenda`} component={Agenda} />
+      <Route path={`${base}/produtos`} component={Produtos} />
+      <Route path={`${base}/pulse`} component={Pulse} />
+      <Route path={`${base}/game`} component={Game} />
+      <Route path={`${base}/configuracoes`} component={Configuracoes} />
+      <Route path={`${base}/fases`} component={Fases} />
+      {base === '/app' && <Route path="/app/perfil" component={Perfil} />}
+      <Route component={NotFound} />
+    </Switch>
+  );
+}
+
+function HomeRedirect() {
+  return (
+    <>
+      <Show when="signed-in"><Redirect to="/app" /></Show>
+      <Show when="signed-out">
+        <Area mode={{ base: '/demo', demo: true, publicHome: true }}><Dashboard /></Area>
+      </Show>
+    </>
+  );
+}
+
+function DemoArea() {
+  return <Area mode={{ base: '/demo', demo: true }}><Pages base="/demo" /></Area>;
+}
+
+function AppArea() {
+  return (
+    <>
+      <Show when="signed-in"><Area mode={{ base: '/app', demo: false }}><Pages base="/app" /></Area></Show>
+      <Show when="signed-out"><Redirect to="/" /></Show>
+    </>
+  );
+}
+
+function ClerkProviderWithRoutes() {
+  const [, setLocation] = useLocation();
+  return (
+    <ClerkProvider
+      publishableKey={clerkPubKey}
+      proxyUrl={clerkProxyUrl}
+      appearance={clerkAppearance}
+      signInUrl={`${basePath}/sign-in`}
+      signUpUrl={`${basePath}/sign-up`}
+      localization={{
+        ...ptBR,
+        signIn: { ...ptBR.signIn, start: { ...ptBR.signIn?.start, title: 'Bem-vindo de volta', subtitle: 'Entre para acender sua Central LUME' } },
+        signUp: { ...ptBR.signUp, start: { ...ptBR.signUp?.start, title: 'Crie sua conta', subtitle: 'Seu acesso começa pendente até a equipe confirmar' } },
+      }}
+      routerPush={(to) => setLocation(stripBase(to))}
+      routerReplace={(to) => setLocation(stripBase(to), { replace: true })}
+    >
+      <ClerkQueryClientCacheInvalidator />
+      <Switch>
+        <Route path="/" component={HomeRedirect} />
+        <Route path="/sign-in/*?" component={SignInPage} />
+        <Route path="/sign-up/*?" component={SignUpPage} />
+        <Route path="/demo/*?" component={DemoArea} />
+        <Route path="/app/*?" component={AppArea} />
+        <Route component={NotFound} />
+      </Switch>
+    </ClerkProvider>
+  );
+}
+
+function App() {
+  return (
+    <TooltipProvider>
+      <WouterRouter base={basePath}>
+        <ClerkProviderWithRoutes />
+      </WouterRouter>
+      <Toaster />
+    </TooltipProvider>
+  );
+}
+
+export default App;

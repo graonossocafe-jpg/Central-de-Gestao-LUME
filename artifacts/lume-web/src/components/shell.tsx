@@ -1,0 +1,177 @@
+import { useState, type ReactNode } from 'react';
+import { Link, useLocation } from 'wouter';
+import { useClerk } from '@clerk/react';
+import {
+  Home, Users, UserRound, KanbanSquare, CalendarDays, Gem, Activity, Trophy, Layers, Settings2,
+  PanelLeftClose, PanelLeftOpen, MoreHorizontal, LogOut, LogIn,
+} from 'lucide-react';
+import { useGetMe } from '@workspace/api-client-react';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { Flame, Initials, Wordmark } from '@/components/lume-ui';
+import { useMode, isStaff, ROLE_LABEL } from '@/lib/lume';
+import { cn } from '@/lib/utils';
+
+type Item = { href: string; label: string; icon: typeof Home; exact?: boolean };
+
+function useNav(): Item[] {
+  const { base } = useMode();
+  const { data: me } = useGetMe();
+  const staff = isStaff(me);
+  const items: Item[] = [{ href: base, label: 'Início', icon: Home, exact: true }];
+  if (staff) items.push({ href: `${base}/iluminados`, label: 'Iluminados', icon: Users });
+  else if (me?.participantId) items.push({ href: `${base}/iluminados/${me.participantId}`, label: 'Meu registro', icon: UserRound });
+  items.push(
+    { href: `${base}/quadro`, label: 'Quadro', icon: KanbanSquare },
+    { href: `${base}/agenda`, label: 'Agenda', icon: CalendarDays },
+    { href: `${base}/produtos`, label: 'Produtos', icon: Gem },
+  );
+  if (staff) items.push({ href: `${base}/pulse`, label: 'Pulse', icon: Activity });
+  items.push({ href: `${base}/game`, label: 'Game', icon: Trophy }, { href: `${base}/fases`, label: 'Fases e Lua', icon: Layers });
+  if (staff) items.push({ href: `${base}/configuracoes`, label: 'Configurações', icon: Settings2 });
+  if (base === '/app') items.push({ href: `${base}/perfil`, label: 'Perfil', icon: UserRound });
+  return items;
+}
+
+function useActive() {
+  const [loc] = useLocation();
+  return (it: Item) => (it.exact ? loc === it.href || loc === '/' : loc === it.href || loc.startsWith(it.href + '/'));
+}
+
+function SignOutButton({ collapsed }: { collapsed: boolean }) {
+  const { signOut } = useClerk();
+  const basePath = import.meta.env.BASE_URL.replace(/\/$/, '');
+  return (
+    <button
+      data-testid="button-sign-out"
+      onClick={() => signOut({ redirectUrl: basePath || '/' })}
+      className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+    >
+      <LogOut className="h-4 w-4 shrink-0" /> {!collapsed && 'Sair'}
+    </button>
+  );
+}
+
+export function Shell({ children }: { children: ReactNode }) {
+  const { demo, publicHome } = useMode();
+  const nav = useNav();
+  const active = useActive();
+  const { data: me } = useGetMe();
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem('lume-sidebar') === '1');
+  const [more, setMore] = useState(false);
+  const toggle = () => { setCollapsed((c) => { localStorage.setItem('lume-sidebar', c ? '0' : '1'); return !c; }); };
+
+  const primary = nav.slice(0, 4);
+  const rest = nav.slice(4);
+
+  return (
+    <div className="flex min-h-[100dvh]">
+      <aside className={cn('sticky top-0 hidden h-[100dvh] shrink-0 flex-col border-r border-sidebar-border bg-sidebar/90 backdrop-blur md:flex transition-[width] duration-300', collapsed ? 'w-[76px]' : 'w-[248px]')}>
+        <div className={cn('flex items-center px-4 pb-4 pt-5', collapsed ? 'justify-center' : 'justify-between')}>
+          <Link href={nav[0].href} data-testid="link-logo"><Wordmark compact={collapsed} /></Link>
+        </div>
+        <nav className="flex-1 space-y-0.5 overflow-y-auto px-3">
+          {nav.map((it) => {
+            const on = active(it);
+            const link = (
+              <Link
+                key={it.href}
+                href={it.href}
+                data-testid={`nav-${it.label}`}
+                className={cn('group relative flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition-colors',
+                  on ? 'bg-sidebar-accent text-foreground' : 'text-sidebar-foreground/75 hover:bg-sidebar-accent/60 hover:text-foreground',
+                  collapsed && 'justify-center px-0')}
+              >
+                {on && <span className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-full bg-[hsl(var(--ember))]" />}
+                <it.icon className={cn('h-[18px] w-[18px] shrink-0', on && 'text-amber')} />
+                {!collapsed && <span>{it.label}</span>}
+              </Link>
+            );
+            return collapsed ? (
+              <Tooltip key={it.href}><TooltipTrigger asChild>{link}</TooltipTrigger><TooltipContent side="right">{it.label}</TooltipContent></Tooltip>
+            ) : link;
+          })}
+        </nav>
+        <div className="space-y-2 border-t border-sidebar-border p-3">
+          {me && (
+            <div className={cn('flex items-center gap-2.5 rounded-xl px-2 py-1.5', collapsed && 'justify-center')}>
+              <Initials name={me.name} size={30} color="hsl(38 60% 62%)" />
+              {!collapsed && (
+                <div className="min-w-0">
+                  <div className="truncate text-sm" data-testid="text-viewer-name">{me.name}</div>
+                  <div className="eyebrow !text-[9px]">{ROLE_LABEL[me.role]}{demo ? ' · demo' : ''}</div>
+                </div>
+              )}
+            </div>
+          )}
+          {!demo && <SignOutButton collapsed={collapsed} />}
+          <button onClick={toggle} data-testid="button-toggle-sidebar" className={cn('flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm text-muted-foreground hover:bg-sidebar-accent hover:text-foreground', collapsed && 'justify-center px-0')}>
+            {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <><PanelLeftClose className="h-4 w-4" /> Recolher menu</>}
+          </button>
+        </div>
+      </aside>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        {demo && (
+          <div className="sticky top-0 z-30 border-b border-[hsl(var(--amber)/.25)] bg-[hsl(30_30%_8%/.92)] backdrop-blur" data-testid="banner-demo">
+            <div className="mx-auto flex max-w-[1280px] flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 md:px-8">
+              <span className="inline-flex items-center gap-2 text-xs font-semibold text-amber"><Flame className="h-4 w-4" /> Dados demonstrativos</span>
+              <span className="hidden text-xs text-muted-foreground sm:inline">Tudo aqui é fictício e isolado neste navegador. Nenhuma operação real é afetada.</span>
+              <div className="ml-auto flex items-center gap-2">
+                <Link href="/sign-in" data-testid="link-sign-in" className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1 text-xs hover:border-[hsl(var(--ember)/.5)]"><LogIn className="h-3.5 w-3.5" />Entrar</Link>
+                <Link href="/sign-up" data-testid="link-sign-up" className="rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground hover:brightness-110">Criar conta</Link>
+              </div>
+            </div>
+          </div>
+        )}
+        <header className="flex items-center justify-between px-4 pt-4 md:hidden">
+          <Link href={nav[0].href}><Wordmark /></Link>
+          {me && <Initials name={me.name} size={32} color="hsl(38 60% 62%)" />}
+        </header>
+        <main className="mx-auto w-full max-w-[1280px] flex-1 px-4 pb-28 pt-5 md:px-8 md:pb-12 md:pt-8">
+          {publicHome && (
+            <div className="rise panel mb-6 overflow-hidden p-5 md:p-7">
+              <div className="eyebrow">Você está vendo a Central sem entrar</div>
+              <p className="font-display mt-2 max-w-3xl text-2xl leading-snug md:text-3xl">
+                O lugar onde as promessas ficam visíveis e cada iluminado sai da intenção para a ação.
+              </p>
+              <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
+                Abaixo, um painel contextual com dados demonstrativos. Explore à vontade: o que você criar fica só neste navegador. Para a operação real, entre com sua conta.
+              </p>
+            </div>
+          )}
+          {children}
+        </main>
+      </div>
+
+      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-[hsl(24_8%_7%/.94)] pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+        <div className="grid grid-cols-5">
+          {primary.map((it) => {
+            const on = active(it);
+            return (
+              <Link key={it.href} href={it.href} data-testid={`tab-${it.label}`} className={cn('flex flex-col items-center gap-1 py-2.5 text-[10.5px]', on ? 'text-amber' : 'text-muted-foreground')}>
+                <it.icon className="h-5 w-5" />{it.label}
+              </Link>
+            );
+          })}
+          <button onClick={() => setMore(true)} data-testid="tab-mais" className="flex flex-col items-center gap-1 py-2.5 text-[10.5px] text-muted-foreground">
+            <MoreHorizontal className="h-5 w-5" />Mais
+          </button>
+        </div>
+      </nav>
+      <Sheet open={more} onOpenChange={setMore}>
+        <SheetContent side="bottom" className="rounded-t-3xl border-border bg-popover">
+          <SheetTitle className="font-display text-xl">Mais da Central</SheetTitle>
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            {rest.map((it) => (
+              <Link key={it.href} href={it.href} onClick={() => setMore(false)} className="flex items-center gap-3 rounded-xl border border-border px-3 py-3 text-sm">
+                <it.icon className="h-4 w-4 text-amber" />{it.label}
+              </Link>
+            ))}
+          </div>
+          {!demo && <div className="mt-3"><SignOutButton collapsed={false} /></div>}
+        </SheetContent>
+      </Sheet>
+    </div>
+  );
+}

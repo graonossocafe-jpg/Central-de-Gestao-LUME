@@ -1,0 +1,24 @@
+kind = "mobile"
+previewPath = "/mobile/"
+title = "LUME · Aplicativo"
+description = "Aplicativo iOS e Android da LUME com a mesma identidade, catálogo, tarefas e acompanhamento da central web. Primeira entrega com autenticação e serviços compartilhados."
+version = "1.0.0"
+id = "artifacts/lume-mobile"
+router = "expo-domain"
+
+[[services]]
+name = "expo"
+ensurePreviewReachable = "/status"
+paths = [ "/mobile/" ]
+localPort = 21081
+
+[services.development]
+run = "pnpm --filter @workspace/lume-mobile run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/lume-mobile", "run", "build" ]
+run = [ "pnpm", "--filter", "@workspace/lume-mobile", "run", "serve" ]
+
+[services.env]
+PORT = "21081"
+BASE_PATH = "/mobile/"

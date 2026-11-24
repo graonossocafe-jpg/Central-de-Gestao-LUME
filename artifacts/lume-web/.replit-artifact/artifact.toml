@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "Central LUME"
+description = "Central de gestão e acompanhamento da LUME: pessoas, produtos, jornadas, tarefas e encontros, com permissões por contexto e serviços compartilhados com o aplicativo mobile."
+version = "1.0.0"
+id = "artifacts/lume-web"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 26110
+
+[services.development]
+run = "pnpm --filter @workspace/lume-web run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/lume-web", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/lume-web/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "26110"
+BASE_PATH = "/"

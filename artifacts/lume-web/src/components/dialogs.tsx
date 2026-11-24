@@ -1,0 +1,313 @@
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { addDays, addMonths, format, startOfMonth } from 'date-fns';
+import {
+  useCreateTask, useUpdateTask, useCreateMeeting, useUpdateMeeting, useCreateParticipant, useUpdateParticipant,
+  useCreateEnrollment, useCreateContact, useListParticipants, useGetParticipant, useListProducts, useGetMe, getListParticipantsQueryKey,
+  getGetParticipantQueryKey,
+  type Task, type Meeting, type Participant, type TaskInputStatus, type TaskInputPriority, type TaskInputVisibility,
+  type MeetingInputType, type ParticipantInputProductId, type EnrollmentInputMode, type ContactInputType, type MeetingUpdateStatus,
+} from '@workspace/api-client-react';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Button } from '@/components/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Field } from '@/components/lume-ui';
+import {
+  TASK_STATUS, PRIORITY, VISIBILITY, MEETING_TYPE, PRODUCT_LABEL, ENROLL_MODE, CONTACT_TYPE, MEETING_STATUS,
+  useMutationFeedback, uuid, fDate, isStaff,
+} from '@/lib/lume';
+
+export function Sel({ value, onChange, options, testId, placeholder }: { value: string; onChange: (v: string) => void; options: Record<string, string>; testId?: string; placeholder?: string }) {
+  return (
+    <Select value={value} onValueChange={onChange}>
+      <SelectTrigger data-testid={testId} className="bg-background/60"><SelectValue placeholder={placeholder} /></SelectTrigger>
+      <SelectContent>{Object.entries(options).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}</SelectContent>
+    </Select>
+  );
+}
+
+function Shell({ open, onOpenChange, title, desc, children, footer, wide }: { open: boolean; onOpenChange: (o: boolean) => void; title: string; desc?: string; children: ReactNode; footer: ReactNode; wide?: boolean }) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className={`max-h-[92dvh] overflow-y-auto border-border bg-popover ${wide ? 'sm:max-w-2xl' : 'sm:max-w-lg'}`}>
+        <DialogHeader>
+          <DialogTitle className="font-display text-2xl font-normal">{title}</DialogTitle>
+          {desc && <DialogDescription>{desc}</DialogDescription>}
+        </DialogHeader>
+        <div className="space-y-4">{children}</div>
+        <DialogFooter className="gap-2">{footer}</DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+const dOnly = (v?: string | null) => (v ? v.slice(0, 10) : '');
+
+/* ---------------- Task ---------------- */
+export function TaskDialog({ open, onOpenChange, task, participantId }: { open: boolean; onOpenChange: (o: boolean) => void; task?: Task | null; participantId?: string }) {
+  const fb = useMutationFeedback();
+  const { data: me } = useGetMe();
+  const staff = isStaff(me);
+  const create = useCreateTask();
+  const update = useUpdateTask();
+  const { data: people } = useListParticipants(undefined, { query: { enabled: open && staff && !task, queryKey: getListParticipantsQueryKey() } });
+  const [f, setF] = useState({ title: '', description: '', status: 'week', priority: 'medium', dueDate: '', plannedDate: '', assignee: '', area: '', visibility: 'private', participantId: '' });
+  useEffect(() => {
+    if (!open) return;
+    setF(task
+      ? { title: task.title, description: task.description, status: task.status, priority: task.priority, dueDate: dOnly(task.dueDate), plannedDate: dOnly(task.plannedDate), assignee: task.assignee, area: task.area, visibility: task.visibility, participantId: task.participantId ?? '' }
+      : { title: '', description: '', status: 'week', priority: 'medium', dueDate: '', plannedDate: '', assignee: '', area: '', visibility: 'private', participantId: participantId ?? (!staff && me?.participantId ? me.participantId : '') });
+  }, [open, task, participantId, staff, me?.participantId]);
+  const set = (k: keyof typeof f) => (v: string) => setF((s) => ({ ...s, [k]: v }));
+  const visOptions = staff ? VISIBILITY : { private: VISIBILITY.private, shared: VISIBILITY.shared };
+  const pending = create.isPending || update.isPending;
+
+  const submit = () => {
+    if (!f.title.trim()) return;
+    const close = () => onOpenChange(false);
+    if (task) {
+      update.mutate({ id: task.id, data: { version: task.version, title: f.title.trim(), description: f.description, status: f.status as TaskInputStatus, priority: f.priority as TaskInputPriority, dueDate: f.dueDate || null, plannedDate: f.plannedDate || null } },
+        { onSuccess: () => { fb.done('Tarefa atualizada'); close(); }, onError: fb.fail });
+    } else {
+      create.mutate({ data: { title: f.title.trim(), description: f.description, status: f.status as TaskInputStatus, priority: f.priority as TaskInputPriority, dueDate: f.dueDate || null, plannedDate: f.plannedDate || null, assignee: f.assignee || undefined, area: f.area || undefined, visibility: f.visibility as TaskInputVisibility, participantId: f.participantId || null } },
+        { onSuccess: () => { fb.done('Tarefa criada'); close(); }, onError: fb.fail });
+    }
+  };
+
+  return (
+    <Shell open={open} onOpenChange={onOpenChange} title={task ? 'Editar tarefa' : 'Nova tarefa'} desc="Prazo e data planejada são coisas diferentes: o prazo é o compromisso, a data planejada é quando você pretende agir."
+      footer={<><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button><Button data-testid="button-save-task" disabled={pending || !f.title.trim()} onClick={submit}>{pending ? 'Salvando…' : 'Salvar tarefa'}</Button></>}>
+      <Field label="Título"><Input data-testid="input-task-title" value={f.title} onChange={(e) => set('title')(e.target.value)} maxLength={250} placeholder="Ex.: Enviar plano de 30 dias" /></Field>
+      <Field label="Descrição"><Textarea data-testid="input-task-description" value={f.description} onChange={(e) => set('description')(e.target.value)} rows={3} maxLength={5000} /></Field>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Coluna"><Sel testId="select-task-status" value={f.status} onChange={set('status')} options={TASK_STATUS} /></Field>
+        <Field label="Prioridade"><Sel testId="select-task-priority" value={f.priority} onChange={set('priority')} options={PRIORITY} /></Field>
+        <Field label="Prazo"><Input type="date" data-testid="input-task-due" value={f.dueDate} onChange={(e) => set('dueDate')(e.target.value)} /></Field>
+        <Field label="Data planejada"><Input type="date" data-testid="input-task-planned" value={f.plannedDate} onChange={(e) => set('plannedDate')(e.target.value)} /></Field>
+      </div>
+      {!task && (
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Visibilidade" hint={staff ? undefined : 'Tarefas pessoais começam privadas.'}><Sel testId="select-task-visibility" value={f.visibility} onChange={set('visibility')} options={visOptions} /></Field>
+          {staff && !participantId ? (
+            <Field label="Iluminado">
+              <Sel testId="select-task-participant" value={f.participantId || 'none'} onChange={(v) => set('participantId')(v === 'none' ? '' : v)}
+                options={{ none: 'Sem vínculo', ...Object.fromEntries((people ?? []).map((p) => [p.id, p.name])) }} />
+            </Field>
+          ) : <div />}
+          {staff && <Field label="Responsável"><Input data-testid="input-task-assignee" value={f.assignee} onChange={(e) => set('assignee')(e.target.value)} maxLength={120} /></Field>}
+          {staff && <Field label="Área"><Input data-testid="input-task-area" value={f.area} onChange={(e) => set('area')(e.target.value)} maxLength={120} /></Field>}
+        </div>
+      )}
+    </Shell>
+  );
+}
+
+/* ---------------- Meeting create ---------------- */
+export function MeetingDialog({ open, onOpenChange, participantId }: { open: boolean; onOpenChange: (o: boolean) => void; participantId?: string }) {
+  const fb = useMutationFeedback();
+  const create = useCreateMeeting();
+  const [requestId, setRequestId] = useState('');
+  const [f, setF] = useState({ title: '', participantId: participantId ?? '', enrollmentId: '', type: 'individual', startsAt: '', duration: '60', mentor: '' });
+  useEffect(() => { if (open) { setRequestId(uuid()); setF({ title: '', participantId: participantId ?? '', enrollmentId: '', type: 'individual', startsAt: '', duration: '60', mentor: '' }); } }, [open, participantId]);
+  const { data: people } = useListParticipants(undefined, { query: { enabled: open && !participantId, queryKey: getListParticipantsQueryKey() } });
+  const pid = f.participantId;
+  const { data: detail } = useGetParticipant(pid, { query: { enabled: open && !!pid, queryKey: getGetParticipantQueryKey(pid) } });
+  const enrollments = detail?.enrollments ?? [];
+  const needsEnroll = f.type === 'individual' || f.type === 'onboarding';
+  const set = (k: keyof typeof f) => (v: string) => setF((s) => ({ ...s, [k]: v }));
+  const dur = Number(f.duration);
+  const valid = f.title.trim() && pid && f.startsAt && dur >= 10 && dur <= 480 && (!needsEnroll || f.enrollmentId);
+
+  const submit = () => {
+    if (!valid) return;
+    create.mutate({ data: { title: f.title.trim(), participantId: pid, enrollmentId: f.enrollmentId || null, type: f.type as MeetingInputType, startsAt: new Date(f.startsAt).toISOString(), duration: dur, mentor: f.mentor || undefined, requestId } },
+      { onSuccess: () => { fb.done('Encontro agendado'); onOpenChange(false); }, onError: fb.fail });
+  };
+
+  return (
+    <Shell open={open} onOpenChange={onOpenChange} title="Novo encontro" desc="Individuais e onboarding precisam de uma matrícula. O onboarding não consome as 12 sessões; cancelamento e ausência não são contados automaticamente."
+      footer={<><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button><Button data-testid="button-save-meeting" disabled={!valid || create.isPending} onClick={submit}>{create.isPending ? 'Agendando…' : 'Agendar'}</Button></>}>
+      <Field label="Título"><Input data-testid="input-meeting-title" value={f.title} onChange={(e) => set('title')(e.target.value)} maxLength={250} placeholder="Ex.: Sessão 4 — Ponto B" /></Field>
+      {!participantId && (
+        <Field label="Iluminado"><Sel testId="select-meeting-participant" value={f.participantId} onChange={(v) => setF((s) => ({ ...s, participantId: v, enrollmentId: '' }))} placeholder="Escolha" options={Object.fromEntries((people ?? []).map((p) => [p.id, p.name]))} /></Field>
+      )}
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Tipo"><Sel testId="select-meeting-type" value={f.type} onChange={set('type')} options={MEETING_TYPE} /></Field>
+        <Field label="Duração (min)"><Input type="number" min={10} max={480} data-testid="input-meeting-duration" value={f.duration} onChange={(e) => set('duration')(e.target.value)} /></Field>
+        <Field label="Início"><Input type="datetime-local" data-testid="input-meeting-start" value={f.startsAt} onChange={(e) => set('startsAt')(e.target.value)} /></Field>
+        <Field label="Mentor"><Input data-testid="input-meeting-mentor" value={f.mentor} onChange={(e) => set('mentor')(e.target.value)} maxLength={120} /></Field>
+      </div>
+      {needsEnroll && pid && (
+        <Field label="Matrícula" hint={enrollments.length ? undefined : 'Este iluminado ainda não tem matrícula. Um administrador precisa registrar uma antes.'}>
+          <Sel testId="select-meeting-enrollment" value={f.enrollmentId} onChange={set('enrollmentId')} placeholder="Escolha a matrícula"
+            options={Object.fromEntries(enrollments.map((e) => [e.id, `${e.productName} v${e.productVersion} · ${fDate(e.ecosystemStart, 'MM/yyyy')}–${fDate(e.ecosystemEnd, 'MM/yyyy')} · ${e.sessionsDone}/${e.sessionsTotal}`]))} />
+        </Field>
+      )}
+    </Shell>
+  );
+}
+
+/* ---------------- Meeting update (status / reschedule / summary) ---------------- */
+export function MeetingUpdateDialog({ meeting, kind, onClose }: { meeting: Meeting | null; kind: 'reschedule' | 'summary' | null; onClose: () => void }) {
+  const fb = useMutationFeedback();
+  const update = useUpdateMeeting();
+  const [when, setWhen] = useState('');
+  const [summary, setSummary] = useState('');
+  useEffect(() => { if (meeting) { setWhen(format(new Date(meeting.startsAt), "yyyy-MM-dd'T'HH:mm")); setSummary(meeting.summary ?? ''); } }, [meeting]);
+  const open = !!meeting && !!kind;
+  const submit = () => {
+    if (!meeting) return;
+    const data = kind === 'reschedule'
+      ? { version: meeting.version, status: 'rescheduled' as MeetingUpdateStatus, startsAt: new Date(when).toISOString() }
+      : { version: meeting.version, summary };
+    update.mutate({ id: meeting.id, data }, { onSuccess: () => { fb.done(kind === 'reschedule' ? 'Encontro remarcado' : 'Resumo salvo'); onClose(); }, onError: fb.fail });
+  };
+  return (
+    <Shell open={open} onOpenChange={(o) => !o && onClose()} title={kind === 'reschedule' ? 'Remarcar encontro' : 'Resumo do encontro'} desc={meeting ? `${meeting.title} · ${meeting.participantName}` : undefined}
+      footer={<><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button data-testid="button-save-meeting-update" disabled={update.isPending || (kind === 'reschedule' && !when)} onClick={submit}>{update.isPending ? 'Salvando…' : 'Salvar'}</Button></>}>
+      {kind === 'reschedule'
+        ? <Field label="Nova data e hora"><Input type="datetime-local" data-testid="input-reschedule" value={when} onChange={(e) => setWhen(e.target.value)} /></Field>
+        : <Field label="Resumo operacional" hint="Registre combinados e próximos passos. Não registre notas clínicas aqui."><Textarea data-testid="input-meeting-summary" rows={6} maxLength={5000} value={summary} onChange={(e) => setSummary(e.target.value)} /></Field>}
+    </Shell>
+  );
+}
+
+export function useMeetingStatus() {
+  const fb = useMutationFeedback();
+  const update = useUpdateMeeting();
+  return (m: Meeting, status: MeetingUpdateStatus) =>
+    update.mutate({ id: m.id, data: { version: m.version, status } }, { onSuccess: () => fb.done(`Encontro marcado como ${MEETING_STATUS[status].toLowerCase()}`), onError: fb.fail });
+}
+
+/* ---------------- Participant create ---------------- */
+export function ParticipantCreateDialog({ open, onOpenChange, onCreated }: { open: boolean; onOpenChange: (o: boolean) => void; onCreated?: (p: Participant) => void }) {
+  const fb = useMutationFeedback();
+  const create = useCreateParticipant();
+  const [f, setF] = useState({ name: '', email: '', productId: 'circulo', goal: '', mentor: '' });
+  useEffect(() => { if (open) setF({ name: '', email: '', productId: 'circulo', goal: '', mentor: '' }); }, [open]);
+  const set = (k: keyof typeof f) => (v: string) => setF((s) => ({ ...s, [k]: v }));
+  const valid = f.name.trim().length >= 2 && /.+@.+\..+/.test(f.email);
+  const submit = () => create.mutate({ data: { name: f.name.trim(), email: f.email.trim(), productId: f.productId as ParticipantInputProductId, goal: f.goal || undefined, mentor: f.mentor || undefined } },
+    { onSuccess: (p) => { fb.done('Iluminado registrado como pendente', 'Nenhuma aprovação ou pacote foi concedido automaticamente.'); onOpenChange(false); onCreated?.(p); }, onError: fb.fail });
+  return (
+    <Shell open={open} onOpenChange={onOpenChange} title="Novo iluminado" desc="O registro nasce pendente. Produto aqui é o produto informado; a matrícula é um passo separado, feito pela administração."
+      footer={<><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button><Button data-testid="button-save-participant" disabled={!valid || create.isPending} onClick={submit}>{create.isPending ? 'Registrando…' : 'Registrar'}</Button></>}>
+      <Field label="Nome"><Input data-testid="input-participant-name" value={f.name} onChange={(e) => set('name')(e.target.value)} maxLength={120} /></Field>
+      <Field label="E-mail"><Input type="email" data-testid="input-participant-email" value={f.email} onChange={(e) => set('email')(e.target.value)} maxLength={200} /></Field>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Produto informado"><Sel testId="select-participant-product" value={f.productId} onChange={set('productId')} options={PRODUCT_LABEL} /></Field>
+        <Field label="Mentor"><Input data-testid="input-participant-mentor" value={f.mentor} onChange={(e) => set('mentor')(e.target.value)} maxLength={120} /></Field>
+      </div>
+      <Field label="Intenção inicial"><Textarea data-testid="input-participant-goal" rows={3} value={f.goal} onChange={(e) => set('goal')(e.target.value)} maxLength={2000} /></Field>
+    </Shell>
+  );
+}
+
+/* ---------------- Participant edit ---------------- */
+export function ParticipantEditDialog({ open, onOpenChange, participant, staff }: { open: boolean; onOpenChange: (o: boolean) => void; participant: Participant; staff: boolean }) {
+  const fb = useMutationFeedback();
+  const update = useUpdateParticipant();
+  const [f, setF] = useState({ name: '', goal: '', pointA: '', pointB: '', mentor: '', productId: '' });
+  useEffect(() => { if (open) setF({ name: participant.name, goal: participant.goal, pointA: participant.pointA, pointB: participant.pointB, mentor: participant.mentor, productId: participant.productId }); }, [open, participant]);
+  const set = (k: keyof typeof f) => (v: string) => setF((s) => ({ ...s, [k]: v }));
+  const submit = () => update.mutate({ id: participant.id, data: { version: participant.version, name: f.name.trim(), goal: f.goal, pointA: f.pointA, pointB: f.pointB, ...(staff ? { mentor: f.mentor } : {}), productId: f.productId as ParticipantInputProductId } },
+    { onSuccess: () => { fb.done('Registro atualizado'); onOpenChange(false); }, onError: fb.fail });
+  return (
+    <Shell wide open={open} onOpenChange={onOpenChange} title="Editar registro" desc="Mudar o produto informado não concede pacote nem matrícula."
+      footer={<><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button><Button data-testid="button-save-edit" disabled={update.isPending || f.name.trim().length < 2} onClick={submit}>{update.isPending ? 'Salvando…' : 'Salvar'}</Button></>}>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Nome"><Input data-testid="input-edit-name" value={f.name} onChange={(e) => set('name')(e.target.value)} maxLength={120} /></Field>
+        <Field label="Produto informado"><Sel testId="select-edit-product" value={f.productId} onChange={set('productId')} options={PRODUCT_LABEL} /></Field>
+      </div>
+      {staff && <Field label="Mentor"><Input data-testid="input-edit-mentor" value={f.mentor} onChange={(e) => set('mentor')(e.target.value)} maxLength={120} /></Field>}
+      <Field label="Objetivo"><Textarea data-testid="input-edit-goal" rows={2} value={f.goal} onChange={(e) => set('goal')(e.target.value)} maxLength={2000} /></Field>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Ponto A — onde está hoje"><Textarea data-testid="input-edit-pointa" rows={3} value={f.pointA} onChange={(e) => set('pointA')(e.target.value)} maxLength={2000} /></Field>
+        <Field label="Ponto B — onde quer chegar"><Textarea data-testid="input-edit-pointb" rows={3} value={f.pointB} onChange={(e) => set('pointB')(e.target.value)} maxLength={2000} /></Field>
+      </div>
+    </Shell>
+  );
+}
+
+/* ---------------- Enrollment ---------------- */
+export function EnrollmentDialog({ open, onOpenChange, participant }: { open: boolean; onOpenChange: (o: boolean) => void; participant: Participant }) {
+  const fb = useMutationFeedback();
+  const create = useCreateEnrollment();
+  const { data: products } = useListProducts();
+  const nextMonth = format(startOfMonth(addMonths(new Date(), 1)), 'yyyy-MM-dd');
+  const [step, setStep] = useState<'form' | 'preview'>('form');
+  const [requestId, setRequestId] = useState('');
+  const [f, setF] = useState({ productId: participant.productId, mode: 'initial', start: nextMonth, programStart: '', programEnd: '', contractReference: '', reason: '' });
+  const [customEnd, setCustomEnd] = useState('');
+  useEffect(() => { if (open) { setStep('form'); setCustomEnd(''); setRequestId(uuid()); setF({ productId: participant.productId, mode: 'initial', start: nextMonth, programStart: '', programEnd: '', contractReference: '', reason: '' }); } }, [open, participant.productId, nextMonth]);
+  const set = (k: keyof typeof f) => (v: string) => setF((s) => ({ ...s, [k]: v }));
+  const product = products?.find((p) => p.id === f.productId);
+  const months = product ? (f.mode === 'upgrade' ? product.upgradeMonths : product.ecosystemMonths) : f.mode === 'upgrade' ? 12 : 15;
+  const proposedEnd = useMemo(() => {
+    if (!f.start) return '';
+    const s = new Date(`${f.start}T12:00:00`);
+    return format(addDays(addMonths(s, months), -1), 'yyyy-MM-dd');
+  }, [f.start, months]);
+  const end = customEnd || proposedEnd;
+  const startNorm = f.start;
+  const valid = startNorm && end && f.contractReference.trim() && f.reason.trim();
+  const submit = () => create.mutate({ id: participant.id, data: { productId: f.productId as ParticipantInputProductId, mode: f.mode as EnrollmentInputMode, ecosystemStart: startNorm, ecosystemEnd: end, programStart: f.programStart || null, programEnd: f.programEnd || null, contractReference: f.contractReference.trim(), reason: f.reason.trim(), requestId } },
+    { onSuccess: () => { fb.done('Matrícula registrada', 'Contratos anteriores foram preservados.'); onOpenChange(false); }, onError: fb.fail });
+
+  return (
+    <Shell wide open={open} onOpenChange={onOpenChange} title={step === 'form' ? 'Nova matrícula' : 'Confirme a proposta'}
+      desc={step === 'form' ? `Para ${participant.name}. Proposta por mês calendário: inicial ${product?.ecosystemMonths ?? 15} meses, upgrade ${product?.upgradeMonths ?? 12} meses.` : 'Nada é gravado até você confirmar. Revise datas, contrato e motivo.'}
+      footer={step === 'form'
+        ? <><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button><Button data-testid="button-preview-enrollment" disabled={!valid} onClick={() => setStep('preview')}>Ver proposta</Button></>
+        : <><Button variant="ghost" onClick={() => setStep('form')}>Voltar e ajustar</Button><Button data-testid="button-confirm-enrollment" disabled={create.isPending} onClick={submit}>{create.isPending ? 'Registrando…' : 'Confirmar matrícula'}</Button></>}>
+      {step === 'form' ? (
+        <>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Produto"><Sel testId="select-enroll-product" value={f.productId} onChange={set('productId')} options={PRODUCT_LABEL} /></Field>
+            <Field label="Modalidade"><Sel testId="select-enroll-mode" value={f.mode} onChange={set('mode')} options={ENROLL_MODE} /></Field>
+            <Field label="Início do ecossistema" hint="Sugestão: primeiro dia do próximo mês. Gean pode ajustar antes de confirmar."><Input type="date" data-testid="input-enroll-start" value={f.start} onChange={(e) => set('start')(e.target.value)} /></Field>
+            <Field label="Fim do ecossistema" hint="Proposta por meses calendário; ajustes ficam associados ao motivo."><Input type="date" data-testid="input-enroll-end" value={end} onChange={(e) => setCustomEnd(e.target.value)} /></Field>
+            <Field label="Início do programa (opcional)"><Input type="date" data-testid="input-enroll-program-start" value={f.programStart} onChange={(e) => set('programStart')(e.target.value)} /></Field>
+            <Field label="Fim do programa (opcional)"><Input type="date" data-testid="input-enroll-program-end" value={f.programEnd} onChange={(e) => set('programEnd')(e.target.value)} /></Field>
+          </div>
+          <Field label="Referência do contrato"><Input data-testid="input-enroll-contract" value={f.contractReference} onChange={(e) => set('contractReference')(e.target.value)} maxLength={500} placeholder="Ex.: Contrato 2025-118 assinado em 12/03" /></Field>
+          <Field label="Motivo"><Textarea data-testid="input-enroll-reason" rows={2} value={f.reason} onChange={(e) => set('reason')(e.target.value)} maxLength={1000} /></Field>
+        </>
+      ) : (
+        <div className="space-y-3 text-sm">
+          <div className="rounded-xl border border-[hsl(var(--amber)/.3)] bg-[hsl(var(--amber)/.05)] p-4">
+            <div className="eyebrow">Ecossistema</div>
+            <div className="font-display mt-1 text-2xl">{fDate(startNorm)} → {fDate(end)}</div>
+            <div className="mt-1 text-muted-foreground">{months} meses · {PRODUCT_LABEL[f.productId]} · {ENROLL_MODE[f.mode]}</div>
+          </div>
+          <dl className="grid grid-cols-2 gap-3">
+            <div><dt className="eyebrow">Programa</dt><dd>{f.programStart ? `${fDate(f.programStart)} → ${fDate(f.programEnd)}` : 'Não informado'}</dd></div>
+            <div><dt className="eyebrow">Sessões individuais</dt><dd>{product ? `${product.individualSessions}${product.extraOnboarding ? ' + 1 onboarding extra' : ''}` : '—'}</dd></div>
+            <div><dt className="eyebrow">Contrato</dt><dd className="break-words">{f.contractReference}</dd></div>
+            <div><dt className="eyebrow">Motivo</dt><dd className="break-words">{f.reason}</dd></div>
+          </dl>
+          <p className="font-mono text-[11px] text-muted-foreground">requestId {requestId}</p>
+        </div>
+      )}
+    </Shell>
+  );
+}
+
+/* ---------------- Contact ---------------- */
+export function ContactDialog({ open, onOpenChange, participantId }: { open: boolean; onOpenChange: (o: boolean) => void; participantId: string }) {
+  const fb = useMutationFeedback();
+  const create = useCreateContact();
+  const [type, setType] = useState('attempted_call');
+  const [summary, setSummary] = useState('');
+  useEffect(() => { if (open) { setType('attempted_call'); setSummary(''); } }, [open]);
+  return (
+    <Shell open={open} onOpenChange={onOpenChange} title="Registrar contato" desc="Tentativa não é ligação realizada. Mantenha a distinção."
+      footer={<><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button><Button data-testid="button-save-contact" disabled={!summary.trim() || create.isPending}
+        onClick={() => create.mutate({ data: { participantId, type: type as ContactInputType, summary: summary.trim() } }, { onSuccess: () => { fb.done('Contato registrado'); onOpenChange(false); }, onError: fb.fail })}>
+        {create.isPending ? 'Salvando…' : 'Registrar'}</Button></>}>
+      <Field label="Tipo"><Sel testId="select-contact-type" value={type} onChange={setType} options={CONTACT_TYPE} /></Field>
+      <Field label="Resumo"><Textarea data-testid="input-contact-summary" rows={4} maxLength={3000} value={summary} onChange={(e) => setSummary(e.target.value)} /></Field>
+    </Shell>
+  );
+}

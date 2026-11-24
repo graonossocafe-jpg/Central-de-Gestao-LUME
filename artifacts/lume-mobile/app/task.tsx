@@ -1,0 +1,48 @@
+import React, { useState } from "react";
+import { View, Alert, Platform } from "react-native";
+import { router, useLocalSearchParams } from "expo-router";
+import { useListTasks, useGetMe, useCreateTask, useUpdateTask, type Task } from "@workspace/api-client-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
+import { useColors } from "@/hooks/useColors";
+import { Body, Title, Action, Field, Tag, Status, taskLabels, message } from "@/components/lume";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import * as Haptics from "expo-haptics";
+
+function TaskForm({ task }: { task?: Task }) {
+  const c = useColors(); const insets = useSafeAreaInsets(); const client = useQueryClient(); const me = useGetMe();
+  const [title, setTitle] = useState<string>(task?.title ?? "");
+  const [description, setDescription] = useState<string>(task?.description ?? "");
+  const [dueDate, setDueDate] = useState<string>(task?.dueDate ?? "");
+  const [plannedDate, setPlannedDate] = useState<string>(task?.plannedDate ?? "");
+  const [status, setStatus] = useState<Task["status"]>(task?.status ?? "week");
+  const [error, setError] = useState<string>("");
+  const done = () => { void client.invalidateQueries(); if (Platform.OS !== "web") void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); router.back(); };
+  const create = useCreateTask({ mutation: { onSuccess: done, onError: (e) => setError(message(e)) } });
+  const update = useUpdateTask({ mutation: { onSuccess: done, onError: (e) => { setError(message(e)); void client.invalidateQueries(); } } });
+  const busy = create.isPending || update.isPending;
+  const save = () => {
+    if (!title.trim()) { setError("Dê um título para seu próximo passo."); return; }
+    if ([dueDate, plannedDate].some((s) => s && (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(Date.parse(s))))) { setError("Use datas no formato AAAA-MM-DD."); return; }
+    const data = { title, description, status, dueDate: dueDate || null, plannedDate: plannedDate || null };
+    if (task) update.mutate({ id: task.id, data: { ...data, version: task.version } });
+    else create.mutate({ data: { ...data, visibility: "private", participantId: me.data?.participantId ?? null } });
+  };
+  return <KeyboardAwareScrollViewCompat style={{ flex: 1, backgroundColor: c.background }} contentContainerStyle={{ padding: 22, gap: 18, paddingTop: (Platform.OS === "web" ? 67 : insets.top) + 24, paddingBottom: insets.bottom + 50 }} bottomOffset={60}>
+    <Action title="Voltar" secondary icon="arrow-back-outline" onPress={() => router.back()} /><Title>{task ? "Rever o próximo passo" : "Um próximo passo"}</Title><Tag>{task?.visibility === "team" ? "Equipe" : task?.visibility === "shared" ? "Acompanhamento compartilhado" : "Espaço privado"}</Tag>
+    <Field label="O que você quer fazer?" value={title} onChangeText={setTitle} maxLength={250} /><Field label="Detalhes" value={description} onChangeText={setDescription} multiline />
+    <Field label="Dia planejado · AAAA-MM-DD" value={plannedDate} onChangeText={setPlannedDate} keyboardType="numbers-and-punctuation" />
+    <Field label="Prazo final · AAAA-MM-DD" value={dueDate} onChangeText={setDueDate} keyboardType="numbers-and-punctuation" />
+    <Body>Em qual etapa?</Body><View style={{ gap: 7 }}>{(Object.keys(taskLabels) as Task["status"][]).map((s) => <Action key={s} title={taskLabels[s]} secondary={status !== s} onPress={() => setStatus(s)} />)}</View>
+    {!!error && <Body>{error}</Body>}<Action title={busy ? "Salvando no servidor…" : "Salvar próximo passo"} disabled={busy} onPress={save} />
+    {task && <Action title="Arquivar tarefa" secondary disabled={busy} onPress={() => update.mutate({ id: task.id, data: { version: task.version, archived: true } })} />}
+    <Body muted>O salvamento só é confirmado depois da resposta do servidor. Concluir uma tarefa não gera pontos nem publicação automática.</Body>
+  </KeyboardAwareScrollViewCompat>;
+}
+export default function TaskScreen() {
+  const { id } = useLocalSearchParams<{ id?: string }>(); const q = useListTasks();
+  if (!id) return <TaskForm />;
+  const task = q.data?.find((t) => t.id === id);
+  if (!task) return <View style={{ flex: 1 }}><Status loading={q.isLoading} error={q.error ?? (!q.isLoading ? new Error("Tarefa não encontrada.") : undefined)} retry={() => { void q.refetch(); }} /></View>;
+  return <TaskForm task={task} key={`${task.id}:${task.version}`} />;
+}

@@ -1,0 +1,28 @@
+{
+  "expo": {
+    "name": "LUME · Aplicativo",
+    "slug": "lume-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/lume-icon.png",
+    "scheme": "lume-mobile",
+    "userInterfaceStyle": "dark",
+    "splash": { "image": "./assets/images/lume-icon.png", "resizeMode": "contain", "backgroundColor": "#131210" },
+    "ios": {
+      "supportsTablet": false
+    },
+    "android": {},
+    "web": {
+      "favicon": "./assets/images/lume-icon.png",
+      "output": "static"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store"
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    }
+  }
+}

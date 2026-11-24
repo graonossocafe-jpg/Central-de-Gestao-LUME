@@ -1,0 +1,64 @@
+import { randomUUID } from "node:crypto";
+import { getAuth, clerkClient } from "@clerk/express";
+import type { Request, Response, NextFunction } from "express";
+import { db, lumeParticipants, lumeUsers, lumeAssignments } from "@workspace/db";
+import { and, eq, isNull } from "drizzle-orm";
+import { ensureWorkspace } from "./lume-seed";
+
+export type Role = "admin" | "mentor" | "professional" | "operational" | "participant";
+export type Context = { scope: string; userId: string; name: string; role: Role; demo: boolean; participantId: string | null; assignedIds: string[] };
+
+export class HttpError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+export const context = (res: Response) => res.locals.lume as Context;
+export function requireRole(c: Context, ...roles: Role[]) {
+  if (!roles.includes(c.role)) throw new HttpError(403, "Você não tem permissão para esta operação.");
+}
+export function canSeePerson(c: Context, id: string) {
+  return c.role === "admin" || c.role === "operational" || c.participantId === id || (c.role === "mentor" && c.assignedIds.includes(id));
+}
+export function canSeeShared(c: Context, id: string | null) {
+  return id != null && canSeePerson(c, id) && c.role !== "professional";
+}
+
+export async function lumeContext(req: Request, res: Response, next: NextFunction) {
+  try {
+    res.setHeader("Cache-Control", "no-store");
+    if (req.get("x-lume-demo") === "true") {
+      let id = req.signedCookies?.lume_demo;
+      if (typeof id !== "string" || !/^[0-9a-f-]{36}$/.test(id)) {
+        id = randomUUID();
+        res.cookie("lume_demo", id, { signed: true, httpOnly: true, sameSite: "lax", secure: req.secure, maxAge: 7 * 86400000, path: "/" });
+      }
+      const scope = `demo:${id}`;
+      await ensureWorkspace(scope, true);
+      res.locals.lume = { scope, userId: `demo-user:${id}`, name: "Gean", role: "admin", demo: true, participantId: null, assignedIds: [] } satisfies Context;
+    } else {
+      const { userId } = getAuth(req);
+      if (!userId) throw new HttpError(401, "Entre na sua conta para continuar.");
+      const user = await clerkClient.users.getUser(userId);
+      const allowed: Role[] = ["admin", "mentor", "professional", "operational", "participant"];
+      const metadataRole = user.publicMetadata?.role as Role;
+      const role = allowed.includes(metadataRole) ? metadataRole : "participant";
+      const name = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.username || "Iluminado";
+      const primaryEmail = user.emailAddresses.find((e) => e.id === user.primaryEmailAddressId);
+      if (!primaryEmail || primaryEmail.verification?.status !== "verified") throw new HttpError(403, "Confirme seu e-mail antes de continuar.");
+      const email = primaryEmail.emailAddress.toLowerCase();
+      await ensureWorkspace("live", false);
+      await db.insert(lumeUsers).values({ id: userId, name }).onConflictDoUpdate({ target: lumeUsers.id, set: { name } });
+      let [person] = await db.select().from(lumeParticipants).where(and(eq(lumeParticipants.scope, "live"), eq(lumeParticipants.ownerId, userId)));
+      if (!person && role === "participant") {
+        // No email-only auto-link to an existing manually created or imported profile.
+        // Account ownership and a historical participant require explicit review.
+        const [existing] = await db.select().from(lumeParticipants).where(and(eq(lumeParticipants.scope, "live"), eq(lumeParticipants.email, email)));
+        if (existing) throw new HttpError(409, "Já existe um cadastro com este e-mail. A gestão precisa conferir o vínculo com sua conta.");
+        [person] = await db.insert(lumeParticipants).values({ id: randomUUID(), scope: "live", ownerId: userId, name, email }).onConflictDoNothing().returning();
+        if (!person) [person] = await db.select().from(lumeParticipants).where(and(eq(lumeParticipants.scope, "live"), eq(lumeParticipants.ownerId, userId)));
+      }
+      const assignments = await db.select().from(lumeAssignments).where(and(eq(lumeAssignments.scope, "live"), eq(lumeAssignments.userId, userId), isNull(lumeAssignments.revokedAt)));
+      res.locals.lume = { scope: "live", userId, name, role, demo: false, participantId: person?.id ?? null, assignedIds: assignments.filter((a) => a.kind === "mentor").map((a) => a.participantId) } satisfies Context;
+    }
+    next();
+  } catch (error) { next(error); }
+}

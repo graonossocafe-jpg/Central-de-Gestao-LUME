@@ -1,0 +1,1 @@
+- [Escopo LUME](lume-scope.md) — documento mestre integral e sete entregas; não reduzir escopo nem confundir demonstração com conclusão.

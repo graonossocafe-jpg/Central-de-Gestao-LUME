@@ -1,0 +1,106 @@
+import { randomUUID } from "node:crypto";
+import { and, eq, inArray, isNull, or, desc, asc, sql, type SQL } from "drizzle-orm";
+import { db, lumeParticipants as people, lumeEnrollments as enrollments, lumeTasks as tasks, lumeMeetings as meetings, lumeActivity as activity, lumeContacts as contacts, lumeProducts as products } from "@workspace/db";
+import { type Context, HttpError } from "./lume-context";
+import { catalog, businessDate } from "./lume-catalog";
+
+export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+export type Person = typeof people.$inferSelect;
+export type TaskRow = typeof tasks.$inferSelect;
+export const id = () => randomUUID();
+export const scoped = (c: Context, table: { scope: typeof people.scope }) => eq(table.scope, c.scope);
+export function personFilter(c: Context): SQL {
+  const base = eq(people.scope, c.scope);
+  if (c.role === "admin" || c.role === "operational") return base;
+  if (c.role === "participant") return and(base, c.participantId ? eq(people.id, c.participantId) : sql`false`)!;
+  if (c.role === "mentor" && c.assignedIds.length) return and(base, inArray(people.id, c.assignedIds))!;
+  return sql`false`;
+}
+export function visiblePersonIds(c: Context): Promise<string[]> {
+  return db.select({ id: people.id }).from(people).where(personFilter(c)).then((rows) => rows.map((r) => r.id));
+}
+function sharedFilter(c: Context, ids: string[], table: typeof tasks | typeof activity) {
+  const own = eq(table.ownerId, c.userId);
+  const shared = ids.length ? and(eq(table.visibility, "shared"), inArray(table.participantId, ids)) : sql`false`;
+  const team = c.role === "admin" || c.role === "operational" ? eq(table.visibility, "team") : and(eq(table.visibility, "team"), own);
+  if (c.role === "professional") return sql`false`;
+  return and(eq(table.scope, c.scope), or(and(eq(table.visibility, "private"), own), shared, c.role !== "participant" ? team : sql`false`));
+}
+export async function mustPerson(c: Context, personId: string, tx: typeof db | Tx = db) {
+  const [row] = await tx.select().from(people).where(and(personFilter(c), eq(people.id, personId)));
+  if (!row) throw new HttpError(404, "Cadastro não encontrado ou sem acesso.");
+  return row;
+}
+export async function catalogFor(c: Context) {
+  const rows = await db.select().from(products).where(eq(products.scope, c.scope));
+  return catalog.map((p) => {
+    const record = rows.find((r) => r.productKey === p.id);
+    return { ...p, description: record?.description ?? p.description, version: record?.version ?? 1 };
+  });
+}
+export async function personDtos(c: Context, rows?: Person[]) {
+  const selected = rows ?? await db.select().from(people).where(personFilter(c)).orderBy(asc(people.name));
+  if (!selected.length) return [];
+  const ids = selected.map((p) => p.id);
+  const [es, ms, cs] = await Promise.all([
+    db.select().from(enrollments).where(and(eq(enrollments.scope, c.scope), inArray(enrollments.participantId, ids))).orderBy(desc(enrollments.createdAt)),
+    db.select().from(meetings).where(and(eq(meetings.scope, c.scope), inArray(meetings.participantId, ids))),
+    db.select().from(contacts).where(and(eq(contacts.scope, c.scope), inArray(contacts.participantId, ids))).orderBy(desc(contacts.createdAt)),
+  ]);
+  const day = businessDate();
+  return selected.map((p) => {
+    const e = es.find((e) => e.participantId === p.id && e.ecosystemStart <= day && e.ecosystemEnd >= day);
+    const lastContact = cs.find((r) => r.participantId === p.id && (r.type === "completed_call" || r.type === "message"));
+    const { scope, ownerId, ...rest } = p;
+    return {
+      ...rest,
+      // An operational collaborator doesn't automatically gain mentoring context.
+      ...(c.role === "operational" ? { goal: "", pointA: "", pointB: "" } : {}),
+      createdAt: p.createdAt.toISOString(),
+      status: e ? "active" : p.status === "pending" ? "pending" : "ended",
+      initials: p.name.trim().split(/\s+/).slice(0, 2).map((s) => s[0]).join("").toUpperCase(),
+      confirmedProductId: e?.productId ?? null,
+      ecosystemStart: e?.ecosystemStart ?? null, ecosystemEnd: e?.ecosystemEnd ?? null,
+      sessionsTotal: e?.sessionsTotal ?? 0,
+      sessionsDone: e ? ms.filter((m) => m.enrollmentId === e.id && m.type === "individual" && m.status === "completed").length : 0,
+      lastContact: lastContact?.createdAt.toISOString() ?? null,
+    };
+  });
+}
+export async function enrollmentDtos(c: Context, participantId: string, tx: typeof db | Tx = db) {
+  const rows = await tx.select().from(enrollments).where(and(eq(enrollments.scope, c.scope), eq(enrollments.participantId, participantId))).orderBy(desc(enrollments.createdAt));
+  const ms = await tx.select().from(meetings).where(and(eq(meetings.scope, c.scope), eq(meetings.participantId, participantId)));
+  return rows.map(({ scope, snapshot, reason, requestId, authorId, ...e }) => ({ ...e, createdAt: e.createdAt.toISOString(), sessionsDone: ms.filter((m) => m.enrollmentId === e.id && m.type === "individual" && m.status === "completed").length }));
+}
+export async function listTasksFor(c: Context) {
+  const ids = await visiblePersonIds(c);
+  const rows = await db.select({ task: tasks, participantName: people.name }).from(tasks)
+    .leftJoin(people, eq(tasks.participantId, people.id))
+    .where(and(sharedFilter(c, ids, tasks), eq(tasks.archived, false))).orderBy(asc(tasks.createdAt));
+  return rows.map(({ task: { scope, ownerId, archived, triggerKey, ...t }, participantName }) => ({ ...t, participantName, createdAt: t.createdAt.toISOString() }));
+}
+export async function mustTask(c: Context, taskId: string) {
+  const ids = await visiblePersonIds(c);
+  const [row] = await db.select().from(tasks).where(and(sharedFilter(c, ids, tasks), eq(tasks.id, taskId), eq(tasks.archived, false)));
+  if (!row) throw new HttpError(404, "Tarefa não encontrada ou sem acesso.");
+  return row;
+}
+export async function listMeetingsFor(c: Context) {
+  const rows = await db.select({ meeting: meetings, participantName: people.name }).from(meetings).innerJoin(people, eq(meetings.participantId, people.id))
+    .where(and(eq(meetings.scope, c.scope), personFilter(c))).orderBy(asc(meetings.startsAt));
+  return rows.map(({ meeting: { scope, requestId, ...m }, participantName }) => ({ ...m, participantName, startsAt: m.startsAt.toISOString() }));
+}
+export async function listActivityFor(c: Context, participantId?: string) {
+  const ids = await visiblePersonIds(c);
+  const rows = await db.select().from(activity).where(and(sharedFilter(c, ids, activity), participantId ? eq(activity.participantId, participantId) : undefined)).orderBy(desc(activity.createdAt)).limit(60);
+  return rows.map(({ scope, ownerId, visibility, previous, ...a }) => ({ ...a, createdAt: a.createdAt.toISOString() }));
+}
+export async function audit(tx: typeof db | Tx, c: Context, data: { title: string; kind: string; description?: string; participantId?: string | null; visibility?: string; previous?: unknown }) {
+  await tx.insert(activity).values({ id: id(), scope: c.scope, ownerId: c.userId, author: c.name, participantId: data.participantId ?? null, title: data.title, kind: data.kind, description: data.description ?? "", visibility: data.visibility ?? "team", previous: data.previous });
+}
+export async function meetingRowDto(c: Context, rowId: string) {
+  const rows = await listMeetingsFor(c);
+  const row = rows.find((r) => r.id === rowId);
+  if (!row) throw new HttpError(404, "Encontro não encontrado ou sem acesso.");
+  return row;
+}
