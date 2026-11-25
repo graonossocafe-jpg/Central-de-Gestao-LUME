@@ -276,6 +276,79 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Task" }
+  /lume/tasks/{id}/details:
+    get:
+      operationId: getTaskDetails
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "200":
+          description: Comentários e checklist autorizados da tarefa
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TaskDetails" }
+  /lume/tasks/{id}/comments:
+    post:
+      operationId: createTaskComment
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TaskCommentInput" }
+      responses:
+        "201":
+          description: Comentário com autor e horário do servidor
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TaskComment" }
+  /lume/tasks/{id}/checklist-items:
+    post:
+      operationId: createTaskChecklistItem
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TaskChecklistItemInput" }
+      responses:
+        "201":
+          description: Etapa ou microtarefa criada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TaskChecklistItem" }
+  /lume/tasks/{id}/checklist-items/{itemId}:
+    patch:
+      operationId: updateTaskChecklistItem
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TaskChecklistItemUpdate" }
+      responses:
+        "200":
+          description: Etapa ou microtarefa atualizada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TaskChecklistItem" }
+    delete:
+      operationId: deleteTaskChecklistItem
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TaskChecklistItemRemoval" }
+      responses:
+        "204":
+          description: Item e seus descendentes removidos
   /lume/meetings:
     get:
       operationId: listMeetings
@@ -565,6 +638,68 @@ components:
         origin: { type: string }
         version: { type: integer }
         createdAt: { type: string }
+    TaskDetails:
+      type: object
+      required: [comments, checklistItems]
+      properties:
+        comments:
+          type: array
+          items: { $ref: "#/components/schemas/TaskComment" }
+        checklistItems:
+          type: array
+          items: { $ref: "#/components/schemas/TaskChecklistItem" }
+    TaskComment:
+      type: object
+      required: [id, taskId, authorName, body, createdAt]
+      properties:
+        id: { type: string }
+        taskId: { type: string }
+        authorName: { type: string }
+        body: { type: string }
+        createdAt: { type: string }
+    TaskCommentInput:
+      type: object
+      required: [body, requestId]
+      properties:
+        body: { type: string, minLength: 1, maxLength: 5000 }
+        requestId: { type: string, minLength: 1, maxLength: 100 }
+    TaskChecklistItem:
+      type: object
+      required: [id, taskId, parentId, kind, title, completed, durationMinutes, scheduledDate, position, version]
+      properties:
+        id: { type: string }
+        taskId: { type: string }
+        parentId: { type: [string, "null"] }
+        kind: { type: string, enum: [checklist, item] }
+        title: { type: string }
+        completed: { type: boolean }
+        durationMinutes: { type: [integer, "null"] }
+        scheduledDate: { type: [string, "null"] }
+        position: { type: integer }
+        version: { type: integer }
+    TaskChecklistItemInput:
+      type: object
+      required: [title, kind]
+      properties:
+        parentId: { type: [string, "null"] }
+        kind: { type: string, enum: [checklist, item] }
+        title: { type: string, minLength: 1, maxLength: 250 }
+        durationMinutes: { type: [integer, "null"], minimum: 1, maximum: 525600 }
+        scheduledDate: { type: [string, "null"], pattern: '^\d{4}-\d{2}-\d{2}$' }
+    TaskChecklistItemRemoval:
+      type: object
+      required: [version]
+      properties:
+        version: { type: integer, minimum: 1 }
+    TaskChecklistItemUpdate:
+      type: object
+      required: [version]
+      properties:
+        version: { type: integer, minimum: 1 }
+        title: { type: string, minLength: 1, maxLength: 250 }
+        completed: { type: boolean }
+        durationMinutes: { type: [integer, "null"], minimum: 1, maximum: 525600 }
+        scheduledDate: { type: [string, "null"], pattern: '^\d{4}-\d{2}-\d{2}$' }
     BoardRoomWorkspace:
       type: object
       required: [roomCount, rooms]

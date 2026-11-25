@@ -16,8 +16,8 @@ export function personFilter(c: Context): SQL {
   if (c.role === "mentor" && c.assignedIds.length) return and(base, inArray(people.id, c.assignedIds))!;
   return sql`false`;
 }
-export function visiblePersonIds(c: Context): Promise<string[]> {
-  return db.select({ id: people.id }).from(people).where(personFilter(c)).then((rows) => rows.map((r) => r.id));
+export function visiblePersonIds(c: Context, query: typeof db | Tx = db): Promise<string[]> {
+  return query.select({ id: people.id }).from(people).where(personFilter(c)).then((rows) => rows.map((r) => r.id));
 }
 function sharedFilter(c: Context, ids: string[], table: typeof tasks | typeof activity) {
   const own = eq(table.ownerId, c.userId);
@@ -79,9 +79,9 @@ export async function listTasksFor(c: Context) {
     .where(and(sharedFilter(c, ids, tasks), eq(tasks.archived, false))).orderBy(asc(tasks.createdAt));
   return rows.map(({ task: { scope, ownerId, archived, triggerKey, ...t }, participantName }) => ({ ...t, participantName, createdAt: t.createdAt.toISOString() }));
 }
-export async function mustTask(c: Context, taskId: string) {
-  const ids = await visiblePersonIds(c);
-  const [row] = await db.select().from(tasks).where(and(sharedFilter(c, ids, tasks), eq(tasks.id, taskId), eq(tasks.archived, false)));
+export async function mustTask(c: Context, taskId: string, query: typeof db | Tx = db) {
+  const ids = await visiblePersonIds(c, query);
+  const [row] = await query.select().from(tasks).where(and(sharedFilter(c, ids, tasks), eq(tasks.id, taskId), eq(tasks.archived, false)));
   if (!row) throw new HttpError(404, "Tarefa não encontrada ou sem acesso.");
   return row;
 }

@@ -1,1 +1,3 @@
 - [Escopo LUME](lume-scope.md) — documento mestre integral e sete entregas; não reduzir escopo nem confundir demonstração com conclusão.
+- [Colisões no gerador da API](openapi-codegen.md) — parâmetros de caminho e consulta juntos podem colidir nas exportações Zod.
+- [Criação contínua de checklists](checklist-entry.md) — Enter salva e mantém a criação aberta, com foco para o próximo e confirmação visual.

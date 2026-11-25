@@ -456,3 +456,10 @@ body::after { content:''; position: fixed; inset: 0; pointer-events: none; z-ind
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 .cl-formFieldInput::placeholder { color: hsl(30 8% 50%); opacity: 1; }
 .cl-formButtonPrimary:hover { filter: brightness(1.08); }
+
+.task-completion-control { transition: opacity 160ms ease, transform 160ms ease, background-color 160ms ease; }
+@media (hover: hover) and (pointer: fine) {
+  .task-card .task-completion-control { opacity: 0; transform: translateX(-3px); pointer-events: none; }
+  .task-card:hover .task-completion-control,
+  .task-card:focus-within .task-completion-control { opacity: 1; transform: translateX(0); pointer-events: auto; }
+}

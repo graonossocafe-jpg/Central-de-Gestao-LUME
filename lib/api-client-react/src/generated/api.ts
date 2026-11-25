@@ -58,6 +58,13 @@ import type {
   Settings,
   SettingsInput,
   Task,
+  TaskChecklistItem,
+  TaskChecklistItemInput,
+  TaskChecklistItemRemoval,
+  TaskChecklistItemUpdate,
+  TaskComment,
+  TaskCommentInput,
+  TaskDetails,
   TaskInput,
   TaskUpdate,
   Viewer
@@ -1855,6 +1862,437 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getUpdateTaskMutationOptions(options), queryClient);
+    }
+
+export const getGetTaskDetailsUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/tasks/${id}/details`
+}
+
+export const getTaskDetails = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<TaskDetails> => {
+
+  return customFetch<TaskDetails>(getGetTaskDetailsUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetTaskDetailsQueryKey = (id: string,) => {
+    return [
+    `/api/lume/tasks/${id}/details`
+    ] as const;
+    }
+
+
+export const getGetTaskDetailsQueryOptions = <TData = Awaited<ReturnType<typeof getTaskDetails>>, TError = ErrorType<unknown>>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTaskDetails>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetTaskDetailsQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getTaskDetails>>> = ({ signal }) => getTaskDetails(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getTaskDetails>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetTaskDetailsQueryResult = NonNullable<Awaited<ReturnType<typeof getTaskDetails>>>
+export type GetTaskDetailsQueryError = ErrorType<unknown>
+
+
+export function useGetTaskDetails<TData = Awaited<ReturnType<typeof getTaskDetails>>, TError = ErrorType<unknown>>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTaskDetails>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getTaskDetails>>,
+          TError,
+          Awaited<ReturnType<typeof getTaskDetails>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetTaskDetails<TData = Awaited<ReturnType<typeof getTaskDetails>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTaskDetails>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getTaskDetails>>,
+          TError,
+          Awaited<ReturnType<typeof getTaskDetails>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetTaskDetails<TData = Awaited<ReturnType<typeof getTaskDetails>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTaskDetails>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetTaskDetails<TData = Awaited<ReturnType<typeof getTaskDetails>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTaskDetails>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetTaskDetailsQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateTaskCommentUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/tasks/${id}/comments`
+}
+
+export const createTaskComment = async (id: string,
+    taskCommentInput: TaskCommentInput, options?: Parameters<typeof customFetch>[1]): Promise<TaskComment> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<TaskComment>(getCreateTaskCommentUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(taskCommentInput)
+  }
+);}
+
+
+
+
+
+export const getCreateTaskCommentMutationKey = () => ['createTaskComment'] as const;
+
+export const getCreateTaskCommentMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createTaskComment>>, TError,CreateTaskCommentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createTaskComment>>, TError,CreateTaskCommentMutationVariables, TContext> => {
+
+const mutationKey = getCreateTaskCommentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createTaskComment>>, CreateTaskCommentMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  createTaskComment(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateTaskCommentMutationResult = NonNullable<Awaited<ReturnType<typeof createTaskComment>>>
+    export type CreateTaskCommentMutationBody = BodyType<TaskCommentInput>
+    export type CreateTaskCommentMutationError = ErrorType<unknown>
+    export type CreateTaskCommentMutationVariables = {id: string;data: BodyType<TaskCommentInput>}
+
+    export const useCreateTaskComment = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createTaskComment>>, TError,CreateTaskCommentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createTaskComment>>,
+        TError,
+        CreateTaskCommentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateTaskCommentMutationOptions(options), queryClient);
+    }
+
+export const getCreateTaskChecklistItemUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/tasks/${id}/checklist-items`
+}
+
+export const createTaskChecklistItem = async (id: string,
+    taskChecklistItemInput: TaskChecklistItemInput, options?: Parameters<typeof customFetch>[1]): Promise<TaskChecklistItem> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<TaskChecklistItem>(getCreateTaskChecklistItemUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(taskChecklistItemInput)
+  }
+);}
+
+
+
+
+
+export const getCreateTaskChecklistItemMutationKey = () => ['createTaskChecklistItem'] as const;
+
+export const getCreateTaskChecklistItemMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createTaskChecklistItem>>, TError,CreateTaskChecklistItemMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createTaskChecklistItem>>, TError,CreateTaskChecklistItemMutationVariables, TContext> => {
+
+const mutationKey = getCreateTaskChecklistItemMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createTaskChecklistItem>>, CreateTaskChecklistItemMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  createTaskChecklistItem(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateTaskChecklistItemMutationResult = NonNullable<Awaited<ReturnType<typeof createTaskChecklistItem>>>
+    export type CreateTaskChecklistItemMutationBody = BodyType<TaskChecklistItemInput>
+    export type CreateTaskChecklistItemMutationError = ErrorType<unknown>
+    export type CreateTaskChecklistItemMutationVariables = {id: string;data: BodyType<TaskChecklistItemInput>}
+
+    export const useCreateTaskChecklistItem = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createTaskChecklistItem>>, TError,CreateTaskChecklistItemMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createTaskChecklistItem>>,
+        TError,
+        CreateTaskChecklistItemMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateTaskChecklistItemMutationOptions(options), queryClient);
+    }
+
+export const getUpdateTaskChecklistItemUrl = (id: string,
+    itemId: string,) => {
+
+
+
+
+  return `/api/lume/tasks/${id}/checklist-items/${itemId}`
+}
+
+export const updateTaskChecklistItem = async (id: string,
+    itemId: string,
+    taskChecklistItemUpdate: TaskChecklistItemUpdate, options?: Parameters<typeof customFetch>[1]): Promise<TaskChecklistItem> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<TaskChecklistItem>(getUpdateTaskChecklistItemUrl(id,itemId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(taskChecklistItemUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdateTaskChecklistItemMutationKey = () => ['updateTaskChecklistItem'] as const;
+
+export const getUpdateTaskChecklistItemMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateTaskChecklistItem>>, TError,UpdateTaskChecklistItemMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateTaskChecklistItem>>, TError,UpdateTaskChecklistItemMutationVariables, TContext> => {
+
+const mutationKey = getUpdateTaskChecklistItemMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateTaskChecklistItem>>, UpdateTaskChecklistItemMutationVariables> = (props) => {
+          const {id,itemId,data} = props ?? {};
+
+          return  updateTaskChecklistItem(id,itemId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateTaskChecklistItemMutationResult = NonNullable<Awaited<ReturnType<typeof updateTaskChecklistItem>>>
+    export type UpdateTaskChecklistItemMutationBody = BodyType<TaskChecklistItemUpdate>
+    export type UpdateTaskChecklistItemMutationError = ErrorType<unknown>
+    export type UpdateTaskChecklistItemMutationVariables = {id: string;itemId: string;data: BodyType<TaskChecklistItemUpdate>}
+
+    export const useUpdateTaskChecklistItem = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateTaskChecklistItem>>, TError,UpdateTaskChecklistItemMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateTaskChecklistItem>>,
+        TError,
+        UpdateTaskChecklistItemMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateTaskChecklistItemMutationOptions(options), queryClient);
+    }
+
+export const getDeleteTaskChecklistItemUrl = (id: string,
+    itemId: string,) => {
+
+
+
+
+  return `/api/lume/tasks/${id}/checklist-items/${itemId}`
+}
+
+export const deleteTaskChecklistItem = async (id: string,
+    itemId: string,
+    taskChecklistItemRemoval: TaskChecklistItemRemoval, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<void>(getDeleteTaskChecklistItemUrl(id,itemId),
+  {
+    ...options,
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(taskChecklistItemRemoval)
+  }
+);}
+
+
+
+
+
+export const getDeleteTaskChecklistItemMutationKey = () => ['deleteTaskChecklistItem'] as const;
+
+export const getDeleteTaskChecklistItemMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteTaskChecklistItem>>, TError,DeleteTaskChecklistItemMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteTaskChecklistItem>>, TError,DeleteTaskChecklistItemMutationVariables, TContext> => {
+
+const mutationKey = getDeleteTaskChecklistItemMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteTaskChecklistItem>>, DeleteTaskChecklistItemMutationVariables> = (props) => {
+          const {id,itemId,data} = props ?? {};
+
+          return  deleteTaskChecklistItem(id,itemId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteTaskChecklistItemMutationResult = NonNullable<Awaited<ReturnType<typeof deleteTaskChecklistItem>>>
+    export type DeleteTaskChecklistItemMutationBody = BodyType<TaskChecklistItemRemoval>
+    export type DeleteTaskChecklistItemMutationError = ErrorType<unknown>
+    export type DeleteTaskChecklistItemMutationVariables = {id: string;itemId: string;data: BodyType<TaskChecklistItemRemoval>}
+
+    export const useDeleteTaskChecklistItem = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteTaskChecklistItem>>, TError,DeleteTaskChecklistItemMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteTaskChecklistItem>>,
+        TError,
+        DeleteTaskChecklistItemMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteTaskChecklistItemMutationOptions(options), queryClient);
     }
 
 export const getListMeetingsUrl = () => {

@@ -798,6 +798,140 @@ export const UpdateTaskResponse = zod.object({
 })
 
 
+export const GetTaskDetailsParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const GetTaskDetailsResponse = zod.object({
+  "comments": zod.array(zod.object({
+  "id": zod.string(),
+  "taskId": zod.string(),
+  "authorName": zod.string(),
+  "body": zod.string(),
+  "createdAt": zod.string()
+})),
+  "checklistItems": zod.array(zod.object({
+  "id": zod.string(),
+  "taskId": zod.string(),
+  "parentId": zod.string().nullable(),
+  "kind": zod.enum(['checklist', 'item']),
+  "title": zod.string(),
+  "completed": zod.boolean(),
+  "durationMinutes": zod.int().nullable(),
+  "scheduledDate": zod.string().nullable(),
+  "position": zod.int(),
+  "version": zod.int()
+}))
+})
+
+
+export const CreateTaskCommentParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const createTaskCommentBodyBodyMax = 5000;
+
+export const createTaskCommentBodyRequestIdMax = 100;
+
+
+
+export const CreateTaskCommentBody = zod.object({
+  "body": zod.string().min(1).max(createTaskCommentBodyBodyMax),
+  "requestId": zod.string().min(1).max(createTaskCommentBodyRequestIdMax)
+})
+
+export const CreateTaskCommentResponse = zod.object({
+  "id": zod.string(),
+  "taskId": zod.string(),
+  "authorName": zod.string(),
+  "body": zod.string(),
+  "createdAt": zod.string()
+})
+
+
+export const CreateTaskChecklistItemParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const createTaskChecklistItemBodyTitleMax = 250;
+
+export const createTaskChecklistItemBodyDurationMinutesMax = 525600;
+
+export const createTaskChecklistItemBodyScheduledDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+
+
+export const CreateTaskChecklistItemBody = zod.object({
+  "parentId": zod.string().nullish(),
+  "kind": zod.enum(['checklist', 'item']),
+  "title": zod.string().min(1).max(createTaskChecklistItemBodyTitleMax),
+  "durationMinutes": zod.int().min(1).max(createTaskChecklistItemBodyDurationMinutesMax).nullish(),
+  "scheduledDate": zod.string().regex(createTaskChecklistItemBodyScheduledDateRegExp).nullish()
+})
+
+export const CreateTaskChecklistItemResponse = zod.object({
+  "id": zod.string(),
+  "taskId": zod.string(),
+  "parentId": zod.string().nullable(),
+  "kind": zod.enum(['checklist', 'item']),
+  "title": zod.string(),
+  "completed": zod.boolean(),
+  "durationMinutes": zod.int().nullable(),
+  "scheduledDate": zod.string().nullable(),
+  "position": zod.int(),
+  "version": zod.int()
+})
+
+
+export const UpdateTaskChecklistItemParams = zod.object({
+  "id": zod.coerce.string(),
+  "itemId": zod.coerce.string()
+})
+
+
+export const updateTaskChecklistItemBodyTitleMax = 250;
+
+export const updateTaskChecklistItemBodyDurationMinutesMax = 525600;
+
+export const updateTaskChecklistItemBodyScheduledDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+
+
+export const UpdateTaskChecklistItemBody = zod.object({
+  "version": zod.int().min(1),
+  "title": zod.string().min(1).max(updateTaskChecklistItemBodyTitleMax).optional(),
+  "completed": zod.boolean().optional(),
+  "durationMinutes": zod.int().min(1).max(updateTaskChecklistItemBodyDurationMinutesMax).nullish(),
+  "scheduledDate": zod.string().regex(updateTaskChecklistItemBodyScheduledDateRegExp).nullish()
+})
+
+export const UpdateTaskChecklistItemResponse = zod.object({
+  "id": zod.string(),
+  "taskId": zod.string(),
+  "parentId": zod.string().nullable(),
+  "kind": zod.enum(['checklist', 'item']),
+  "title": zod.string(),
+  "completed": zod.boolean(),
+  "durationMinutes": zod.int().nullable(),
+  "scheduledDate": zod.string().nullable(),
+  "position": zod.int(),
+  "version": zod.int()
+})
+
+
+export const DeleteTaskChecklistItemParams = zod.object({
+  "id": zod.coerce.string(),
+  "itemId": zod.coerce.string()
+})
+
+
+
+
+export const DeleteTaskChecklistItemBody = zod.object({
+  "version": zod.int().min(1)
+})
+
+export const DeleteTaskChecklistItemResponse = zod.void()
+
+
 export const ListMeetingsResponseItem = zod.object({
   "id": zod.string(),
   "title": zod.string(),

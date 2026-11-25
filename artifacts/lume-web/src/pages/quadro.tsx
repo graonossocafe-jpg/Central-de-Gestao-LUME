@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import { Archive, ArrowDown, ArrowLeft, ArrowUp, Check, Flame, Loader2, MoreHorizontal, Pencil, Plus, Search, Settings2, Sparkles } from 'lucide-react';
 import {
@@ -43,7 +43,7 @@ function TaskMenu({ task, onEdit, onArchive }: { task: Task; onEdit: () => void;
   );
 }
 
-function TaskBody({ task }: { task: Task }) {
+function TaskBody({ task, completion }: { task: Task; completion?: ReactNode }) {
   const { base } = useMode();
   const overdue = isOverdue(task.dueDate, task.status);
   return (
@@ -54,7 +54,7 @@ function TaskBody({ task }: { task: Task }) {
         <span className="text-[10.5px] text-muted-foreground">· {VISIBILITY[task.visibility] ?? task.visibility}</span>
         {overdue && <Pill tone="ember" className="ml-auto">prazo vencido</Pill>}
       </div>
-      <div className="mt-1.5 text-sm font-medium leading-snug">{task.title}</div>
+      <div className="mt-1.5 flex items-start gap-2 text-sm font-medium leading-snug">{completion}<span className="min-w-0 break-words">{task.title}</span></div>
       {task.description && <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{task.description}</p>}
       <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
         {task.dueDate && <span className={overdue ? 'text-[hsl(24_95%_66%)]' : ''}>prazo {fDate(task.dueDate, 'd MMM')}</span>}
@@ -402,24 +402,23 @@ export default function Quadro() {
                           if ((event.target as HTMLElement).closest('button,a')) { event.preventDefault(); return; }
                           setDragId(task.id);
                         }} onDragEnd={() => { dragEndedAt.current = Date.now(); setDragId(null); setOver(null); }} data-testid={`card-task-${task.id}`}
-                          className={cn('lift group rounded-xl border border-border bg-card p-3', task.status === 'done' && 'border-emerald-500/50 bg-emerald-950/40', dragId === task.id && 'opacity-50')}>
-                          <div className="mb-2 flex items-center justify-between gap-2">
-                            <button type="button" role="checkbox" aria-checked={task.status === 'done'}
-                              aria-label={task.status === 'done' ? `Tarefa concluída: ${task.title}` : `Concluir tarefa: ${task.title}`}
-                              data-testid={`button-complete-task-${task.id}`}
-                              disabled={task.status === 'done' || updateTask.isPending}
-                              onClick={(event) => { event.stopPropagation(); updateTask.mutate({ id: task.id, data: { version: task.version, status: 'done' } }, { onSuccess: () => feedback.done('Tarefa concluída', 'Movida para a sessão Feito deste quadro.'), onError: feedback.fail }); }}
-                              className={cn('grid h-7 w-7 shrink-0 place-items-center rounded-full border border-muted-foreground/70 transition hover:border-emerald-400 hover:bg-emerald-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-default', task.status === 'done' && 'border-emerald-400 bg-emerald-500/20 text-emerald-300')}>
-                              {updateTask.isPending && updateTask.variables?.id === task.id ? <Loader2 className="h-4 w-4 animate-spin" /> : task.status === 'done' ? <Check className="h-4 w-4" /> : null}
-                            </button>
-                            {task.status === 'done' && <span className="mr-auto text-[11px] font-medium text-emerald-300">Concluída</span>}
+                          className={cn('task-card lift group relative rounded-xl border border-border bg-card p-3', task.status === 'done' && 'border-emerald-500/50 bg-emerald-950/40', dragId === task.id && 'opacity-50')}>
+                          <div className="float-right -mr-1 -mt-1 ml-2">
                             <SectionTaskMenu task={task} sections={activeBoard.sections} onEdit={() => setEditing(task)} onArchive={() => setArchiving(task)} />
                           </div>
+                          {task.status === 'done' && <span className="mb-2 block text-[11px] font-medium text-emerald-300">Concluída</span>}
                           <div role="button" tabIndex={0} aria-label={`Ver detalhes de ${task.title}`} data-testid={`button-task-details-${task.id}`}
                             className="cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
                             onClick={(event) => { if (!(event.target as HTMLElement).closest('a,button') && Date.now() - dragEndedAt.current > 250) setDetailId(task.id); }}
                             onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); setDetailId(task.id); } }}>
-                            <TaskBody task={task} />
+                            <TaskBody task={task} completion={<button type="button" role="checkbox" aria-checked={task.status === 'done'}
+                              aria-label={task.status === 'done' ? `Tarefa concluída: ${task.title}` : `Concluir tarefa: ${task.title}`}
+                              data-testid={`button-complete-task-${task.id}`}
+                              disabled={task.status === 'done' || updateTask.isPending}
+                              onClick={(event) => { event.stopPropagation(); updateTask.mutate({ id: task.id, data: { version: task.version, status: 'done' } }, { onSuccess: () => feedback.done('Tarefa concluída', 'Movida para a sessão Feito deste quadro.'), onError: feedback.fail }); }}
+                              className={cn('task-completion-control -mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full border border-amber/70 text-amber hover:border-emerald-400 hover:bg-emerald-500/20 hover:text-emerald-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-default', task.status === 'done' && 'border-emerald-400 bg-emerald-500/20 text-emerald-300')}>
+                              {updateTask.isPending && updateTask.variables?.id === task.id ? <Loader2 className="h-4 w-4 animate-spin" /> : task.status === 'done' ? <Check className="h-4 w-4" /> : null}
+                            </button>} />
                           </div>
                         </article>
                       ))}

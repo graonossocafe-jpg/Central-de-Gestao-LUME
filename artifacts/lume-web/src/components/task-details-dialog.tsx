@@ -2,6 +2,7 @@ import type { Task } from '@workspace/api-client-react';
 import { Pencil } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { TaskDetailsPanel } from '@/components/task-details/details-panel';
 import { PRIORITY, TASK_STATUS, VISIBILITY, fDate } from '@/lib/lume';
 
 export function TaskDetailsDialog({ task, boardName, sectionName, onClose, onEdit }: {
@@ -39,6 +40,7 @@ export function TaskDetailsDialog({ task, boardName, sectionName, onClose, onEdi
               <div key={label} className="min-w-0"><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 break-words">{value}</dd></div>
             ))}
           </dl>
+          <TaskDetailsPanel key={task.id} taskId={task.id} />
         </>}
         <DialogFooter className="gap-2">
           <Button data-testid="button-close-task-details" variant="ghost" onClick={onClose}>Fechar</Button>

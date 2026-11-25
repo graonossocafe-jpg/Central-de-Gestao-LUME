@@ -18,6 +18,7 @@ import {
   lumeProducts,
   lumeSettings,
   lumeTasks,
+  lumeTaskChecklistItems,
 } from "@workspace/db";
 import type { Context, Role } from "../lib/lume-context";
 import { HttpError, requireRole } from "../lib/lume-context";
@@ -277,4 +278,72 @@ test("board API preserves task placement and enforces room, board, and section c
   assert.equal(savedRoom.boards[0].sections.length, 10);
   assert.equal(finalRooms.roomCount, 4);
   assert.equal(savedRoom.visibility, "private");
+});
+
+test("task comments and nested checklists persist safely within task access", async () => {
+  const workspace = expectStatus(await api("/lume/board-rooms"), 200, "get workspace for details");
+  const board = workspace.rooms.find((room: any) => room.isDefault).boards.find((entry: any) => entry.isDefault);
+  const task = expectStatus(await api("/lume/tasks", "POST", { title: "Details regression", boardId: board.id, visibility: "private" }), 201, "create details task");
+  const path = `/lume/tasks/${task.id}`;
+  assert.deepEqual(expectStatus(await api(`${path}/details`), 200, "empty details"), { comments: [], checklistItems: [] });
+  const requestId = randomUUID();
+  const comment = expectStatus(await api(`${path}/comments`, "POST", { body: "  Primeiro combinado\nSegunda linha  ", requestId, authorName: "Forged name", createdAt: "2000-01-01" }), 201, "comment");
+  assert.equal(comment.authorName, "Gean");
+  assert.equal(comment.body, "Primeiro combinado\nSegunda linha");
+  assert.ok(Math.abs(Date.now() - Date.parse(comment.createdAt)) < 10000);
+  const repeated = expectStatus(await api(`${path}/comments`, "POST", { body: comment.body, requestId }), 201, "retry comment");
+  assert.equal(repeated.id, comment.id);
+  expectStatus(await api(`${path}/comments`, "POST", { body: "Changed payload", requestId }), 409, "reject reused comment key");
+  expectStatus(await api(`${path}/comments`, "POST", { body: " ", requestId: randomUUID() }), 400, "reject empty comment");
+
+  const root = expectStatus(await api(`${path}/checklist-items`, "POST", { title: "Preparação", kind: "checklist" }), 201, "create root checklist");
+  const child = expectStatus(await api(`${path}/checklist-items`, "POST", { title: "Etapa interna", parentId: root.id, kind: "checklist" }), 201, "nested checklist");
+  const leaf = expectStatus(await api(`${path}/checklist-items`, "POST", { title: "Microtarefa", parentId: child.id, kind: "item", durationMinutes: 90, scheduledDate: "2026-12-04" }), 201, "timed microtask");
+  expectStatus(await api(`${path}/checklist-items/${root.id}`, "DELETE", { version: root.version }), 409, "unseen descendants prevent branch deletion");
+  expectStatus(await api(`${path}/checklist-items/${leaf.id}`, "PATCH", { version: leaf.version, scheduledDate: "2026-02-30" }), 400, "reject impossible date");
+  expectStatus(await api(`${path}/checklist-items/${leaf.id}`, "PATCH", { version: leaf.version, durationMinutes: -1 }), 400, "reject negative duration");
+  const completed = expectStatus(await api(`${path}/checklist-items/${leaf.id}`, "PATCH", { version: leaf.version, completed: true }), 200, "complete microtask");
+  expectStatus(await api(`${path}/checklist-items/${leaf.id}`, "PATCH", { version: leaf.version, title: "Stale edit" }), 409, "reject stale update");
+  assert.equal(completed.completed, true);
+  assert.equal(completed.scheduledDate, "2026-12-04");
+  const edited = expectStatus(await api(`${path}/checklist-items/${leaf.id}`, "PATCH", { version: completed.version, title: "Revisada", durationMinutes: null, scheduledDate: null }), 200, "clear timing");
+  assert.equal(edited.durationMinutes, null);
+  assert.equal(edited.scheduledDate, null);
+
+  const otherTask = expectStatus(await api("/lume/tasks", "POST", { title: "Another task", boardId: board.id, visibility: "private" }), 201, "another task");
+  expectStatus(await api(`/lume/tasks/${otherTask.id}/checklist-items`, "POST", { title: "Wrong parent", parentId: root.id, kind: "item" }), 400, "reject cross-task parent");
+  expectStatus(await api(`/lume/tasks/${otherTask.id}/checklist-items/${leaf.id}`, "PATCH", { version: edited.version, completed: false }), 404, "reject cross-task editing");
+
+  let parentId = child.id;
+  for (let depth = 3; depth <= 8; depth++) {
+    parentId = expectStatus(await api(`${path}/checklist-items`, "POST", { title: `Depth ${depth}`, parentId, kind: "checklist" }), 201, `nest level ${depth}`).id;
+  }
+  expectStatus(await api(`${path}/checklist-items`, "POST", { title: "Too deep", parentId, kind: "item" }), 409, "enforce depth");
+  let details = expectStatus(await api(`${path}/details`), 200, "reload details");
+  assert.equal(details.comments.length, 1);
+  assert.equal(details.checklistItems.find((entry: any) => entry.id === leaf.id).title, "Revisada");
+  const currentRoot = details.checklistItems.find((entry: any) => entry.id === root.id);
+  expectStatus(await api(`${path}/checklist-items/${root.id}`, "DELETE", { version: currentRoot.version }), 204, "remove confirmed branch");
+  assert.equal(expectStatus(await api(`${path}/details`), 200, "branch removed").checklistItems.length, 0);
+
+  await db.insert(lumeTaskChecklistItems).values(Array.from({ length: 200 }, (_, position) => ({
+    id: randomUUID(), scope: demoScope!, taskId: task.id, title: `Capacity ${position}`, kind: "checklist", position,
+  })));
+  expectStatus(await api(`${path}/checklist-items`, "POST", { title: "Too many", kind: "checklist" }), 409, "enforce node cap");
+
+  // Same authenticated context and scope, but another user's private room.
+  const privateRoom = workspace.rooms.find((room: any) => !room.isDefault && room.visibility === "private");
+  assert.ok(privateRoom);
+  const hiddenTaskId = randomUUID();
+  await db.insert(lumeTasks).values({ id: hiddenTaskId, scope: demoScope!, ownerId: `demo-user:${demoScope!.slice(5)}`, boardId: privateRoom.boards[0].id, title: "Hidden room task", visibility: "team" });
+  const [originalRoom] = await db.select().from(lumeBoardRooms).where(eq(lumeBoardRooms.id, privateRoom.id));
+  await db.update(lumeBoardRooms).set({ ownerId: "another-user" }).where(eq(lumeBoardRooms.id, privateRoom.id));
+  try {
+    expectStatus(await api(`/lume/tasks/${hiddenTaskId}/details`), 404, "room privacy applies to details");
+    expectStatus(await api(`/lume/tasks/${hiddenTaskId}/comments`, "POST", { body: "No access", requestId: randomUUID() }), 404, "room privacy applies to comments");
+  } finally {
+    await db.update(lumeBoardRooms).set({ ownerId: originalRoom!.ownerId }).where(eq(lumeBoardRooms.id, privateRoom.id));
+  }
+  await api(path, "PATCH", { version: task.version, archived: true });
+  expectStatus(await api(`${path}/details`), 404, "archived details hidden");
 });

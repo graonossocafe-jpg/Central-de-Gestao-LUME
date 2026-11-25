@@ -392,6 +392,113 @@ export interface TaskUpdate {
   archived?: boolean;
 }
 
+export interface TaskComment {
+  id: string;
+  taskId: string;
+  authorName: string;
+  body: string;
+  createdAt: string;
+}
+
+export type TaskChecklistItemKind = typeof TaskChecklistItemKind[keyof typeof TaskChecklistItemKind];
+
+
+export const TaskChecklistItemKind = {
+  checklist: 'checklist',
+  item: 'item',
+} as const;
+
+export interface TaskChecklistItem {
+  id: string;
+  taskId: string;
+  /** @nullable */
+  parentId: string | null;
+  kind: TaskChecklistItemKind;
+  title: string;
+  completed: boolean;
+  /** @nullable */
+  durationMinutes: number | null;
+  /** @nullable */
+  scheduledDate: string | null;
+  position: number;
+  version: number;
+}
+
+export interface TaskDetails {
+  comments: TaskComment[];
+  checklistItems: TaskChecklistItem[];
+}
+
+export interface TaskCommentInput {
+  /**
+     * @minLength 1
+     * @maxLength 5000
+     */
+  body: string;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  requestId: string;
+}
+
+export type TaskChecklistItemInputKind = typeof TaskChecklistItemInputKind[keyof typeof TaskChecklistItemInputKind];
+
+
+export const TaskChecklistItemInputKind = {
+  checklist: 'checklist',
+  item: 'item',
+} as const;
+
+export interface TaskChecklistItemInput {
+  /** @nullable */
+  parentId?: string | null;
+  kind: TaskChecklistItemInputKind;
+  /**
+     * @minLength 1
+     * @maxLength 250
+     */
+  title: string;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     * @nullable
+     */
+  durationMinutes?: number | null;
+  /**
+     * @nullable
+     * @pattern ^\d{4}-\d{2}-\d{2}$
+     */
+  scheduledDate?: string | null;
+}
+
+export interface TaskChecklistItemRemoval {
+  /** @minimum 1 */
+  version: number;
+}
+
+export interface TaskChecklistItemUpdate {
+  /** @minimum 1 */
+  version: number;
+  /**
+     * @minLength 1
+     * @maxLength 250
+     */
+  title?: string;
+  completed?: boolean;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     * @nullable
+     */
+  durationMinutes?: number | null;
+  /**
+     * @nullable
+     * @pattern ^\d{4}-\d{2}-\d{2}$
+     */
+  scheduledDate?: string | null;
+}
+
 export type BoardRoomVisibility = typeof BoardRoomVisibility[keyof typeof BoardRoomVisibility];
 
 
