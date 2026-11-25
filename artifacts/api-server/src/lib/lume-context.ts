@@ -4,6 +4,7 @@ import type { Request, Response, NextFunction } from "express";
 import { db, lumeParticipants, lumeUsers, lumeAssignments } from "@workspace/db";
 import { and, eq, isNull } from "drizzle-orm";
 import { ensureWorkspace } from "./lume-seed";
+import { grantInitialAdmin } from "./initial-admin";
 
 export type Role = "admin" | "mentor" | "professional" | "operational" | "participant";
 export type Context = { scope: string; userId: string; name: string; role: Role; demo: boolean; participantId: string | null; assignedIds: string[] };
@@ -37,7 +38,7 @@ export async function lumeContext(req: Request, res: Response, next: NextFunctio
     } else {
       const { userId } = getAuth(req);
       if (!userId) throw new HttpError(401, "Entre na sua conta para continuar.");
-      const user = await clerkClient.users.getUser(userId);
+      const user = await grantInitialAdmin(clerkClient, await clerkClient.users.getUser(userId));
       const allowed: Role[] = ["admin", "mentor", "professional", "operational", "participant"];
       const metadataRole = user.publicMetadata?.role as Role;
       const role = allowed.includes(metadataRole) ? metadataRole : "participant";

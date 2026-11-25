@@ -2,7 +2,11 @@
 
 ## Identidade inicial
 
-Nenhum administrador de produção é criado automaticamente. Vitor e Gean precisam criar e confirmar suas contas. Não há senha padrão, endpoint público de promoção ou privilégio baseado apenas no nome.
+O administrador inicial pode ser reservado pela configuração confiável `LUME_INITIAL_ADMIN_EMAIL`. A aplicação consulta o próprio Clerk do ambiente no início e na primeira requisição autenticada: concede `admin` somente à identidade cujo e-mail **principal** corresponde exatamente à configuração e está verificado pelo provedor. Se a conta não existir ou não estiver verificada, aguarda o cadastro/validação normal; não cria senhas, não envia links de acesso e não promove por nome, cabeçalho ou dado informado pelo navegador.
+
+A concessão registra `lumeInitialAdminGranted` nos metadados privados do provedor. Depois disso, reiniciar ou entrar novamente não restaura uma função revogada pelo operador. Metadados não relacionados são preservados. A configuração compartilhada foi definida a pedido do proprietário; não incluir o endereço pessoal em documentação pública ou memória do projeto.
+
+Desenvolvimento e produção têm identidades independentes. A conta existente foi promovida e conferida no desenvolvimento. Após republicar, o mesmo mecanismo roda com as credenciais da própria produção; se necessário, o proprietário deve se cadastrar/entrar e confirmar o e-mail também nesse ambiente. Não considerar a promoção de desenvolvimento como evidência de acesso já conferido em produção.
 
 Um operador confiável do workspace pode então executar, substituindo os marcadores por dados confirmados:
 
@@ -12,7 +16,7 @@ pnpm --filter @workspace/api-server provision-access --email <email-principal-co
 
 O comando altera permissões reais no provedor de identidade configurado. Ele não deve ser executado por tentativa, nem contra outra conta/ambiente. A confirmação é explícita e o comando recusa identidade ambígua ou não verificada.
 
-Funções atuais: `admin`, `mentor`, `professional`, `operational`, `participant`. Cadastro público sempre começa como participante. Múltiplos papéis simultâneos e editor visual de atribuições ainda não estão implementados.
+Funções atuais: `admin`, `mentor`, `professional`, `operational`, `participant`. Exceto pelo administrador inicial explicitamente configurado e verificado, cadastro público começa como participante. Múltiplos papéis simultâneos e editor visual de atribuições ainda não estão implementados.
 
 ### Atribuir ou revogar acompanhamento
 
@@ -51,6 +55,10 @@ A ausência do módulo clínico não autoriza guardar laudos em comentários, ca
 ## Dados e demonstração
 
 O cabeçalho de demonstração cria somente um sandbox com cookie assinado. Não muda o papel no escopo real. Cada visitante tem registros demonstrativos separados. Usuários reais começam sem os exemplos. Os clientes usam caches distintos e limpam o estado ao trocar identidade.
+
+A entrada pública agora apresenta contexto da Central LUME e o formulário de login, sem perfil, navegação nem consultas demonstrativas. URLs antigas `/demo` e descendentes voltam à entrada; não apagam os registros isolados. O formulário na raiz mantém suas etapas/callbacks e as rotas canônicas `/sign-in/*?` e `/sign-up/*?` continuam disponíveis. Após autenticar, a raiz abre `/app`; sair volta à entrada e limpa o cache autenticado. Retirar a demonstração da tela não migra seus dados para a conta real.
+
+Validação da nova entrada: tipos API/web aprovados e 16 testes de API aprovados. No navegador, uma sessão Clerk programática da identidade existente confirmou `admin` e `demo: false`, acesso a leitura administrativa e redirecionamento para `/app`. Sair voltou ao login e a API retornou 401; `/demo`, `/demo/quadro` e `/app` sem sessão voltaram à entrada. O login coube em 390×844 sem rolagem horizontal. Nomes e dados da identidade foram preservados. O fluxo real do Google e a produção não foram exercitados nessa rodada; autenticação programática não é evidência de OAuth de ponta a ponta.
 
 Não há importação real de pontos. Não importar saldo total em cada período. Histórico sem data deverá entrar apenas no perpétuo até conferência, conforme o documento mestre.
 

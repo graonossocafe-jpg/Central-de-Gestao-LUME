@@ -1,5 +1,6 @@
 import app from "./app";
 import { logger } from "./lib/logger";
+import { provisionConfiguredInitialAdmin } from "./lib/initial-admin";
 
 const rawPort = process.env["PORT"];
 
@@ -22,4 +23,7 @@ app.listen(port, (err) => {
   }
 
   logger.info({ port }, "Server listening");
+  void provisionConfiguredInitialAdmin()
+    .then(status => logger.info({ status }, "Initial administrator provisioning checked"))
+    .catch(() => logger.error("Initial administrator provisioning failed; inspect identity provider availability and configuration"));
 });

@@ -109,6 +109,7 @@ function AuthFrame({ children }: { children: ReactNode }) {
       <div className="relative text-center">
         <Flame className="mx-auto h-10 w-10" />
         <p className="font-display mt-3 text-xl">Central <span className="text-amber">LUME</span></p>
+        <p className="mx-auto mt-2 max-w-sm text-sm text-muted-foreground">Gerencie iluminados, quadros e mentorias em um só lugar. Entre com sua conta para continuar.</p>
         <p className="mt-1 text-xs text-muted-foreground">Contas novas entram como pendentes. A equipe confirma seu acesso.</p>
       </div>
       <div className="relative w-full">{children}</div>
@@ -179,14 +180,10 @@ function HomeRedirect() {
     <>
       <Show when="signed-in"><Redirect to="/app" /></Show>
       <Show when="signed-out">
-        <Area mode={{ base: '/demo', demo: true, publicHome: true }}><Dashboard /></Area>
+        <AuthFrame><SignIn routing="path" path={`${basePath}/`} signUpUrl={`${basePath}/sign-up`} forceRedirectUrl={`${basePath}/app`} /></AuthFrame>
       </Show>
     </>
   );
-}
-
-function DemoArea() {
-  return <Area mode={{ base: '/demo', demo: true }}><Pages base="/demo" /></Area>;
 }
 
 function AppArea() {
@@ -220,9 +217,11 @@ function ClerkProviderWithRoutes() {
         <Route path="/" component={HomeRedirect} />
         <Route path="/sign-in/*?" component={SignInPage} />
         <Route path="/sign-up/*?" component={SignUpPage} />
-        <Route path="/demo/*?" component={DemoArea} />
+        <Route path="/demo/*?"><Redirect to="/" replace /></Route>
         <Route path="/app/*?" component={AppArea} />
-        <Route component={NotFound} />
+        {/* Root SignIn owns its multi-step paths, including OAuth callbacks.
+            The dedicated /sign-in and /sign-up routes above remain canonical. */}
+        <Route path="/*?" component={HomeRedirect} />
       </Switch>
     </ClerkProvider>
   );
