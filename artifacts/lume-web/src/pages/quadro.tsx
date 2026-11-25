@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'wouter';
-import { Archive, ArrowDown, ArrowLeft, ArrowUp, Flame, MoreHorizontal, Pencil, Plus, Search, Settings2, Sparkles } from 'lucide-react';
+import { Archive, ArrowDown, ArrowLeft, ArrowUp, Check, Flame, Loader2, MoreHorizontal, Pencil, Plus, Search, Settings2, Sparkles } from 'lucide-react';
 import {
   useCreateBoard, useCreateBoardRoom, useCreateBoardSection, useListBoardRooms, useListTasks,
   useUpdateBoard, useUpdateBoardRoom, useUpdateBoardSection, useUpdateTask, useGetMe,
@@ -14,6 +14,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { EmptyState, ErrorState, ListSkeleton, PageHeader, Pill } from '@/components/lume-ui';
 import { TaskDialog } from '@/components/dialogs';
+import { TaskDetailsDialog } from '@/components/task-details-dialog';
 import { useMode, TASK_STATUS, TASK_ORDER, PRIORITY, VISIBILITY, fDate, isOverdue, useMutationFeedback } from '@/lib/lume';
 import { cn } from '@/lib/utils';
 
@@ -225,6 +226,8 @@ export default function Quadro() {
   const [active, setActive] = useState<{ roomId: string; boardId: string } | null>(null);
   const [editor, setEditor] = useState<StructureEditor>(null);
   const [editing, setEditing] = useState<Task | null>(null);
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const dragEndedAt = useRef(0);
   const [creating, setCreating] = useState<{ boardId?: string; section?: BoardSection } | null>(null);
   const [archiving, setArchiving] = useState<Task | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
@@ -242,6 +245,7 @@ export default function Quadro() {
     boards: room.boards.filter((board) => !roomSearch || `${room.name} ${board.name}`.toLocaleLowerCase('pt-BR').includes(roomSearch)),
   })).filter((room) => !roomSearch || room.name.toLocaleLowerCase('pt-BR').includes(roomSearch) || room.boards.length), [rooms, roomSearch]);
   const boardTasks = activeBoard ? tasks.filter((task) => task.boardId === activeBoard.id && (!roomSearch || `${task.title} ${task.description} ${task.participantName ?? ''}`.toLocaleLowerCase('pt-BR').includes(roomSearch))) : [];
+  const detailTask = tasks.find((task) => task.id === detailId) ?? null;
   const { archive } = useTaskActions();
   const canCreateTeamRoom = isManager;
   const editorKey = !editor ? 'closed' : editor.kind === 'room'
@@ -394,10 +398,29 @@ export default function Quadro() {
                     </header>
                     <div className="min-h-[90px] space-y-2">
                       {columnTasks.map((task) => (
-                        <article key={task.id} draggable onDragStart={() => setDragId(task.id)} onDragEnd={() => { setDragId(null); setOver(null); }} data-testid={`card-task-${task.id}`}
-                          className={cn('lift group rounded-xl border border-border bg-card p-3', dragId === task.id && 'opacity-50')}>
-                          <div className="float-right -mr-1 -mt-1"><SectionTaskMenu task={task} sections={activeBoard.sections} onEdit={() => setEditing(task)} onArchive={() => setArchiving(task)} /></div>
-                          <TaskBody task={task} />
+                        <article key={task.id} draggable onDragStart={(event) => {
+                          if ((event.target as HTMLElement).closest('button,a')) { event.preventDefault(); return; }
+                          setDragId(task.id);
+                        }} onDragEnd={() => { dragEndedAt.current = Date.now(); setDragId(null); setOver(null); }} data-testid={`card-task-${task.id}`}
+                          className={cn('lift group rounded-xl border border-border bg-card p-3', task.status === 'done' && 'border-emerald-500/50 bg-emerald-950/40', dragId === task.id && 'opacity-50')}>
+                          <div className="mb-2 flex items-center justify-between gap-2">
+                            <button type="button" role="checkbox" aria-checked={task.status === 'done'}
+                              aria-label={task.status === 'done' ? `Tarefa concluída: ${task.title}` : `Concluir tarefa: ${task.title}`}
+                              data-testid={`button-complete-task-${task.id}`}
+                              disabled={task.status === 'done' || updateTask.isPending}
+                              onClick={(event) => { event.stopPropagation(); updateTask.mutate({ id: task.id, data: { version: task.version, status: 'done' } }, { onSuccess: () => feedback.done('Tarefa concluída', 'Movida para a sessão Feito deste quadro.'), onError: feedback.fail }); }}
+                              className={cn('grid h-7 w-7 shrink-0 place-items-center rounded-full border border-muted-foreground/70 transition hover:border-emerald-400 hover:bg-emerald-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-default', task.status === 'done' && 'border-emerald-400 bg-emerald-500/20 text-emerald-300')}>
+                              {updateTask.isPending && updateTask.variables?.id === task.id ? <Loader2 className="h-4 w-4 animate-spin" /> : task.status === 'done' ? <Check className="h-4 w-4" /> : null}
+                            </button>
+                            {task.status === 'done' && <span className="mr-auto text-[11px] font-medium text-emerald-300">Concluída</span>}
+                            <SectionTaskMenu task={task} sections={activeBoard.sections} onEdit={() => setEditing(task)} onArchive={() => setArchiving(task)} />
+                          </div>
+                          <div role="button" tabIndex={0} aria-label={`Ver detalhes de ${task.title}`} data-testid={`button-task-details-${task.id}`}
+                            className="cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
+                            onClick={(event) => { if (!(event.target as HTMLElement).closest('a,button') && Date.now() - dragEndedAt.current > 250) setDetailId(task.id); }}
+                            onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); setDetailId(task.id); } }}>
+                            <TaskBody task={task} />
+                          </div>
                         </article>
                       ))}
                       {!columnTasks.length && <div className="rounded-xl border border-dashed border-border/80 px-3 py-5 text-center text-[11px] text-muted-foreground">Sem compromissos nesta sessão.</div>}
@@ -412,6 +435,7 @@ export default function Quadro() {
         </>
       )}
       <StructureDialog key={editorKey} editor={editor} rooms={rooms} canCreateTeamRoom={canCreateTeamRoom} onClose={() => setEditor(null)} />
+      <TaskDetailsDialog task={detailTask} boardName={activeBoard?.name} sectionName={activeBoard?.sections.find((section) => section.id === detailTask?.sectionId)?.name} onClose={() => setDetailId(null)} onEdit={(task) => { setDetailId(null); setEditing(task); }} />
       <TaskDialog open={!!creating} onOpenChange={(open) => !open && setCreating(null)} boardId={creating?.boardId} sectionId={creating?.section?.id} initialStatus={creating?.section?.status} />
       <TaskDialog open={!!editing} onOpenChange={(open) => !open && setEditing(null)} task={editing} />
       <ArchiveConfirm open={!!archiving} onOpenChange={(open) => !open && setArchiving(null)} onConfirm={() => { if (archiving) archive(archiving); setArchiving(null); }} />

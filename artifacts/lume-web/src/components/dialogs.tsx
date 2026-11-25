@@ -67,7 +67,7 @@ export function TaskDialog({ open, onOpenChange, task, participantId, boardId, s
     if (!f.title.trim()) return;
     const close = () => onOpenChange(false);
     if (task) {
-      update.mutate({ id: task.id, data: { version: task.version, title: f.title.trim(), description: f.description, status: f.status as TaskInputStatus, priority: f.priority as TaskInputPriority, dueDate: f.dueDate || null, plannedDate: f.plannedDate || null } },
+      update.mutate({ id: task.id, data: { version: task.version, title: f.title.trim(), description: f.description, ...(f.status !== task.status ? { status: f.status as TaskInputStatus } : {}), priority: f.priority as TaskInputPriority, dueDate: f.dueDate || null, plannedDate: f.plannedDate || null } },
         { onSuccess: () => { fb.done('Tarefa atualizada'); close(); }, onError: fb.fail });
     } else {
        create.mutate({ data: { title: f.title.trim(), description: f.description, status: f.status as TaskInputStatus, priority: f.priority as TaskInputPriority, dueDate: f.dueDate || null, plannedDate: f.plannedDate || null, assignee: f.assignee || undefined, area: f.area || undefined, visibility: f.visibility as TaskInputVisibility, participantId: f.participantId || null, ...(boardId ? { boardId } : {}), ...(sectionId ? { sectionId } : {}) } },
