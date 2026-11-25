@@ -436,6 +436,18 @@ export const TaskPriority = {
   high: 'high',
 } as const;
 
+export interface TaskAssignee {
+  id: string;
+  name: string;
+}
+
+export interface TaskLabel {
+  id: string;
+  name: string;
+  /** @pattern ^#[0-9A-Fa-f]{6}$ */
+  color: string;
+}
+
 export interface Task {
   id: string;
   /** @nullable */
@@ -455,6 +467,9 @@ export interface Task {
   /** @nullable */
   plannedDate: string | null;
   assignee: string;
+  assigneeIds: string[];
+  assignees: TaskAssignee[];
+  labels: TaskLabel[];
   area: string;
   visibility: string;
   origin: string;
@@ -558,6 +573,10 @@ export interface TaskInput {
   plannedDate?: string | null;
   /** @maxLength 120 */
   assignee?: string;
+  /** @maxItems 20 */
+  assigneeIds?: string[];
+  /** @maxItems 20 */
+  labelIds?: string[];
   /** @maxLength 120 */
   area?: string;
   visibility?: TaskInputVisibility;
@@ -583,6 +602,15 @@ export const TaskUpdatePriority = {
   high: 'high',
 } as const;
 
+export type TaskUpdateVisibility = typeof TaskUpdateVisibility[keyof typeof TaskUpdateVisibility];
+
+
+export const TaskUpdateVisibility = {
+  private: 'private',
+  shared: 'shared',
+  team: 'team',
+} as const;
+
 export interface TaskUpdate {
   version: number;
   boardId?: string;
@@ -596,10 +624,15 @@ export interface TaskUpdate {
   description?: string;
   status?: TaskUpdateStatus;
   priority?: TaskUpdatePriority;
+  visibility?: TaskUpdateVisibility;
   /** @nullable */
   dueDate?: string | null;
   /** @nullable */
   plannedDate?: string | null;
+  /** @maxItems 20 */
+  assigneeIds?: string[];
+  /** @maxItems 20 */
+  labelIds?: string[];
   archived?: boolean;
 }
 
@@ -770,6 +803,7 @@ export interface BoardRoom {
   position: number;
   isDefault: boolean;
   version: number;
+  canManage: boolean;
   boards: Board[];
 }
 
@@ -877,6 +911,184 @@ export interface BoardSectionUpdate {
   name?: string;
   /** @minimum 0 */
   position?: number;
+}
+
+export interface BoardMemberInput {
+  /** @minLength 1 */
+  userId: string;
+}
+
+export type BoardMemberSource = typeof BoardMemberSource[keyof typeof BoardMemberSource];
+
+
+export const BoardMemberSource = {
+  room: 'room',
+  board: 'board',
+} as const;
+
+export type BoardMemberMemberType = typeof BoardMemberMemberType[keyof typeof BoardMemberMemberType];
+
+
+export const BoardMemberMemberType = {
+  member: 'member',
+  guest: 'guest',
+} as const;
+
+export interface BoardMember {
+  userId: string;
+  name: string;
+  source: BoardMemberSource;
+  memberType: BoardMemberMemberType;
+  isOwner: boolean;
+  addedAt: string;
+}
+
+export interface BoardInvitationInput {
+  /** @maxLength 254 */
+  email: string;
+}
+
+export type BoardInvitationStatus = typeof BoardInvitationStatus[keyof typeof BoardInvitationStatus];
+
+
+export const BoardInvitationStatus = {
+  pending: 'pending',
+  accepted: 'accepted',
+  expired: 'expired',
+  revoked: 'revoked',
+} as const;
+
+export interface BoardInvitation {
+  id: string;
+  email: string;
+  status: BoardInvitationStatus;
+  expiresAt: string;
+  createdAt: string;
+}
+
+export interface BoardMemberCandidate {
+  userId: string;
+  name: string;
+}
+
+export interface BoardMembers {
+  resourceId: string;
+  canManage: boolean;
+  members: BoardMember[];
+  invitations: BoardInvitation[];
+  availableMembers: BoardMemberCandidate[];
+}
+
+export interface BoardInvitationAcceptance {
+  accepted: boolean;
+  resourceName: string;
+}
+
+export interface BoardLabel {
+  id: string;
+  boardId: string;
+  name: string;
+  /** @pattern ^#[0-9A-Fa-f]{6}$ */
+  color: string;
+  version: number;
+  createdAt: string;
+}
+
+export type BoardLabelInputColor = typeof BoardLabelInputColor[keyof typeof BoardLabelInputColor];
+
+
+export const BoardLabelInputColor = {
+  '#E8641E': '#E8641E',
+  '#F4A261': '#F4A261',
+  '#F2C14E': '#F2C14E',
+  '#E76F51': '#E76F51',
+  '#D1495B': '#D1495B',
+  '#9B5DE5': '#9B5DE5',
+  '#5A67D8': '#5A67D8',
+  '#2A9D8F': '#2A9D8F',
+  '#4D908E': '#4D908E',
+  '#6B7280': '#6B7280',
+} as const;
+
+export interface BoardLabelInput {
+  /**
+     * @minLength 1
+     * @maxLength 40
+     */
+  name: string;
+  color: BoardLabelInputColor;
+}
+
+export type BoardLabelUpdateColor = typeof BoardLabelUpdateColor[keyof typeof BoardLabelUpdateColor];
+
+
+export const BoardLabelUpdateColor = {
+  '#E8641E': '#E8641E',
+  '#F4A261': '#F4A261',
+  '#F2C14E': '#F2C14E',
+  '#E76F51': '#E76F51',
+  '#D1495B': '#D1495B',
+  '#9B5DE5': '#9B5DE5',
+  '#5A67D8': '#5A67D8',
+  '#2A9D8F': '#2A9D8F',
+  '#4D908E': '#4D908E',
+  '#6B7280': '#6B7280',
+} as const;
+
+export interface BoardLabelUpdate {
+  /** @minimum 1 */
+  version: number;
+  /**
+     * @minLength 1
+     * @maxLength 40
+     */
+  name?: string;
+  color?: BoardLabelUpdateColor;
+}
+
+export type TaskAttachmentInputContentType = typeof TaskAttachmentInputContentType[keyof typeof TaskAttachmentInputContentType];
+
+
+export const TaskAttachmentInputContentType = {
+  'image/png': 'image/png',
+  'image/jpeg': 'image/jpeg',
+  'image/webp': 'image/webp',
+  'application/pdf': 'application/pdf',
+  'text/plain': 'text/plain',
+  'text/csv': 'text/csv',
+  'application/vndopenxmlformats-officedocumentwordprocessingmldocument': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vndopenxmlformats-officedocumentspreadsheetmlsheet': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vndopenxmlformats-officedocumentpresentationmlpresentation': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+} as const;
+
+export interface TaskAttachmentInput {
+  /**
+     * @minLength 1
+     * @maxLength 240
+     */
+  name: string;
+  /**
+     * @minimum 1
+     * @maximum 20971520
+     */
+  size: number;
+  contentType: TaskAttachmentInputContentType;
+}
+
+export interface TaskAttachmentUpload {
+  id: string;
+  uploadUrl: string;
+}
+
+export interface TaskAttachment {
+  id: string;
+  taskId: string;
+  name: string;
+  size: number;
+  contentType: string;
+  createdAt: string;
+  downloadUrl: string;
+  canDelete: boolean;
 }
 
 export type MeetingInputType = typeof MeetingInputType[keyof typeof MeetingInputType];

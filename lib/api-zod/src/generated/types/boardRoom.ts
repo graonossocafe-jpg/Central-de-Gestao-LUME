@@ -15,5 +15,6 @@ export interface BoardRoom {
   position: number;
   isDefault: boolean;
   version: number;
+  canManage: boolean;
   boards: Board[];
 }

@@ -1,14 +1,26 @@
 import { randomUUID } from "node:crypto";
 import { getAuth, clerkClient } from "@clerk/express";
 import type { Request, Response, NextFunction } from "express";
-import { db, lumeParticipants, lumeUsers, lumeAssignments } from "@workspace/db";
-import { and, eq, isNull } from "drizzle-orm";
+import { db, lumeBoardGuestUsers, lumeBoardInvitations, lumeBoardMemberships, lumeParticipants, lumeUsers, lumeAssignments } from "@workspace/db";
+import { and, eq, gt, isNull } from "drizzle-orm";
 import { ensureWorkspace } from "./lume-seed";
 import { grantInitialAdmin } from "./initial-admin";
 import { INITIAL_ADMIN_MARKER, LUME_ROLES, type LumeRole, type RoleClient } from "./lume-role-writes";
 
 export type Role = LumeRole;
-export type Context = { scope: string; userId: string; name: string; role: Role; demo: boolean; participantId: string | null; assignedIds: string[] };
+export type Context = {
+  scope: string;
+  userId: string;
+  name: string;
+  role: Role;
+  demo: boolean;
+  participantId: string | null;
+  assignedIds: string[];
+  email?: string;
+  boardRoomIds?: string[];
+  boardIds?: string[];
+  boardGuest?: boolean;
+};
 
 export class HttpError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -56,15 +68,31 @@ export async function lumeContext(req: Request, res: Response, next: NextFunctio
       }
       const scope = `demo:${id}`;
       await ensureWorkspace(scope, true);
-      res.locals.lume = { scope, userId: `demo-user:${id}`, name: "Gean", role: "admin", demo: true, participantId: null, assignedIds: [] } satisfies Context;
+      res.locals.lume = { scope, userId: `demo-user:${id}`, name: "Gean", role: "admin", demo: true, participantId: null, assignedIds: [], boardRoomIds: [], boardIds: [], boardGuest: false } satisfies Context;
     } else {
       const { userId } = getAuth(req);
       if (!userId) throw new HttpError(401, "Entre na sua conta para continuar.");
       const { role, name, email } = await resolveLumeIdentity(userId);
       await ensureWorkspace("live", false);
       await db.insert(lumeUsers).values({ id: userId, name }).onConflictDoUpdate({ target: lumeUsers.id, set: { name } });
+      const [pendingInvitation] = await db.select({ id: lumeBoardInvitations.id }).from(lumeBoardInvitations).where(and(
+        eq(lumeBoardInvitations.scope, "live"),
+        eq(lumeBoardInvitations.email, email),
+        isNull(lumeBoardInvitations.acceptedAt),
+        isNull(lumeBoardInvitations.revokedAt),
+        gt(lumeBoardInvitations.expiresAt, new Date()),
+      )).limit(1);
+      const memberships = await db.select().from(lumeBoardMemberships).where(and(
+        eq(lumeBoardMemberships.scope, "live"),
+        eq(lumeBoardMemberships.userId, userId),
+      ));
+      const [guestUser] = await db.select({ id: lumeBoardGuestUsers.id }).from(lumeBoardGuestUsers).where(and(
+        eq(lumeBoardGuestUsers.scope, "live"),
+        eq(lumeBoardGuestUsers.userId, userId),
+      )).limit(1);
       let [person] = await db.select().from(lumeParticipants).where(and(eq(lumeParticipants.scope, "live"), eq(lumeParticipants.ownerId, userId)));
-      if (!person && role === "participant") {
+      const boardGuest = !person && (Boolean(guestUser || pendingInvitation) || memberships.some((membership) => membership.memberType === "guest"));
+      if (!person && role === "participant" && !boardGuest) {
         // No email-only auto-link to an existing manually created or imported profile.
         // Account ownership and a historical participant require explicit review.
         const [existing] = await db.select().from(lumeParticipants).where(and(eq(lumeParticipants.scope, "live"), eq(lumeParticipants.email, email)));
@@ -73,7 +101,13 @@ export async function lumeContext(req: Request, res: Response, next: NextFunctio
         if (!person) [person] = await db.select().from(lumeParticipants).where(and(eq(lumeParticipants.scope, "live"), eq(lumeParticipants.ownerId, userId)));
       }
       const assignments = await db.select().from(lumeAssignments).where(and(eq(lumeAssignments.scope, "live"), eq(lumeAssignments.userId, userId), isNull(lumeAssignments.revokedAt)));
-      res.locals.lume = { scope: "live", userId, name, role, demo: false, participantId: person?.id ?? null, assignedIds: assignments.filter((a) => a.kind === "mentor").map((a) => a.participantId) } satisfies Context;
+      res.locals.lume = {
+        scope: "live", userId, name, email, role, demo: false, participantId: person?.id ?? null,
+        assignedIds: assignments.filter((a) => a.kind === "mentor").map((a) => a.participantId),
+        boardRoomIds: memberships.flatMap((membership) => membership.roomId ? [membership.roomId] : []),
+        boardIds: memberships.flatMap((membership) => membership.boardId ? [membership.boardId] : []),
+        boardGuest,
+      } satisfies Context;
     }
     next();
   } catch (error) { next(error); }

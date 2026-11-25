@@ -1,6 +1,6 @@
 import { Router } from "express";
-import { and, eq, sql } from "drizzle-orm";
-import { db, lumeTasks as tasks, lumeMeetings as meetings, lumeEnrollments as enrollments } from "@workspace/db";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { db, lumeTasks as tasks, lumeMeetings as meetings, lumeEnrollments as enrollments, lumeTaskAssignees as taskAssignees, lumeTaskLabels as taskLabels, lumeBoardLabels as boardLabels, lumeUsers as users } from "@workspace/db";
 import * as V from "@workspace/api-zod";
 import { context, HttpError, requireRole } from "../lib/lume-context";
 import { id, audit, mustPerson, mustTask, listTasksFor, listMeetingsFor, meetingRowDto } from "../lib/lume-data";
@@ -8,7 +8,37 @@ import { resolveTaskPlacement } from "./lume-boards";
 import { writeMentorComment } from "../lib/lume-followup";
 import { requireIndividualCredit } from "../lib/lume-mentoring";
 import { syncCircleSessionSchedulingTasks } from "../lib/lume-scheduling-tasks";
+import { getBoardCollaboration, validateBoardPeople } from "../lib/lume-collaboration-access";
 const router = Router();
+
+async function replaceTaskRelations(
+  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+  c: ReturnType<typeof context>,
+  taskId: string,
+  boardId: string,
+  assigneeIds?: string[],
+  labelIds?: string[],
+) {
+  if (assigneeIds !== undefined) {
+    const validIds = await validateBoardPeople(c, boardId, assigneeIds, tx);
+    await tx.delete(taskAssignees).where(and(eq(taskAssignees.scope, c.scope), eq(taskAssignees.taskId, taskId)));
+    if (validIds.length) await tx.insert(taskAssignees).values(validIds.map((userId) => ({
+      id: id(), scope: c.scope, taskId, userId, assignedBy: c.userId,
+    })));
+  }
+  if (labelIds !== undefined) {
+    const uniqueIds = [...new Set(labelIds)];
+    if (uniqueIds.length > 20 || uniqueIds.length !== labelIds.length) throw new HttpError(400, "Escolha até 20 etiquetas, sem repetir.");
+    const validLabels = uniqueIds.length ? await tx.select({ id: boardLabels.id }).from(boardLabels).where(and(
+      eq(boardLabels.scope, c.scope), eq(boardLabels.boardId, boardId), inArray(boardLabels.id, uniqueIds),
+    )) : [];
+    if (validLabels.length !== uniqueIds.length) throw new HttpError(400, "Use somente etiquetas deste quadro.");
+    await tx.delete(taskLabels).where(and(eq(taskLabels.scope, c.scope), eq(taskLabels.taskId, taskId)));
+    if (uniqueIds.length) await tx.insert(taskLabels).values(uniqueIds.map((labelId) => ({
+      id: id(), scope: c.scope, taskId, labelId,
+    })));
+  }
+}
 
 router.get("/tasks", async (req, res) => {
   const c = context(res); const query = V.ListTasksQueryParams.parse(req.query);
@@ -20,13 +50,18 @@ router.get("/tasks", async (req, res) => {
   res.json(V.ListTasksResponse.parse(rows));
 });
 router.post("/tasks", async (req, res) => {
-  const c = context(res); requireRole(c, "admin", "mentor", "operational", "participant");
+  const c = context(res); requireRole(c, "admin", "mentor", "professional", "operational", "participant");
   const parsed = V.CreateTaskBody.parse(req.body);
-  const data = { ...parsed, dueDate: parsed.dueDate?.toISOString().slice(0, 10) ?? null, plannedDate: parsed.plannedDate?.toISOString().slice(0, 10) ?? null };
+  const { assigneeIds, labelIds, ...input } = parsed;
+  const data = { ...input, dueDate: input.dueDate?.toISOString().slice(0, 10) ?? null, plannedDate: input.plannedDate?.toISOString().slice(0, 10) ?? null };
   if (!data.title.trim()) throw new HttpError(400, "Informe um título para a tarefa.");
   const placement = await resolveTaskPlacement(c, data.boardId, data.sectionId, data.sectionId ? (data.status ?? null) : (data.status ?? "later"));
+  const collaboration = await getBoardCollaboration(c, placement.boardId);
   if (data.participantId) await mustPerson(c, data.participantId);
-  if (c.role === "participant" && data.visibility === "team") throw new HttpError(403, "Use tarefa privada ou compartilhada com seu acompanhamento.");
+  if (data.visibility === "team" && !collaboration.canContribute) throw new HttpError(403, "Só membros do quadro podem criar tarefas compartilhadas com a equipe.");
+  if (assigneeIds?.some((userId) => userId !== c.userId) && data.visibility !== "team") {
+    throw new HttpError(400, "Uma tarefa delegada a outra pessoa precisa estar visível à equipe do quadro.");
+  }
   if (data.visibility === "shared" && !data.participantId) throw new HttpError(400, "Uma tarefa compartilhada precisa de participante.");
   if (c.role === "participant" && data.participantId && data.participantId !== c.participantId) throw new HttpError(403, "Não é possível vincular outra pessoa.");
   const rowId = await db.transaction(async (tx) => {
@@ -40,18 +75,20 @@ router.post("/tasks", async (req, res) => {
        boardId: placement.boardId,
        sectionId: placement.sectionId,
        status: placement.status,
-       assignee: data.assignee ?? c.name,
+       assignee: assigneeIds !== undefined ? "" : data.assignee ?? c.name,
        participantId: data.participantId ?? (c.role === "participant" ? c.participantId : null),
      });
+    await replaceTaskRelations(tx, c, taskId, placement.boardId, assigneeIds, labelIds);
     await audit(tx, c, { title: "Tarefa criada", kind: "task", description: data.title, participantId: data.participantId, visibility: data.visibility });
     return taskId;
   });
   res.status(201).json(V.CreateTaskResponse.parse((await listTasksFor(c)).find((t) => t.id === rowId)));
 });
 router.patch("/tasks/:id", async (req, res) => {
-  const c = context(res); requireRole(c, "admin", "mentor", "operational", "participant");
+  const c = context(res); requireRole(c, "admin", "mentor", "professional", "operational", "participant");
   const { id: key } = V.UpdateTaskParams.parse(req.params);
-  const before = await mustTask(c, key); const { version, dueDate, plannedDate, ...parsed } = V.UpdateTaskBody.parse(req.body);
+  const before = await mustTask(c, key);
+  const { version, dueDate, plannedDate, assigneeIds, labelIds, ...parsed } = V.UpdateTaskBody.parse(req.body);
   const sectionWasMoved = parsed.sectionId !== undefined && parsed.sectionId !== before.sectionId;
   const shouldChooseByStatus = parsed.status !== undefined || (parsed.boardId !== undefined && parsed.boardId !== before.boardId);
   const requestedSectionId = sectionWasMoved ? parsed.sectionId : shouldChooseByStatus ? null : (parsed.sectionId ?? before.sectionId);
@@ -66,6 +103,7 @@ router.patch("/tasks/:id", async (req, res) => {
   );
   const data = {
     ...parsed,
+    ...(assigneeIds !== undefined ? { assignee: "" } : {}),
     boardId: placement.boardId,
     sectionId: placement.sectionId,
     status: placement.status,
@@ -73,15 +111,53 @@ router.patch("/tasks/:id", async (req, res) => {
     ...(plannedDate !== undefined ? { plannedDate: plannedDate?.toISOString().slice(0, 10) ?? null } : {}),
   };
   if (data.title !== undefined && !data.title.trim()) throw new HttpError(400, "Informe um título.");
+  const targetVisibility = data.visibility ?? before.visibility;
+  if (assigneeIds?.some((userId) => userId !== c.userId) && targetVisibility !== "team") {
+    throw new HttpError(400, "Uma tarefa delegada a outra pessoa precisa estar visível à equipe do quadro.");
+  }
+  const collaboration = await getBoardCollaboration(c, placement.boardId);
+  if (targetVisibility === "team" && (parsed.visibility !== undefined || placement.boardId !== before.boardId) && !collaboration.canContribute) {
+    throw new HttpError(403, "Só membros do quadro podem compartilhar tarefas com a equipe.");
+  }
+  if (targetVisibility === "shared" && !before.participantId) throw new HttpError(400, "Uma tarefa compartilhada precisa estar vinculada a um participante.");
   const row = await db.transaction(async (tx) => {
+    if (placement.boardId !== before.boardId && (assigneeIds === undefined || labelIds === undefined)) {
+      const [currentAssignees] = await tx.select({ total: sql<number>`count(*)::int` }).from(taskAssignees)
+        .where(and(eq(taskAssignees.scope, c.scope), eq(taskAssignees.taskId, key)));
+      const [currentLabels] = await tx.select({ total: sql<number>`count(*)::int` }).from(taskLabels)
+        .where(and(eq(taskLabels.scope, c.scope), eq(taskLabels.taskId, key)));
+      if ((currentAssignees?.total ?? 0) > 0 && assigneeIds === undefined) throw new HttpError(400, "Revise os responsáveis antes de mover esta tarefa para outro quadro.");
+      if ((currentLabels?.total ?? 0) > 0 && labelIds === undefined) throw new HttpError(400, "Revise as etiquetas antes de mover esta tarefa para outro quadro.");
+    }
     const [r] = await tx.update(tasks).set({ ...data, version: sql`${tasks.version} + 1` }).where(and(eq(tasks.scope, c.scope), eq(tasks.id, key), eq(tasks.version, version))).returning();
     if (!r) throw new HttpError(409, "Esta tarefa mudou. Recarregue antes de salvar.");
+    await replaceTaskRelations(tx, c, key, placement.boardId, assigneeIds, labelIds);
     await audit(tx, c, { title: data.archived ? "Tarefa arquivada" : data.status === "done" ? "Tarefa concluída" : "Tarefa atualizada", kind: "task", description: r.title, participantId: r.participantId, visibility: r.visibility, previous: before });
     return r;
   });
-  const { scope, ownerId, archived, triggerKey, ...dto } = row;
-  const name = row.participantId ? (await mustPerson(c, row.participantId)).name : null;
-  res.json(V.UpdateTaskResponse.parse({ ...dto, participantName: name, createdAt: row.createdAt.toISOString() }));
+  let updated = (await listTasksFor(c)).find((task) => task.id === row.id);
+  if (!updated) {
+    if (!row.archived) throw new HttpError(404, "Tarefa não encontrada ou sem acesso.");
+    const assignmentRows = await db.select().from(taskAssignees).where(and(eq(taskAssignees.scope, c.scope), eq(taskAssignees.taskId, row.id)));
+    const assignedUsers = assignmentRows.length ? await db.select().from(users).where(inArray(users.id, assignmentRows.map((item) => item.userId))) : [];
+    const labelRows = await db.select({ id: boardLabels.id, name: boardLabels.name, color: boardLabels.color })
+      .from(taskLabels).innerJoin(boardLabels, and(eq(boardLabels.scope, c.scope), eq(boardLabels.id, taskLabels.labelId)))
+      .where(and(eq(taskLabels.scope, c.scope), eq(taskLabels.taskId, row.id)));
+    const participantName = row.participantId ? (await mustPerson(c, row.participantId)).name : null;
+    const { scope: _scope, ownerId: _ownerId, archived: _archived, triggerKey: _triggerKey, ...dto } = row;
+    updated = {
+      ...dto,
+      participantName,
+      assigneeIds: assignmentRows.map((item) => item.userId),
+      assignees: assignmentRows.flatMap((item) => {
+        const user = assignedUsers.find((candidate) => candidate.id === item.userId);
+        return user ? [{ id: user.id, name: user.name }] : [];
+      }),
+      labels: labelRows,
+      createdAt: row.createdAt.toISOString(),
+    };
+  }
+  res.json(V.UpdateTaskResponse.parse(updated));
 });
 router.get("/meetings", async (_req, res) => {
   res.json(V.ListMeetingsResponse.parse(await listMeetingsFor(context(res))));

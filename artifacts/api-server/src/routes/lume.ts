@@ -10,9 +10,11 @@ import conversations from "./lume-conversations";
 import participantFiles from "./lume-participant-files";
 import mentoring from "./lume-mentoring";
 import attention from "./lume-attention";
+import collaboration from "./lume-collaboration";
+import taskAttachments from "./lume-task-attachments";
 
 const router = Router();
 router.use(rateLimit({ windowMs: 60000, limit: 240, standardHeaders: true, legacyHeaders: false, message: { error: "Muitas solicitações. Aguarde um minuto." } }));
 router.use(lumeContext);
-router.use(overview, people, work, boards, taskDetails, conversations, participantFiles, mentoring, attention);
+router.use(overview, people, work, boards, taskDetails, collaboration, taskAttachments, conversations, participantFiles, mentoring, attention);
 export default router;

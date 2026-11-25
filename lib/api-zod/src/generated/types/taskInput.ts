@@ -31,6 +31,10 @@ export interface TaskInput {
   plannedDate?: Date | null;
   /** @maxLength 120 */
   assignee?: string;
+  /** @maxItems 20 */
+  assigneeIds?: string[];
+  /** @maxItems 20 */
+  labelIds?: string[];
   /** @maxLength 120 */
   area?: string;
   visibility?: TaskInputVisibility;

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'wouter';
-import { Archive, ArrowDown, ArrowLeft, ArrowUp, Check, Flame, Loader2, MoreHorizontal, Pencil, Plus, Search, Settings2, Sparkles } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { Archive, ArrowDown, ArrowLeft, ArrowUp, Check, Flame, Loader2, MoreHorizontal, Pencil, Plus, Search, Settings2, Sparkles, Users } from 'lucide-react';
 import {
-  useCreateBoard, useCreateBoardRoom, useCreateBoardSection, useListBoardRooms, useListTasks,
+  getListBoardRoomsQueryKey, getListTasksQueryKey, useAcceptBoardInvitation, useCreateBoard, useCreateBoardRoom, useCreateBoardSection, useListBoardRooms, useListTasks,
   useUpdateBoard, useUpdateBoardRoom, useUpdateBoardSection, useUpdateTask, useGetMe,
   type Board, type BoardRoom, type BoardSection, type BoardSectionInputStatus,
   type BoardRoomInputVisibility, type Task, type TaskUpdateStatus,
@@ -15,6 +16,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { EmptyState, ErrorState, ListSkeleton, PageHeader, Pill } from '@/components/lume-ui';
 import { TaskDialog } from '@/components/dialogs';
 import { TaskDetailsDialog } from '@/components/task-details-dialog';
+import { BoardCollaborationDialog } from '@/components/board-collaboration-dialog';
 import { useMode, TASK_STATUS, TASK_ORDER, PRIORITY, VISIBILITY, fDate, isOverdue, useMutationFeedback } from '@/lib/lume';
 import { cn } from '@/lib/utils';
 
@@ -60,8 +62,9 @@ function TaskBody({ task, completion }: { task: Task; completion?: ReactNode }) 
         {task.dueDate && <span className={overdue ? 'text-[hsl(24_95%_66%)]' : ''}>prazo {fDate(task.dueDate, 'd MMM')}</span>}
         {task.plannedDate && <span>planejada {fDate(task.plannedDate, 'd MMM')}</span>}
         {task.participantName && task.participantId && <Link href={`${base}/iluminados/${task.participantId}`} className="hover:text-amber">{task.participantName}</Link>}
-        {task.assignee && <span>{task.assignee}</span>}
+        {(task.assignees.length ? task.assignees.map((person) => person.name).join(', ') : task.assignee) && <span>{task.assignees.length ? task.assignees.map((person) => person.name).join(', ') : task.assignee}</span>}
       </div>
+      {task.labels.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5">{task.labels.map((label) => <span key={label.id} className="rounded-full border px-2 py-0.5 text-[10px] font-medium" style={{ color: label.color, borderColor: `${label.color}70`, backgroundColor: `${label.color}12` }}>{label.name}</span>)}</div>}
     </>
   );
 }
@@ -217,6 +220,9 @@ function SectionTaskMenu({ task, sections, onEdit, onArchive }: { task: Task; se
 export default function Quadro() {
   const { base } = useMode();
   const feedback = useMutationFeedback();
+  const queryClient = useQueryClient();
+  const acceptInvitation = useAcceptBoardInvitation();
+  const handledInvite = useRef<string | null>(null);
   const { data: me } = useGetMe();
   const { data: workspace, isLoading: roomsLoading, isError: roomsError, refetch } = useListBoardRooms();
   const rooms = workspace?.rooms ?? [];
@@ -233,6 +239,7 @@ export default function Quadro() {
   const [isBoardPanning, setIsBoardPanning] = useState(false);
   const [creating, setCreating] = useState<{ boardId?: string; section?: BoardSection } | null>(null);
   const [archiving, setArchiving] = useState<Task | null>(null);
+  const [collaborating, setCollaborating] = useState<{ kind: 'room' | 'board'; id: string; name: string } | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const updateTask = useUpdateTask();
@@ -251,6 +258,24 @@ export default function Quadro() {
   const detailTask = tasks.find((task) => task.id === detailId) ?? null;
   const { archive } = useTaskActions();
   const canCreateTeamRoom = isManager;
+  useEffect(() => {
+    const invitationId = new URLSearchParams(window.location.search).get('convite');
+    if (!invitationId || handledInvite.current === invitationId) return;
+    handledInvite.current = invitationId;
+    acceptInvitation.mutate({ id: invitationId }, {
+      onSuccess: async (result) => {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('convite');
+        window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: getListBoardRoomsQueryKey() }),
+          queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() }),
+        ]);
+        feedback.done(`Acesso confirmado: ${result.resourceName}`);
+      },
+      onError: feedback.fail,
+    });
+  }, [acceptInvitation, feedback, queryClient]);
   const editorKey = !editor ? 'closed' : editor.kind === 'room'
     ? `room-${editor.room?.id ?? 'new'}`
     : editor.kind === 'board'
@@ -292,7 +317,7 @@ export default function Quadro() {
     { id: task.id, data: { version: task.version, boardId: section.boardId, sectionId: section.id } },
     { onSuccess: () => feedback.done(`Movida para ${section.name}`), onError: feedback.fail },
   );
-  const canManageRoom = (room: BoardRoom) => room.isDefault ? isManager : room.visibility === 'private' || isManager;
+  const canManageRoom = (room: BoardRoom) => room.canManage;
 
   return (
     <div>
@@ -323,6 +348,7 @@ export default function Quadro() {
                       <span className="rounded-full border border-border px-2 py-0.5 font-mono text-[10px] text-muted-foreground">{room.boards.length}/10</span>
                       <span className="text-xs text-muted-foreground">{room.visibility === 'private' && !room.isDefault ? 'privada' : 'equipe'}</span>
                       {manageable && <div className="ml-auto flex items-center gap-1">
+                        <Button size="sm" variant="ghost" onClick={() => setCollaborating({ kind: 'room', id: room.id, name: room.name })}><Users className="mr-1.5 h-4 w-4" />Pessoas</Button>
                         <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Mover sala ${room.name} para cima`} onClick={() => moveRoom(rooms.findIndex((item) => item.id === room.id), -1)} disabled={rooms.findIndex((item) => item.id === room.id) === 0}><ArrowUp className="h-4 w-4" /></Button>
                         <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Mover sala ${room.name} para baixo`} onClick={() => moveRoom(rooms.findIndex((item) => item.id === room.id), 1)} disabled={rooms.findIndex((item) => item.id === room.id) === rooms.length - 1}><ArrowDown className="h-4 w-4" /></Button>
                         <Button size="sm" variant="ghost" onClick={() => setEditor({ kind: 'room', room })}><Pencil className="mr-1.5 h-3.5 w-3.5" />Editar sala</Button>
@@ -346,6 +372,7 @@ export default function Quadro() {
                                 <div className="mt-4 flex items-center justify-between text-[11px] text-muted-foreground"><span>{board.sections.length}/10 sessões</span><span className="text-amber">Abrir quadro ↗</span></div>
                               </button>
                               {boardManageable && <div className="flex items-center justify-end gap-1 border-t border-border/70 px-3 py-1.5">
+                                <Button size="sm" variant="ghost" className="mr-auto" onClick={() => setCollaborating({ kind: 'board', id: board.id, name: board.name })}><Users className="mr-1 h-3.5 w-3.5" />Pessoas e etiquetas</Button>
                                 <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={`Mover ${board.name} para cima`} onClick={() => moveBoard(room, index, -1)} disabled={index === 0}><ArrowUp className="h-3.5 w-3.5" /></Button>
                                 <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={`Mover ${board.name} para baixo`} onClick={() => moveBoard(room, index, 1)} disabled={index === room.boards.length - 1}><ArrowDown className="h-3.5 w-3.5" /></Button>
                                 <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setEditor({ kind: 'board', roomId: room.id, board })}><Settings2 className="mr-1 h-3.5 w-3.5" />Personalizar</Button>
@@ -374,6 +401,7 @@ export default function Quadro() {
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <div className="relative"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input data-testid="input-search-tasks" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar tarefas" className="w-52 bg-card pl-9" /></div>
+                <Button size="sm" variant="outline" onClick={() => setCollaborating({ kind: 'board', id: activeBoard.id, name: activeBoard.name })}><Users className="mr-1.5 h-4 w-4" />Pessoas e etiquetas</Button>
                 {canManageRoom(activeRoom) && <Button size="sm" variant="outline" onClick={() => setEditor({ kind: 'board', roomId: activeRoom.id, board: activeBoard })}><Settings2 className="mr-1.5 h-4 w-4" />Personalizar</Button>}
               </div>
             </div>
@@ -466,6 +494,7 @@ export default function Quadro() {
         </>
       )}
       <StructureDialog key={editorKey} editor={editor} rooms={rooms} canCreateTeamRoom={canCreateTeamRoom} onClose={() => setEditor(null)} />
+      <BoardCollaborationDialog resource={collaborating} open={!!collaborating} onOpenChange={(open) => !open && setCollaborating(null)} />
       <TaskDetailsDialog task={detailTask} boardName={activeBoard?.name} sectionName={activeBoard?.sections.find((section) => section.id === detailTask?.sectionId)?.name} onClose={() => setDetailId(null)} onEdit={(task) => { setDetailId(null); setEditing(task); }} />
       <TaskDialog open={!!creating} onOpenChange={(open) => !open && setCreating(null)} boardId={creating?.boardId} sectionId={creating?.section?.id} initialStatus={creating?.section?.status} />
       <TaskDialog open={!!editing} onOpenChange={(open) => !open && setEditing(null)} task={editing} />

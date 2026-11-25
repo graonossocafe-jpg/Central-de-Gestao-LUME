@@ -4,10 +4,10 @@ import { db, lumeTaskComments as comments, lumeTaskChecklistItems as items, lume
 import * as V from "@workspace/api-zod";
 import { context, HttpError, requireRole, type Context } from "../lib/lume-context";
 import { id, mustTask, type Tx } from "../lib/lume-data";
-import { canViewRoom } from "../lib/lume-board-access";
+import { canViewBoard } from "../lib/lume-board-access";
 
 const router = Router();
-const editable = (c: Context) => requireRole(c, "admin", "mentor", "operational", "participant");
+const editable = (c: Context) => requireRole(c, "admin", "mentor", "professional", "operational", "participant");
 const commentDto = ({ id, taskId, authorName, body, createdAt }: TaskCommentRow) => ({ id, taskId, authorName, body, createdAt: createdAt.toISOString() });
 const itemDto = ({ scope: _scope, createdAt: _createdAt, ...item }: TaskChecklistItemRow) => item;
 const taskFilter = (scope: string, taskId: string) => and(eq(items.scope, scope), eq(items.taskId, taskId));
@@ -30,10 +30,10 @@ async function lockTask(tx: Tx, c: Context, taskId: string) {
 async function accessibleTask(c: Context, taskId: string, query: typeof db | Tx = db) {
   const task = await mustTask(c, taskId, query);
   if (task.boardId) {
-    const [found] = await query.select({ room: rooms }).from(boards)
+    const [found] = await query.select({ room: rooms, boardId: boards.id }).from(boards)
       .innerJoin(rooms, and(eq(rooms.id, boards.roomId), eq(rooms.scope, c.scope)))
       .where(and(eq(boards.id, task.boardId), eq(boards.scope, c.scope)));
-    if (!found || !canViewRoom(c, found.room)) throw new HttpError(404, "Tarefa não encontrada ou sem acesso.");
+    if (!found || !canViewBoard(c, found.room, found.boardId)) throw new HttpError(404, "Tarefa não encontrada ou sem acesso.");
   }
 }
 

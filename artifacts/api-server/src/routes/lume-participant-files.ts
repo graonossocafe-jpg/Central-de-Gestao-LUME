@@ -7,6 +7,8 @@ import * as V from "@workspace/api-zod";
 import { context, HttpError } from "../lib/lume-context";
 import { requireConversation, fileDto } from "../lib/lume-followup";
 import { ObjectStorageService } from "../lib/objectStorage";
+import { matchesFileSignature } from "../lib/file-signature";
+export { matchesFileSignature } from "../lib/file-signature";
 
 const router = Router();
 const storage = new ObjectStorageService();
@@ -18,14 +20,6 @@ async function accessibleFile(c: ReturnType<typeof context>, key: string) {
   return file;
 }
 
-export function matchesFileSignature(type: string, head: Buffer) {
-  if (type === "image/png") return head.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
-  if (type === "image/jpeg") return head[0] === 255 && head[1] === 216 && head[2] === 255;
-  if (type === "image/webp") return head.subarray(0, 4).toString() === "RIFF" && head.subarray(8, 12).toString() === "WEBP";
-  if (type === "application/pdf") return head.subarray(0, 5).toString() === "%PDF-";
-  if (type === "text/plain") return !head.includes(0);
-  return false;
-}
 router.post("/participants/:id/uploads", async (req, res): Promise<void> => {
   const c = context(res);
   const { id: participantId } = V.RequestParticipantUploadParams.parse(req.params);

@@ -7,6 +7,7 @@
  */
 import type { TaskUpdatePriority } from './taskUpdatePriority';
 import type { TaskUpdateStatus } from './taskUpdateStatus';
+import type { TaskUpdateVisibility } from './taskUpdateVisibility';
 
 export interface TaskUpdate {
   version: number;
@@ -21,9 +22,14 @@ export interface TaskUpdate {
   description?: string;
   status?: TaskUpdateStatus;
   priority?: TaskUpdatePriority;
+  visibility?: TaskUpdateVisibility;
   /** @nullable */
   dueDate?: Date | null;
   /** @nullable */
   plannedDate?: Date | null;
+  /** @maxItems 20 */
+  assigneeIds?: string[];
+  /** @maxItems 20 */
+  labelIds?: string[];
   archived?: boolean;
 }

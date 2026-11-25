@@ -5,6 +5,8 @@
  * Serviços compartilhados da Central LUME para web e mobile.
  * OpenAPI spec version: 0.1.0
  */
+import type { TaskAssignee } from './taskAssignee';
+import type { TaskLabel } from './taskLabel';
 import type { TaskPriority } from './taskPriority';
 import type { TaskStatus } from './taskStatus';
 
@@ -27,6 +29,9 @@ export interface Task {
   /** @nullable */
   plannedDate: string | null;
   assignee: string;
+  assigneeIds: string[];
+  assignees: TaskAssignee[];
+  labels: TaskLabel[];
   area: string;
   visibility: string;
   origin: string;

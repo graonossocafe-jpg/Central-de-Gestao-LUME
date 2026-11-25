@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { errMsg } from '@/lib/lume';
 import { TaskChecklists } from './checklist';
 import { TaskComments } from './comments';
+import { TaskAttachments } from './attachments';
 
 export function TaskDetailsPanel({ taskId }: { taskId: string }) {
   const q = useGetTaskDetails(taskId, { query: { enabled: !!taskId, queryKey: getGetTaskDetailsQueryKey(taskId), refetchInterval: 15000 } });
@@ -23,6 +24,8 @@ export function TaskDetailsPanel({ taskId }: { taskId: string }) {
     <div className="space-y-6">
       {q.isError && <p role="status" className="text-xs text-amber">Não foi possível atualizar agora. Seus campos foram preservados. <button type="button" className="underline" onClick={() => q.refetch()}>Tentar novamente</button></p>}
       <TaskChecklists taskId={taskId} items={q.data.checklistItems} />
+      <div className="ember-line opacity-60" />
+      <TaskAttachments taskId={taskId} />
       <div className="ember-line opacity-60" />
       <TaskComments taskId={taskId} comments={q.data.comments} />
     </div>

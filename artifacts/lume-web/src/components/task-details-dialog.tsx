@@ -32,7 +32,7 @@ export function TaskDetailsDialog({ task, boardName, sectionName, onClose, onEdi
               ['Visibilidade', VISIBILITY[task.visibility] ?? task.visibility],
               ['Prazo', task.dueDate ? fDate(task.dueDate) : 'Não informado'],
               ['Data planejada', task.plannedDate ? fDate(task.plannedDate) : 'Não informada'],
-              ['Responsável', task.assignee],
+              ['Responsáveis', task.assignees.length ? task.assignees.map((person) => person.name).join(', ') : task.assignee],
               ['Iluminado', task.participantName],
               ['Área', task.area],
               ['Criada em', fDate(task.createdAt)],
@@ -40,6 +40,7 @@ export function TaskDetailsDialog({ task, boardName, sectionName, onClose, onEdi
               <div key={label} className="min-w-0"><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 break-words">{value}</dd></div>
             ))}
           </dl>
+          {task.labels.length > 0 && <section className="space-y-2"><h2 className="eyebrow">Etiquetas</h2><div className="flex flex-wrap gap-2">{task.labels.map((label) => <span key={label.id} className="rounded-full border px-2.5 py-1 text-xs font-medium" style={{ color: label.color, borderColor: `${label.color}70`, backgroundColor: `${label.color}12` }}>{label.name}</span>)}</div></section>}
           <TaskDetailsPanel key={task.id} taskId={task.id} />
         </>}
         <DialogFooter className="gap-2">

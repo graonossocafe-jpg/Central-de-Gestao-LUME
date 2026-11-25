@@ -19,10 +19,14 @@ import {
   lumeSettings,
   lumeTasks,
   lumeTaskChecklistItems,
+  lumeBoardMemberships,
+  lumeBoardLabels,
+  lumeUsers,
 } from "@workspace/db";
 import type { Context, Role } from "../lib/lume-context";
 import { HttpError, requireRole } from "../lib/lume-context";
-import { canManageRoom, canViewRoom } from "../lib/lume-board-access";
+import { canCollaborateOnBoard, canManageRoom, canViewBoard, canViewRoom } from "../lib/lume-board-access";
+import { listTasksFor, mustTask } from "../lib/lume-data";
 import type { lumeBoardRooms as BoardRoomsTable } from "@workspace/db";
 import { ensureWorkspace } from "../lib/lume-seed";
 import app from "../app";
@@ -50,6 +54,28 @@ const makeRoom = (overrides: Partial<Room> = {}): Room => ({
   version: 1,
   createdAt: new Date("2026-01-01T00:00:00.000Z"),
   ...overrides,
+});
+
+test("resource guests see only the room or boards explicitly assigned to them", () => {
+  const defaultRoom = makeRoom({ id: "room-default", isDefault: true });
+  const privateRoom = makeRoom({ id: "room-private", ownerId: "owner" });
+  const boardGuest: Context = {
+    ...testContext("participant", "guest-user"),
+    boardGuest: true,
+    boardRoomIds: [],
+    boardIds: ["board-shared"],
+  };
+
+  assert.equal(canViewRoom(boardGuest, defaultRoom), false);
+  assert.equal(canViewBoard(boardGuest, defaultRoom, "board-shared"), true);
+  assert.equal(canViewBoard(boardGuest, defaultRoom, "board-neighbor"), false);
+  assert.equal(canViewRoom(boardGuest, privateRoom), false);
+  assert.equal(canViewBoard({ ...boardGuest, boardIds: [], boardRoomIds: [privateRoom.id] }, privateRoom, "child-board"), true);
+  assert.equal(canManageRoom(boardGuest, defaultRoom), false);
+  assert.equal(canCollaborateOnBoard(boardGuest, defaultRoom, "board-shared"), true);
+  assert.equal(canViewBoard(testContext("participant", "outside-user"), defaultRoom, "default-board"), true);
+  assert.equal(canCollaborateOnBoard(testContext("participant", "outside-user"), defaultRoom, "default-board"), false);
+  assert.equal(canCollaborateOnBoard(testContext("participant", privateRoom.ownerId), privateRoom, "owned-board"), true);
 });
 
 let server: ReturnType<typeof app.listen>;
@@ -278,6 +304,85 @@ test("board API preserves task placement and enforces room, board, and section c
   assert.equal(savedRoom.boards[0].sections.length, 10);
   assert.equal(finalRooms.roomCount, 4);
   assert.equal(savedRoom.visibility, "private");
+});
+
+test("board labels and task delegation stay within the authorized board", async () => {
+  const workspace = expectStatus(await api("/lume/board-rooms"), 200, "load workspace");
+  const board = workspace.rooms.find((room: any) => room.isDefault).boards.find((item: any) => item.isDefault);
+  const section = board.sections[0];
+  const label = expectStatus(await api(`/lume/boards/${board.id}/labels`, "POST", {
+    name: "Urgente",
+    color: "#D1495B",
+  }), 201, "create board label");
+  assert.equal(label.boardId, board.id);
+  assert.equal((await api(`/lume/boards/${board.id}/labels`, "POST", { name: "Inválida", color: "#123456" })).status, 400);
+
+  const userId = `collaborator-${randomUUID()}`;
+  await db.insert(lumeUsers).values({ id: userId, name: "Colaboradora" });
+  try {
+    await db.insert(lumeBoardMemberships).values({
+      id: randomUUID(), scope: demoScope!, userId, roomId: null, boardId: board.id,
+      memberType: "member", addedBy: "test-manager",
+    });
+    const members = expectStatus(await api(`/lume/boards/${board.id}/members`), 200, "list board members");
+    assert.ok(members.members.some((member: any) => member.userId === userId && member.source === "board"));
+
+    const task = expectStatus(await api("/lume/tasks", "POST", {
+      title: "Delegated task",
+      boardId: board.id,
+      sectionId: section.id,
+      status: section.status,
+      visibility: "team",
+      assigneeIds: [userId],
+      labelIds: [label.id],
+    }), 201, "create task with responsible person and label");
+    assert.deepEqual(task.assigneeIds, [userId]);
+    assert.equal(task.assignees[0].name, "Colaboradora");
+    assert.deepEqual(task.labels.map((item: any) => item.id), [label.id]);
+    expectStatus(await api("/lume/tasks", "POST", {
+      title: "Delegated private task",
+      boardId: board.id,
+      sectionId: section.id,
+      status: section.status,
+      visibility: "private",
+      assigneeIds: [userId],
+    }), 400, "require team visibility for delegated tasks");
+    const privateTask = expectStatus(await api("/lume/tasks", "POST", {
+      title: "Task to delegate",
+      boardId: board.id,
+      sectionId: section.id,
+      status: section.status,
+      visibility: "private",
+    }), 201, "create private task before delegation");
+    const delegatedTask = expectStatus(await api(`/lume/tasks/${privateTask.id}`, "PATCH", {
+      version: privateTask.version,
+      visibility: "team",
+      assigneeIds: [userId],
+    }), 200, "make task visible to its new responsible person");
+    assert.equal(delegatedTask.visibility, "team");
+    assert.deepEqual(delegatedTask.assigneeIds, [userId]);
+    const outsideCollaborator = { ...testContext("participant", "outside-collaborator"), scope: demoScope!, boardRoomIds: [], boardIds: [] };
+    assert.equal((await listTasksFor(outsideCollaborator)).some((item) => item.id === task.id), false);
+    await assert.rejects(mustTask(outsideCollaborator, task.id), (error: unknown) =>
+      error instanceof HttpError && error.status === 404);
+    const authorizedCollaborator = { ...outsideCollaborator, boardIds: [board.id] };
+    assert.ok((await listTasksFor(authorizedCollaborator)).some((item) => item.id === task.id));
+
+    expectStatus(await api(`/lume/boards/${board.id}/members/${userId}`, "DELETE"), 204, "revoke board membership");
+    const rejected = await api(`/lume/tasks/${task.id}`, "PATCH", { version: task.version, assigneeIds: [userId] });
+    expectStatus(rejected, 400, "reject assignment after board access is removed");
+    const unchanged = expectStatus(await api(`/lume/tasks?boardId=${encodeURIComponent(board.id)}`), 200, "reload task after rejected delegation")
+      .find((item: any) => item.id === task.id);
+    assert.deepEqual(unchanged.assigneeIds, []);
+
+    expectStatus(await api(`/lume/board-labels/${label.id}`, "DELETE"), 204, "delete board label");
+    const afterDelete = expectStatus(await api(`/lume/tasks?boardId=${encodeURIComponent(board.id)}`), 200, "reload task after label deletion")
+      .find((item: any) => item.id === task.id);
+    assert.deepEqual(afterDelete.labels, []);
+  } finally {
+    await db.delete(lumeBoardMemberships).where(eq(lumeBoardMemberships.userId, userId));
+    await db.delete(lumeUsers).where(eq(lumeUsers.id, userId));
+  }
 });
 
 test("task comments and nested checklists persist safely within task access", async () => {

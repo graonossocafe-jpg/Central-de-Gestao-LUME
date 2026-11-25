@@ -11,7 +11,7 @@ import * as V from "@workspace/api-zod";
 import { context, HttpError, requireRole, type Context } from "../lib/lume-context";
 import { id, type Tx } from "../lib/lume-data";
 import { BOARD_STATUSES } from "../lib/lume-board-data";
-import { canManageRoom, canViewRoom } from "../lib/lume-board-access";
+import { canManageRoom, canViewBoard, canViewRoom } from "../lib/lume-board-access";
 
 const router = Router();
 const managers = ["admin", "operational"] as const;
@@ -31,7 +31,8 @@ async function managedRoom(c: Context, roomId: string, query: typeof db | Tx = d
 async function boardWithRoom(c: Context, boardId: string, query: typeof db | Tx = db) {
   const [board] = await query.select().from(boards).where(and(eq(boards.scope, c.scope), eq(boards.id, boardId)));
   if (!board) throw new HttpError(404, "Quadro não encontrado ou sem acesso.");
-  const room = await visibleRoom(c, board.roomId, query);
+  const [room] = await query.select().from(rooms).where(and(eq(rooms.scope, c.scope), eq(rooms.id, board.roomId)));
+  if (!room || !canViewBoard(c, room, board.id)) throw new HttpError(404, "Quadro não encontrado ou sem acesso.");
   return { board, room };
 }
 
@@ -77,7 +78,10 @@ export async function resolveTaskPlacement(
   }
   const [board] = await query.select().from(boards).where(and(eq(boards.scope, c.scope), eq(boards.id, targetBoardId)));
   if (!board) throw new HttpError(404, "Quadro não encontrado ou sem acesso.");
-  if (!allowHiddenBoard) await visibleRoom(c, board.roomId, query);
+  if (!allowHiddenBoard) {
+    const [room] = await query.select().from(rooms).where(and(eq(rooms.scope, c.scope), eq(rooms.id, board.roomId)));
+    if (!room || !canViewBoard(c, room, board.id)) throw new HttpError(404, "Quadro não encontrado ou sem acesso.");
+  }
   if (sectionId) {
     const [targetSection] = await query.select().from(sections)
       .where(and(eq(sections.scope, c.scope), eq(sections.id, sectionId), eq(sections.boardId, board.id)));
@@ -106,17 +110,21 @@ export async function resolveTaskPlacement(
 router.get("/board-rooms", async (_req, res) => {
   const c = context(res);
   const allRooms = await db.select().from(rooms).where(eq(rooms.scope, c.scope)).orderBy(asc(rooms.position), asc(rooms.createdAt));
-  const visible = allRooms.filter((room) => canViewRoom(c, room));
-  const roomIds = visible.map((room) => room.id);
-  const allBoards = roomIds.length
-    ? await db.select().from(boards).where(and(eq(boards.scope, c.scope), inArray(boards.roomId, roomIds))).orderBy(asc(boards.position), asc(boards.createdAt))
+  const allRoomIds = allRooms.map((room) => room.id);
+  const allBoards = allRoomIds.length
+    ? await db.select().from(boards).where(and(eq(boards.scope, c.scope), inArray(boards.roomId, allRoomIds))).orderBy(asc(boards.position), asc(boards.createdAt))
     : [];
-  const boardIds = allBoards.map((board) => board.id);
+  const accessibleBoards = allBoards.filter((board) => {
+    const room = allRooms.find((candidate) => candidate.id === board.roomId);
+    return Boolean(room && canViewBoard(c, room, board.id));
+  });
+  const visible = allRooms.filter((room) => canViewRoom(c, room) || accessibleBoards.some((board) => board.roomId === room.id));
+  const boardIds = accessibleBoards.map((board) => board.id);
   const allSections = boardIds.length
     ? await db.select().from(sections).where(and(eq(sections.scope, c.scope), inArray(sections.boardId, boardIds))).orderBy(asc(sections.position), asc(sections.createdAt))
     : [];
   const workspace = {
-    roomCount: allRooms.length,
+    roomCount: visible.length,
     rooms: visible.map((room) => ({
       id: room.id,
       name: room.name,
@@ -124,7 +132,8 @@ router.get("/board-rooms", async (_req, res) => {
       position: room.position,
       isDefault: room.isDefault,
       version: room.version,
-      boards: allBoards.filter((board) => board.roomId === room.id).map((board) => ({
+      canManage: canManageRoom(c, room),
+      boards: accessibleBoards.filter((board) => board.roomId === room.id).map((board) => ({
         id: board.id,
         roomId: board.roomId,
         name: board.name,
@@ -160,7 +169,7 @@ router.post("/board-rooms", async (req, res) => {
   });
   res.status(201).json(V.CreateBoardRoomResponse.parse({
     id: room.id, name: room.name, visibility: room.visibility, position: room.position,
-    isDefault: room.isDefault, version: room.version, boards: [],
+    isDefault: room.isDefault, version: room.version, canManage: canManageRoom(c, room), boards: [],
   }));
 });
 
@@ -182,7 +191,7 @@ router.patch("/board-rooms/:id", async (req, res) => {
   const list = await db.select().from(boards).where(and(eq(boards.scope, c.scope), eq(boards.roomId, roomId))).orderBy(asc(boards.position));
   res.json(V.UpdateBoardRoomResponse.parse({
     id: updated.id, name: updated.name, visibility: updated.visibility, position: updated.position,
-    isDefault: updated.isDefault, version: updated.version, boards: await Promise.all(list.map((board) => boardDto(db, c.scope, board.id))),
+    isDefault: updated.isDefault, version: updated.version, canManage: canManageRoom(c, updated), boards: await Promise.all(list.map((board) => boardDto(db, c.scope, board.id))),
   }));
 });
 

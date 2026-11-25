@@ -1,8 +1,25 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray, isNull, or, desc, asc, sql, type SQL } from "drizzle-orm";
-import { db, lumeParticipants as people, lumeEnrollments as enrollments, lumeTasks as tasks, lumeMeetings as meetings, lumeActivity as activity, lumeContacts as contacts, lumeProducts as products, lumeParticipantAttention as attention } from "@workspace/db";
+import {
+  db,
+  lumeBoardRooms as rooms,
+  lumeBoards as boards,
+  lumeParticipants as people,
+  lumeEnrollments as enrollments,
+  lumeTasks as tasks,
+  lumeMeetings as meetings,
+  lumeActivity as activity,
+  lumeContacts as contacts,
+  lumeProducts as products,
+  lumeParticipantAttention as attention,
+  lumeTaskAssignees as taskAssignees,
+  lumeTaskLabels as taskLabels,
+  lumeBoardLabels as boardLabels,
+  lumeUsers as users,
+} from "@workspace/db";
 import { type Context, HttpError } from "./lume-context";
 import { catalog, businessDate } from "./lume-catalog";
+import { canCollaborateOnBoard, canViewBoard } from "./lume-board-access";
 
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 export type Person = typeof people.$inferSelect;
@@ -81,15 +98,58 @@ export async function enrollmentDtos(c: Context, participantId: string, tx: type
 }
 export async function listTasksFor(c: Context) {
   const ids = await visiblePersonIds(c);
+  const boardAccess = await db.select({ id: boards.id, room: rooms }).from(boards)
+    .innerJoin(rooms, and(eq(rooms.scope, c.scope), eq(rooms.id, boards.roomId)))
+    .where(eq(boards.scope, c.scope));
+  const accessibleBoardIds = boardAccess.filter(({ id: boardId, room }) => canViewBoard(c, room, boardId)).map(({ id }) => id);
+  const collaborativeBoardIds = boardAccess.filter(({ id: boardId, room }) => canCollaborateOnBoard(c, room, boardId)).map(({ id }) => id);
   const rows = await db.select({ task: tasks, participantName: people.name }).from(tasks)
     .leftJoin(people, eq(tasks.participantId, people.id))
     .where(and(sharedFilter(c, ids, tasks), eq(tasks.archived, false))).orderBy(asc(tasks.createdAt));
-  return rows.map(({ task: { scope, ownerId, archived, triggerKey, ...t }, participantName }) => ({ ...t, participantName, createdAt: t.createdAt.toISOString() }));
+  const collaborativeRows = collaborativeBoardIds.length ? await db.select({ task: tasks, participantName: people.name }).from(tasks)
+    .leftJoin(people, eq(tasks.participantId, people.id))
+    .where(and(eq(tasks.scope, c.scope), eq(tasks.archived, false), eq(tasks.visibility, "team"), inArray(tasks.boardId, collaborativeBoardIds))) : [];
+  const uniqueRows = new Map([...rows, ...collaborativeRows].map((row) => [row.task.id, row]));
+  const visibleRows = [...uniqueRows.values()].filter(({ task }) => !task.boardId || accessibleBoardIds.includes(task.boardId));
+  const taskIds = visibleRows.map(({ task }) => task.id);
+  const assigned = taskIds.length ? await db.select().from(taskAssignees)
+    .where(and(eq(taskAssignees.scope, c.scope), inArray(taskAssignees.taskId, taskIds))) : [];
+  const assignedUserIds = [...new Set(assigned.map((row) => row.userId))];
+  const assignedUsers = assignedUserIds.length ? await db.select().from(users).where(inArray(users.id, assignedUserIds)) : [];
+  const labeled = taskIds.length ? await db.select({
+    taskId: taskLabels.taskId, id: boardLabels.id, name: boardLabels.name, color: boardLabels.color,
+  }).from(taskLabels).innerJoin(boardLabels, and(eq(boardLabels.scope, c.scope), eq(boardLabels.id, taskLabels.labelId)))
+    .where(and(eq(taskLabels.scope, c.scope), inArray(taskLabels.taskId, taskIds))) : [];
+  return visibleRows.map(({ task: { scope, ownerId, archived, triggerKey, ...t }, participantName }) => {
+    const taskAssignees = assigned.filter((row) => row.taskId === t.id);
+    return {
+      ...t,
+      participantName,
+      assigneeIds: taskAssignees.map((row) => row.userId),
+      assignees: taskAssignees.flatMap((row) => {
+        const user = assignedUsers.find((candidate) => candidate.id === row.userId);
+        return user ? [{ id: user.id, name: user.name }] : [];
+      }),
+      labels: labeled.filter((label) => label.taskId === t.id).map(({ id, name, color }) => ({ id, name, color })),
+      createdAt: t.createdAt.toISOString(),
+    };
+  });
 }
 export async function mustTask(c: Context, taskId: string, query: typeof db | Tx = db) {
   const ids = await visiblePersonIds(c, query);
-  const [row] = await query.select().from(tasks).where(and(sharedFilter(c, ids, tasks), eq(tasks.id, taskId), eq(tasks.archived, false)));
+  const boardAccess = await query.select({ id: boards.id, room: rooms }).from(boards)
+    .innerJoin(rooms, and(eq(rooms.scope, c.scope), eq(rooms.id, boards.roomId)))
+    .where(eq(boards.scope, c.scope));
+  const accessibleBoardIds = boardAccess.filter(({ id: boardId, room }) => canViewBoard(c, room, boardId)).map(({ id }) => id);
+  const collaborativeBoardIds = boardAccess.filter(({ id: boardId, room }) => canCollaborateOnBoard(c, room, boardId)).map(({ id }) => id);
+  const [row] = await query.select().from(tasks).where(and(
+    eq(tasks.id, taskId), eq(tasks.archived, false),
+    or(sharedFilter(c, ids, tasks), collaborativeBoardIds.length
+      ? and(eq(tasks.visibility, "team"), inArray(tasks.boardId, collaborativeBoardIds))
+      : sql`false`),
+  ));
   if (!row) throw new HttpError(404, "Tarefa não encontrada ou sem acesso.");
+  if (row.boardId && !accessibleBoardIds.includes(row.boardId)) throw new HttpError(404, "Tarefa não encontrada ou sem acesso.");
   return row;
 }
 export async function listMeetingsFor(c: Context) {

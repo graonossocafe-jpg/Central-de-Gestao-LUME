@@ -3,6 +3,7 @@ import { addDays, addMonths, format, startOfMonth } from 'date-fns';
 import {
   useCreateTask, useUpdateTask, useCreateMeeting, useUpdateMeeting, useCreateParticipant, useUpdateParticipant,
   useCreateEnrollment, useCreateContact, useListParticipants, useGetParticipant, useListProducts, useGetMe, getListParticipantsQueryKey,
+  useListBoardMembers, useListBoardLabels,
   getGetParticipantQueryKey,
   type Task, type Meeting, type Participant, type TaskInputStatus, type TaskInputPriority, type TaskInputVisibility,
   type MeetingInputType, type ParticipantInputProductId, type EnrollmentInputMode, type ContactInputType, type MeetingUpdateStatus,
@@ -53,26 +54,46 @@ export function TaskDialog({ open, onOpenChange, task, participantId, boardId, s
   const staff = isStaff(me);
   const create = useCreateTask();
   const update = useUpdateTask();
+  const currentBoardId = boardId ?? task?.boardId ?? '';
+  const boardMembers = useListBoardMembers(currentBoardId, { query: { enabled: open && !!currentBoardId } });
+  const boardLabels = useListBoardLabels(currentBoardId, { query: { enabled: open && !!currentBoardId } });
   const { data: people } = useListParticipants(undefined, { query: { enabled: open && staff && !task, queryKey: getListParticipantsQueryKey() } });
-  const [f, setF] = useState({ title: '', description: '', status: 'week', priority: 'medium', dueDate: '', plannedDate: '', assignee: '', area: '', visibility: 'private', participantId: '' });
+  const [f, setF] = useState({ title: '', description: '', status: 'week', priority: 'medium', dueDate: '', plannedDate: '', assignee: '', area: '', visibility: 'private', participantId: '', assigneeIds: [] as string[], labelIds: [] as string[] });
+  const [assigneesChanged, setAssigneesChanged] = useState(false);
   useEffect(() => {
     if (!open) return;
+    setAssigneesChanged(false);
     setF(task
-      ? { title: task.title, description: task.description, status: task.status, priority: task.priority, dueDate: dOnly(task.dueDate), plannedDate: dOnly(task.plannedDate), assignee: task.assignee, area: task.area, visibility: task.visibility, participantId: task.participantId ?? '' }
-       : { title: '', description: '', status: initialStatus ?? 'week', priority: 'medium', dueDate: '', plannedDate: '', assignee: '', area: '', visibility: 'private', participantId: participantId ?? (!staff && me?.participantId ? me.participantId : '') });
+      ? { title: task.title, description: task.description, status: task.status, priority: task.priority, dueDate: dOnly(task.dueDate), plannedDate: dOnly(task.plannedDate), assignee: task.assignee, area: task.area, visibility: task.visibility, participantId: task.participantId ?? '', assigneeIds: task.assigneeIds ?? [], labelIds: task.labels?.map((label) => label.id) ?? [] }
+       : { title: '', description: '', status: initialStatus ?? 'week', priority: 'medium', dueDate: '', plannedDate: '', assignee: '', area: '', visibility: 'private', participantId: participantId ?? (!staff && me?.participantId ? me.participantId : ''), assigneeIds: [], labelIds: [] });
    }, [open, task, participantId, staff, me?.participantId, initialStatus]);
-  const set = (k: keyof typeof f) => (v: string) => setF((s) => ({ ...s, [k]: v }));
-  const visOptions = staff ? VISIBILITY : { private: VISIBILITY.private, shared: VISIBILITY.shared };
+  const set = (k: Exclude<keyof typeof f, 'assigneeIds' | 'labelIds'>) => (v: string) => setF((s) => ({ ...s, [k]: v }));
+  const canShareToBoard = staff || !!boardMembers.data?.members.some((member) => member.userId === me?.id);
+  const visOptions = canShareToBoard
+    ? me?.participantId ? VISIBILITY : { private: VISIBILITY.private, team: VISIBILITY.team }
+    : me?.participantId ? { private: VISIBILITY.private, shared: VISIBILITY.shared } : { private: VISIBILITY.private };
+  const toggleId = (key: 'assigneeIds' | 'labelIds', id: string) => {
+    if (key === 'assigneeIds') setAssigneesChanged(true);
+    setF((current) => {
+      const next = current[key].includes(id) ? current[key].filter((value) => value !== id) : [...current[key], id];
+      const needsTeamVisibility = key === 'assigneeIds' && next.some((userId) => userId !== me?.id);
+      return {
+        ...current,
+        [key]: next,
+        ...(needsTeamVisibility && current.visibility !== 'team' ? { visibility: 'team' } : {}),
+      };
+    });
+  };
   const pending = create.isPending || update.isPending;
 
   const submit = () => {
     if (!f.title.trim()) return;
     const close = () => onOpenChange(false);
     if (task) {
-      update.mutate({ id: task.id, data: { version: task.version, title: f.title.trim(), description: f.description, ...(f.status !== task.status ? { status: f.status as TaskInputStatus } : {}), priority: f.priority as TaskInputPriority, dueDate: f.dueDate || null, plannedDate: f.plannedDate || null } },
+      update.mutate({ id: task.id, data: { version: task.version, title: f.title.trim(), description: f.description, ...(f.status !== task.status ? { status: f.status as TaskInputStatus } : {}), priority: f.priority as TaskInputPriority, ...(f.visibility !== task.visibility ? { visibility: f.visibility as TaskInputVisibility } : {}), dueDate: f.dueDate || null, plannedDate: f.plannedDate || null, ...(!assigneesChanged ? {} : { assigneeIds: f.assigneeIds }), labelIds: f.labelIds } },
         { onSuccess: () => { fb.done('Tarefa atualizada'); close(); }, onError: fb.fail });
     } else {
-       create.mutate({ data: { title: f.title.trim(), description: f.description, status: f.status as TaskInputStatus, priority: f.priority as TaskInputPriority, dueDate: f.dueDate || null, plannedDate: f.plannedDate || null, assignee: f.assignee || undefined, area: f.area || undefined, visibility: f.visibility as TaskInputVisibility, participantId: f.participantId || null, ...(boardId ? { boardId } : {}), ...(sectionId ? { sectionId } : {}) } },
+       create.mutate({ data: { title: f.title.trim(), description: f.description, status: f.status as TaskInputStatus, priority: f.priority as TaskInputPriority, dueDate: f.dueDate || null, plannedDate: f.plannedDate || null, assigneeIds: f.assigneeIds, labelIds: f.labelIds, assignee: f.assignee || undefined, area: f.area || undefined, visibility: f.visibility as TaskInputVisibility, participantId: f.participantId || null, ...(boardId ? { boardId } : {}), ...(sectionId ? { sectionId } : {}) } },
         { onSuccess: () => { fb.done('Tarefa criada'); close(); }, onError: fb.fail });
     }
   };
@@ -88,6 +109,33 @@ export function TaskDialog({ open, onOpenChange, task, participantId, boardId, s
         <Field label="Prazo"><Input type="date" data-testid="input-task-due" value={f.dueDate} onChange={(e) => set('dueDate')(e.target.value)} /></Field>
         <Field label="Data planejada"><Input type="date" data-testid="input-task-planned" value={f.plannedDate} onChange={(e) => set('plannedDate')(e.target.value)} /></Field>
       </div>
+      {currentBoardId && <div className="grid gap-4 md:grid-cols-2">
+        <fieldset className="min-w-0 space-y-2 rounded-xl border border-border p-3">
+          <legend className="px-1 text-sm font-medium">Responsáveis</legend>
+          <p className="text-xs text-muted-foreground">Selecione uma ou mais pessoas que têm acesso ao quadro.</p>
+          {!boardMembers.data ? <p className="text-xs text-muted-foreground">Carregando membros…</p> : boardMembers.data.members.length === 0 ? (
+            <p className="text-xs text-muted-foreground">Adicione pessoas pela opção “Pessoas e etiquetas” do quadro.</p>
+          ) : <div className="max-h-36 space-y-1 overflow-y-auto">
+            {boardMembers.data.members.map((member) => <label key={member.userId} className="flex items-center gap-2 rounded-md px-1 py-1.5 text-sm hover:bg-secondary/60">
+              <input type="checkbox" checked={f.assigneeIds.includes(member.userId)} onChange={() => toggleId('assigneeIds', member.userId)} />
+              <span className="min-w-0 truncate">{member.name}{member.isOwner ? " · responsável" : ""}</span>
+            </label>)}
+          </div>}
+        </fieldset>
+        <fieldset className="min-w-0 space-y-2 rounded-xl border border-border p-3">
+          <legend className="px-1 text-sm font-medium">Etiquetas</legend>
+          <p className="text-xs text-muted-foreground">Marque todas as que ajudam a identificar a tarefa.</p>
+          {!boardLabels.data ? <p className="text-xs text-muted-foreground">Carregando etiquetas…</p> : boardLabels.data.length === 0 ? (
+            <p className="text-xs text-muted-foreground">Crie etiquetas em “Pessoas e etiquetas”.</p>
+          ) : <div className="max-h-36 space-y-1 overflow-y-auto">
+            {boardLabels.data.map((label) => <label key={label.id} className="flex items-center gap-2 rounded-md px-1 py-1.5 text-sm hover:bg-secondary/60">
+              <input type="checkbox" checked={f.labelIds.includes(label.id)} onChange={() => toggleId('labelIds', label.id)} />
+              <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: label.color }} />
+              <span className="min-w-0 truncate">{label.name}</span>
+            </label>)}
+          </div>}
+        </fieldset>
+      </div>}
       {!task && (
         <div className="grid grid-cols-2 gap-3">
           <Field label="Visibilidade" hint={staff ? undefined : 'Tarefas pessoais começam privadas.'}><Sel testId="select-task-visibility" value={f.visibility} onChange={set('visibility')} options={visOptions} /></Field>

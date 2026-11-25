@@ -412,6 +412,244 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/BoardSection" }
+  /lume/board-rooms/{id}/members:
+    get:
+      operationId: listRoomMembers
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "200":
+          description: Membros diretos da sala e convites visíveis a quem a gerencia
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BoardMembers" }
+    post:
+      operationId: addRoomMember
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BoardMemberInput" }
+      responses:
+        "201":
+          description: Membro adicionado diretamente à sala
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BoardMembers" }
+  /lume/board-rooms/{id}/members/{userId}:
+    delete:
+      operationId: removeRoomMember
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - { $ref: "#/components/parameters/UserId" }
+      responses:
+        "204": { description: Acesso direto removido }
+  /lume/boards/{id}/members:
+    get:
+      operationId: listBoardMembers
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "200":
+          description: Membros diretos e herdados da sala
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BoardMembers" }
+    post:
+      operationId: addBoardMember
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BoardMemberInput" }
+      responses:
+        "201":
+          description: Membro adicionado diretamente ao quadro
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BoardMembers" }
+  /lume/boards/{id}/members/{userId}:
+    delete:
+      operationId: removeBoardMember
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - { $ref: "#/components/parameters/UserId" }
+      responses:
+        "204": { description: Acesso direto removido }
+  /lume/board-rooms/{id}/invitations:
+    post:
+      operationId: inviteToRoom
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BoardInvitationInput" }
+      responses:
+        "201":
+          description: Convite enviado por e-mail; acesso liberado apenas após autenticação e aceite
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BoardInvitation" }
+  /lume/boards/{id}/invitations:
+    post:
+      operationId: inviteToBoard
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BoardInvitationInput" }
+      responses:
+        "201":
+          description: Convite enviado por e-mail; acesso liberado apenas após autenticação e aceite
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BoardInvitation" }
+  /lume/board-invitations/{id}/accept:
+    post:
+      operationId: acceptBoardInvitation
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "200":
+          description: Acesso ao recurso concedido à conta autenticada com o e-mail convidado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BoardInvitationAcceptance" }
+  /lume/board-invitations/{id}/resend:
+    post:
+      operationId: resendBoardInvitation
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "201":
+          description: Novo convite enviado e o anterior preservado no histórico
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BoardInvitation" }
+  /lume/board-invitations/{id}/revoke:
+    post:
+      operationId: revokeBoardInvitation
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "204": { description: "Convite revogado no LUME e, quando possível, no Clerk" }
+  /lume/boards/{id}/labels:
+    get:
+      operationId: listBoardLabels
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "200":
+          description: Etiquetas criadas para o quadro
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/BoardLabel" }
+    post:
+      operationId: createBoardLabel
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BoardLabelInput" }
+      responses:
+        "201":
+          description: Etiqueta criada com uma das dez cores predefinidas
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BoardLabel" }
+  /lume/board-labels/{id}:
+    patch:
+      operationId: updateBoardLabel
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BoardLabelUpdate" }
+      responses:
+        "200":
+          description: Etiqueta atualizada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BoardLabel" }
+    delete:
+      operationId: deleteBoardLabel
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "204": { description: Etiqueta removida das tarefas do quadro }
+  /lume/tasks/{id}/attachments:
+    get:
+      operationId: listTaskAttachments
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "200":
+          description: Anexos disponíveis para quem pode acessar a tarefa
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/TaskAttachment" }
+    post:
+      operationId: requestTaskAttachment
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TaskAttachmentInput" }
+      responses:
+        "201":
+          description: URL temporária para upload privado direto
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TaskAttachmentUpload" }
+  /lume/tasks/{taskId}/attachments/{attachmentId}/complete:
+    post:
+      operationId: completeTaskAttachment
+      parameters:
+        - { $ref: "#/components/parameters/TaskId" }
+        - { $ref: "#/components/parameters/AttachmentId" }
+      responses:
+        "200":
+          description: Anexo validado e publicado em armazenamento privado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TaskAttachment" }
+  /lume/tasks/{taskId}/attachments/{attachmentId}:
+    get:
+      operationId: downloadTaskAttachment
+      parameters:
+        - { $ref: "#/components/parameters/TaskId" }
+        - { $ref: "#/components/parameters/AttachmentId" }
+      responses:
+        "200":
+          description: Arquivo transmitido após autorização atual da tarefa
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+    delete:
+      operationId: deleteTaskAttachment
+      parameters:
+        - { $ref: "#/components/parameters/TaskId" }
+        - { $ref: "#/components/parameters/AttachmentId" }
+      responses:
+        "204": { description: Anexo removido }
   /lume/tasks/{id}:
     patch:
       operationId: updateTask
@@ -606,6 +844,21 @@ components:
       in: path
       required: true
       schema: { type: string }
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema: { type: string }
+    TaskId:
+      name: taskId
+      in: path
+      required: true
+      schema: { type: string }
+    AttachmentId:
+      name: attachmentId
+      in: path
+      required: true
+      schema: { type: string }
   schemas:
     ParticipantUploadInput:
       type: object
@@ -614,7 +867,9 @@ components:
         channel: { type: string, enum: [shared, mentors, mindset] }
         name: { type: string, minLength: 1, maxLength: 180 }
         size: { type: integer, minimum: 1, maximum: 10485760 }
-        contentType: { type: string, enum: [image/png, image/jpeg, image/webp, application/pdf, text/plain] }
+        contentType:
+          type: string
+          enum: [image/png, image/jpeg, image/webp, application/pdf, text/plain]
         testName: { type: string, minLength: 1, maxLength: 150 }
     ParticipantAttentionInput:
       type: object
@@ -841,6 +1096,16 @@ components:
         dueDate: { type: [string, "null"], format: date }
         plannedDate: { type: [string, "null"], format: date }
         assignee: { type: string, maxLength: 120 }
+        assigneeIds:
+          type: array
+          maxItems: 20
+          uniqueItems: true
+          items: { type: string }
+        labelIds:
+          type: array
+          maxItems: 20
+          uniqueItems: true
+          items: { type: string }
         area: { type: string, maxLength: 120 }
         visibility: { type: string, enum: [private, shared, team], default: team }
     TaskUpdate:
@@ -854,12 +1119,23 @@ components:
         description: { type: string, maxLength: 5000 }
         status: { type: string, enum: [later, week, progress, done, not_done] }
         priority: { type: string, enum: [low, medium, high] }
+        visibility: { type: string, enum: [private, shared, team] }
         dueDate: { type: [string, "null"], format: date }
         plannedDate: { type: [string, "null"], format: date }
+        assigneeIds:
+          type: array
+          maxItems: 20
+          uniqueItems: true
+          items: { type: string }
+        labelIds:
+          type: array
+          maxItems: 20
+          uniqueItems: true
+          items: { type: string }
         archived: { type: boolean }
     Task:
       type: object
-      required: [id, boardId, sectionId, title, description, participantId, participantName, status, priority, dueDate, plannedDate, assignee, area, visibility, origin, version, createdAt]
+      required: [id, boardId, sectionId, title, description, participantId, participantName, status, priority, dueDate, plannedDate, assignee, assigneeIds, assignees, labels, area, visibility, origin, version, createdAt]
       properties:
         id: { type: string }
         boardId: { type: [string, "null"] }
@@ -873,6 +1149,15 @@ components:
         dueDate: { type: [string, "null"] }
         plannedDate: { type: [string, "null"] }
         assignee: { type: string }
+        assigneeIds:
+          type: array
+          items: { type: string }
+        assignees:
+          type: array
+          items: { $ref: "#/components/schemas/TaskAssignee" }
+        labels:
+          type: array
+          items: { $ref: "#/components/schemas/TaskLabel" }
         area: { type: string }
         visibility: { type: string }
         origin: { type: string }
@@ -953,7 +1238,7 @@ components:
           items: { $ref: "#/components/schemas/BoardRoom" }
     BoardRoom:
       type: object
-      required: [id, name, visibility, position, isDefault, version, boards]
+      required: [id, name, visibility, position, isDefault, version, canManage, boards]
       properties:
         id: { type: string }
         name: { type: string }
@@ -961,6 +1246,7 @@ components:
         position: { type: integer }
         isDefault: { type: boolean }
         version: { type: integer }
+        canManage: { type: boolean }
         boards:
           type: array
           items: { $ref: "#/components/schemas/Board" }
@@ -1034,6 +1320,125 @@ components:
         version: { type: integer, minimum: 1 }
         name: { type: string, minLength: 1, maxLength: 80 }
         position: { type: integer, minimum: 0 }
+    BoardMemberInput:
+      type: object
+      required: [userId]
+      properties:
+        userId: { type: string, minLength: 1 }
+    BoardMember:
+      type: object
+      required: [userId, name, source, memberType, isOwner, addedAt]
+      properties:
+        userId: { type: string }
+        name: { type: string }
+        source: { type: string, enum: [room, board] }
+        memberType: { type: string, enum: [member, guest] }
+        isOwner: { type: boolean }
+        addedAt: { type: string, format: date-time }
+    BoardInvitationInput:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+    BoardInvitation:
+      type: object
+      required: [id, email, status, expiresAt, createdAt]
+      properties:
+        id: { type: string }
+        email: { type: string, format: email }
+        status: { type: string, enum: [pending, accepted, expired, revoked] }
+        expiresAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+    BoardMembers:
+      type: object
+      required: [resourceId, canManage, members, invitations, availableMembers]
+      properties:
+        resourceId: { type: string }
+        canManage: { type: boolean }
+        members:
+          type: array
+          items: { $ref: "#/components/schemas/BoardMember" }
+        invitations:
+          type: array
+          items: { $ref: "#/components/schemas/BoardInvitation" }
+        availableMembers:
+          type: array
+          items: { $ref: "#/components/schemas/BoardMemberCandidate" }
+    BoardMemberCandidate:
+      type: object
+      required: [userId, name]
+      properties:
+        userId: { type: string }
+        name: { type: string }
+    BoardInvitationAcceptance:
+      type: object
+      required: [accepted, resourceName]
+      properties:
+        accepted: { type: boolean }
+        resourceName: { type: string }
+    TaskAssignee:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
+    BoardLabel:
+      type: object
+      required: [id, boardId, name, color, version, createdAt]
+      properties:
+        id: { type: string }
+        boardId: { type: string }
+        name: { type: string }
+        color: { type: string, pattern: "^#[0-9A-Fa-f]{6}$" }
+        version: { type: integer }
+        createdAt: { type: string, format: date-time }
+    TaskLabel:
+      type: object
+      required: [id, name, color]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        color: { type: string, pattern: "^#[0-9A-Fa-f]{6}$" }
+    BoardLabelInput:
+      type: object
+      required: [name, color]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 40 }
+        color: { type: string, enum: ["#E8641E", "#F4A261", "#F2C14E", "#E76F51", "#D1495B", "#9B5DE5", "#5A67D8", "#2A9D8F", "#4D908E", "#6B7280"] }
+    BoardLabelUpdate:
+      type: object
+      required: [version]
+      properties:
+        version: { type: integer, minimum: 1 }
+        name: { type: string, minLength: 1, maxLength: 40 }
+        color: { type: string, enum: ["#E8641E", "#F4A261", "#F2C14E", "#E76F51", "#D1495B", "#9B5DE5", "#5A67D8", "#2A9D8F", "#4D908E", "#6B7280"] }
+    TaskAttachmentInput:
+      type: object
+      required: [name, size, contentType]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 240 }
+        size: { type: integer, minimum: 1, maximum: 20971520 }
+        contentType:
+          type: string
+          enum: [image/png, image/jpeg, image/webp, application/pdf, text/plain, text/csv, application/vnd.openxmlformats-officedocument.wordprocessingml.document, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.openxmlformats-officedocument.presentationml.presentation]
+    TaskAttachmentUpload:
+      type: object
+      required: [id, uploadUrl]
+      properties:
+        id: { type: string }
+        uploadUrl: { type: string, format: uri }
+    TaskAttachment:
+      type: object
+      required: [id, taskId, name, size, contentType, createdAt, downloadUrl, canDelete]
+      properties:
+        id: { type: string }
+        taskId: { type: string }
+        name: { type: string }
+        size: { type: integer }
+        contentType: { type: string }
+        createdAt: { type: string, format: date-time }
+        downloadUrl: { type: string }
+        canDelete: { type: boolean }
     MeetingInput:
       type: object
       required: [title, participantId, type, startsAt, duration, requestId]

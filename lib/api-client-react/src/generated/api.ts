@@ -28,6 +28,14 @@ import type {
   Activity,
   Board,
   BoardInput,
+  BoardInvitation,
+  BoardInvitationAcceptance,
+  BoardInvitationInput,
+  BoardLabel,
+  BoardLabelInput,
+  BoardLabelUpdate,
+  BoardMemberInput,
+  BoardMembers,
   BoardRoom,
   BoardRoomInput,
   BoardRoomUpdate,
@@ -69,6 +77,9 @@ import type {
   Settings,
   SettingsInput,
   Task,
+  TaskAttachment,
+  TaskAttachmentInput,
+  TaskAttachmentUpload,
   TaskChecklistItem,
   TaskChecklistItemInput,
   TaskChecklistItemRemoval,
@@ -2749,6 +2760,1622 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getUpdateBoardSectionMutationOptions(options), queryClient);
+    }
+
+export const getListRoomMembersUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/board-rooms/${id}/members`
+}
+
+export const listRoomMembers = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<BoardMembers> => {
+
+  return customFetch<BoardMembers>(getListRoomMembersUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListRoomMembersQueryKey = (id: string,) => {
+    return [
+    `/api/lume/board-rooms/${id}/members`
+    ] as const;
+    }
+
+
+export const getListRoomMembersQueryOptions = <TData = Awaited<ReturnType<typeof listRoomMembers>>, TError = ErrorType<unknown>>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRoomMembers>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListRoomMembersQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listRoomMembers>>> = ({ signal }) => listRoomMembers(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listRoomMembers>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListRoomMembersQueryResult = NonNullable<Awaited<ReturnType<typeof listRoomMembers>>>
+export type ListRoomMembersQueryError = ErrorType<unknown>
+
+
+export function useListRoomMembers<TData = Awaited<ReturnType<typeof listRoomMembers>>, TError = ErrorType<unknown>>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRoomMembers>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listRoomMembers>>,
+          TError,
+          Awaited<ReturnType<typeof listRoomMembers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListRoomMembers<TData = Awaited<ReturnType<typeof listRoomMembers>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRoomMembers>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listRoomMembers>>,
+          TError,
+          Awaited<ReturnType<typeof listRoomMembers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListRoomMembers<TData = Awaited<ReturnType<typeof listRoomMembers>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRoomMembers>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListRoomMembers<TData = Awaited<ReturnType<typeof listRoomMembers>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRoomMembers>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListRoomMembersQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getAddRoomMemberUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/board-rooms/${id}/members`
+}
+
+export const addRoomMember = async (id: string,
+    boardMemberInput: BoardMemberInput, options?: Parameters<typeof customFetch>[1]): Promise<BoardMembers> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<BoardMembers>(getAddRoomMemberUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(boardMemberInput)
+  }
+);}
+
+
+
+
+
+export const getAddRoomMemberMutationKey = () => ['addRoomMember'] as const;
+
+export const getAddRoomMemberMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addRoomMember>>, TError,AddRoomMemberMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof addRoomMember>>, TError,AddRoomMemberMutationVariables, TContext> => {
+
+const mutationKey = getAddRoomMemberMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof addRoomMember>>, AddRoomMemberMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  addRoomMember(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AddRoomMemberMutationResult = NonNullable<Awaited<ReturnType<typeof addRoomMember>>>
+    export type AddRoomMemberMutationBody = BodyType<BoardMemberInput>
+    export type AddRoomMemberMutationError = ErrorType<unknown>
+    export type AddRoomMemberMutationVariables = {id: string;data: BodyType<BoardMemberInput>}
+
+    export const useAddRoomMember = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addRoomMember>>, TError,AddRoomMemberMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof addRoomMember>>,
+        TError,
+        AddRoomMemberMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAddRoomMemberMutationOptions(options), queryClient);
+    }
+
+export const getRemoveRoomMemberUrl = (id: string,
+    userId: string,) => {
+
+
+
+
+  return `/api/lume/board-rooms/${id}/members/${userId}`
+}
+
+export const removeRoomMember = async (id: string,
+    userId: string, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getRemoveRoomMemberUrl(id,userId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getRemoveRoomMemberMutationKey = () => ['removeRoomMember'] as const;
+
+export const getRemoveRoomMemberMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeRoomMember>>, TError,RemoveRoomMemberMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof removeRoomMember>>, TError,RemoveRoomMemberMutationVariables, TContext> => {
+
+const mutationKey = getRemoveRoomMemberMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof removeRoomMember>>, RemoveRoomMemberMutationVariables> = (props) => {
+          const {id,userId} = props ?? {};
+
+          return  removeRoomMember(id,userId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RemoveRoomMemberMutationResult = NonNullable<Awaited<ReturnType<typeof removeRoomMember>>>
+
+    export type RemoveRoomMemberMutationError = ErrorType<unknown>
+    export type RemoveRoomMemberMutationVariables = {id: string;userId: string}
+
+    export const useRemoveRoomMember = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeRoomMember>>, TError,RemoveRoomMemberMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof removeRoomMember>>,
+        TError,
+        RemoveRoomMemberMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRemoveRoomMemberMutationOptions(options), queryClient);
+    }
+
+export const getListBoardMembersUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/boards/${id}/members`
+}
+
+export const listBoardMembers = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<BoardMembers> => {
+
+  return customFetch<BoardMembers>(getListBoardMembersUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListBoardMembersQueryKey = (id: string,) => {
+    return [
+    `/api/lume/boards/${id}/members`
+    ] as const;
+    }
+
+
+export const getListBoardMembersQueryOptions = <TData = Awaited<ReturnType<typeof listBoardMembers>>, TError = ErrorType<unknown>>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBoardMembers>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListBoardMembersQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listBoardMembers>>> = ({ signal }) => listBoardMembers(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listBoardMembers>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListBoardMembersQueryResult = NonNullable<Awaited<ReturnType<typeof listBoardMembers>>>
+export type ListBoardMembersQueryError = ErrorType<unknown>
+
+
+export function useListBoardMembers<TData = Awaited<ReturnType<typeof listBoardMembers>>, TError = ErrorType<unknown>>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBoardMembers>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listBoardMembers>>,
+          TError,
+          Awaited<ReturnType<typeof listBoardMembers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListBoardMembers<TData = Awaited<ReturnType<typeof listBoardMembers>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBoardMembers>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listBoardMembers>>,
+          TError,
+          Awaited<ReturnType<typeof listBoardMembers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListBoardMembers<TData = Awaited<ReturnType<typeof listBoardMembers>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBoardMembers>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListBoardMembers<TData = Awaited<ReturnType<typeof listBoardMembers>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBoardMembers>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListBoardMembersQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getAddBoardMemberUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/boards/${id}/members`
+}
+
+export const addBoardMember = async (id: string,
+    boardMemberInput: BoardMemberInput, options?: Parameters<typeof customFetch>[1]): Promise<BoardMembers> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<BoardMembers>(getAddBoardMemberUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(boardMemberInput)
+  }
+);}
+
+
+
+
+
+export const getAddBoardMemberMutationKey = () => ['addBoardMember'] as const;
+
+export const getAddBoardMemberMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addBoardMember>>, TError,AddBoardMemberMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof addBoardMember>>, TError,AddBoardMemberMutationVariables, TContext> => {
+
+const mutationKey = getAddBoardMemberMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof addBoardMember>>, AddBoardMemberMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  addBoardMember(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AddBoardMemberMutationResult = NonNullable<Awaited<ReturnType<typeof addBoardMember>>>
+    export type AddBoardMemberMutationBody = BodyType<BoardMemberInput>
+    export type AddBoardMemberMutationError = ErrorType<unknown>
+    export type AddBoardMemberMutationVariables = {id: string;data: BodyType<BoardMemberInput>}
+
+    export const useAddBoardMember = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addBoardMember>>, TError,AddBoardMemberMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof addBoardMember>>,
+        TError,
+        AddBoardMemberMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAddBoardMemberMutationOptions(options), queryClient);
+    }
+
+export const getRemoveBoardMemberUrl = (id: string,
+    userId: string,) => {
+
+
+
+
+  return `/api/lume/boards/${id}/members/${userId}`
+}
+
+export const removeBoardMember = async (id: string,
+    userId: string, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getRemoveBoardMemberUrl(id,userId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getRemoveBoardMemberMutationKey = () => ['removeBoardMember'] as const;
+
+export const getRemoveBoardMemberMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeBoardMember>>, TError,RemoveBoardMemberMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof removeBoardMember>>, TError,RemoveBoardMemberMutationVariables, TContext> => {
+
+const mutationKey = getRemoveBoardMemberMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof removeBoardMember>>, RemoveBoardMemberMutationVariables> = (props) => {
+          const {id,userId} = props ?? {};
+
+          return  removeBoardMember(id,userId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RemoveBoardMemberMutationResult = NonNullable<Awaited<ReturnType<typeof removeBoardMember>>>
+
+    export type RemoveBoardMemberMutationError = ErrorType<unknown>
+    export type RemoveBoardMemberMutationVariables = {id: string;userId: string}
+
+    export const useRemoveBoardMember = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeBoardMember>>, TError,RemoveBoardMemberMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof removeBoardMember>>,
+        TError,
+        RemoveBoardMemberMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRemoveBoardMemberMutationOptions(options), queryClient);
+    }
+
+export const getInviteToRoomUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/board-rooms/${id}/invitations`
+}
+
+export const inviteToRoom = async (id: string,
+    boardInvitationInput: BoardInvitationInput, options?: Parameters<typeof customFetch>[1]): Promise<BoardInvitation> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<BoardInvitation>(getInviteToRoomUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(boardInvitationInput)
+  }
+);}
+
+
+
+
+
+export const getInviteToRoomMutationKey = () => ['inviteToRoom'] as const;
+
+export const getInviteToRoomMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof inviteToRoom>>, TError,InviteToRoomMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof inviteToRoom>>, TError,InviteToRoomMutationVariables, TContext> => {
+
+const mutationKey = getInviteToRoomMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof inviteToRoom>>, InviteToRoomMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  inviteToRoom(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type InviteToRoomMutationResult = NonNullable<Awaited<ReturnType<typeof inviteToRoom>>>
+    export type InviteToRoomMutationBody = BodyType<BoardInvitationInput>
+    export type InviteToRoomMutationError = ErrorType<unknown>
+    export type InviteToRoomMutationVariables = {id: string;data: BodyType<BoardInvitationInput>}
+
+    export const useInviteToRoom = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof inviteToRoom>>, TError,InviteToRoomMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof inviteToRoom>>,
+        TError,
+        InviteToRoomMutationVariables,
+        TContext
+      > => {
+      return useMutation(getInviteToRoomMutationOptions(options), queryClient);
+    }
+
+export const getInviteToBoardUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/boards/${id}/invitations`
+}
+
+export const inviteToBoard = async (id: string,
+    boardInvitationInput: BoardInvitationInput, options?: Parameters<typeof customFetch>[1]): Promise<BoardInvitation> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<BoardInvitation>(getInviteToBoardUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(boardInvitationInput)
+  }
+);}
+
+
+
+
+
+export const getInviteToBoardMutationKey = () => ['inviteToBoard'] as const;
+
+export const getInviteToBoardMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof inviteToBoard>>, TError,InviteToBoardMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof inviteToBoard>>, TError,InviteToBoardMutationVariables, TContext> => {
+
+const mutationKey = getInviteToBoardMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof inviteToBoard>>, InviteToBoardMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  inviteToBoard(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type InviteToBoardMutationResult = NonNullable<Awaited<ReturnType<typeof inviteToBoard>>>
+    export type InviteToBoardMutationBody = BodyType<BoardInvitationInput>
+    export type InviteToBoardMutationError = ErrorType<unknown>
+    export type InviteToBoardMutationVariables = {id: string;data: BodyType<BoardInvitationInput>}
+
+    export const useInviteToBoard = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof inviteToBoard>>, TError,InviteToBoardMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof inviteToBoard>>,
+        TError,
+        InviteToBoardMutationVariables,
+        TContext
+      > => {
+      return useMutation(getInviteToBoardMutationOptions(options), queryClient);
+    }
+
+export const getAcceptBoardInvitationUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/board-invitations/${id}/accept`
+}
+
+export const acceptBoardInvitation = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<BoardInvitationAcceptance> => {
+
+  return customFetch<BoardInvitationAcceptance>(getAcceptBoardInvitationUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getAcceptBoardInvitationMutationKey = () => ['acceptBoardInvitation'] as const;
+
+export const getAcceptBoardInvitationMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof acceptBoardInvitation>>, TError,AcceptBoardInvitationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof acceptBoardInvitation>>, TError,AcceptBoardInvitationMutationVariables, TContext> => {
+
+const mutationKey = getAcceptBoardInvitationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof acceptBoardInvitation>>, AcceptBoardInvitationMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  acceptBoardInvitation(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AcceptBoardInvitationMutationResult = NonNullable<Awaited<ReturnType<typeof acceptBoardInvitation>>>
+
+    export type AcceptBoardInvitationMutationError = ErrorType<unknown>
+    export type AcceptBoardInvitationMutationVariables = {id: string}
+
+    export const useAcceptBoardInvitation = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof acceptBoardInvitation>>, TError,AcceptBoardInvitationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof acceptBoardInvitation>>,
+        TError,
+        AcceptBoardInvitationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAcceptBoardInvitationMutationOptions(options), queryClient);
+    }
+
+export const getResendBoardInvitationUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/board-invitations/${id}/resend`
+}
+
+export const resendBoardInvitation = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<BoardInvitation> => {
+
+  return customFetch<BoardInvitation>(getResendBoardInvitationUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getResendBoardInvitationMutationKey = () => ['resendBoardInvitation'] as const;
+
+export const getResendBoardInvitationMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resendBoardInvitation>>, TError,ResendBoardInvitationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof resendBoardInvitation>>, TError,ResendBoardInvitationMutationVariables, TContext> => {
+
+const mutationKey = getResendBoardInvitationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof resendBoardInvitation>>, ResendBoardInvitationMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  resendBoardInvitation(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ResendBoardInvitationMutationResult = NonNullable<Awaited<ReturnType<typeof resendBoardInvitation>>>
+
+    export type ResendBoardInvitationMutationError = ErrorType<unknown>
+    export type ResendBoardInvitationMutationVariables = {id: string}
+
+    export const useResendBoardInvitation = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resendBoardInvitation>>, TError,ResendBoardInvitationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof resendBoardInvitation>>,
+        TError,
+        ResendBoardInvitationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getResendBoardInvitationMutationOptions(options), queryClient);
+    }
+
+export const getRevokeBoardInvitationUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/board-invitations/${id}/revoke`
+}
+
+export const revokeBoardInvitation = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getRevokeBoardInvitationUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRevokeBoardInvitationMutationKey = () => ['revokeBoardInvitation'] as const;
+
+export const getRevokeBoardInvitationMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revokeBoardInvitation>>, TError,RevokeBoardInvitationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof revokeBoardInvitation>>, TError,RevokeBoardInvitationMutationVariables, TContext> => {
+
+const mutationKey = getRevokeBoardInvitationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof revokeBoardInvitation>>, RevokeBoardInvitationMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  revokeBoardInvitation(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RevokeBoardInvitationMutationResult = NonNullable<Awaited<ReturnType<typeof revokeBoardInvitation>>>
+
+    export type RevokeBoardInvitationMutationError = ErrorType<unknown>
+    export type RevokeBoardInvitationMutationVariables = {id: string}
+
+    export const useRevokeBoardInvitation = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revokeBoardInvitation>>, TError,RevokeBoardInvitationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof revokeBoardInvitation>>,
+        TError,
+        RevokeBoardInvitationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRevokeBoardInvitationMutationOptions(options), queryClient);
+    }
+
+export const getListBoardLabelsUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/boards/${id}/labels`
+}
+
+export const listBoardLabels = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<BoardLabel[]> => {
+
+  return customFetch<BoardLabel[]>(getListBoardLabelsUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListBoardLabelsQueryKey = (id: string,) => {
+    return [
+    `/api/lume/boards/${id}/labels`
+    ] as const;
+    }
+
+
+export const getListBoardLabelsQueryOptions = <TData = Awaited<ReturnType<typeof listBoardLabels>>, TError = ErrorType<unknown>>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBoardLabels>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListBoardLabelsQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listBoardLabels>>> = ({ signal }) => listBoardLabels(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listBoardLabels>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListBoardLabelsQueryResult = NonNullable<Awaited<ReturnType<typeof listBoardLabels>>>
+export type ListBoardLabelsQueryError = ErrorType<unknown>
+
+
+export function useListBoardLabels<TData = Awaited<ReturnType<typeof listBoardLabels>>, TError = ErrorType<unknown>>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBoardLabels>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listBoardLabels>>,
+          TError,
+          Awaited<ReturnType<typeof listBoardLabels>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListBoardLabels<TData = Awaited<ReturnType<typeof listBoardLabels>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBoardLabels>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listBoardLabels>>,
+          TError,
+          Awaited<ReturnType<typeof listBoardLabels>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListBoardLabels<TData = Awaited<ReturnType<typeof listBoardLabels>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBoardLabels>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListBoardLabels<TData = Awaited<ReturnType<typeof listBoardLabels>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBoardLabels>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListBoardLabelsQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateBoardLabelUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/boards/${id}/labels`
+}
+
+export const createBoardLabel = async (id: string,
+    boardLabelInput: BoardLabelInput, options?: Parameters<typeof customFetch>[1]): Promise<BoardLabel> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<BoardLabel>(getCreateBoardLabelUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(boardLabelInput)
+  }
+);}
+
+
+
+
+
+export const getCreateBoardLabelMutationKey = () => ['createBoardLabel'] as const;
+
+export const getCreateBoardLabelMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createBoardLabel>>, TError,CreateBoardLabelMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createBoardLabel>>, TError,CreateBoardLabelMutationVariables, TContext> => {
+
+const mutationKey = getCreateBoardLabelMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createBoardLabel>>, CreateBoardLabelMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  createBoardLabel(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateBoardLabelMutationResult = NonNullable<Awaited<ReturnType<typeof createBoardLabel>>>
+    export type CreateBoardLabelMutationBody = BodyType<BoardLabelInput>
+    export type CreateBoardLabelMutationError = ErrorType<unknown>
+    export type CreateBoardLabelMutationVariables = {id: string;data: BodyType<BoardLabelInput>}
+
+    export const useCreateBoardLabel = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createBoardLabel>>, TError,CreateBoardLabelMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createBoardLabel>>,
+        TError,
+        CreateBoardLabelMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateBoardLabelMutationOptions(options), queryClient);
+    }
+
+export const getUpdateBoardLabelUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/board-labels/${id}`
+}
+
+export const updateBoardLabel = async (id: string,
+    boardLabelUpdate: BoardLabelUpdate, options?: Parameters<typeof customFetch>[1]): Promise<BoardLabel> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<BoardLabel>(getUpdateBoardLabelUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(boardLabelUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdateBoardLabelMutationKey = () => ['updateBoardLabel'] as const;
+
+export const getUpdateBoardLabelMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateBoardLabel>>, TError,UpdateBoardLabelMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateBoardLabel>>, TError,UpdateBoardLabelMutationVariables, TContext> => {
+
+const mutationKey = getUpdateBoardLabelMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateBoardLabel>>, UpdateBoardLabelMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateBoardLabel(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateBoardLabelMutationResult = NonNullable<Awaited<ReturnType<typeof updateBoardLabel>>>
+    export type UpdateBoardLabelMutationBody = BodyType<BoardLabelUpdate>
+    export type UpdateBoardLabelMutationError = ErrorType<unknown>
+    export type UpdateBoardLabelMutationVariables = {id: string;data: BodyType<BoardLabelUpdate>}
+
+    export const useUpdateBoardLabel = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateBoardLabel>>, TError,UpdateBoardLabelMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateBoardLabel>>,
+        TError,
+        UpdateBoardLabelMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateBoardLabelMutationOptions(options), queryClient);
+    }
+
+export const getDeleteBoardLabelUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/board-labels/${id}`
+}
+
+export const deleteBoardLabel = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getDeleteBoardLabelUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteBoardLabelMutationKey = () => ['deleteBoardLabel'] as const;
+
+export const getDeleteBoardLabelMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteBoardLabel>>, TError,DeleteBoardLabelMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteBoardLabel>>, TError,DeleteBoardLabelMutationVariables, TContext> => {
+
+const mutationKey = getDeleteBoardLabelMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteBoardLabel>>, DeleteBoardLabelMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteBoardLabel(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteBoardLabelMutationResult = NonNullable<Awaited<ReturnType<typeof deleteBoardLabel>>>
+
+    export type DeleteBoardLabelMutationError = ErrorType<unknown>
+    export type DeleteBoardLabelMutationVariables = {id: string}
+
+    export const useDeleteBoardLabel = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteBoardLabel>>, TError,DeleteBoardLabelMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteBoardLabel>>,
+        TError,
+        DeleteBoardLabelMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteBoardLabelMutationOptions(options), queryClient);
+    }
+
+export const getListTaskAttachmentsUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/tasks/${id}/attachments`
+}
+
+export const listTaskAttachments = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<TaskAttachment[]> => {
+
+  return customFetch<TaskAttachment[]>(getListTaskAttachmentsUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListTaskAttachmentsQueryKey = (id: string,) => {
+    return [
+    `/api/lume/tasks/${id}/attachments`
+    ] as const;
+    }
+
+
+export const getListTaskAttachmentsQueryOptions = <TData = Awaited<ReturnType<typeof listTaskAttachments>>, TError = ErrorType<unknown>>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTaskAttachments>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListTaskAttachmentsQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listTaskAttachments>>> = ({ signal }) => listTaskAttachments(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listTaskAttachments>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListTaskAttachmentsQueryResult = NonNullable<Awaited<ReturnType<typeof listTaskAttachments>>>
+export type ListTaskAttachmentsQueryError = ErrorType<unknown>
+
+
+export function useListTaskAttachments<TData = Awaited<ReturnType<typeof listTaskAttachments>>, TError = ErrorType<unknown>>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTaskAttachments>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listTaskAttachments>>,
+          TError,
+          Awaited<ReturnType<typeof listTaskAttachments>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListTaskAttachments<TData = Awaited<ReturnType<typeof listTaskAttachments>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTaskAttachments>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listTaskAttachments>>,
+          TError,
+          Awaited<ReturnType<typeof listTaskAttachments>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListTaskAttachments<TData = Awaited<ReturnType<typeof listTaskAttachments>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTaskAttachments>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListTaskAttachments<TData = Awaited<ReturnType<typeof listTaskAttachments>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTaskAttachments>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListTaskAttachmentsQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getRequestTaskAttachmentUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/tasks/${id}/attachments`
+}
+
+export const requestTaskAttachment = async (id: string,
+    taskAttachmentInput: TaskAttachmentInput, options?: Parameters<typeof customFetch>[1]): Promise<TaskAttachmentUpload> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<TaskAttachmentUpload>(getRequestTaskAttachmentUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(taskAttachmentInput)
+  }
+);}
+
+
+
+
+
+export const getRequestTaskAttachmentMutationKey = () => ['requestTaskAttachment'] as const;
+
+export const getRequestTaskAttachmentMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestTaskAttachment>>, TError,RequestTaskAttachmentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof requestTaskAttachment>>, TError,RequestTaskAttachmentMutationVariables, TContext> => {
+
+const mutationKey = getRequestTaskAttachmentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof requestTaskAttachment>>, RequestTaskAttachmentMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  requestTaskAttachment(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RequestTaskAttachmentMutationResult = NonNullable<Awaited<ReturnType<typeof requestTaskAttachment>>>
+    export type RequestTaskAttachmentMutationBody = BodyType<TaskAttachmentInput>
+    export type RequestTaskAttachmentMutationError = ErrorType<unknown>
+    export type RequestTaskAttachmentMutationVariables = {id: string;data: BodyType<TaskAttachmentInput>}
+
+    export const useRequestTaskAttachment = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestTaskAttachment>>, TError,RequestTaskAttachmentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof requestTaskAttachment>>,
+        TError,
+        RequestTaskAttachmentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRequestTaskAttachmentMutationOptions(options), queryClient);
+    }
+
+export const getCompleteTaskAttachmentUrl = (taskId: string,
+    attachmentId: string,) => {
+
+
+
+
+  return `/api/lume/tasks/${taskId}/attachments/${attachmentId}/complete`
+}
+
+export const completeTaskAttachment = async (taskId: string,
+    attachmentId: string, options?: Parameters<typeof customFetch>[1]): Promise<TaskAttachment> => {
+
+  return customFetch<TaskAttachment>(getCompleteTaskAttachmentUrl(taskId,attachmentId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getCompleteTaskAttachmentMutationKey = () => ['completeTaskAttachment'] as const;
+
+export const getCompleteTaskAttachmentMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeTaskAttachment>>, TError,CompleteTaskAttachmentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof completeTaskAttachment>>, TError,CompleteTaskAttachmentMutationVariables, TContext> => {
+
+const mutationKey = getCompleteTaskAttachmentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof completeTaskAttachment>>, CompleteTaskAttachmentMutationVariables> = (props) => {
+          const {taskId,attachmentId} = props ?? {};
+
+          return  completeTaskAttachment(taskId,attachmentId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CompleteTaskAttachmentMutationResult = NonNullable<Awaited<ReturnType<typeof completeTaskAttachment>>>
+
+    export type CompleteTaskAttachmentMutationError = ErrorType<unknown>
+    export type CompleteTaskAttachmentMutationVariables = {taskId: string;attachmentId: string}
+
+    export const useCompleteTaskAttachment = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeTaskAttachment>>, TError,CompleteTaskAttachmentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof completeTaskAttachment>>,
+        TError,
+        CompleteTaskAttachmentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCompleteTaskAttachmentMutationOptions(options), queryClient);
+    }
+
+export const getDownloadTaskAttachmentUrl = (taskId: string,
+    attachmentId: string,) => {
+
+
+
+
+  return `/api/lume/tasks/${taskId}/attachments/${attachmentId}`
+}
+
+export const downloadTaskAttachment = async (taskId: string,
+    attachmentId: string, options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {
+
+  return customFetch<Blob>(getDownloadTaskAttachmentUrl(taskId,attachmentId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getDownloadTaskAttachmentQueryKey = (taskId: string,
+    attachmentId: string,) => {
+    return [
+    `/api/lume/tasks/${taskId}/attachments/${attachmentId}`
+    ] as const;
+    }
+
+
+export const getDownloadTaskAttachmentQueryOptions = <TData = Awaited<ReturnType<typeof downloadTaskAttachment>>, TError = ErrorType<unknown>>(taskId: string,
+    attachmentId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadTaskAttachment>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getDownloadTaskAttachmentQueryKey(taskId,attachmentId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof downloadTaskAttachment>>> = ({ signal }) => downloadTaskAttachment(taskId,attachmentId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: taskId !== null && taskId !== undefined && attachmentId !== null && attachmentId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof downloadTaskAttachment>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type DownloadTaskAttachmentQueryResult = NonNullable<Awaited<ReturnType<typeof downloadTaskAttachment>>>
+export type DownloadTaskAttachmentQueryError = ErrorType<unknown>
+
+
+export function useDownloadTaskAttachment<TData = Awaited<ReturnType<typeof downloadTaskAttachment>>, TError = ErrorType<unknown>>(
+ taskId: string,
+    attachmentId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadTaskAttachment>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof downloadTaskAttachment>>,
+          TError,
+          Awaited<ReturnType<typeof downloadTaskAttachment>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useDownloadTaskAttachment<TData = Awaited<ReturnType<typeof downloadTaskAttachment>>, TError = ErrorType<unknown>>(
+ taskId: string,
+    attachmentId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadTaskAttachment>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof downloadTaskAttachment>>,
+          TError,
+          Awaited<ReturnType<typeof downloadTaskAttachment>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useDownloadTaskAttachment<TData = Awaited<ReturnType<typeof downloadTaskAttachment>>, TError = ErrorType<unknown>>(
+ taskId: string,
+    attachmentId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadTaskAttachment>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useDownloadTaskAttachment<TData = Awaited<ReturnType<typeof downloadTaskAttachment>>, TError = ErrorType<unknown>>(
+ taskId: string,
+    attachmentId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadTaskAttachment>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getDownloadTaskAttachmentQueryOptions(taskId,attachmentId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getDeleteTaskAttachmentUrl = (taskId: string,
+    attachmentId: string,) => {
+
+
+
+
+  return `/api/lume/tasks/${taskId}/attachments/${attachmentId}`
+}
+
+export const deleteTaskAttachment = async (taskId: string,
+    attachmentId: string, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getDeleteTaskAttachmentUrl(taskId,attachmentId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteTaskAttachmentMutationKey = () => ['deleteTaskAttachment'] as const;
+
+export const getDeleteTaskAttachmentMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteTaskAttachment>>, TError,DeleteTaskAttachmentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteTaskAttachment>>, TError,DeleteTaskAttachmentMutationVariables, TContext> => {
+
+const mutationKey = getDeleteTaskAttachmentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteTaskAttachment>>, DeleteTaskAttachmentMutationVariables> = (props) => {
+          const {taskId,attachmentId} = props ?? {};
+
+          return  deleteTaskAttachment(taskId,attachmentId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteTaskAttachmentMutationResult = NonNullable<Awaited<ReturnType<typeof deleteTaskAttachment>>>
+
+    export type DeleteTaskAttachmentMutationError = ErrorType<unknown>
+    export type DeleteTaskAttachmentMutationVariables = {taskId: string;attachmentId: string}
+
+    export const useDeleteTaskAttachment = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteTaskAttachment>>, TError,DeleteTaskAttachmentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteTaskAttachment>>,
+        TError,
+        DeleteTaskAttachmentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteTaskAttachmentMutationOptions(options), queryClient);
     }
 
 export const getUpdateTaskUrl = (id: string,) => {
