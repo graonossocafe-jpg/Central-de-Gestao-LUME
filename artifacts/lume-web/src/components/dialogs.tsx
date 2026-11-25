@@ -13,6 +13,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Field } from '@/components/lume-ui';
+import { ChannelPicker } from '@/components/follow-up/audience';
+import type { Channel } from '@/lib/follow-up';
 import {
   TASK_STATUS, PRIORITY, VISIBILITY, MEETING_TYPE, PRODUCT_LABEL, ENROLL_MODE, CONTACT_TYPE, MEETING_STATUS,
   useMutationFeedback, uuid, fDate, isStaff,
@@ -148,31 +150,60 @@ export function MeetingDialog({ open, onOpenChange, participantId }: { open: boo
   );
 }
 
-/* ---------------- Meeting update (status / reschedule / summary) ---------------- */
-export function MeetingUpdateDialog({ meeting, kind, onClose }: { meeting: Meeting | null; kind: 'reschedule' | 'summary' | null; onClose: () => void }) {
+/* ---------------- Meeting update (reschedule / summary / complete) ---------------- */
+export type MeetingUpdateKind = 'reschedule' | 'summary' | 'complete';
+export function MeetingUpdateDialog({ meeting, kind, onClose }: { meeting: Meeting | null; kind: MeetingUpdateKind | null; onClose: () => void }) {
   const fb = useMutationFeedback();
   const update = useUpdateMeeting();
-  const [when, setWhen] = useState('');
-  const [summary, setSummary] = useState('');
-  useEffect(() => { if (meeting) { setWhen(format(new Date(meeting.startsAt), "yyyy-MM-dd'T'HH:mm")); setSummary(meeting.summary ?? ''); } }, [meeting]);
+  const [f, setF] = useState({ title: '', duration: '60', date: '', time: '', summary: '', comment: '' });
+  const [channel, setChannel] = useState<Channel | ''>('');
+  const [lastId, setLastId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!meeting || meeting.id === lastId) return;
+    const d = new Date(meeting.startsAt);
+    setLastId(meeting.id); setChannel('');
+    setF({ title: meeting.title, duration: String(meeting.duration), date: format(d, 'yyyy-MM-dd'), time: format(d, 'HH:mm'), summary: meeting.summary ?? '', comment: '' });
+  }, [meeting, lastId]);
+  const set = (k: keyof typeof f) => (v: string) => setF((s) => ({ ...s, [k]: v }));
   const open = !!meeting && !!kind;
+  const dur = Number(f.duration);
+  const valid = kind === 'reschedule' ? !!(f.title.trim() && f.date && f.time && dur >= 10 && dur <= 480)
+    : kind === 'complete' ? !!(f.comment.trim() && channel) : true;
+  const close = () => { setLastId(null); onClose(); };
   const submit = () => {
-    if (!meeting) return;
+    if (!meeting || !valid) return;
     const data = kind === 'reschedule'
-      ? { version: meeting.version, status: 'rescheduled' as MeetingUpdateStatus, startsAt: new Date(when).toISOString() }
-      : { version: meeting.version, summary };
-    update.mutate({ id: meeting.id, data }, { onSuccess: () => { fb.done(kind === 'reschedule' ? 'Encontro remarcado' : 'Resumo salvo'); onClose(); }, onError: fb.fail });
+      ? { version: meeting.version, ...(meeting.status !== 'completed' ? { status: 'rescheduled' as MeetingUpdateStatus } : {}), title: f.title.trim(), duration: dur, startsAt: new Date(`${f.date}T${f.time}`).toISOString() }
+      : kind === 'complete'
+        ? { version: meeting.version, status: 'completed' as MeetingUpdateStatus, comment: f.comment.trim(), commentChannel: channel as Channel, ...(f.summary !== meeting.summary ? { summary: f.summary } : {}) }
+        : { version: meeting.version, summary: f.summary };
+    update.mutate({ id: meeting.id, data }, { onSuccess: () => { fb.done(kind === 'reschedule' ? 'Encontro remarcado' : kind === 'complete' ? 'Sessão marcada como realizada' : 'Resumo salvo'); close(); }, onError: fb.fail });
   };
+  const title = kind === 'reschedule' ? 'Remarcar encontro' : kind === 'complete' ? 'Concluir sessão individual' : 'Resumo do encontro';
   return (
-    <Shell open={open} onOpenChange={(o) => !o && onClose()} title={kind === 'reschedule' ? 'Remarcar encontro' : 'Resumo do encontro'} desc={meeting ? `${meeting.title} · ${meeting.participantName}` : undefined}
-      footer={<><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button data-testid="button-save-meeting-update" disabled={update.isPending || (kind === 'reschedule' && !when)} onClick={submit}>{update.isPending ? 'Salvando…' : 'Salvar'}</Button></>}>
-      {kind === 'reschedule'
-        ? <Field label="Nova data e hora"><Input type="datetime-local" data-testid="input-reschedule" value={when} onChange={(e) => setWhen(e.target.value)} /></Field>
-        : <Field label="Resumo operacional" hint="Registre combinados e próximos passos. Não registre notas clínicas aqui."><Textarea data-testid="input-meeting-summary" rows={6} maxLength={5000} value={summary} onChange={(e) => setSummary(e.target.value)} /></Field>}
+    <Shell wide={kind === 'complete'} open={open} onOpenChange={(o) => !o && close()} title={title} desc={meeting ? `${meeting.title} · ${meeting.participantName}` : undefined}
+      footer={<><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button data-testid="button-save-meeting-update" disabled={update.isPending || !valid} onClick={submit}>{update.isPending ? 'Salvando…' : kind === 'complete' ? 'Marcar realizada' : 'Salvar'}</Button></>}>
+      {kind === 'reschedule' ? (
+        <>
+          <Field label="Título"><Input data-testid="input-reschedule-title" value={f.title} maxLength={250} onChange={(e) => set('title')(e.target.value)} /></Field>
+          <div className="grid grid-cols-3 gap-3">
+            <Field label="Data"><Input type="date" data-testid="input-reschedule-date" value={f.date} onChange={(e) => set('date')(e.target.value)} /></Field>
+            <Field label="Hora"><Input type="time" data-testid="input-reschedule-time" value={f.time} onChange={(e) => set('time')(e.target.value)} /></Field>
+            <Field label="Duração (min)"><Input type="number" min={10} max={480} data-testid="input-reschedule-duration" value={f.duration} onChange={(e) => set('duration')(e.target.value)} /></Field>
+          </div>
+        </>
+      ) : kind === 'complete' ? (
+        <>
+          <Field label="Comentário da sessão (obrigatório)"><Textarea data-testid="input-complete-comment" rows={4} maxLength={10000} value={f.comment} onChange={(e) => set('comment')(e.target.value)} /></Field>
+          <div><div className="eyebrow mb-2">Quem vê este comentário</div><ChannelPicker value={channel} onChange={setChannel} idPrefix="complete" /></div>
+          <Field label="Resumo operacional (opcional)"><Textarea data-testid="input-complete-summary" rows={3} maxLength={5000} value={f.summary} onChange={(e) => set('summary')(e.target.value)} /></Field>
+        </>
+      ) : <Field label="Resumo operacional" hint="Registre combinados e próximos passos. Não registre notas clínicas aqui."><Textarea data-testid="input-meeting-summary" rows={6} maxLength={5000} value={f.summary} onChange={(e) => set('summary')(e.target.value)} /></Field>}
     </Shell>
   );
 }
 
+/** Non-completion status changes. Individual completion must go through MeetingUpdateDialog kind="complete". */
 export function useMeetingStatus() {
   const fb = useMutationFeedback();
   const update = useUpdateMeeting();

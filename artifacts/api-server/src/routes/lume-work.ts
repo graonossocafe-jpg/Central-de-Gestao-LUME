@@ -5,6 +5,8 @@ import * as V from "@workspace/api-zod";
 import { context, HttpError, requireRole } from "../lib/lume-context";
 import { id, audit, mustPerson, mustTask, listTasksFor, listMeetingsFor, meetingRowDto } from "../lib/lume-data";
 import { resolveTaskPlacement } from "./lume-boards";
+import { writeMentorComment } from "../lib/lume-followup";
+import { requireIndividualCredit } from "../lib/lume-mentoring";
 const router = Router();
 
 router.get("/tasks", async (req, res) => {
@@ -119,19 +121,24 @@ router.patch("/meetings/:id", async (req, res) => {
   const c = context(res); requireRole(c, "admin", "mentor", "operational");
   const { id: key } = V.UpdateMeetingParams.parse(req.params);
   const before = await meetingRowDto(c, key);
-  const { version, ...data } = V.UpdateMeetingBody.parse(req.body);
+  const { version, comment, commentChannel, ...data } = V.UpdateMeetingBody.parse(req.body);
+  if (data.title !== undefined && !data.title.trim()) throw new HttpError(400, "Informe o título do encontro.");
   await db.transaction(async (tx) => {
     // Serialize credit changes and scheduling updates for the same participant.
     await tx.execute(sql`select id from lume_participants where id=${before.participantId} and scope=${c.scope} for update`);
     const [current] = await tx.select().from(meetings).where(and(eq(meetings.scope, c.scope), eq(meetings.id, key)));
     if (!current || current.version !== version) throw new HttpError(409, "Este encontro mudou. Recarregue antes de salvar.");
-    if (data.status === "completed" && current.type === "individual" && current.status !== "completed") {
-      if (!current.enrollmentId) throw new HttpError(400, "Vincule a contratação antes de realizar um individual.");
-      const [e] = await tx.select().from(enrollments).where(and(eq(enrollments.scope, c.scope), eq(enrollments.id, current.enrollmentId)));
-      const completed = await tx.select({ id: meetings.id }).from(meetings).where(and(eq(meetings.scope, c.scope), eq(meetings.enrollmentId, current.enrollmentId), eq(meetings.status, "completed"), eq(meetings.type, "individual")));
-      if (!e || completed.length >= e.sessionsTotal) throw new HttpError(409, "Saldo de encontros individuais esgotado. Registre um extra ou revise o contrato.");
+    if (current.type === "individual" && current.status === "completed" && data.status && data.status !== "completed") {
+      throw new HttpError(409, "Uma mentoria realizada preserva seu histórico e crédito. Você pode editar nome, horário e duração.");
     }
-    await tx.update(meetings).set({ ...data, ...(data.startsAt ? { startsAt: new Date(data.startsAt) } : {}), version: sql`${meetings.version} + 1` }).where(and(eq(meetings.scope, c.scope), eq(meetings.id, key), eq(meetings.version, version)));
+    if (data.status === "completed" && current.type === "individual" && current.status !== "completed") {
+      if (new Date(data.startsAt ?? current.startsAt).getTime() > Date.now() + 300000) throw new HttpError(400, "O encontro ainda está no futuro. Confira a data antes de concluir.");
+      await requireIndividualCredit(tx, c.scope, current.participantId, current.enrollmentId);
+      await writeMentorComment(tx, c, current.participantId, key, comment, commentChannel);
+    }
+    await tx.update(meetings).set({ ...data,
+      ...(data.status === "completed" && current.type === "individual" && current.status !== "completed" ? { mentor: c.name } : {}),
+      ...(data.startsAt ? { startsAt: new Date(data.startsAt) } : {}), version: sql`${meetings.version} + 1` }).where(and(eq(meetings.scope, c.scope), eq(meetings.id, key), eq(meetings.version, version)));
     await audit(tx, c, { title: data.status === "completed" ? "Encontro realizado" : "Encontro atualizado", kind: "meeting", participantId: current.participantId, visibility: "shared", description: current.type === "onboarding" ? "Onboarding extra; nenhum crédito dos 12 individuais consumido." : current.title, previous: current });
   });
   res.json(V.UpdateMeetingResponse.parse(await meetingRowDto(c, key)));

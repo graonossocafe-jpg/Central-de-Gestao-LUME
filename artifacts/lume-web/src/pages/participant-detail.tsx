@@ -1,6 +1,12 @@
 import { useState } from 'react';
 import { Link, useParams } from 'wouter';
-import { ArrowLeft, CalendarPlus, FileSignature, MessageSquarePlus, Pencil, Plus } from 'lucide-react';
+import { ArrowLeft, CalendarPlus, ChevronDown, FileSignature, MessageSquarePlus, Pencil, Plus } from 'lucide-react';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { ConversationPanel } from '@/components/follow-up/conversation-panel';
+import { MindsetGallery } from '@/components/follow-up/mindset-gallery';
+import { AttentionCandle } from '@/components/follow-up/attention-candle';
+import { RegisterMentoringDialog } from '@/components/follow-up/mentoring-dialog';
+import { canFollowUp, SESSION_STATUS } from '@/lib/follow-up';
 import { useGetMe, useGetParticipant, getGetParticipantQueryKey } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -19,7 +25,7 @@ export default function ParticipantDetail() {
   const staff = isStaff(me);
   const allowed = !!me && (staff || me.participantId === id);
   const { data, isLoading, isError, error, refetch } = useGetParticipant(id, { query: { enabled: allowed, queryKey: getGetParticipantQueryKey(id) } });
-  const [dlg, setDlg] = useState<null | 'edit' | 'enroll' | 'meeting' | 'contact' | 'task'>(null);
+  const [dlg, setDlg] = useState<null | 'edit' | 'enroll' | 'meeting' | 'contact' | 'task' | 'mentoring'>(null);
   const close = (o: boolean) => !o && setDlg(null);
 
   if (me && !allowed) return <NoAccess />;
@@ -29,30 +35,45 @@ export default function ParticipantDetail() {
   if (isError || !data) return <ErrorState onRetry={() => refetch()} />;
   const p = data.participant;
   const onboardingDone = p.onboardingProgress;
+  const follow = canFollowUp(me, p.id);
+  const mentorOrAdmin = me.role === 'admin' || me.role === 'mentor';
+  const sessStatus = p.sessionEnrollmentStatus ?? 'none';
+  const displayedEnrollment = data.enrollments.find(e => e.id === p.sessionEnrollmentId);
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const enrollState = (e: { ecosystemStart: string; ecosystemEnd: string }) => (e.ecosystemStart.slice(0, 10) > today ? 'future' : e.ecosystemEnd.slice(0, 10) < today ? 'historical' : 'current');
+  const tabs: [string, string][] = [['visao', 'Visão'], ...(follow ? [['conversa', 'Conversa'], ['mindset', 'Ver mindset']] as [string, string][] : []), ['matriculas', `Matrículas · ${data.enrollments.length}`], ['tarefas', `Tarefas · ${data.tasks.length}`], ['encontros', `Encontros · ${data.meetings.length}`], ['contatos', `Contatos · ${data.contacts.length}`], ['historico', 'Histórico']];
 
   return (
     <div>
       {staff && <Link href={`${base}/iluminados`} className="mb-4 inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-amber"><ArrowLeft className="h-3.5 w-3.5" />Iluminados</Link>}
       <PageHeader eyebrow={`Registro · desde ${fDate(p.createdAt, 'MMM yyyy')}`}
-        title={<span className="flex items-center gap-4"><Initials name={p.name} initials={p.initials} color={p.color} size={52} /><span data-testid="text-participant-name">{p.name}</span></span>}
+        title={<span className="flex items-center gap-4"><Initials name={p.name} initials={p.initials} color={p.color} size={52} /><span data-testid="text-participant-name">{p.name}</span><AttentionCandle participantId={p.id} /></span>}
         lead={<span className="flex flex-wrap items-center gap-2"><span>{p.email}</span><Pill tone={p.status === 'active' ? 'ok' : p.status === 'pending' ? 'amber' : 'muted'}>{PARTICIPANT_STATUS[p.status]}</Pill>
           <span className="text-xs">Informado</span><ProductBadge id={p.productId} /><span className="text-xs">Confirmado</span>{p.confirmedProductId ? <ProductBadge id={p.confirmedProductId} /> : <span className="text-xs text-amber">aguardando</span>}</span>}>
         <Button variant="outline" data-testid="button-edit-participant" onClick={() => setDlg('edit')}><Pencil className="mr-1.5 h-4 w-4" />Editar</Button>
-        {staff && <Button variant="outline" data-testid="button-add-contact" onClick={() => setDlg('contact')}><MessageSquarePlus className="mr-1.5 h-4 w-4" />Contato</Button>}
+        {staff && (mentorOrAdmin ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild><Button variant="outline" data-testid="button-add-contact"><MessageSquarePlus className="mr-1.5 h-4 w-4" />Contato<ChevronDown className="ml-1 h-3.5 w-3.5" /></Button></DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem data-testid="menu-register-contact" onClick={() => setDlg('contact')}>Registrar contato</DropdownMenuItem>
+              <DropdownMenuItem data-testid="menu-register-mentoring" onClick={() => setDlg('mentoring')}>Registrar mentoria</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : <Button variant="outline" data-testid="button-add-contact" onClick={() => setDlg('contact')}><MessageSquarePlus className="mr-1.5 h-4 w-4" />Contato</Button>)}
         {staff && <Button variant="outline" data-testid="button-add-meeting" onClick={() => setDlg('meeting')}><CalendarPlus className="mr-1.5 h-4 w-4" />Encontro</Button>}
         {isAdmin(me) && <Button data-testid="button-add-enrollment" onClick={() => setDlg('enroll')}><FileSignature className="mr-1.5 h-4 w-4" />Matricular</Button>}
       </PageHeader>
 
       <div className="rise mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div className="panel p-4"><div className="eyebrow">Mentor</div><div className="mt-1.5 text-sm">{p.mentor || 'Não definido'}</div></div>
-        <div className="panel p-4"><div className="eyebrow">Sessões individuais</div><div className="font-display mt-1 text-2xl tabular-nums">{p.sessionsDone}<span className="text-muted-foreground">/{p.sessionsTotal}</span></div></div>
+        <div className="panel p-4"><div className="eyebrow">Sessões individuais</div><div className="font-display mt-1 text-2xl tabular-nums">{p.sessionsDone}<span className="text-muted-foreground">/{p.sessionsTotal}</span></div><div data-testid="text-session-status" className={`mt-0.5 text-[11px] ${sessStatus === 'current' ? 'text-amber' : 'text-muted-foreground'}`}>{SESSION_STATUS[sessStatus]}{sessStatus === 'future' ? ' · ainda não vigente' : ''}</div></div>
         <div className="panel p-4"><div className="eyebrow">Onboarding</div><div className="mt-2 h-1.5 overflow-hidden rounded-full bg-secondary"><div className="h-full bg-[hsl(var(--ember))]" style={{ width: `${Math.min(100, onboardingDone)}%` }} /></div><div className="mt-1 font-mono text-xs text-muted-foreground">{onboardingDone}%</div></div>
-        <div className="panel p-4"><div className="eyebrow">Ecossistema</div><div className="mt-1.5 text-sm">{p.ecosystemStart ? `${fDate(p.ecosystemStart, 'MMM yyyy')} → ${fDate(p.ecosystemEnd, 'MMM yyyy')}` : 'Sem matrícula'}</div></div>
+        <div className="panel p-4"><div className="eyebrow">Ecossistema</div><div className="mt-1.5 text-sm">{displayedEnrollment ? `${fDate(displayedEnrollment.ecosystemStart, 'MMM yyyy')} → ${fDate(displayedEnrollment.ecosystemEnd, 'MMM yyyy')}` : 'Sem matrícula'}</div>{sessStatus === 'future' && <div className="mt-1 text-[11px] text-muted-foreground">Vigência ainda não iniciada</div>}</div>
       </div>
 
       <Tabs defaultValue="visao">
         <TabsList className="mb-4 flex h-auto w-full flex-wrap justify-start gap-1 bg-transparent p-0">
-          {[['visao', 'Visão'], ['matriculas', `Matrículas · ${data.enrollments.length}`], ['tarefas', `Tarefas · ${data.tasks.length}`], ['encontros', `Encontros · ${data.meetings.length}`], ['contatos', `Contatos · ${data.contacts.length}`], ['historico', 'Histórico']].map(([v, l]) => (
+          {tabs.map(([v, l]) => (
             <TabsTrigger key={v} value={v} data-testid={`tab-${v}`} className="rounded-full border border-border px-3.5 py-1.5 text-xs data-[state=active]:border-[hsl(var(--amber)/.5)] data-[state=active]:bg-[hsl(var(--amber)/.08)] data-[state=active]:text-amber">{l}</TabsTrigger>
           ))}
         </TabsList>
@@ -66,12 +87,15 @@ export default function ParticipantDetail() {
           </div>
         </TabsContent>
 
+        {follow && <TabsContent value="conversa"><ConversationPanel key={p.id} participantId={p.id} me={me} /></TabsContent>}
+        {follow && <TabsContent value="mindset"><MindsetGallery key={p.id} participantId={p.id} /></TabsContent>}
+
         <TabsContent value="matriculas">
           {data.enrollments.length === 0 ? <EmptyState title="Sem matrícula registrada">{isAdmin(me) ? 'Registre a primeira com contrato e motivo.' : 'Somente a administração registra matrículas.'}</EmptyState> : (
             <div className="space-y-3">
               {data.enrollments.map((e, i) => (
                 <div key={e.id} className="panel p-4" data-testid={`card-enrollment-${e.id}`}>
-                  <div className="flex flex-wrap items-center gap-2"><ProductBadge id={e.productId} /><span className="text-sm">{e.productName} · versão {e.productVersion}</span><Pill>{ENROLL_MODE[e.mode] ?? e.mode}</Pill>{i === 0 && <Pill tone="amber">mais recente</Pill>}</div>
+                  <div className="flex flex-wrap items-center gap-2"><ProductBadge id={e.productId} /><span className="text-sm">{e.productName} · versão {e.productVersion}</span><Pill>{ENROLL_MODE[e.mode] ?? e.mode}</Pill>{(() => { const st = enrollState(e); return <Pill tone={st === 'current' ? 'ok' : st === 'future' ? 'amber' : 'muted'}>{st === 'current' ? 'Vigente' : st === 'future' ? 'Matrícula futura' : 'Encerrada'}</Pill>; })()}{e.id === p.sessionEnrollmentId && <Pill tone="ember">conta as sessões</Pill>}{i === 0 && <span className="text-[10.5px] text-muted-foreground">mais recente</span>}</div>
                   <div className="mt-3 grid gap-3 text-sm sm:grid-cols-4">
                     <div><div className="eyebrow">Ecossistema</div>{fDate(e.ecosystemStart)} → {fDate(e.ecosystemEnd)}</div>
                     <div><div className="eyebrow">Programa</div>{e.programStart ? `${fDate(e.programStart)} → ${fDate(e.programEnd)}` : '—'}</div>
@@ -122,6 +146,7 @@ export default function ParticipantDetail() {
       <ParticipantEditDialog open={dlg === 'edit'} onOpenChange={close} participant={p} staff={staff} />
       {isAdmin(me) && <EnrollmentDialog open={dlg === 'enroll'} onOpenChange={close} participant={p} />}
       <MeetingDialog open={dlg === 'meeting'} onOpenChange={close} participantId={p.id} />
+      {mentorOrAdmin && <RegisterMentoringDialog key={p.id} open={dlg === 'mentoring'} onOpenChange={close} participantId={p.id} enrollments={data.enrollments} defaultEnrollmentId={p.sessionEnrollmentId} />}
       <ContactDialog open={dlg === 'contact'} onOpenChange={close} participantId={p.id} />
       <TaskDialog open={dlg === 'task'} onOpenChange={close} participantId={p.id} />
     </div>

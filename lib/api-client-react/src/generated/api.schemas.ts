@@ -5,6 +5,203 @@
  * Serviços compartilhados da Central LUME para web e mobile.
  * OpenAPI spec version: 0.1.0
  */
+export type ParticipantUploadInputChannel = typeof ParticipantUploadInputChannel[keyof typeof ParticipantUploadInputChannel];
+
+
+export const ParticipantUploadInputChannel = {
+  shared: 'shared',
+  mentors: 'mentors',
+  mindset: 'mindset',
+} as const;
+
+export type ParticipantUploadInputContentType = typeof ParticipantUploadInputContentType[keyof typeof ParticipantUploadInputContentType];
+
+
+export const ParticipantUploadInputContentType = {
+  'image/png': 'image/png',
+  'image/jpeg': 'image/jpeg',
+  'image/webp': 'image/webp',
+  'application/pdf': 'application/pdf',
+  'text/plain': 'text/plain',
+} as const;
+
+export interface ParticipantUploadInput {
+  channel: ParticipantUploadInputChannel;
+  /**
+     * @minLength 1
+     * @maxLength 180
+     */
+  name: string;
+  /**
+     * @minimum 1
+     * @maximum 10485760
+     */
+  size: number;
+  contentType: ParticipantUploadInputContentType;
+  /**
+     * @minLength 1
+     * @maxLength 150
+     */
+  testName?: string;
+}
+
+export interface ParticipantAttentionInput {
+  needsAttention: boolean;
+  /** @minimum 0 */
+  version: number;
+  /**
+     * @minLength 8
+     * @maxLength 120
+     */
+  requestId: string;
+}
+
+export type ParticipantMessageInputChannel = typeof ParticipantMessageInputChannel[keyof typeof ParticipantMessageInputChannel];
+
+
+export const ParticipantMessageInputChannel = {
+  shared: 'shared',
+  mentors: 'mentors',
+} as const;
+
+export interface ParticipantMessageInput {
+  channel: ParticipantMessageInputChannel;
+  /** @maxLength 10000 */
+  body: string;
+  /**
+     * @maxLength 120
+     * @nullable
+     */
+  quotedId?: string | null;
+  /** @maxItems 5 */
+  attachmentIds?: string[];
+  /**
+     * @minLength 8
+     * @maxLength 120
+     */
+  requestId: string;
+}
+
+export type ParticipantFileChannel = typeof ParticipantFileChannel[keyof typeof ParticipantFileChannel];
+
+
+export const ParticipantFileChannel = {
+  shared: 'shared',
+  mentors: 'mentors',
+  mindset: 'mindset',
+} as const;
+
+export interface ParticipantFile {
+  id: string;
+  name: string;
+  size: number;
+  contentType: string;
+  channel: ParticipantFileChannel;
+  author: string;
+  createdAt: string;
+  /** @nullable */
+  testName: string | null;
+}
+
+export type ParticipantMessageChannel = typeof ParticipantMessageChannel[keyof typeof ParticipantMessageChannel];
+
+
+export const ParticipantMessageChannel = {
+  shared: 'shared',
+  mentors: 'mentors',
+} as const;
+
+/**
+ * @nullable
+ */
+export type ParticipantMessageQuote = {
+  id: string;
+  author: string;
+  excerpt: string;
+} | null;
+
+export interface ParticipantMessage {
+  id: string;
+  channel: ParticipantMessageChannel;
+  body: string;
+  authorId: string;
+  author: string;
+  authorRole: string;
+  createdAt: string;
+  /** @nullable */
+  quote: ParticipantMessageQuote;
+  files: ParticipantFile[];
+}
+
+export type MentoringInputChannel = typeof MentoringInputChannel[keyof typeof MentoringInputChannel];
+
+
+export const MentoringInputChannel = {
+  shared: 'shared',
+  mentors: 'mentors',
+} as const;
+
+export interface MentoringInput {
+  /**
+     * @minLength 1
+     * @maxLength 250
+     */
+  title: string;
+  /** @minLength 1 */
+  enrollmentId: string;
+  startsAt: string;
+  /**
+     * @minimum 10
+     * @maximum 480
+     */
+  duration: number;
+  /**
+     * @minLength 1
+     * @maxLength 10000
+     */
+  comment: string;
+  channel: MentoringInputChannel;
+  /**
+     * @minLength 8
+     * @maxLength 120
+     */
+  requestId: string;
+}
+
+export type ParticipantAttentionWhatsappStatus = typeof ParticipantAttentionWhatsappStatus[keyof typeof ParticipantAttentionWhatsappStatus];
+
+
+export const ParticipantAttentionWhatsappStatus = {
+  configuration_pending: 'configuration_pending',
+  disabled_demo: 'disabled_demo',
+} as const;
+
+export interface ParticipantAttention {
+  needsAttention: boolean;
+  version: number;
+  canManage: boolean;
+  whatsappStatus: ParticipantAttentionWhatsappStatus;
+}
+
+export type LumeNotificationWhatsappStatus = typeof LumeNotificationWhatsappStatus[keyof typeof LumeNotificationWhatsappStatus];
+
+
+export const LumeNotificationWhatsappStatus = {
+  configuration_pending: 'configuration_pending',
+  disabled_demo: 'disabled_demo',
+} as const;
+
+export interface LumeNotification {
+  id: string;
+  title: string;
+  createdAt: string;
+  /** @nullable */
+  readAt: string | null;
+  /** @nullable */
+  participantId: string | null;
+  whatsappStatus: LumeNotificationWhatsappStatus;
+}
+
 export interface HealthStatus {
   status: string;
 }
@@ -113,6 +310,16 @@ export const ParticipantStatus = {
   ended: 'ended',
 } as const;
 
+export type ParticipantSessionEnrollmentStatus = typeof ParticipantSessionEnrollmentStatus[keyof typeof ParticipantSessionEnrollmentStatus];
+
+
+export const ParticipantSessionEnrollmentStatus = {
+  current: 'current',
+  future: 'future',
+  historical: 'historical',
+  none: 'none',
+} as const;
+
 export interface Participant {
   id: string;
   name: string;
@@ -136,6 +343,10 @@ export interface Participant {
   ecosystemEnd: string | null;
   /** @nullable */
   lastContact: string | null;
+  needsAttention?: boolean;
+  /** @nullable */
+  sessionEnrollmentId?: string | null;
+  sessionEnrollmentStatus?: ParticipantSessionEnrollmentStatus;
   version: number;
   createdAt: string;
 }
@@ -715,12 +926,36 @@ export const MeetingUpdateStatus = {
   absent: 'absent',
 } as const;
 
+export type MeetingUpdateCommentChannel = typeof MeetingUpdateCommentChannel[keyof typeof MeetingUpdateCommentChannel];
+
+
+export const MeetingUpdateCommentChannel = {
+  shared: 'shared',
+  mentors: 'mentors',
+} as const;
+
 export interface MeetingUpdate {
   version: number;
   status?: MeetingUpdateStatus;
   startsAt?: string;
   /** @maxLength 5000 */
   summary?: string;
+  /**
+     * @minLength 1
+     * @maxLength 250
+     */
+  title?: string;
+  /**
+     * @minimum 10
+     * @maximum 480
+     */
+  duration?: number;
+  /**
+     * @minLength 1
+     * @maxLength 10000
+     */
+  comment?: string;
+  commentChannel?: MeetingUpdateCommentChannel;
 }
 
 export type ContactInputType = typeof ContactInputType[keyof typeof ContactInputType];
@@ -834,6 +1069,21 @@ export interface Game {
   ranking: RankEntry[];
   migrationStatus: string;
 }
+
+export type ListParticipantMessages200 = {
+  messages: ParticipantMessage[];
+  /** @nullable */
+  nextCursor: string | null;
+};
+
+export type RequestParticipantUpload201 = {
+  id: string;
+  uploadUrl: string;
+};
+
+export type ReadLumeNotification200 = {
+  ok: boolean;
+};
 
 export type ListParticipantsParams = {
 search?: string;

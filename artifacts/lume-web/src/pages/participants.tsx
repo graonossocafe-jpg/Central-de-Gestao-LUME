@@ -8,6 +8,7 @@ import { EmptyState, ErrorState, Initials, ListSkeleton, PageHeader, Pill, Produ
 import { ParticipantCreateDialog, Sel } from '@/components/dialogs';
 import { useMode, isStaff, PARTICIPANT_STATUS, PRODUCT_LABEL, fAgo } from '@/lib/lume';
 import { NoAccess } from '@/pages/states';
+import { CandleMark } from '@/components/follow-up/attention-candle';
 
 export default function Participants() {
   const { base } = useMode();
@@ -49,7 +50,7 @@ export default function Participants() {
                 <Link href={`${base}/iluminados/${p.id}`} data-testid={`row-participant-${p.id}`} className="grid grid-cols-[1fr_auto] items-center gap-3 border-b border-border/60 px-4 py-3 transition-colors hover:bg-secondary/40 md:grid-cols-[2fr_1fr_1fr_1.2fr_1fr] md:gap-4 md:px-5">
                   <div className="flex min-w-0 items-center gap-3">
                     <Initials name={p.name} initials={p.initials} color={p.color} />
-                    <div className="min-w-0"><div className="truncate text-sm font-medium">{p.name}</div><div className="truncate text-xs text-muted-foreground">{p.email}</div></div>
+                    <div className="min-w-0"><div className="flex flex-wrap items-center gap-1.5 text-sm font-medium">{p.name}<CandleMark needsAttention={p.needsAttention} /></div><div className="truncate text-xs text-muted-foreground">{p.email}</div></div>
                   </div>
                   <div className="flex items-center gap-1.5"><ProductBadge id={p.confirmedProductId ?? p.productId} />{!p.confirmedProductId && <span className="hidden text-[10px] text-muted-foreground md:inline">informado</span>}</div>
                   <div className="hidden md:block"><Pill tone={p.status === 'active' ? 'ok' : p.status === 'pending' ? 'amber' : 'muted'}>{PARTICIPANT_STATUS[p.status]}</Pill></div>

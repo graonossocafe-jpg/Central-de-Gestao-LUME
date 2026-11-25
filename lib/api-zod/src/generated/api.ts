@@ -8,6 +8,260 @@
 import * as zod from 'zod';
 
 
+export const listParticipantMessagesPathCursorMax = 120;
+
+
+
+export const ListParticipantMessagesParams = zod.object({
+  "id": zod.coerce.string(),
+  "channel": zod.enum(['shared', 'mentors']),
+  "cursor": zod.coerce.string().max(listParticipantMessagesPathCursorMax)
+})
+
+export const ListParticipantMessagesResponse = zod.object({
+  "messages": zod.array(zod.object({
+  "id": zod.string(),
+  "channel": zod.enum(['shared', 'mentors']),
+  "body": zod.string(),
+  "authorId": zod.string(),
+  "author": zod.string(),
+  "authorRole": zod.string(),
+  "createdAt": zod.string(),
+  "quote": zod.object({
+  "id": zod.string(),
+  "author": zod.string(),
+  "excerpt": zod.string()
+}).nullable(),
+  "files": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "size": zod.int(),
+  "contentType": zod.string(),
+  "channel": zod.enum(['shared', 'mentors', 'mindset']),
+  "author": zod.string(),
+  "createdAt": zod.string(),
+  "testName": zod.string().nullable()
+}))
+})),
+  "nextCursor": zod.string().nullable()
+})
+
+
+export const SendParticipantMessageParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const sendParticipantMessageBodyBodyMax = 10000;
+
+export const sendParticipantMessageBodyQuotedIdMax = 120;
+
+export const sendParticipantMessageBodyAttachmentIdsMax = 5;
+
+export const sendParticipantMessageBodyRequestIdMin = 8;
+export const sendParticipantMessageBodyRequestIdMax = 120;
+
+
+
+export const SendParticipantMessageBody = zod.object({
+  "channel": zod.enum(['shared', 'mentors']),
+  "body": zod.string().max(sendParticipantMessageBodyBodyMax),
+  "quotedId": zod.string().max(sendParticipantMessageBodyQuotedIdMax).nullish(),
+  "attachmentIds": zod.array(zod.string()).max(sendParticipantMessageBodyAttachmentIdsMax).optional(),
+  "requestId": zod.string().min(sendParticipantMessageBodyRequestIdMin).max(sendParticipantMessageBodyRequestIdMax)
+})
+
+export const SendParticipantMessageResponse = zod.object({
+  "id": zod.string(),
+  "channel": zod.enum(['shared', 'mentors']),
+  "body": zod.string(),
+  "authorId": zod.string(),
+  "author": zod.string(),
+  "authorRole": zod.string(),
+  "createdAt": zod.string(),
+  "quote": zod.object({
+  "id": zod.string(),
+  "author": zod.string(),
+  "excerpt": zod.string()
+}).nullable(),
+  "files": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "size": zod.int(),
+  "contentType": zod.string(),
+  "channel": zod.enum(['shared', 'mentors', 'mindset']),
+  "author": zod.string(),
+  "createdAt": zod.string(),
+  "testName": zod.string().nullable()
+}))
+})
+
+
+export const RequestParticipantUploadParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const requestParticipantUploadBodyNameMax = 180;
+
+export const requestParticipantUploadBodySizeMax = 10485760;
+
+export const requestParticipantUploadBodyTestNameMax = 150;
+
+
+
+export const RequestParticipantUploadBody = zod.object({
+  "channel": zod.enum(['shared', 'mentors', 'mindset']),
+  "name": zod.string().min(1).max(requestParticipantUploadBodyNameMax),
+  "size": zod.int().min(1).max(requestParticipantUploadBodySizeMax),
+  "contentType": zod.enum(['image/png', 'image/jpeg', 'image/webp', 'application/pdf', 'text/plain']),
+  "testName": zod.string().min(1).max(requestParticipantUploadBodyTestNameMax).optional()
+})
+
+export const RequestParticipantUploadResponse = zod.object({
+  "id": zod.string(),
+  "uploadUrl": zod.string()
+})
+
+
+export const CompleteParticipantUploadParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const CompleteParticipantUploadResponse = zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "size": zod.int(),
+  "contentType": zod.string(),
+  "channel": zod.enum(['shared', 'mentors', 'mindset']),
+  "author": zod.string(),
+  "createdAt": zod.string(),
+  "testName": zod.string().nullable()
+})
+
+
+export const DownloadParticipantFileParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const DownloadParticipantFileResponse = zod.unknown()
+
+
+export const ListMindsetResultsParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const ListMindsetResultsResponseItem = zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "size": zod.int(),
+  "contentType": zod.string(),
+  "channel": zod.enum(['shared', 'mentors', 'mindset']),
+  "author": zod.string(),
+  "createdAt": zod.string(),
+  "testName": zod.string().nullable()
+})
+export const ListMindsetResultsResponse = zod.array(ListMindsetResultsResponseItem)
+
+
+export const RegisterMentoringParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const registerMentoringBodyTitleMax = 250;
+
+
+export const registerMentoringBodyDurationMin = 10;
+export const registerMentoringBodyDurationMax = 480;
+
+export const registerMentoringBodyCommentMax = 10000;
+
+export const registerMentoringBodyRequestIdMin = 8;
+export const registerMentoringBodyRequestIdMax = 120;
+
+
+
+export const RegisterMentoringBody = zod.object({
+  "title": zod.string().min(1).max(registerMentoringBodyTitleMax),
+  "enrollmentId": zod.string().min(1),
+  "startsAt": zod.coerce.date(),
+  "duration": zod.int().min(registerMentoringBodyDurationMin).max(registerMentoringBodyDurationMax),
+  "comment": zod.string().min(1).max(registerMentoringBodyCommentMax),
+  "channel": zod.enum(['shared', 'mentors']),
+  "requestId": zod.string().min(registerMentoringBodyRequestIdMin).max(registerMentoringBodyRequestIdMax)
+})
+
+export const RegisterMentoringResponse = zod.object({
+  "id": zod.string(),
+  "title": zod.string(),
+  "participantId": zod.string(),
+  "participantName": zod.string(),
+  "enrollmentId": zod.string().nullable(),
+  "type": zod.string(),
+  "startsAt": zod.string(),
+  "duration": zod.int(),
+  "mentor": zod.string(),
+  "status": zod.string(),
+  "summary": zod.string(),
+  "version": zod.int()
+})
+
+
+export const GetParticipantAttentionParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const GetParticipantAttentionResponse = zod.object({
+  "needsAttention": zod.boolean(),
+  "version": zod.int(),
+  "canManage": zod.boolean(),
+  "whatsappStatus": zod.enum(['configuration_pending', 'disabled_demo'])
+})
+
+
+export const SetParticipantAttentionParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const setParticipantAttentionBodyVersionMin = 0;
+
+export const setParticipantAttentionBodyRequestIdMin = 8;
+export const setParticipantAttentionBodyRequestIdMax = 120;
+
+
+
+export const SetParticipantAttentionBody = zod.object({
+  "needsAttention": zod.boolean(),
+  "version": zod.int().min(setParticipantAttentionBodyVersionMin),
+  "requestId": zod.string().min(setParticipantAttentionBodyRequestIdMin).max(setParticipantAttentionBodyRequestIdMax)
+})
+
+export const SetParticipantAttentionResponse = zod.object({
+  "needsAttention": zod.boolean(),
+  "version": zod.int(),
+  "canManage": zod.boolean(),
+  "whatsappStatus": zod.enum(['configuration_pending', 'disabled_demo'])
+})
+
+
+export const ListLumeNotificationsResponseItem = zod.object({
+  "id": zod.string(),
+  "title": zod.string(),
+  "createdAt": zod.string(),
+  "readAt": zod.string().nullable(),
+  "participantId": zod.string().nullable(),
+  "whatsappStatus": zod.enum(['configuration_pending', 'disabled_demo'])
+})
+export const ListLumeNotificationsResponse = zod.array(ListLumeNotificationsResponseItem)
+
+
+export const ReadLumeNotificationParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const ReadLumeNotificationResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
 export const HealthCheckResponse = zod.object({
   "status": zod.string()
 })
@@ -88,6 +342,9 @@ export const GetDashboardResponse = zod.object({
   "ecosystemStart": zod.string().nullable(),
   "ecosystemEnd": zod.string().nullable(),
   "lastContact": zod.string().nullable(),
+  "needsAttention": zod.boolean().optional(),
+  "sessionEnrollmentId": zod.string().nullish(),
+  "sessionEnrollmentStatus": zod.enum(['current', 'future', 'historical', 'none']).optional(),
   "version": zod.int(),
   "createdAt": zod.string()
 })),
@@ -172,6 +429,9 @@ export const ListParticipantsResponseItem = zod.object({
   "ecosystemStart": zod.string().nullable(),
   "ecosystemEnd": zod.string().nullable(),
   "lastContact": zod.string().nullable(),
+  "needsAttention": zod.boolean().optional(),
+  "sessionEnrollmentId": zod.string().nullish(),
+  "sessionEnrollmentStatus": zod.enum(['current', 'future', 'historical', 'none']).optional(),
   "version": zod.int(),
   "createdAt": zod.string()
 })
@@ -216,6 +476,9 @@ export const CreateParticipantResponse = zod.object({
   "ecosystemStart": zod.string().nullable(),
   "ecosystemEnd": zod.string().nullable(),
   "lastContact": zod.string().nullable(),
+  "needsAttention": zod.boolean().optional(),
+  "sessionEnrollmentId": zod.string().nullish(),
+  "sessionEnrollmentStatus": zod.enum(['current', 'future', 'historical', 'none']).optional(),
   "version": zod.int(),
   "createdAt": zod.string()
 })
@@ -245,6 +508,9 @@ export const GetParticipantResponse = zod.object({
   "ecosystemStart": zod.string().nullable(),
   "ecosystemEnd": zod.string().nullable(),
   "lastContact": zod.string().nullable(),
+  "needsAttention": zod.boolean().optional(),
+  "sessionEnrollmentId": zod.string().nullish(),
+  "sessionEnrollmentStatus": zod.enum(['current', 'future', 'historical', 'none']).optional(),
   "version": zod.int(),
   "createdAt": zod.string()
 }),
@@ -364,6 +630,9 @@ export const UpdateParticipantResponse = zod.object({
   "ecosystemStart": zod.string().nullable(),
   "ecosystemEnd": zod.string().nullable(),
   "lastContact": zod.string().nullable(),
+  "needsAttention": zod.boolean().optional(),
+  "sessionEnrollmentId": zod.string().nullish(),
+  "sessionEnrollmentStatus": zod.enum(['current', 'future', 'historical', 'none']).optional(),
   "version": zod.int(),
   "createdAt": zod.string()
 })
@@ -1001,13 +1270,24 @@ export const UpdateMeetingParams = zod.object({
 
 export const updateMeetingBodySummaryMax = 5000;
 
+export const updateMeetingBodyTitleMax = 250;
+
+export const updateMeetingBodyDurationMin = 10;
+export const updateMeetingBodyDurationMax = 480;
+
+export const updateMeetingBodyCommentMax = 10000;
+
 
 
 export const UpdateMeetingBody = zod.object({
   "version": zod.int(),
   "status": zod.enum(['scheduled', 'completed', 'rescheduled', 'cancelled', 'absent']).optional(),
   "startsAt": zod.coerce.date().optional(),
-  "summary": zod.string().max(updateMeetingBodySummaryMax).optional()
+  "summary": zod.string().max(updateMeetingBodySummaryMax).optional(),
+  "title": zod.string().min(1).max(updateMeetingBodyTitleMax).optional(),
+  "duration": zod.int().min(updateMeetingBodyDurationMin).max(updateMeetingBodyDurationMax).optional(),
+  "comment": zod.string().min(1).max(updateMeetingBodyCommentMax).optional(),
+  "commentChannel": zod.enum(['shared', 'mentors']).optional()
 })
 
 export const UpdateMeetingResponse = zod.object({

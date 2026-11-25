@@ -20,7 +20,7 @@ As referências de código não comprovam execução em conta autenticada, em ap
 | LUME-12 | 12 — identidade e permissões | parcial | Clerk, padrão participante, escopo e privacidade; múltiplos papéis e administração visual de atribuições pendentes |
 | LUME-13 | 13 — entrada guiada e salvamento | pendente | Seleção básica disponível; wizard, salvamento automático e recuperação de rascunho ainda não |
 | LUME-14 | 14 — seleção e aprovação do pacote | parcial | Informado ≠ confirmado; pendente gestão integral de análise e comunicação |
-| LUME-15 | 15 — mindset e testes | pendente | Links oficiais, instruções, resultados e consentimento pendentes |
+| LUME-15 | 15 — mindset e testes | parcial | Galeria privada de imagens reais enviadas, com nome do teste e autor; perguntas oficiais, correção e integrações de testes não implementadas |
 | LUME-16 | 16 — propósito e formulários | pendente | Perguntas oficiais e mecanismo de versões/respostas pendentes |
 | LUME-17 | 17 — comunidade, WhatsApp, Hotmart | pendente | Configuração inicial de links apenas; elegibilidade e confirmação reais pendentes |
 | LUME-18 | 18 — kit e logística | pendente | Dados de endereço, composição, confirmação e envio ainda não implementados |
@@ -47,7 +47,7 @@ As referências de código não comprovam execução em conta autenticada, em ap
 | LUME-39 | 39 — publicação | pendente | Preview não é publicação; lojas, privacidade, contas e validação em aparelhos pendentes |
 | LUME-40 | 40 — modelo de dados | parcial | Núcleo persistente; tabelas dos demais módulos entram junto aos fluxos reais |
 | LUME-41 | 41 — invariantes críticos | parcial | Versões, snapshots, créditos, escopo; demais invariantes condicionados aos módulos |
-| LUME-42 | 42 — integrações e trabalhos automáticos | pendente | Não conectado e sem filas fictícias; recorrências/retries/notificações precisam implementação |
+| LUME-42 | 42 — integrações e trabalhos automáticos | parcial | Vela e alertas internos persistentes; WhatsApp explicitamente não conectado, sem transporte ou entrega simulada; demais integrações/recorrências pendentes |
 | LUME-43 | 43 — segurança e operação | parcial | Servidor valida papéis, escopos, origem e versões; exportação, retenção e restauração testada pendentes |
 | LUME-44 | 44 — painéis e relatórios | parcial | Visão inicial/Pulse; filtros e exportações completas pendentes |
 | LUME-45 | 45 — configurações | parcial | Links HTTPS, versão e dependências; administração integral de conteúdo, papéis e regras pendente |
@@ -58,6 +58,19 @@ As referências de código não comprovam execução em conta autenticada, em ap
 | LUME-50 | 50 — matriz de cobertura | parcial | Este registro mapeia todos os capítulos; decompor cenários por entrega e anexar evidências |
 
 ## Invariantes já codificadas
+
+### Evidência específica do acompanhamento do iluminado
+
+Ver [ACOMPANHAMENTO.md](ACOMPANHAMENTO.md) para regras, limites e operação.
+
+- **API:** suíte completa com 14 testes aprovados, sendo dez novos de acompanhamento. Inclui privacidade por audiência, autoria, citação, anexos, matrícula futura, comentário obrigatório, concorrência pelo último dos doze créditos e notificações idempotentes. Os testes de política usam contexto confiável somente no aplicativo de teste.
+- **Navegador, demonstração:** mentoria com comentário, 0 → 1/12, conversa privada, link, citação, anexo, galeria real com ampliação e persistência, edição de sessão sem alterar saldo, vela apagada/acesa, alerta lido e controles em 390×844.
+- **Navegador, Clerk real:** uma conta de teste própria foi elevada temporariamente para produzir comentário/anexo privados e devolvida ao papel participante. A aba privada desapareceu e as consultas diretas à conversa e ao arquivo retornaram 403; a conversa compartilhada continuou autorizada. Não foram alteradas contas de pessoas reais.
+- **Armazenamento:** a rodada inicial encontrou incompatibilidade do SDK. Após fixar versões compatíveis e reiniciar o serviço pelo fluxo normal, o diagnóstico HTTP confirmou upload, validação, publicação, bytes baixados, isolamento entre demonstrações e imutabilidade dos três canais, sem a variável temporária usada no diagnóstico inicial.
+- **Limites:** a falta de audiência é bloqueada pelo formulário e contrato, mas o navegador não exercitou separadamente “comentário preenchido sem audiência”. Envio compartilhado como participante foi exercitado em API com contexto de teste; o navegador autenticado confirmou leitura e negação do privado, não todas as jornadas de cada papel.
+- **Tipos:** bibliotecas compartilhadas, API e web passaram. A verificação global do monorepo encontra erros no artefato de vídeo não alterado nesta entrega, incluindo tipos DOM ausentes e tipos de animação; não confundir isso com uma verificação global aprovada.
+- **WhatsApp:** dispensada a conexão pelo usuário. Não há remetente, destinatários consentidos, modelos, transporte, tentativas ou envio real validados. A tela informa configuração pendente; a demonstração não envia alertas reais.
+- **Publicação:** não realizada. Essa evidência não conclui o aceite integral do documento mestre nem os testes do aplicativo nativo.
 
 | ID | Regra | Evidência |
 |---|---|---|

@@ -5,6 +5,7 @@
  * Serviços compartilhados da Central LUME para web e mobile.
  * OpenAPI spec version: 0.1.0
  */
+import type { MeetingUpdateCommentChannel } from './meetingUpdateCommentChannel';
 import type { MeetingUpdateStatus } from './meetingUpdateStatus';
 
 export interface MeetingUpdate {
@@ -13,4 +14,20 @@ export interface MeetingUpdate {
   startsAt?: Date;
   /** @maxLength 5000 */
   summary?: string;
+  /**
+     * @minLength 1
+     * @maxLength 250
+     */
+  title?: string;
+  /**
+     * @minimum 10
+     * @maximum 480
+     */
+  duration?: number;
+  /**
+     * @minLength 1
+     * @maxLength 10000
+     */
+  comment?: string;
+  commentChannel?: MeetingUpdateCommentChannel;
 }

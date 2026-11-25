@@ -6,6 +6,158 @@ info:
 servers:
   - url: /api
 paths:
+  /lume/participants/{id}/conversations/{channel}/{cursor}:
+    get:
+      operationId: listParticipantMessages
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - { name: channel, in: path, required: true, schema: { type: string, enum: [shared, mentors] } }
+        - { name: cursor, in: path, required: true, schema: { type: string, maxLength: 120 } }
+      responses:
+        "200":
+          description: Página de mensagens autorizadas, em ordem cronológica. Cursor latest inicia a consulta.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [messages, nextCursor]
+                properties:
+                  messages: { type: array, items: { $ref: "#/components/schemas/ParticipantMessage" } }
+                  nextCursor: { type: [string, "null"] }
+  /lume/participants/{id}/messages:
+    post:
+      operationId: sendParticipantMessage
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ParticipantMessageInput" }
+      responses:
+        "201":
+          description: Mensagem persistida
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ParticipantMessage" }
+  /lume/participants/{id}/uploads:
+    post:
+      operationId: requestParticipantUpload
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ParticipantUploadInput"
+      responses:
+        "201":
+          description: URL temporária para PUT direto no armazenamento privado, nunca uma URL pública de leitura.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, uploadUrl]
+                properties:
+                  id: { type: string }
+                  uploadUrl: { type: string }
+  /lume/uploads/{id}/complete:
+    post:
+      operationId: completeParticipantUpload
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "200":
+          description: Arquivo validado e imutável
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ParticipantFile" }
+  /lume/files/{id}:
+    get:
+      operationId: downloadParticipantFile
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "200":
+          description: Conteúdo privado com autorização atual por participante e canal
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+  /lume/participants/{id}/mindset:
+    get:
+      operationId: listMindsetResults
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "200":
+          description: Imagens reais de testes enviados
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/ParticipantFile" } }
+  /lume/participants/{id}/mentoring:
+    post:
+      operationId: registerMentoring
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MentoringInput" }
+      responses:
+        "201":
+          description: Encontro, comentário e contato registrados atomicamente
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Meeting" }
+  /lume/participants/{id}/attention:
+    get:
+      operationId: getParticipantAttention
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "200":
+          description: Estado da vela
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ParticipantAttention" }
+    put:
+      operationId: setParticipantAttention
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ParticipantAttentionInput"
+      responses:
+        "200":
+          description: Transição idempotente; não simula envios externos
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ParticipantAttention" }
+  /lume/notifications:
+    get:
+      operationId: listLumeNotifications
+      responses:
+        "200":
+          description: Últimos cem alertas, privados da conta autenticada
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/LumeNotification" } }
+  /lume/notifications/{id}/read:
+    post:
+      operationId: readLumeNotification
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "200":
+          description: Alerta marcado como lido
+          content:
+            application/json:
+              schema: { type: object, required: [ok], properties: { ok: { type: boolean } } }
   /healthz:
     get:
       operationId: healthCheck
@@ -455,6 +607,91 @@ components:
       required: true
       schema: { type: string }
   schemas:
+    ParticipantUploadInput:
+      type: object
+      required: [channel, name, size, contentType]
+      properties:
+        channel: { type: string, enum: [shared, mentors, mindset] }
+        name: { type: string, minLength: 1, maxLength: 180 }
+        size: { type: integer, minimum: 1, maximum: 10485760 }
+        contentType: { type: string, enum: [image/png, image/jpeg, image/webp, application/pdf, text/plain] }
+        testName: { type: string, minLength: 1, maxLength: 150 }
+    ParticipantAttentionInput:
+      type: object
+      required: [needsAttention, version, requestId]
+      properties:
+        needsAttention: { type: boolean }
+        version: { type: integer, minimum: 0 }
+        requestId: { type: string, minLength: 8, maxLength: 120 }
+    ParticipantMessageInput:
+      type: object
+      required: [channel, body, requestId]
+      properties:
+        channel: { type: string, enum: [shared, mentors] }
+        body: { type: string, maxLength: 10000 }
+        quotedId: { type: [string, "null"], maxLength: 120 }
+        attachmentIds: { type: array, maxItems: 5, uniqueItems: true, items: { type: string } }
+        requestId: { type: string, minLength: 8, maxLength: 120 }
+    ParticipantFile:
+      type: object
+      required: [id, name, size, contentType, channel, author, createdAt, testName]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        size: { type: integer }
+        contentType: { type: string }
+        channel: { type: string, enum: [shared, mentors, mindset] }
+        author: { type: string }
+        createdAt: { type: string }
+        testName: { type: [string, "null"] }
+    ParticipantMessage:
+      type: object
+      required: [id, channel, body, authorId, author, authorRole, createdAt, quote, files]
+      properties:
+        id: { type: string }
+        channel: { type: string, enum: [shared, mentors] }
+        body: { type: string }
+        authorId: { type: string }
+        author: { type: string }
+        authorRole: { type: string }
+        createdAt: { type: string }
+        quote:
+          type: [object, "null"]
+          required: [id, author, excerpt]
+          properties:
+            id: { type: string }
+            author: { type: string }
+            excerpt: { type: string }
+        files: { type: array, items: { $ref: "#/components/schemas/ParticipantFile" } }
+    MentoringInput:
+      type: object
+      required: [title, enrollmentId, startsAt, duration, comment, channel, requestId]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 250 }
+        enrollmentId: { type: string, minLength: 1 }
+        startsAt: { type: string, format: date-time }
+        duration: { type: integer, minimum: 10, maximum: 480 }
+        comment: { type: string, minLength: 1, maxLength: 10000 }
+        channel: { type: string, enum: [shared, mentors] }
+        requestId: { type: string, minLength: 8, maxLength: 120 }
+    ParticipantAttention:
+      type: object
+      required: [needsAttention, version, canManage, whatsappStatus]
+      properties:
+        needsAttention: { type: boolean }
+        version: { type: integer }
+        canManage: { type: boolean }
+        whatsappStatus: { type: string, enum: [configuration_pending, disabled_demo] }
+    LumeNotification:
+      type: object
+      required: [id, title, createdAt, readAt, participantId, whatsappStatus]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        createdAt: { type: string }
+        readAt: { type: [string, "null"] }
+        participantId: { type: [string, "null"] }
+        whatsappStatus: { type: string, enum: [configuration_pending, disabled_demo] }
     HealthStatus:
       type: object
       required: [status]
@@ -533,6 +770,9 @@ components:
         ecosystemStart: { type: [string, "null"] }
         ecosystemEnd: { type: [string, "null"] }
         lastContact: { type: [string, "null"] }
+        needsAttention: { type: boolean }
+        sessionEnrollmentId: { type: [string, "null"] }
+        sessionEnrollmentStatus: { type: string, enum: [current, future, historical, none] }
         version: { type: integer }
         createdAt: { type: string }
     EnrollmentInput:
@@ -814,6 +1054,10 @@ components:
         status: { type: string, enum: [scheduled, completed, rescheduled, cancelled, absent] }
         startsAt: { type: string, format: date-time }
         summary: { type: string, maxLength: 5000 }
+        title: { type: string, minLength: 1, maxLength: 250 }
+        duration: { type: integer, minimum: 10, maximum: 480 }
+        comment: { type: string, minLength: 1, maxLength: 10000 }
+        commentChannel: { type: string, enum: [shared, mentors] }
     Meeting:
       type: object
       required: [id, title, participantId, participantName, enrollmentId, type, startsAt, duration, mentor, status, summary, version]

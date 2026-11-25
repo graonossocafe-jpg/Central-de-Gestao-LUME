@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray, isNull, or, desc, asc, sql, type SQL } from "drizzle-orm";
-import { db, lumeParticipants as people, lumeEnrollments as enrollments, lumeTasks as tasks, lumeMeetings as meetings, lumeActivity as activity, lumeContacts as contacts, lumeProducts as products } from "@workspace/db";
+import { db, lumeParticipants as people, lumeEnrollments as enrollments, lumeTasks as tasks, lumeMeetings as meetings, lumeActivity as activity, lumeContacts as contacts, lumeProducts as products, lumeParticipantAttention as attention } from "@workspace/db";
 import { type Context, HttpError } from "./lume-context";
 import { catalog, businessDate } from "./lume-catalog";
 
@@ -42,14 +42,18 @@ export async function personDtos(c: Context, rows?: Person[]) {
   const selected = rows ?? await db.select().from(people).where(personFilter(c)).orderBy(asc(people.name));
   if (!selected.length) return [];
   const ids = selected.map((p) => p.id);
-  const [es, ms, cs] = await Promise.all([
+  const [es, ms, cs, candles] = await Promise.all([
     db.select().from(enrollments).where(and(eq(enrollments.scope, c.scope), inArray(enrollments.participantId, ids))).orderBy(desc(enrollments.createdAt)),
     db.select().from(meetings).where(and(eq(meetings.scope, c.scope), inArray(meetings.participantId, ids))),
     db.select().from(contacts).where(and(eq(contacts.scope, c.scope), inArray(contacts.participantId, ids))).orderBy(desc(contacts.createdAt)),
+    db.select().from(attention).where(and(eq(attention.scope, c.scope), inArray(attention.participantId, ids))),
   ]);
   const day = businessDate();
   return selected.map((p) => {
     const e = es.find((e) => e.participantId === p.id && e.ecosystemStart <= day && e.ecosystemEnd >= day);
+    const future = es.filter(e => e.participantId === p.id && e.ecosystemStart > day).sort((a, b) => a.ecosystemStart.localeCompare(b.ecosystemStart))[0];
+    // Showing contracted credits is not the same as activating a future entitlement.
+    const sessionEnrollment = e ?? future ?? es.find(e => e.participantId === p.id);
     const lastContact = cs.find((r) => r.participantId === p.id && (r.type === "completed_call" || r.type === "message"));
     const { scope, ownerId, ...rest } = p;
     return {
@@ -57,12 +61,15 @@ export async function personDtos(c: Context, rows?: Person[]) {
       // An operational collaborator doesn't automatically gain mentoring context.
       ...(c.role === "operational" ? { goal: "", pointA: "", pointB: "" } : {}),
       createdAt: p.createdAt.toISOString(),
-      status: e ? "active" : p.status === "pending" ? "pending" : "ended",
+      status: e ? "active" : future || p.status === "pending" ? "pending" : "ended",
       initials: p.name.trim().split(/\s+/).slice(0, 2).map((s) => s[0]).join("").toUpperCase(),
       confirmedProductId: e?.productId ?? null,
       ecosystemStart: e?.ecosystemStart ?? null, ecosystemEnd: e?.ecosystemEnd ?? null,
-      sessionsTotal: e?.sessionsTotal ?? 0,
-      sessionsDone: e ? ms.filter((m) => m.enrollmentId === e.id && m.type === "individual" && m.status === "completed").length : 0,
+      sessionsTotal: sessionEnrollment?.sessionsTotal ?? 0,
+      sessionsDone: sessionEnrollment ? ms.filter((m) => m.enrollmentId === sessionEnrollment.id && m.type === "individual" && m.status === "completed").length : 0,
+      sessionEnrollmentId: sessionEnrollment?.id ?? null,
+      sessionEnrollmentStatus: e ? "current" : future ? "future" : sessionEnrollment ? "historical" : "none",
+      needsAttention: candles.find(a => a.participantId === p.id)?.needsAttention ?? false,
       lastContact: lastContact?.createdAt.toISOString() ?? null,
     };
   });

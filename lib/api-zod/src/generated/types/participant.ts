@@ -5,6 +5,7 @@
  * Serviços compartilhados da Central LUME para web e mobile.
  * OpenAPI spec version: 0.1.0
  */
+import type { ParticipantSessionEnrollmentStatus } from './participantSessionEnrollmentStatus';
 import type { ParticipantStatus } from './participantStatus';
 
 export interface Participant {
@@ -30,6 +31,10 @@ export interface Participant {
   ecosystemEnd: string | null;
   /** @nullable */
   lastContact: string | null;
+  needsAttention?: boolean;
+  /** @nullable */
+  sessionEnrollmentId?: string | null;
+  sessionEnrollmentStatus?: ParticipantSessionEnrollmentStatus;
   version: number;
   createdAt: string;
 }

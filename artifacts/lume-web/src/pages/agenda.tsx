@@ -7,7 +7,7 @@ import { useGetMe, useGetSettings, useListMeetings, getGetSettingsQueryKey, type
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { EmptyState, ErrorState, ListSkeleton, PageHeader, Pill } from '@/components/lume-ui';
-import { MeetingDialog, MeetingUpdateDialog, useMeetingStatus } from '@/components/dialogs';
+import { MeetingDialog, MeetingUpdateDialog, useMeetingStatus, type MeetingUpdateKind } from '@/components/dialogs';
 import { useMode, isStaff, MEETING_STATUS, MEETING_TYPE } from '@/lib/lume';
 import { cn } from '@/lib/utils';
 
@@ -16,7 +16,7 @@ const tone = (s: string) => (s === 'completed' ? 'ok' : s === 'cancelled' || s =
 export function MeetingRow({ meeting: m, canManage }: { meeting: Meeting; canManage: boolean }) {
   const { base } = useMode();
   const setStatus = useMeetingStatus();
-  const [kind, setKind] = useState<'reschedule' | 'summary' | null>(null);
+  const [kind, setKind] = useState<MeetingUpdateKind | null>(null);
   const d = parseISO(m.startsAt);
   return (
     <div className="panel flex items-start gap-4 p-3.5" data-testid={`row-meeting-${m.id}`}>
@@ -34,11 +34,11 @@ export function MeetingRow({ meeting: m, canManage }: { meeting: Meeting; canMan
         <DropdownMenu>
           <DropdownMenuTrigger asChild><button data-testid={`button-meeting-menu-${m.id}`} className="rounded-md p-1 text-muted-foreground hover:bg-secondary" aria-label="Ações"><MoreHorizontal className="h-4 w-4" /></button></DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            {(['completed', 'absent', 'cancelled', 'scheduled'] as MeetingUpdateStatus[]).filter((s) => s !== m.status).map((s) => (
-              <DropdownMenuItem key={s} data-testid={`menu-status-${s}-${m.id}`} onClick={() => setStatus(m, s)}>Marcar {MEETING_STATUS[s].toLowerCase()}</DropdownMenuItem>
+            {(['completed', 'absent', 'cancelled', 'scheduled'] as MeetingUpdateStatus[]).filter((s) => s !== m.status && !(m.type === 'individual' && m.status === 'completed')).map((s) => (
+              <DropdownMenuItem key={s} data-testid={`menu-status-${s}-${m.id}`} onClick={() => (s === 'completed' && m.type === 'individual' ? setKind('complete') : setStatus(m, s))}>Marcar {MEETING_STATUS[s].toLowerCase()}</DropdownMenuItem>
             ))}
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => setKind('reschedule')}>Remarcar</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setKind('reschedule')}>{m.status === 'completed' ? 'Editar nome, data e duração' : 'Remarcar'}</DropdownMenuItem>
             <DropdownMenuItem onClick={() => setKind('summary')}>{m.summary ? 'Editar resumo' : 'Escrever resumo'}</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

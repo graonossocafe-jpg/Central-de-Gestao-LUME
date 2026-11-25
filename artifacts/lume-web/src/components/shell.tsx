@@ -11,6 +11,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { Flame, Initials, Wordmark } from '@/components/lume-ui';
 import { useMode, isStaff, ROLE_LABEL } from '@/lib/lume';
 import { cn } from '@/lib/utils';
+import { NotificationInbox } from '@/components/notification-inbox';
 
 type Item = { href: string; label: string; icon: typeof Home; exact?: boolean };
 
@@ -104,6 +105,7 @@ export function Shell({ children }: { children: ReactNode }) {
               )}
             </div>
           )}
+          <NotificationInbox compact={collapsed} />
           {!demo && <SignOutButton collapsed={collapsed} />}
           <button onClick={toggle} data-testid="button-toggle-sidebar" className={cn('flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm text-muted-foreground hover:bg-sidebar-accent hover:text-foreground', collapsed && 'justify-center px-0')}>
             {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <><PanelLeftClose className="h-4 w-4" /> Recolher menu</>}
@@ -126,7 +128,7 @@ export function Shell({ children }: { children: ReactNode }) {
         )}
         <header className="flex items-center justify-between px-4 pt-4 md:hidden">
           <Link href={nav[0].href}><Wordmark /></Link>
-          {me && <Initials name={me.name} size={32} color="hsl(38 60% 62%)" />}
+          <div className="flex items-center gap-1"><NotificationInbox compact />{me && <Initials name={me.name} size={32} color="hsl(38 60% 62%)" />}</div>
         </header>
         <main className="mx-auto w-full max-w-[1280px] flex-1 px-4 pb-28 pt-5 md:px-8 md:pb-12 md:pt-8">
           {publicHome && (

@@ -21,3 +21,4 @@ export * from "./lume-identity";
 export * from "./lume-people";
 export * from "./lume-work";
 export * from "./lume-task-details";
+export * from "./lume-followup";
