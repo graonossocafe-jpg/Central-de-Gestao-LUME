@@ -377,7 +377,7 @@ export default function Quadro() {
                 {canManageRoom(activeRoom) && <Button size="sm" variant="outline" onClick={() => setEditor({ kind: 'board', roomId: activeRoom.id, board: activeBoard })}><Settings2 className="mr-1.5 h-4 w-4" />Personalizar</Button>}
               </div>
             </div>
-            <p className="mt-3 text-xs text-muted-foreground">{activeBoard.sections.length} sessões · {boardTasks.length} compromissos · arraste cartões entre sessões; segure o botão direito e arraste para navegar.</p>
+            <p className="mt-3 text-xs text-muted-foreground">{activeBoard.sections.length} sessões · {boardTasks.length} compromissos · arraste cartões entre sessões; segure o botão esquerdo em um espaço livre para navegar.</p>
           </div>
           {tasksLoading ? <ListSkeleton rows={5} /> : activeBoard.sections.length === 0 ? (
             <EmptyState title="Este quadro ainda não tem sessões" action={canManageRoom(activeRoom) ? <Button onClick={() => setEditor({ kind: 'section', boardId: activeBoard.id })}><Plus className="mr-1.5 h-4 w-4" />Criar sessão</Button> : undefined}>Crie uma sessão para organizar os próximos passos.</EmptyState>
@@ -385,9 +385,10 @@ export default function Quadro() {
             <div
               ref={boardStripRef}
               data-testid="board-session-strip"
-              aria-label="Sessões do quadro. Segure o botão direito e arraste para navegar."
+              aria-label="Sessões do quadro. Segure o botão esquerdo em um espaço livre e arraste para navegar."
               onPointerDown={(event) => {
-                if (event.pointerType !== 'mouse' || event.button !== 2) return;
+                if (event.pointerType !== 'mouse' || event.button !== 0) return;
+                if ((event.target as HTMLElement).closest('article[draggable],button,a,input,textarea,select,[role="button"]')) return;
                 event.preventDefault();
                 boardPan.current = { pointerId: event.pointerId, startX: event.clientX, startScrollLeft: event.currentTarget.scrollLeft };
                 setIsBoardPanning(true);
@@ -406,7 +407,6 @@ export default function Quadro() {
               }}
               onPointerCancel={() => { boardPan.current = null; setIsBoardPanning(false); }}
               onLostPointerCapture={() => { boardPan.current = null; setIsBoardPanning(false); }}
-              onContextMenu={(event) => event.preventDefault()}
               className={cn(
                 '-mx-4 flex snap-x items-start gap-3 overflow-x-auto px-4 pb-4 touch-pan-x scrollbar-none md:mx-0 md:px-0',
                 isBoardPanning ? 'cursor-grabbing select-none snap-none' : 'cursor-grab',
