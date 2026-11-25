@@ -665,7 +665,7 @@ components:
         requestId: { type: string, minLength: 1, maxLength: 100 }
     TaskChecklistItem:
       type: object
-      required: [id, taskId, parentId, kind, title, completed, durationMinutes, scheduledDate, position, version]
+      required: [id, taskId, parentId, kind, title, completed, durationMinutes, scheduledDate, scheduledTime, position, version]
       properties:
         id: { type: string }
         taskId: { type: string }
@@ -675,6 +675,7 @@ components:
         completed: { type: boolean }
         durationMinutes: { type: [integer, "null"] }
         scheduledDate: { type: [string, "null"] }
+        scheduledTime: { type: [string, "null"] }
         position: { type: integer }
         version: { type: integer }
     TaskChecklistItemInput:
@@ -686,6 +687,7 @@ components:
         title: { type: string, minLength: 1, maxLength: 250 }
         durationMinutes: { type: [integer, "null"], minimum: 1, maximum: 525600 }
         scheduledDate: { type: [string, "null"], pattern: '^\d{4}-\d{2}-\d{2}$' }
+        scheduledTime: { type: [string, "null"], pattern: '^([01]\d|2[0-3]):[0-5]\d$' }
     TaskChecklistItemRemoval:
       type: object
       required: [version]
@@ -700,6 +702,7 @@ components:
         completed: { type: boolean }
         durationMinutes: { type: [integer, "null"], minimum: 1, maximum: 525600 }
         scheduledDate: { type: [string, "null"], pattern: '^\d{4}-\d{2}-\d{2}$' }
+        scheduledTime: { type: [string, "null"], pattern: '^([01]\d|2[0-3]):[0-5]\d$' }
     BoardRoomWorkspace:
       type: object
       required: [roomCount, rooms]

@@ -74,7 +74,7 @@ export function TaskChecklists({ taskId, items }: { taskId: string; items: TaskC
       <li key={n.id} data-testid={`checklist-node-${n.id}`} className={recentCreatedId === n.id ? 'tdx-created rounded-md' : 'tdx-in'}>
         {editing ? (
           <NodeForm testId={`edit-node-${n.id}`} submitLabel="Salvar" pending={update.isPending}
-            defaults={{ title: n.title, duration: n.durationMinutes ? String(n.durationMinutes) : '', date: n.scheduledDate?.slice(0, 10) ?? '' }}
+            defaults={{ title: n.title, duration: n.durationMinutes ? String(n.durationMinutes) : '', date: n.scheduledDate?.slice(0, 10) ?? '', time: n.scheduledTime ?? '' }}
             onCancel={() => setMode(null)}
             onSubmit={(p) => update.mutate({ id: taskId, itemId: n.id, data: { version: n.version, ...p } }, { onSuccess: () => { setMode(null); fb.done('Etapa atualizada'); }, onError: fb.fail })} />
         ) : (
@@ -96,7 +96,7 @@ export function TaskChecklists({ taskId, items }: { taskId: string; items: TaskC
               {(n.durationMinutes || n.scheduledDate) && (
                 <div className="mt-0.5 flex flex-wrap gap-3 font-mono text-[11px] text-muted-foreground">
                   {n.durationMinutes ? <span data-testid={`text-node-duration-${n.id}`} className="inline-flex items-center gap-1"><Clock className="h-3 w-3" />{dur(n.durationMinutes)}</span> : null}
-                  {n.scheduledDate ? <span data-testid={`text-node-date-${n.id}`} className="inline-flex items-center gap-1"><CalendarDays className="h-3 w-3" />{calDate(n.scheduledDate)}</span> : null}
+                  {n.scheduledDate ? <span data-testid={`text-node-date-${n.id}`} className="inline-flex items-center gap-1"><CalendarDays className="h-3 w-3" />{calDate(n.scheduledDate)}{n.scheduledTime ? ` às ${n.scheduledTime}` : ''}</span> : null}
                 </div>
               )}
             </div>

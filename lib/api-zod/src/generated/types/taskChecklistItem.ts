@@ -19,6 +19,8 @@ export interface TaskChecklistItem {
   durationMinutes: number | null;
   /** @nullable */
   scheduledDate: string | null;
+  /** @nullable */
+  scheduledTime: string | null;
   position: number;
   version: number;
 }

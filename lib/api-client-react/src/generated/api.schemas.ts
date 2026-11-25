@@ -420,6 +420,8 @@ export interface TaskChecklistItem {
   durationMinutes: number | null;
   /** @nullable */
   scheduledDate: string | null;
+  /** @nullable */
+  scheduledTime: string | null;
   position: number;
   version: number;
 }
@@ -470,6 +472,11 @@ export interface TaskChecklistItemInput {
      * @pattern ^\d{4}-\d{2}-\d{2}$
      */
   scheduledDate?: string | null;
+  /**
+     * @nullable
+     * @pattern ^([01]\d|2[0-3]):[0-5]\d$
+     */
+  scheduledTime?: string | null;
 }
 
 export interface TaskChecklistItemRemoval {
@@ -497,6 +504,11 @@ export interface TaskChecklistItemUpdate {
      * @pattern ^\d{4}-\d{2}-\d{2}$
      */
   scheduledDate?: string | null;
+  /**
+     * @nullable
+     * @pattern ^([01]\d|2[0-3]):[0-5]\d$
+     */
+  scheduledTime?: string | null;
 }
 
 export type BoardRoomVisibility = typeof BoardRoomVisibility[keyof typeof BoardRoomVisibility];

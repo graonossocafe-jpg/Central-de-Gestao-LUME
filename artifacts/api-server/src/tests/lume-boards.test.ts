@@ -298,7 +298,8 @@ test("task comments and nested checklists persist safely within task access", as
 
   const root = expectStatus(await api(`${path}/checklist-items`, "POST", { title: "Preparação", kind: "checklist" }), 201, "create root checklist");
   const child = expectStatus(await api(`${path}/checklist-items`, "POST", { title: "Etapa interna", parentId: root.id, kind: "checklist" }), 201, "nested checklist");
-  const leaf = expectStatus(await api(`${path}/checklist-items`, "POST", { title: "Microtarefa", parentId: child.id, kind: "item", durationMinutes: 90, scheduledDate: "2026-12-04" }), 201, "timed microtask");
+  const leaf = expectStatus(await api(`${path}/checklist-items`, "POST", { title: "Microtarefa", parentId: child.id, kind: "item", durationMinutes: 90, scheduledDate: "2026-12-04", scheduledTime: "09:30" }), 201, "timed microtask");
+  expectStatus(await api(`${path}/checklist-items`, "POST", { title: "Missing date", parentId: child.id, kind: "item", scheduledTime: "09:30" }), 400, "time needs calendar date");
   expectStatus(await api(`${path}/checklist-items/${root.id}`, "DELETE", { version: root.version }), 409, "unseen descendants prevent branch deletion");
   expectStatus(await api(`${path}/checklist-items/${leaf.id}`, "PATCH", { version: leaf.version, scheduledDate: "2026-02-30" }), 400, "reject impossible date");
   expectStatus(await api(`${path}/checklist-items/${leaf.id}`, "PATCH", { version: leaf.version, durationMinutes: -1 }), 400, "reject negative duration");
@@ -306,9 +307,15 @@ test("task comments and nested checklists persist safely within task access", as
   expectStatus(await api(`${path}/checklist-items/${leaf.id}`, "PATCH", { version: leaf.version, title: "Stale edit" }), 409, "reject stale update");
   assert.equal(completed.completed, true);
   assert.equal(completed.scheduledDate, "2026-12-04");
+  assert.equal(completed.scheduledTime, "09:30");
+  expectStatus(await api(`${path}/checklist-items/${leaf.id}`, "PATCH", { version: completed.version, scheduledTime: "25:61" }), 400, "reject impossible time");
   const edited = expectStatus(await api(`${path}/checklist-items/${leaf.id}`, "PATCH", { version: completed.version, title: "Revisada", durationMinutes: null, scheduledDate: null }), 200, "clear timing");
   assert.equal(edited.durationMinutes, null);
   assert.equal(edited.scheduledDate, null);
+  assert.equal(edited.scheduledTime, null, "clearing the date also clears its time");
+  const rescheduled = expectStatus(await api(`${path}/checklist-items/${leaf.id}`, "PATCH", { version: edited.version, scheduledDate: "2026-12-05", scheduledTime: "14:45" }), 200, "edit date and time");
+  assert.equal(rescheduled.scheduledTime, "14:45");
+  expectStatus(await api(`${path}/checklist-items/${leaf.id}`, "PATCH", { version: rescheduled.version, scheduledDate: null, scheduledTime: "14:45" }), 400, "reject time when removing date");
 
   const otherTask = expectStatus(await api("/lume/tasks", "POST", { title: "Another task", boardId: board.id, visibility: "private" }), 201, "another task");
   expectStatus(await api(`/lume/tasks/${otherTask.id}/checklist-items`, "POST", { title: "Wrong parent", parentId: root.id, kind: "item" }), 400, "reject cross-task parent");
@@ -322,6 +329,7 @@ test("task comments and nested checklists persist safely within task access", as
   let details = expectStatus(await api(`${path}/details`), 200, "reload details");
   assert.equal(details.comments.length, 1);
   assert.equal(details.checklistItems.find((entry: any) => entry.id === leaf.id).title, "Revisada");
+  assert.equal(details.checklistItems.find((entry: any) => entry.id === leaf.id).scheduledTime, "14:45");
   const currentRoot = details.checklistItems.find((entry: any) => entry.id === root.id);
   expectStatus(await api(`${path}/checklist-items/${root.id}`, "DELETE", { version: currentRoot.version }), 204, "remove confirmed branch");
   assert.equal(expectStatus(await api(`${path}/details`), 200, "branch removed").checklistItems.length, 0);

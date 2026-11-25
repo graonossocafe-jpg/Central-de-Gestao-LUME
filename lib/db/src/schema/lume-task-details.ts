@@ -27,6 +27,8 @@ export const lumeTaskChecklistItems = pgTable("lume_task_checklist_items", {
   completed: boolean("completed").notNull().default(false),
   durationMinutes: integer("duration_minutes"),
   scheduledDate: date("scheduled_date", { mode: "string" }),
+  // Local wall-clock time accompanying the calendar date, never converted to UTC.
+  scheduledTime: text("scheduled_time"),
   position: integer("position").notNull().default(0),
   version: integer("version").notNull().default(1),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

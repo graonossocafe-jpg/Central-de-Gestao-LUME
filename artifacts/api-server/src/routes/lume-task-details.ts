@@ -88,6 +88,7 @@ router.post("/tasks/:id/checklist-items", async (req, res): Promise<void> => {
   const data = V.CreateTaskChecklistItemBody.parse(req.body);
   if (!data.title.trim()) throw new HttpError(400, "Dê um nome à etapa.");
   const scheduledDate = calendarDate(data.scheduledDate);
+  if (data.scheduledTime && !scheduledDate) throw new HttpError(400, "Escolha uma data para informar o horário.");
   const created = await db.transaction(async (tx) => {
     await lockTask(tx, c, taskId);
     const rows = await tx.select().from(items).where(taskFilter(c.scope, taskId));
@@ -109,7 +110,8 @@ router.post("/tasks/:id/checklist-items", async (req, res): Promise<void> => {
     const [row] = await tx.insert(items).values({
       id: id(), scope: c.scope, taskId, parentId: data.parentId ?? null,
       kind: data.kind, title: data.title.trim(), durationMinutes: data.durationMinutes ?? null,
-      scheduledDate: scheduledDate ?? null, position: Math.max(-1, ...rows.map((item) => item.position)) + 1,
+      scheduledDate: scheduledDate ?? null, scheduledTime: data.scheduledTime ?? null,
+      position: Math.max(-1, ...rows.map((item) => item.position)) + 1,
     }).returning();
     return row!;
   });
@@ -128,9 +130,13 @@ router.patch("/tasks/:id/checklist-items/:itemId", async (req, res): Promise<voi
     const rows = await tx.select().from(items).where(taskFilter(c.scope, taskId));
     const before = rows.find((item) => item.id === itemId);
     if (!before) throw new HttpError(404, "Etapa não encontrada.");
+    const nextDate = scheduledDate !== undefined ? scheduledDate : before.scheduledDate;
+    if (data.scheduledTime && !nextDate) throw new HttpError(400, "Escolha uma data para informar o horário.");
+    const nextTime = nextDate ? (data.scheduledTime !== undefined ? data.scheduledTime : before.scheduledTime) : null;
     const [row] = await tx.update(items).set({
       ...data, ...(data.title !== undefined ? { title: data.title.trim() } : {}),
       ...(scheduledDate !== undefined ? { scheduledDate } : {}),
+      scheduledTime: nextTime,
       version: sql`${items.version} + 1`,
     }).where(and(taskFilter(c.scope, taskId), eq(items.id, itemId), eq(items.version, version))).returning();
     if (!row) throw new HttpError(409, "Esta etapa mudou. Recarregue antes de salvar.");
