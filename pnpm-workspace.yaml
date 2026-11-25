@@ -104,6 +104,10 @@ overrides:
   lightningcss>lightningcss-linux-x64-musl: '-'
   lightningcss>lightningcss-win32-arm64-msvc: '-'
   lightningcss>lightningcss-win32-x64-msvc: '-'
+  # Expo fingerprint still requests v10; GHSA-g3hv-75wg-m249 requires v11.
+  minimatch@^10: ^11.0.9
+  # Typography pins 6.0.10; keep its major while fixing GHSA-rj75-hqrm-r3gf.
+  postcss-selector-parser@^6: ^6.1.6
   proxy-addr@^2: ^2.0.8
   qs@^6: ^6.16.1
   rollup>@rollup/rollup-android-arm-eabi: '-'
