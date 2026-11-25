@@ -5,6 +5,7 @@ import * as V from "@workspace/api-zod";
 import { context, requireRole, HttpError } from "../lib/lume-context";
 import { id, mustPerson, personDtos, catalogFor, enrollmentDtos, listTasksFor, listMeetingsFor, listActivityFor, audit, personFilter } from "../lib/lume-data";
 import { addCalendarMonths } from "../lib/lume-catalog";
+import { resolveTaskPlacement } from "./lume-boards";
 
 const router = Router();
 router.get("/products", async (_req, res) => {
@@ -97,7 +98,17 @@ router.post("/participants/:id/enrollments", async (req, res) => {
     const [row] = await tx.insert(enrollments).values({ ...data, id: id(), scope: c.scope, participantId: key, productName: product.name, productVersion: product.version, snapshot: product, sessionsTotal: product.individualSessions, extraOnboarding: product.extraOnboarding, authorId: c.userId }).returning();
     await tx.update(people).set({ status: "active", version: sql`${people.version} + 1` }).where(and(eq(people.scope, c.scope), eq(people.id, key)));
     // A new program gets one scheduling task. Not a completed session, no credit consumed.
-    if (product.extraOnboarding) await tx.insert(tasks).values({ id: id(), scope: c.scope, ownerId: c.userId, participantId: key, title: `Agendar onboarding extra · ${product.name}`, description: "Com Vitor, separado dos 12 encontros individuais.", visibility: "team", origin: "enrollment", triggerKey: `onboarding:${row!.id}`, assignee: "Gean", area: "Operação das mentorias" }).onConflictDoNothing();
+    if (product.extraOnboarding) {
+      const placement = await resolveTaskPlacement(c, null, null, "later", tx);
+      await tx.insert(tasks).values({
+        id: id(), scope: c.scope, ownerId: c.userId, participantId: key,
+        boardId: placement.boardId, sectionId: placement.sectionId, status: placement.status,
+        title: `Agendar onboarding extra · ${product.name}`,
+        description: "Com Vitor, separado dos 12 encontros individuais.",
+        visibility: "team", origin: "enrollment", triggerKey: `onboarding:${row!.id}`,
+        assignee: "Gean", area: "Operação das mentorias",
+      }).onConflictDoNothing();
+    }
     await audit(tx, c, { title: "Contratação confirmada", kind: "enrollment", participantId: key, visibility: "shared", description: `${product.name} · ${data.ecosystemStart} a ${data.ecosystemEnd}. ${data.reason}`, previous: previous.map((e) => ({ id: e.id, ecosystemStart: e.ecosystemStart, ecosystemEnd: e.ecosystemEnd })) });
     return row!;
   });

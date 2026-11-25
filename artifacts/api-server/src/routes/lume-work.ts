@@ -4,12 +4,14 @@ import { db, lumeTasks as tasks, lumeMeetings as meetings, lumeEnrollments as en
 import * as V from "@workspace/api-zod";
 import { context, HttpError, requireRole } from "../lib/lume-context";
 import { id, audit, mustPerson, mustTask, listTasksFor, listMeetingsFor, meetingRowDto } from "../lib/lume-data";
+import { resolveTaskPlacement } from "./lume-boards";
 const router = Router();
 
 router.get("/tasks", async (req, res) => {
   const c = context(res); const query = V.ListTasksQueryParams.parse(req.query);
   let rows = await listTasksFor(c);
   if (query.participantId) rows = rows.filter((r) => r.participantId === query.participantId);
+  if (query.boardId) rows = rows.filter((r) => r.boardId === query.boardId);
   if (query.search) rows = rows.filter((r) => `${r.title} ${r.description}`.toLocaleLowerCase("pt-BR").includes(query.search!.toLocaleLowerCase("pt-BR")));
   res.json(V.ListTasksResponse.parse(rows));
 });
@@ -18,13 +20,25 @@ router.post("/tasks", async (req, res) => {
   const parsed = V.CreateTaskBody.parse(req.body);
   const data = { ...parsed, dueDate: parsed.dueDate?.toISOString().slice(0, 10) ?? null, plannedDate: parsed.plannedDate?.toISOString().slice(0, 10) ?? null };
   if (!data.title.trim()) throw new HttpError(400, "Informe um título para a tarefa.");
+  const placement = await resolveTaskPlacement(c, data.boardId, data.sectionId, data.sectionId ? (data.status ?? null) : (data.status ?? "later"));
   if (data.participantId) await mustPerson(c, data.participantId);
   if (c.role === "participant" && data.visibility === "team") throw new HttpError(403, "Use tarefa privada ou compartilhada com seu acompanhamento.");
   if (data.visibility === "shared" && !data.participantId) throw new HttpError(400, "Uma tarefa compartilhada precisa de participante.");
   if (c.role === "participant" && data.participantId && data.participantId !== c.participantId) throw new HttpError(403, "Não é possível vincular outra pessoa.");
   const rowId = await db.transaction(async (tx) => {
     const taskId = id();
-    await tx.insert(tasks).values({ ...data, title: data.title.trim(), id: taskId, scope: c.scope, ownerId: c.userId, assignee: data.assignee ?? c.name, participantId: data.participantId ?? (c.role === "participant" ? c.participantId : null) });
+     await tx.insert(tasks).values({
+       ...data,
+       title: data.title.trim(),
+       id: taskId,
+       scope: c.scope,
+       ownerId: c.userId,
+       boardId: placement.boardId,
+       sectionId: placement.sectionId,
+       status: placement.status,
+       assignee: data.assignee ?? c.name,
+       participantId: data.participantId ?? (c.role === "participant" ? c.participantId : null),
+     });
     await audit(tx, c, { title: "Tarefa criada", kind: "task", description: data.title, participantId: data.participantId, visibility: data.visibility });
     return taskId;
   });
@@ -34,8 +48,23 @@ router.patch("/tasks/:id", async (req, res) => {
   const c = context(res); requireRole(c, "admin", "mentor", "operational", "participant");
   const { id: key } = V.UpdateTaskParams.parse(req.params);
   const before = await mustTask(c, key); const { version, dueDate, plannedDate, ...parsed } = V.UpdateTaskBody.parse(req.body);
+  const sectionWasMoved = parsed.sectionId !== undefined && parsed.sectionId !== before.sectionId;
+  const shouldChooseByStatus = parsed.status !== undefined || (parsed.boardId !== undefined && parsed.boardId !== before.boardId);
+  const requestedSectionId = sectionWasMoved ? parsed.sectionId : shouldChooseByStatus ? null : (parsed.sectionId ?? before.sectionId);
+  const statusHint = sectionWasMoved ? null : (parsed.status ?? before.status);
+  const placement = await resolveTaskPlacement(
+    c,
+    parsed.boardId ?? before.boardId,
+    requestedSectionId,
+    statusHint,
+    undefined,
+    Boolean(before.boardId && !parsed.boardId && parsed.sectionId === undefined),
+  );
   const data = {
     ...parsed,
+    boardId: placement.boardId,
+    sectionId: placement.sectionId,
+    status: placement.status,
     ...(dueDate !== undefined ? { dueDate: dueDate?.toISOString().slice(0, 10) ?? null } : {}),
     ...(plannedDate !== undefined ? { plannedDate: plannedDate?.toISOString().slice(0, 10) ?? null } : {}),
   };

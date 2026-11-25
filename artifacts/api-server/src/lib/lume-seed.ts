@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { db, lumeSettings, lumeProducts, lumeParticipants, lumeEnrollments, lumeMeetings, lumeTasks, lumeActivity, lumeContacts } from "@workspace/db";
 import { eq, sql } from "drizzle-orm";
 import { catalog, addCalendarMonths, businessDate } from "./lume-catalog";
+import { backfillTasksIntoDefaultBoard, ensureDefaultBoard } from "./lume-board-data";
 
 // Every sandbox gets different IDs and database-scoped records.
 // There is no demo account that can authenticate into the live workspace.
@@ -9,10 +10,21 @@ export async function ensureWorkspace(scope: string, demo: boolean) {
   await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${scope}))`);
     const [settings] = await tx.select().from(lumeSettings).where(eq(lumeSettings.scope, scope));
-    if (settings) return;
+    if (settings) {
+      if (settings.boardSchemaVersion < 1) {
+        const defaults = await ensureDefaultBoard(tx, scope);
+        await backfillTasksIntoDefaultBoard(tx, scope, defaults.board.id, defaults.sections);
+        await tx.update(lumeSettings).set({ boardSchemaVersion: 1 }).where(eq(lumeSettings.scope, scope));
+      }
+      return;
+    }
     await tx.insert(lumeSettings).values({ scope });
     await tx.insert(lumeProducts).values(catalog.map((p) => ({ id: randomUUID(), scope, productKey: p.id, description: p.description })));
-    if (!demo) return;
+    const defaults = await ensureDefaultBoard(tx, scope);
+    if (!demo) {
+      await tx.update(lumeSettings).set({ boardSchemaVersion: 1 }).where(eq(lumeSettings.scope, scope));
+      return;
+    }
     const day = businessDate();
     const shifted = (delta: number) => { const d = new Date(`${day}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + delta); return d.toISOString().slice(0, 10); };
     const ownerId = `demo-user:${scope.slice(5)}`;
@@ -47,7 +59,23 @@ export async function ensureWorkspace(scope: string, demo: boolean) {
       { title: "Revisar a sequência de boas-vindas", area: "Comunidade", participantIndex: -1, priority: "low", status: "later", delta: 4 },
       { title: "Registrar retorno combinado com Beatriz", area: "Acompanhamento", participantIndex: 2, priority: "high", status: "progress", delta: -1 },
     ];
-    for (const t of tasks) await tx.insert(lumeTasks).values({ id: randomUUID(), scope, ownerId, title: t.title, description: "Registro fictício do ambiente de demonstração.", participantId: people[t.participantIndex]?.id ?? null, priority: t.priority, status: t.status, area: t.area, dueDate: shifted(t.delta), plannedDate: shifted(t.delta), assignee: "Gean", visibility: "team" });
+    for (const t of tasks) await tx.insert(lumeTasks).values({
+      id: randomUUID(),
+      scope,
+      ownerId,
+      boardId: defaults.board.id,
+      sectionId: defaults.sections.find((section) => section.status === t.status)?.id ?? defaults.sections[0]?.id,
+      title: t.title,
+      description: "Registro fictício do ambiente de demonstração.",
+      participantId: people[t.participantIndex]?.id ?? null,
+      priority: t.priority,
+      status: t.status,
+      area: t.area,
+      dueDate: shifted(t.delta),
+      plannedDate: shifted(t.delta),
+      assignee: "Gean",
+      visibility: "team",
+    });
     for (let i = 0; i < 3; i++) {
       const p = people[i]!;
       await tx.insert(lumeMeetings).values({ id: randomUUID(), scope, participantId: p.id, enrollmentId: p.enrollmentId, title: i === 0 ? "Encontro individual · Marina" : i === 1 ? "Mentoria de negócio · Rafael" : "Encontro da Jornada · Beatriz", type: i === 2 ? "group" : "individual", startsAt: new Date(`${shifted(i === 2 ? 1 : 0)}T${i === 0 ? "13" : i === 1 ? "17" : "22"}:00:00Z`), duration: 60, mentor: "Vitor Evangelista", requestId: `seed-meeting-${p.id}` });
@@ -58,5 +86,6 @@ export async function ensureWorkspace(scope: string, demo: boolean) {
       { id: randomUUID(), scope, ownerId, participantId: people[0]!.id, title: "Contato concluído", description: "Próximos passos do encontro alinhados.", kind: "contact", author: "Gean" },
       { id: randomUUID(), scope, ownerId, participantId: people[1]!.id, title: "Encontro registrado na central", description: "Mentoria empresarial de Rafael.", kind: "meeting", author: "Gean" },
     ]);
+    await tx.update(lumeSettings).set({ boardSchemaVersion: 1 }).where(eq(lumeSettings.scope, scope));
   });
 }

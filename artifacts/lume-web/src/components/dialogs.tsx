@@ -45,7 +45,7 @@ function Shell({ open, onOpenChange, title, desc, children, footer, wide }: { op
 const dOnly = (v?: string | null) => (v ? v.slice(0, 10) : '');
 
 /* ---------------- Task ---------------- */
-export function TaskDialog({ open, onOpenChange, task, participantId }: { open: boolean; onOpenChange: (o: boolean) => void; task?: Task | null; participantId?: string }) {
+export function TaskDialog({ open, onOpenChange, task, participantId, boardId, sectionId, initialStatus }: { open: boolean; onOpenChange: (o: boolean) => void; task?: Task | null; participantId?: string; boardId?: string; sectionId?: string; initialStatus?: TaskInputStatus }) {
   const fb = useMutationFeedback();
   const { data: me } = useGetMe();
   const staff = isStaff(me);
@@ -57,8 +57,8 @@ export function TaskDialog({ open, onOpenChange, task, participantId }: { open: 
     if (!open) return;
     setF(task
       ? { title: task.title, description: task.description, status: task.status, priority: task.priority, dueDate: dOnly(task.dueDate), plannedDate: dOnly(task.plannedDate), assignee: task.assignee, area: task.area, visibility: task.visibility, participantId: task.participantId ?? '' }
-      : { title: '', description: '', status: 'week', priority: 'medium', dueDate: '', plannedDate: '', assignee: '', area: '', visibility: 'private', participantId: participantId ?? (!staff && me?.participantId ? me.participantId : '') });
-  }, [open, task, participantId, staff, me?.participantId]);
+       : { title: '', description: '', status: initialStatus ?? 'week', priority: 'medium', dueDate: '', plannedDate: '', assignee: '', area: '', visibility: 'private', participantId: participantId ?? (!staff && me?.participantId ? me.participantId : '') });
+   }, [open, task, participantId, staff, me?.participantId, initialStatus]);
   const set = (k: keyof typeof f) => (v: string) => setF((s) => ({ ...s, [k]: v }));
   const visOptions = staff ? VISIBILITY : { private: VISIBILITY.private, shared: VISIBILITY.shared };
   const pending = create.isPending || update.isPending;
@@ -70,7 +70,7 @@ export function TaskDialog({ open, onOpenChange, task, participantId }: { open: 
       update.mutate({ id: task.id, data: { version: task.version, title: f.title.trim(), description: f.description, status: f.status as TaskInputStatus, priority: f.priority as TaskInputPriority, dueDate: f.dueDate || null, plannedDate: f.plannedDate || null } },
         { onSuccess: () => { fb.done('Tarefa atualizada'); close(); }, onError: fb.fail });
     } else {
-      create.mutate({ data: { title: f.title.trim(), description: f.description, status: f.status as TaskInputStatus, priority: f.priority as TaskInputPriority, dueDate: f.dueDate || null, plannedDate: f.plannedDate || null, assignee: f.assignee || undefined, area: f.area || undefined, visibility: f.visibility as TaskInputVisibility, participantId: f.participantId || null } },
+       create.mutate({ data: { title: f.title.trim(), description: f.description, status: f.status as TaskInputStatus, priority: f.priority as TaskInputPriority, dueDate: f.dueDate || null, plannedDate: f.plannedDate || null, assignee: f.assignee || undefined, area: f.area || undefined, visibility: f.visibility as TaskInputVisibility, participantId: f.participantId || null, ...(boardId ? { boardId } : {}), ...(sectionId ? { sectionId } : {}) } },
         { onSuccess: () => { fb.done('Tarefa criada'); close(); }, onError: fb.fail });
     }
   };
@@ -81,7 +81,7 @@ export function TaskDialog({ open, onOpenChange, task, participantId }: { open: 
       <Field label="Título"><Input data-testid="input-task-title" value={f.title} onChange={(e) => set('title')(e.target.value)} maxLength={250} placeholder="Ex.: Enviar plano de 30 dias" /></Field>
       <Field label="Descrição"><Textarea data-testid="input-task-description" value={f.description} onChange={(e) => set('description')(e.target.value)} rows={3} maxLength={5000} /></Field>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Coluna"><Sel testId="select-task-status" value={f.status} onChange={set('status')} options={TASK_STATUS} /></Field>
+        {!(sectionId && !task) && <Field label="Etapa"><Sel testId="select-task-status" value={f.status} onChange={set('status')} options={TASK_STATUS} /></Field>}
         <Field label="Prioridade"><Sel testId="select-task-priority" value={f.priority} onChange={set('priority')} options={PRIORITY} /></Field>
         <Field label="Prazo"><Input type="date" data-testid="input-task-due" value={f.dueDate} onChange={(e) => set('dueDate')(e.target.value)} /></Field>
         <Field label="Data planejada"><Input type="date" data-testid="input-task-planned" value={f.plannedDate} onChange={(e) => set('plannedDate')(e.target.value)} /></Field>

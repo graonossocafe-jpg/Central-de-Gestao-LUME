@@ -26,6 +26,16 @@ import type {
 
 import type {
   Activity,
+  Board,
+  BoardInput,
+  BoardRoom,
+  BoardRoomInput,
+  BoardRoomUpdate,
+  BoardRoomWorkspace,
+  BoardSection,
+  BoardSectionInput,
+  BoardSectionUpdate,
+  BoardUpdate,
   Contact,
   ContactInput,
   Dashboard,
@@ -1170,6 +1180,598 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getCreateTaskMutationOptions(options), queryClient);
+    }
+
+export const getListBoardRoomsUrl = () => {
+
+
+
+
+  return `/api/lume/board-rooms`
+}
+
+export const listBoardRooms = async ( options?: Parameters<typeof customFetch>[1]): Promise<BoardRoomWorkspace> => {
+
+  return customFetch<BoardRoomWorkspace>(getListBoardRoomsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListBoardRoomsQueryKey = () => {
+    return [
+    `/api/lume/board-rooms`
+    ] as const;
+    }
+
+
+export const getListBoardRoomsQueryOptions = <TData = Awaited<ReturnType<typeof listBoardRooms>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBoardRooms>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListBoardRoomsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listBoardRooms>>> = ({ signal }) => listBoardRooms({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listBoardRooms>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListBoardRoomsQueryResult = NonNullable<Awaited<ReturnType<typeof listBoardRooms>>>
+export type ListBoardRoomsQueryError = ErrorType<unknown>
+
+
+export function useListBoardRooms<TData = Awaited<ReturnType<typeof listBoardRooms>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBoardRooms>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listBoardRooms>>,
+          TError,
+          Awaited<ReturnType<typeof listBoardRooms>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListBoardRooms<TData = Awaited<ReturnType<typeof listBoardRooms>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBoardRooms>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listBoardRooms>>,
+          TError,
+          Awaited<ReturnType<typeof listBoardRooms>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListBoardRooms<TData = Awaited<ReturnType<typeof listBoardRooms>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBoardRooms>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListBoardRooms<TData = Awaited<ReturnType<typeof listBoardRooms>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBoardRooms>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListBoardRoomsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateBoardRoomUrl = () => {
+
+
+
+
+  return `/api/lume/board-rooms`
+}
+
+export const createBoardRoom = async (boardRoomInput: BoardRoomInput, options?: Parameters<typeof customFetch>[1]): Promise<BoardRoom> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<BoardRoom>(getCreateBoardRoomUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(boardRoomInput)
+  }
+);}
+
+
+
+
+
+export const getCreateBoardRoomMutationKey = () => ['createBoardRoom'] as const;
+
+export const getCreateBoardRoomMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createBoardRoom>>, TError,CreateBoardRoomMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createBoardRoom>>, TError,CreateBoardRoomMutationVariables, TContext> => {
+
+const mutationKey = getCreateBoardRoomMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createBoardRoom>>, CreateBoardRoomMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createBoardRoom(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateBoardRoomMutationResult = NonNullable<Awaited<ReturnType<typeof createBoardRoom>>>
+    export type CreateBoardRoomMutationBody = BodyType<BoardRoomInput>
+    export type CreateBoardRoomMutationError = ErrorType<unknown>
+    export type CreateBoardRoomMutationVariables = {data: BodyType<BoardRoomInput>}
+
+    export const useCreateBoardRoom = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createBoardRoom>>, TError,CreateBoardRoomMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createBoardRoom>>,
+        TError,
+        CreateBoardRoomMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateBoardRoomMutationOptions(options), queryClient);
+    }
+
+export const getUpdateBoardRoomUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/board-rooms/${id}`
+}
+
+export const updateBoardRoom = async (id: string,
+    boardRoomUpdate: BoardRoomUpdate, options?: Parameters<typeof customFetch>[1]): Promise<BoardRoom> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<BoardRoom>(getUpdateBoardRoomUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(boardRoomUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdateBoardRoomMutationKey = () => ['updateBoardRoom'] as const;
+
+export const getUpdateBoardRoomMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateBoardRoom>>, TError,UpdateBoardRoomMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateBoardRoom>>, TError,UpdateBoardRoomMutationVariables, TContext> => {
+
+const mutationKey = getUpdateBoardRoomMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateBoardRoom>>, UpdateBoardRoomMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateBoardRoom(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateBoardRoomMutationResult = NonNullable<Awaited<ReturnType<typeof updateBoardRoom>>>
+    export type UpdateBoardRoomMutationBody = BodyType<BoardRoomUpdate>
+    export type UpdateBoardRoomMutationError = ErrorType<unknown>
+    export type UpdateBoardRoomMutationVariables = {id: string;data: BodyType<BoardRoomUpdate>}
+
+    export const useUpdateBoardRoom = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateBoardRoom>>, TError,UpdateBoardRoomMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateBoardRoom>>,
+        TError,
+        UpdateBoardRoomMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateBoardRoomMutationOptions(options), queryClient);
+    }
+
+export const getCreateBoardUrl = (roomId: string,) => {
+
+
+
+
+  return `/api/lume/board-rooms/${roomId}/boards`
+}
+
+export const createBoard = async (roomId: string,
+    boardInput: BoardInput, options?: Parameters<typeof customFetch>[1]): Promise<Board> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<Board>(getCreateBoardUrl(roomId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(boardInput)
+  }
+);}
+
+
+
+
+
+export const getCreateBoardMutationKey = () => ['createBoard'] as const;
+
+export const getCreateBoardMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createBoard>>, TError,CreateBoardMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createBoard>>, TError,CreateBoardMutationVariables, TContext> => {
+
+const mutationKey = getCreateBoardMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createBoard>>, CreateBoardMutationVariables> = (props) => {
+          const {roomId,data} = props ?? {};
+
+          return  createBoard(roomId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateBoardMutationResult = NonNullable<Awaited<ReturnType<typeof createBoard>>>
+    export type CreateBoardMutationBody = BodyType<BoardInput>
+    export type CreateBoardMutationError = ErrorType<unknown>
+    export type CreateBoardMutationVariables = {roomId: string;data: BodyType<BoardInput>}
+
+    export const useCreateBoard = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createBoard>>, TError,CreateBoardMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createBoard>>,
+        TError,
+        CreateBoardMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateBoardMutationOptions(options), queryClient);
+    }
+
+export const getUpdateBoardUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/boards/${id}`
+}
+
+export const updateBoard = async (id: string,
+    boardUpdate: BoardUpdate, options?: Parameters<typeof customFetch>[1]): Promise<Board> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<Board>(getUpdateBoardUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(boardUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdateBoardMutationKey = () => ['updateBoard'] as const;
+
+export const getUpdateBoardMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateBoard>>, TError,UpdateBoardMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateBoard>>, TError,UpdateBoardMutationVariables, TContext> => {
+
+const mutationKey = getUpdateBoardMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateBoard>>, UpdateBoardMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateBoard(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateBoardMutationResult = NonNullable<Awaited<ReturnType<typeof updateBoard>>>
+    export type UpdateBoardMutationBody = BodyType<BoardUpdate>
+    export type UpdateBoardMutationError = ErrorType<unknown>
+    export type UpdateBoardMutationVariables = {id: string;data: BodyType<BoardUpdate>}
+
+    export const useUpdateBoard = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateBoard>>, TError,UpdateBoardMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateBoard>>,
+        TError,
+        UpdateBoardMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateBoardMutationOptions(options), queryClient);
+    }
+
+export const getCreateBoardSectionUrl = (boardId: string,) => {
+
+
+
+
+  return `/api/lume/boards/${boardId}/sections`
+}
+
+export const createBoardSection = async (boardId: string,
+    boardSectionInput: BoardSectionInput, options?: Parameters<typeof customFetch>[1]): Promise<BoardSection> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<BoardSection>(getCreateBoardSectionUrl(boardId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(boardSectionInput)
+  }
+);}
+
+
+
+
+
+export const getCreateBoardSectionMutationKey = () => ['createBoardSection'] as const;
+
+export const getCreateBoardSectionMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createBoardSection>>, TError,CreateBoardSectionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createBoardSection>>, TError,CreateBoardSectionMutationVariables, TContext> => {
+
+const mutationKey = getCreateBoardSectionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createBoardSection>>, CreateBoardSectionMutationVariables> = (props) => {
+          const {boardId,data} = props ?? {};
+
+          return  createBoardSection(boardId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateBoardSectionMutationResult = NonNullable<Awaited<ReturnType<typeof createBoardSection>>>
+    export type CreateBoardSectionMutationBody = BodyType<BoardSectionInput>
+    export type CreateBoardSectionMutationError = ErrorType<unknown>
+    export type CreateBoardSectionMutationVariables = {boardId: string;data: BodyType<BoardSectionInput>}
+
+    export const useCreateBoardSection = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createBoardSection>>, TError,CreateBoardSectionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createBoardSection>>,
+        TError,
+        CreateBoardSectionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateBoardSectionMutationOptions(options), queryClient);
+    }
+
+export const getUpdateBoardSectionUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/board-sections/${id}`
+}
+
+export const updateBoardSection = async (id: string,
+    boardSectionUpdate: BoardSectionUpdate, options?: Parameters<typeof customFetch>[1]): Promise<BoardSection> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<BoardSection>(getUpdateBoardSectionUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(boardSectionUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdateBoardSectionMutationKey = () => ['updateBoardSection'] as const;
+
+export const getUpdateBoardSectionMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateBoardSection>>, TError,UpdateBoardSectionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateBoardSection>>, TError,UpdateBoardSectionMutationVariables, TContext> => {
+
+const mutationKey = getUpdateBoardSectionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateBoardSection>>, UpdateBoardSectionMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateBoardSection(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateBoardSectionMutationResult = NonNullable<Awaited<ReturnType<typeof updateBoardSection>>>
+    export type UpdateBoardSectionMutationBody = BodyType<BoardSectionUpdate>
+    export type UpdateBoardSectionMutationError = ErrorType<unknown>
+    export type UpdateBoardSectionMutationVariables = {id: string;data: BodyType<BoardSectionUpdate>}
+
+    export const useUpdateBoardSection = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateBoardSection>>, TError,UpdateBoardSectionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateBoardSection>>,
+        TError,
+        UpdateBoardSectionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateBoardSectionMutationOptions(options), queryClient);
     }
 
 export const getUpdateTaskUrl = (id: string,) => {

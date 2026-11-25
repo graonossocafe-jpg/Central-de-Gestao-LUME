@@ -10,6 +10,8 @@ import type { TaskUpdateStatus } from './taskUpdateStatus';
 
 export interface TaskUpdate {
   version: number;
+  boardId?: string;
+  sectionId?: string;
   /**
      * @minLength 1
      * @maxLength 250

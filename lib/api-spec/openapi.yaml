@@ -136,6 +136,7 @@ paths:
       parameters:
         - { name: participantId, in: query, schema: { type: string } }
         - { name: search, in: query, schema: { type: string } }
+        - { name: boardId, in: query, schema: { type: string } }
       responses:
         "200":
           description: Quadro autorizado
@@ -157,6 +158,108 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Task" }
+  /lume/board-rooms:
+    get:
+      operationId: listBoardRooms
+      responses:
+        "200":
+          description: Salas, quadros e sessões visíveis no escopo atual
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BoardRoomWorkspace" }
+    post:
+      operationId: createBoardRoom
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BoardRoomInput" }
+      responses:
+        "201":
+          description: Sala criada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BoardRoom" }
+  /lume/board-rooms/{id}:
+    patch:
+      operationId: updateBoardRoom
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BoardRoomUpdate" }
+      responses:
+        "200":
+          description: Sala atualizada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BoardRoom" }
+  /lume/board-rooms/{roomId}/boards:
+    post:
+      operationId: createBoard
+      parameters:
+        - { name: roomId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BoardInput" }
+      responses:
+        "201":
+          description: Quadro criado com sessões iniciais
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Board" }
+  /lume/boards/{id}:
+    patch:
+      operationId: updateBoard
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BoardUpdate" }
+      responses:
+        "200":
+          description: Quadro atualizado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Board" }
+  /lume/boards/{boardId}/sections:
+    post:
+      operationId: createBoardSection
+      parameters:
+        - { name: boardId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BoardSectionInput" }
+      responses:
+        "201":
+          description: Sessão criada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BoardSection" }
+  /lume/board-sections/{id}:
+    patch:
+      operationId: updateBoardSection
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BoardSectionUpdate" }
+      responses:
+        "200":
+          description: Sessão atualizada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BoardSection" }
   /lume/tasks/{id}:
     patch:
       operationId: updateTask
@@ -417,6 +520,8 @@ components:
       properties:
         title: { type: string, minLength: 1, maxLength: 250 }
         description: { type: string, maxLength: 5000 }
+        boardId: { type: [string, "null"] }
+        sectionId: { type: [string, "null"] }
         participantId: { type: [string, "null"] }
         status: { type: string, enum: [later, week, progress, done, not_done], default: week }
         priority: { type: string, enum: [low, medium, high], default: medium }
@@ -430,6 +535,8 @@ components:
       required: [version]
       properties:
         version: { type: integer }
+        boardId: { type: string }
+        sectionId: { type: string }
         title: { type: string, minLength: 1, maxLength: 250 }
         description: { type: string, maxLength: 5000 }
         status: { type: string, enum: [later, week, progress, done, not_done] }
@@ -439,9 +546,11 @@ components:
         archived: { type: boolean }
     Task:
       type: object
-      required: [id, title, description, participantId, participantName, status, priority, dueDate, plannedDate, assignee, area, visibility, origin, version, createdAt]
+      required: [id, boardId, sectionId, title, description, participantId, participantName, status, priority, dueDate, plannedDate, assignee, area, visibility, origin, version, createdAt]
       properties:
         id: { type: string }
+        boardId: { type: [string, "null"] }
+        sectionId: { type: [string, "null"] }
         title: { type: string }
         description: { type: string }
         participantId: { type: [string, "null"] }
@@ -456,6 +565,97 @@ components:
         origin: { type: string }
         version: { type: integer }
         createdAt: { type: string }
+    BoardRoomWorkspace:
+      type: object
+      required: [roomCount, rooms]
+      properties:
+        roomCount: { type: integer }
+        rooms:
+          type: array
+          items: { $ref: "#/components/schemas/BoardRoom" }
+    BoardRoom:
+      type: object
+      required: [id, name, visibility, position, isDefault, version, boards]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        visibility: { type: string, enum: [private, team] }
+        position: { type: integer }
+        isDefault: { type: boolean }
+        version: { type: integer }
+        boards:
+          type: array
+          items: { $ref: "#/components/schemas/Board" }
+    BoardRoomInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        visibility: { type: string, enum: [private, team], default: private }
+        position: { type: integer, minimum: 0 }
+    BoardRoomUpdate:
+      type: object
+      required: [version]
+      properties:
+        version: { type: integer, minimum: 1 }
+        name: { type: string, minLength: 1, maxLength: 80 }
+        visibility: { type: string, enum: [private, team] }
+        position: { type: integer, minimum: 0 }
+    Board:
+      type: object
+      required: [id, roomId, name, fireColor, position, isDefault, version, sections]
+      properties:
+        id: { type: string }
+        roomId: { type: string }
+        name: { type: string }
+        fireColor: { type: string, pattern: "^#[0-9A-Fa-f]{6}$" }
+        position: { type: integer }
+        isDefault: { type: boolean }
+        version: { type: integer }
+        sections:
+          type: array
+          items: { $ref: "#/components/schemas/BoardSection" }
+    BoardInput:
+      type: object
+      required: [name, fireColor]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        fireColor: { type: string, pattern: "^#[0-9A-Fa-f]{6}$" }
+        position: { type: integer, minimum: 0 }
+    BoardUpdate:
+      type: object
+      required: [version]
+      properties:
+        version: { type: integer, minimum: 1 }
+        roomId: { type: string }
+        name: { type: string, minLength: 1, maxLength: 80 }
+        fireColor: { type: string, pattern: "^#[0-9A-Fa-f]{6}$" }
+        position: { type: integer, minimum: 0 }
+    BoardSection:
+      type: object
+      required: [id, boardId, name, status, position, isDefault, version]
+      properties:
+        id: { type: string }
+        boardId: { type: string }
+        name: { type: string }
+        status: { type: string, enum: [later, week, progress, done, not_done] }
+        position: { type: integer }
+        isDefault: { type: boolean }
+        version: { type: integer }
+    BoardSectionInput:
+      type: object
+      required: [name, status]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        status: { type: string, enum: [later, week, progress, done, not_done] }
+        position: { type: integer, minimum: 0 }
+    BoardSectionUpdate:
+      type: object
+      required: [version]
+      properties:
+        version: { type: integer, minimum: 1 }
+        name: { type: string, minLength: 1, maxLength: 80 }
+        position: { type: integer, minimum: 0 }
     MeetingInput:
       type: object
       required: [title, participantId, type, startsAt, duration, requestId]

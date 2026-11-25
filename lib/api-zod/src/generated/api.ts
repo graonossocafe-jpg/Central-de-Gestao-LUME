@@ -38,6 +38,8 @@ export const GetDashboardResponse = zod.object({
 })),
   "priorities": zod.array(zod.object({
   "id": zod.string(),
+  "boardId": zod.string().nullable(),
+  "sectionId": zod.string().nullable(),
   "title": zod.string(),
   "description": zod.string(),
   "participantId": zod.string().nullable(),
@@ -265,6 +267,8 @@ export const GetParticipantResponse = zod.object({
 })),
   "tasks": zod.array(zod.object({
   "id": zod.string(),
+  "boardId": zod.string().nullable(),
+  "sectionId": zod.string().nullable(),
   "title": zod.string(),
   "description": zod.string(),
   "participantId": zod.string().nullable(),
@@ -411,11 +415,14 @@ export const CreateEnrollmentResponse = zod.object({
 
 export const ListTasksQueryParams = zod.object({
   "participantId": zod.coerce.string().optional(),
-  "search": zod.coerce.string().optional()
+  "search": zod.coerce.string().optional(),
+  "boardId": zod.coerce.string().optional()
 })
 
 export const ListTasksResponseItem = zod.object({
   "id": zod.string(),
+  "boardId": zod.string().nullable(),
+  "sectionId": zod.string().nullable(),
   "title": zod.string(),
   "description": zod.string(),
   "participantId": zod.string().nullable(),
@@ -449,6 +456,8 @@ export const createTaskBodyVisibilityDefault = `team`;
 export const CreateTaskBody = zod.object({
   "title": zod.string().min(1).max(createTaskBodyTitleMax),
   "description": zod.string().max(createTaskBodyDescriptionMax).optional(),
+  "boardId": zod.string().nullish(),
+  "sectionId": zod.string().nullish(),
   "participantId": zod.string().nullish(),
   "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done']).default(createTaskBodyStatusDefault),
   "priority": zod.enum(['low', 'medium', 'high']).default(createTaskBodyPriorityDefault),
@@ -461,6 +470,8 @@ export const CreateTaskBody = zod.object({
 
 export const CreateTaskResponse = zod.object({
   "id": zod.string(),
+  "boardId": zod.string().nullable(),
+  "sectionId": zod.string().nullable(),
   "title": zod.string(),
   "description": zod.string(),
   "participantId": zod.string().nullable(),
@@ -478,6 +489,271 @@ export const CreateTaskResponse = zod.object({
 })
 
 
+export const listBoardRoomsResponseRoomsItemBoardsItemFireColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+
+
+export const ListBoardRoomsResponse = zod.object({
+  "roomCount": zod.int(),
+  "rooms": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "visibility": zod.enum(['private', 'team']),
+  "position": zod.int(),
+  "isDefault": zod.boolean(),
+  "version": zod.int(),
+  "boards": zod.array(zod.object({
+  "id": zod.string(),
+  "roomId": zod.string(),
+  "name": zod.string(),
+  "fireColor": zod.string().regex(listBoardRoomsResponseRoomsItemBoardsItemFireColorRegExp),
+  "position": zod.int(),
+  "isDefault": zod.boolean(),
+  "version": zod.int(),
+  "sections": zod.array(zod.object({
+  "id": zod.string(),
+  "boardId": zod.string(),
+  "name": zod.string(),
+  "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done']),
+  "position": zod.int(),
+  "isDefault": zod.boolean(),
+  "version": zod.int()
+}))
+}))
+}))
+})
+
+
+export const createBoardRoomBodyNameMax = 80;
+
+export const createBoardRoomBodyVisibilityDefault = `private`;
+export const createBoardRoomBodyPositionMin = 0;
+
+
+
+export const CreateBoardRoomBody = zod.object({
+  "name": zod.string().min(1).max(createBoardRoomBodyNameMax),
+  "visibility": zod.enum(['private', 'team']).default(createBoardRoomBodyVisibilityDefault),
+  "position": zod.int().min(createBoardRoomBodyPositionMin).optional()
+})
+
+export const createBoardRoomResponseBoardsItemFireColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+
+
+export const CreateBoardRoomResponse = zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "visibility": zod.enum(['private', 'team']),
+  "position": zod.int(),
+  "isDefault": zod.boolean(),
+  "version": zod.int(),
+  "boards": zod.array(zod.object({
+  "id": zod.string(),
+  "roomId": zod.string(),
+  "name": zod.string(),
+  "fireColor": zod.string().regex(createBoardRoomResponseBoardsItemFireColorRegExp),
+  "position": zod.int(),
+  "isDefault": zod.boolean(),
+  "version": zod.int(),
+  "sections": zod.array(zod.object({
+  "id": zod.string(),
+  "boardId": zod.string(),
+  "name": zod.string(),
+  "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done']),
+  "position": zod.int(),
+  "isDefault": zod.boolean(),
+  "version": zod.int()
+}))
+}))
+})
+
+
+export const UpdateBoardRoomParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+
+export const updateBoardRoomBodyNameMax = 80;
+
+export const updateBoardRoomBodyPositionMin = 0;
+
+
+
+export const UpdateBoardRoomBody = zod.object({
+  "version": zod.int().min(1),
+  "name": zod.string().min(1).max(updateBoardRoomBodyNameMax).optional(),
+  "visibility": zod.enum(['private', 'team']).optional(),
+  "position": zod.int().min(updateBoardRoomBodyPositionMin).optional()
+})
+
+export const updateBoardRoomResponseBoardsItemFireColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+
+
+export const UpdateBoardRoomResponse = zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "visibility": zod.enum(['private', 'team']),
+  "position": zod.int(),
+  "isDefault": zod.boolean(),
+  "version": zod.int(),
+  "boards": zod.array(zod.object({
+  "id": zod.string(),
+  "roomId": zod.string(),
+  "name": zod.string(),
+  "fireColor": zod.string().regex(updateBoardRoomResponseBoardsItemFireColorRegExp),
+  "position": zod.int(),
+  "isDefault": zod.boolean(),
+  "version": zod.int(),
+  "sections": zod.array(zod.object({
+  "id": zod.string(),
+  "boardId": zod.string(),
+  "name": zod.string(),
+  "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done']),
+  "position": zod.int(),
+  "isDefault": zod.boolean(),
+  "version": zod.int()
+}))
+}))
+})
+
+
+export const CreateBoardParams = zod.object({
+  "roomId": zod.coerce.string()
+})
+
+export const createBoardBodyNameMax = 80;
+
+export const createBoardBodyFireColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const createBoardBodyPositionMin = 0;
+
+
+
+export const CreateBoardBody = zod.object({
+  "name": zod.string().min(1).max(createBoardBodyNameMax),
+  "fireColor": zod.string().regex(createBoardBodyFireColorRegExp),
+  "position": zod.int().min(createBoardBodyPositionMin).optional()
+})
+
+export const createBoardResponseFireColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+
+
+export const CreateBoardResponse = zod.object({
+  "id": zod.string(),
+  "roomId": zod.string(),
+  "name": zod.string(),
+  "fireColor": zod.string().regex(createBoardResponseFireColorRegExp),
+  "position": zod.int(),
+  "isDefault": zod.boolean(),
+  "version": zod.int(),
+  "sections": zod.array(zod.object({
+  "id": zod.string(),
+  "boardId": zod.string(),
+  "name": zod.string(),
+  "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done']),
+  "position": zod.int(),
+  "isDefault": zod.boolean(),
+  "version": zod.int()
+}))
+})
+
+
+export const UpdateBoardParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+
+export const updateBoardBodyNameMax = 80;
+
+export const updateBoardBodyFireColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateBoardBodyPositionMin = 0;
+
+
+
+export const UpdateBoardBody = zod.object({
+  "version": zod.int().min(1),
+  "roomId": zod.string().optional(),
+  "name": zod.string().min(1).max(updateBoardBodyNameMax).optional(),
+  "fireColor": zod.string().regex(updateBoardBodyFireColorRegExp).optional(),
+  "position": zod.int().min(updateBoardBodyPositionMin).optional()
+})
+
+export const updateBoardResponseFireColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+
+
+export const UpdateBoardResponse = zod.object({
+  "id": zod.string(),
+  "roomId": zod.string(),
+  "name": zod.string(),
+  "fireColor": zod.string().regex(updateBoardResponseFireColorRegExp),
+  "position": zod.int(),
+  "isDefault": zod.boolean(),
+  "version": zod.int(),
+  "sections": zod.array(zod.object({
+  "id": zod.string(),
+  "boardId": zod.string(),
+  "name": zod.string(),
+  "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done']),
+  "position": zod.int(),
+  "isDefault": zod.boolean(),
+  "version": zod.int()
+}))
+})
+
+
+export const CreateBoardSectionParams = zod.object({
+  "boardId": zod.coerce.string()
+})
+
+export const createBoardSectionBodyNameMax = 80;
+
+export const createBoardSectionBodyPositionMin = 0;
+
+
+
+export const CreateBoardSectionBody = zod.object({
+  "name": zod.string().min(1).max(createBoardSectionBodyNameMax),
+  "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done']),
+  "position": zod.int().min(createBoardSectionBodyPositionMin).optional()
+})
+
+export const CreateBoardSectionResponse = zod.object({
+  "id": zod.string(),
+  "boardId": zod.string(),
+  "name": zod.string(),
+  "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done']),
+  "position": zod.int(),
+  "isDefault": zod.boolean(),
+  "version": zod.int()
+})
+
+
+export const UpdateBoardSectionParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+
+export const updateBoardSectionBodyNameMax = 80;
+
+export const updateBoardSectionBodyPositionMin = 0;
+
+
+
+export const UpdateBoardSectionBody = zod.object({
+  "version": zod.int().min(1),
+  "name": zod.string().min(1).max(updateBoardSectionBodyNameMax).optional(),
+  "position": zod.int().min(updateBoardSectionBodyPositionMin).optional()
+})
+
+export const UpdateBoardSectionResponse = zod.object({
+  "id": zod.string(),
+  "boardId": zod.string(),
+  "name": zod.string(),
+  "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done']),
+  "position": zod.int(),
+  "isDefault": zod.boolean(),
+  "version": zod.int()
+})
+
+
 export const UpdateTaskParams = zod.object({
   "id": zod.coerce.string()
 })
@@ -490,6 +766,8 @@ export const updateTaskBodyDescriptionMax = 5000;
 
 export const UpdateTaskBody = zod.object({
   "version": zod.int(),
+  "boardId": zod.string().optional(),
+  "sectionId": zod.string().optional(),
   "title": zod.string().min(1).max(updateTaskBodyTitleMax).optional(),
   "description": zod.string().max(updateTaskBodyDescriptionMax).optional(),
   "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done']).optional(),
@@ -501,6 +779,8 @@ export const UpdateTaskBody = zod.object({
 
 export const UpdateTaskResponse = zod.object({
   "id": zod.string(),
+  "boardId": zod.string().nullable(),
+  "sectionId": zod.string().nullable(),
   "title": zod.string(),
   "description": zod.string(),
   "participantId": zod.string().nullable(),

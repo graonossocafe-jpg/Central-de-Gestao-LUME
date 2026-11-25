@@ -227,6 +227,10 @@ export const TaskPriority = {
 
 export interface Task {
   id: string;
+  /** @nullable */
+  boardId: string | null;
+  /** @nullable */
+  sectionId: string | null;
   title: string;
   description: string;
   /** @nullable */
@@ -330,6 +334,10 @@ export interface TaskInput {
   /** @maxLength 5000 */
   description?: string;
   /** @nullable */
+  boardId?: string | null;
+  /** @nullable */
+  sectionId?: string | null;
+  /** @nullable */
   participantId?: string | null;
   status?: TaskInputStatus;
   priority?: TaskInputPriority;
@@ -366,6 +374,8 @@ export const TaskUpdatePriority = {
 
 export interface TaskUpdate {
   version: number;
+  boardId?: string;
+  sectionId?: string;
   /**
      * @minLength 1
      * @maxLength 250
@@ -380,6 +390,163 @@ export interface TaskUpdate {
   /** @nullable */
   plannedDate?: string | null;
   archived?: boolean;
+}
+
+export type BoardRoomVisibility = typeof BoardRoomVisibility[keyof typeof BoardRoomVisibility];
+
+
+export const BoardRoomVisibility = {
+  private: 'private',
+  team: 'team',
+} as const;
+
+export type BoardSectionStatus = typeof BoardSectionStatus[keyof typeof BoardSectionStatus];
+
+
+export const BoardSectionStatus = {
+  later: 'later',
+  week: 'week',
+  progress: 'progress',
+  done: 'done',
+  not_done: 'not_done',
+} as const;
+
+export interface BoardSection {
+  id: string;
+  boardId: string;
+  name: string;
+  status: BoardSectionStatus;
+  position: number;
+  isDefault: boolean;
+  version: number;
+}
+
+export interface Board {
+  id: string;
+  roomId: string;
+  name: string;
+  /** @pattern ^#[0-9A-Fa-f]{6}$ */
+  fireColor: string;
+  position: number;
+  isDefault: boolean;
+  version: number;
+  sections: BoardSection[];
+}
+
+export interface BoardRoom {
+  id: string;
+  name: string;
+  visibility: BoardRoomVisibility;
+  position: number;
+  isDefault: boolean;
+  version: number;
+  boards: Board[];
+}
+
+export interface BoardRoomWorkspace {
+  roomCount: number;
+  rooms: BoardRoom[];
+}
+
+export type BoardRoomInputVisibility = typeof BoardRoomInputVisibility[keyof typeof BoardRoomInputVisibility];
+
+
+export const BoardRoomInputVisibility = {
+  private: 'private',
+  team: 'team',
+} as const;
+
+export interface BoardRoomInput {
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  name: string;
+  visibility?: BoardRoomInputVisibility;
+  /** @minimum 0 */
+  position?: number;
+}
+
+export type BoardRoomUpdateVisibility = typeof BoardRoomUpdateVisibility[keyof typeof BoardRoomUpdateVisibility];
+
+
+export const BoardRoomUpdateVisibility = {
+  private: 'private',
+  team: 'team',
+} as const;
+
+export interface BoardRoomUpdate {
+  /** @minimum 1 */
+  version: number;
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  name?: string;
+  visibility?: BoardRoomUpdateVisibility;
+  /** @minimum 0 */
+  position?: number;
+}
+
+export interface BoardInput {
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  name: string;
+  /** @pattern ^#[0-9A-Fa-f]{6}$ */
+  fireColor: string;
+  /** @minimum 0 */
+  position?: number;
+}
+
+export interface BoardUpdate {
+  /** @minimum 1 */
+  version: number;
+  roomId?: string;
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  name?: string;
+  /** @pattern ^#[0-9A-Fa-f]{6}$ */
+  fireColor?: string;
+  /** @minimum 0 */
+  position?: number;
+}
+
+export type BoardSectionInputStatus = typeof BoardSectionInputStatus[keyof typeof BoardSectionInputStatus];
+
+
+export const BoardSectionInputStatus = {
+  later: 'later',
+  week: 'week',
+  progress: 'progress',
+  done: 'done',
+  not_done: 'not_done',
+} as const;
+
+export interface BoardSectionInput {
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  name: string;
+  status: BoardSectionInputStatus;
+  /** @minimum 0 */
+  position?: number;
+}
+
+export interface BoardSectionUpdate {
+  /** @minimum 1 */
+  version: number;
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  name?: string;
+  /** @minimum 0 */
+  position?: number;
 }
 
 export type MeetingInputType = typeof MeetingInputType[keyof typeof MeetingInputType];
@@ -558,6 +725,7 @@ status?: string;
 export type ListTasksParams = {
 participantId?: string;
 search?: string;
+boardId?: string;
 };
 
 export type GetGameParams = {

@@ -22,7 +22,7 @@ function useNav(): Item[] {
   if (staff) items.push({ href: `${base}/iluminados`, label: 'Iluminados', icon: Users });
   else if (me?.participantId) items.push({ href: `${base}/iluminados/${me.participantId}`, label: 'Meu registro', icon: UserRound });
   items.push(
-    { href: `${base}/quadro`, label: 'Quadro', icon: KanbanSquare },
+    { href: `${base}/quadro`, label: 'Quadros', icon: KanbanSquare },
     { href: `${base}/agenda`, label: 'Agenda', icon: CalendarDays },
     { href: `${base}/produtos`, label: 'Produtos', icon: Gem },
   );

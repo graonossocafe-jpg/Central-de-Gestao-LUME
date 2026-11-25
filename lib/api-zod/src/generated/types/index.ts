@@ -7,6 +7,21 @@
  */
 
 export * from './activity';
+export * from './board';
+export * from './boardInput';
+export * from './boardRoom';
+export * from './boardRoomInput';
+export * from './boardRoomInputVisibility';
+export * from './boardRoomUpdate';
+export * from './boardRoomUpdateVisibility';
+export * from './boardRoomVisibility';
+export * from './boardRoomWorkspace';
+export * from './boardSection';
+export * from './boardSectionInput';
+export * from './boardSectionInputStatus';
+export * from './boardSectionStatus';
+export * from './boardSectionUpdate';
+export * from './boardUpdate';
 export * from './contact';
 export * from './contactInput';
 export * from './contactInputType';

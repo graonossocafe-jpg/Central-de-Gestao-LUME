@@ -1,10 +1,58 @@
-import { pgTable, text, integer, timestamp, date, boolean, jsonb, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, text, integer, timestamp, date, boolean, jsonb, uniqueIndex, index } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import { lumeParticipants, lumeEnrollments } from "./lume-people";
+
+export const lumeBoardRooms = pgTable("lume_board_rooms", {
+  id: text("id").primaryKey(),
+  scope: text("scope").notNull(),
+  ownerId: text("owner_id").notNull(),
+  name: text("name").notNull(),
+  visibility: text("visibility").notNull().default("private"),
+  position: integer("position").notNull().default(0),
+  isDefault: boolean("is_default").notNull().default(false),
+  version: integer("version").notNull().default(1),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("lume_board_room_default_unique").on(t.scope).where(sql`${t.isDefault} = true`),
+  index("lume_board_rooms_scope_position_idx").on(t.scope, t.position),
+]);
+
+export const lumeBoards = pgTable("lume_boards", {
+  id: text("id").primaryKey(),
+  scope: text("scope").notNull(),
+  roomId: text("room_id").notNull().references(() => lumeBoardRooms.id),
+  name: text("name").notNull(),
+  fireColor: text("fire_color").notNull().default("#E8641E"),
+  position: integer("position").notNull().default(0),
+  isDefault: boolean("is_default").notNull().default(false),
+  version: integer("version").notNull().default(1),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("lume_board_default_unique").on(t.roomId).where(sql`${t.isDefault} = true`),
+  index("lume_boards_scope_room_position_idx").on(t.scope, t.roomId, t.position),
+]);
+
+export const lumeBoardSections = pgTable("lume_board_sections", {
+  id: text("id").primaryKey(),
+  scope: text("scope").notNull(),
+  boardId: text("board_id").notNull().references(() => lumeBoards.id),
+  name: text("name").notNull(),
+  status: text("status").notNull(),
+  position: integer("position").notNull().default(0),
+  isDefault: boolean("is_default").notNull().default(false),
+  version: integer("version").notNull().default(1),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("lume_board_section_default_unique").on(t.boardId, t.status).where(sql`${t.isDefault} = true`),
+  index("lume_board_sections_scope_board_position_idx").on(t.scope, t.boardId, t.position),
+]);
 
 export const lumeTasks = pgTable("lume_tasks", {
   id: text("id").primaryKey(),
   scope: text("scope").notNull(),
   ownerId: text("owner_id").notNull(),
+  boardId: text("board_id").references(() => lumeBoards.id),
+  sectionId: text("section_id").references(() => lumeBoardSections.id),
   participantId: text("participant_id").references(() => lumeParticipants.id),
   title: text("title").notNull(),
   description: text("description").notNull().default(""),
@@ -20,7 +68,10 @@ export const lumeTasks = pgTable("lume_tasks", {
   archived: boolean("archived").notNull().default(false),
   version: integer("version").notNull().default(1),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [uniqueIndex("lume_task_trigger_unique").on(t.scope, t.triggerKey)]);
+}, (t) => [
+  uniqueIndex("lume_task_trigger_unique").on(t.scope, t.triggerKey),
+  index("lume_tasks_scope_board_section_idx").on(t.scope, t.boardId, t.sectionId),
+]);
 
 export const lumeMeetings = pgTable("lume_meetings", {
   id: text("id").primaryKey(),
@@ -65,6 +116,7 @@ export const lumeActivity = pgTable("lume_activity", {
 export const lumeSettings = pgTable("lume_settings", {
   scope: text("scope").primaryKey(),
   version: integer("version").notNull().default(1),
+  boardSchemaVersion: integer("board_schema_version").notNull().default(0),
   bigFiveUrl: text("big_five_url").notNull().default(""),
   predominanceUrl: text("predominance_url").notNull().default(""),
   communityUrl: text("community_url").notNull().default(""),

@@ -1,11 +1,17 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'wouter';
-import { Archive, MoreHorizontal, Pencil, Plus, Search } from 'lucide-react';
-import { useListTasks, useUpdateTask, type Task, type TaskUpdateStatus } from '@workspace/api-client-react';
+import { Archive, ArrowDown, ArrowLeft, ArrowUp, Flame, MoreHorizontal, Pencil, Plus, Search, Settings2, Sparkles } from 'lucide-react';
+import {
+  useCreateBoard, useCreateBoardRoom, useCreateBoardSection, useListBoardRooms, useListTasks,
+  useUpdateBoard, useUpdateBoardRoom, useUpdateBoardSection, useUpdateTask, useGetMe,
+  type Board, type BoardRoom, type BoardSection, type BoardSectionInputStatus,
+  type BoardRoomInputVisibility, type Task, type TaskUpdateStatus,
+} from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { EmptyState, ErrorState, ListSkeleton, PageHeader, Pill } from '@/components/lume-ui';
 import { TaskDialog } from '@/components/dialogs';
 import { useMode, TASK_STATUS, TASK_ORDER, PRIORITY, VISIBILITY, fDate, isOverdue, useMutationFeedback } from '@/lib/lume';
@@ -85,58 +91,330 @@ function ArchiveConfirm({ open, onOpenChange, onConfirm }: { open: boolean; onOp
   );
 }
 
+type StructureEditor =
+  | { kind: 'room'; room?: BoardRoom }
+  | { kind: 'board'; roomId: string; board?: Board }
+  | { kind: 'section'; boardId: string; section?: BoardSection }
+  | null;
+
+function StructureDialog({ editor, rooms, canCreateTeamRoom, onClose }: { editor: StructureEditor; rooms: BoardRoom[]; canCreateTeamRoom: boolean; onClose: () => void }) {
+  const fb = useMutationFeedback();
+  const createRoom = useCreateBoardRoom();
+  const updateRoom = useUpdateBoardRoom();
+  const createBoard = useCreateBoard();
+  const updateBoard = useUpdateBoard();
+  const createSection = useCreateBoardSection();
+  const updateSection = useUpdateBoardSection();
+  const [name, setName] = useState('');
+  const [visibility, setVisibility] = useState<BoardRoomInputVisibility>('private');
+  const [fireColor, setFireColor] = useState('#E8641E');
+  const [roomId, setRoomId] = useState('');
+  const [status, setStatus] = useState<BoardSectionInputStatus>('later');
+
+  useEffect(() => {
+    if (!editor) return;
+    if (editor.kind === 'room') {
+      setName(editor.room?.name ?? '');
+      setVisibility(editor.room?.visibility ?? 'private');
+    } else if (editor.kind === 'board') {
+      setName(editor.board?.name ?? '');
+      setFireColor(editor.board?.fireColor ?? '#E8641E');
+      setRoomId(editor.board?.roomId ?? editor.roomId);
+    } else {
+      setName(editor.section?.name ?? '');
+      setStatus(editor.section?.status ?? 'later');
+    }
+  }, [editor]);
+
+  if (!editor) return null;
+  const pending = createRoom.isPending || updateRoom.isPending || createBoard.isPending || updateBoard.isPending || createSection.isPending || updateSection.isPending;
+  const title = editor.kind === 'room'
+    ? editor.room ? 'Personalizar sala' : 'Nova sala'
+    : editor.kind === 'board'
+      ? editor.board ? 'Personalizar quadro' : 'Novo quadro'
+      : editor.section ? 'Personalizar sessão' : 'Nova sessão';
+  const completed = () => { fb.done('Alterações salvas'); onClose(); };
+
+  const submit = () => {
+    if (!name.trim()) return;
+    if (editor.kind === 'room') {
+      if (editor.room) updateRoom.mutate({ id: editor.room.id, data: { version: editor.room.version, name: name.trim(), ...(!editor.room.isDefault ? { visibility } : {}) } }, { onSuccess: completed, onError: fb.fail });
+      else createRoom.mutate({ data: { name: name.trim(), visibility } }, { onSuccess: completed, onError: fb.fail });
+    } else if (editor.kind === 'board') {
+      if (editor.board) updateBoard.mutate({ id: editor.board.id, data: { version: editor.board.version, name: name.trim(), fireColor, roomId } }, { onSuccess: completed, onError: fb.fail });
+      else createBoard.mutate({ roomId: editor.roomId, data: { name: name.trim(), fireColor } }, { onSuccess: completed, onError: fb.fail });
+    } else if (editor.section) {
+      updateSection.mutate({ id: editor.section.id, data: { version: editor.section.version, name: name.trim() } }, { onSuccess: completed, onError: fb.fail });
+    } else {
+      createSection.mutate({ boardId: editor.boardId, data: { name: name.trim(), status } }, { onSuccess: completed, onError: fb.fail });
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto border-border bg-popover sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="font-display text-2xl font-normal">{title}</DialogTitle>
+          <DialogDescription>Os limites são aplicados pela central: 4 salas, 10 quadros por sala e 10 sessões por quadro.</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4">
+          <label className="block space-y-1.5 text-sm"><span>Nome</span><Input data-testid="input-structure-name" value={name} onChange={(event) => setName(event.target.value)} maxLength={80} autoFocus /></label>
+          {editor.kind === 'room' && !editor.room?.isDefault && (
+            <label className="block space-y-1.5 text-sm"><span>Visibilidade da sala</span>
+              <select data-testid="select-room-visibility" className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm" value={visibility} onChange={(event) => setVisibility(event.target.value as BoardRoomInputVisibility)}>
+                <option value="private">Privada — só você</option>
+                {canCreateTeamRoom && <option value="team">Equipe — gestão e operação</option>}
+              </select>
+            </label>
+          )}
+          {editor.kind === 'board' && (
+            <>
+              <label className="block space-y-1.5 text-sm"><span>Sala</span>
+                <select data-testid="select-board-room" className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm" value={roomId} onChange={(event) => setRoomId(event.target.value)}>
+                  {rooms.map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}
+                </select>
+              </label>
+              <label className="flex items-center gap-3 rounded-xl border border-border bg-background/50 p-3 text-sm"><span className="grid h-9 w-9 place-items-center rounded-lg" style={{ backgroundColor: `${fireColor}22`, color: fireColor }}><Flame className="h-5 w-5" /></span><span className="min-w-0 flex-1"><span className="block">Cor do fogo</span><span className="text-xs text-muted-foreground">A cor identifica o quadro sem reduzir a leitura.</span></span><Input aria-label="Cor do fogo" data-testid="input-board-fire-color" type="color" value={fireColor} onChange={(event) => setFireColor(event.target.value.toUpperCase())} className="h-9 w-12 cursor-pointer p-1" /></label>
+            </>
+          )}
+          {editor.kind === 'section' && !editor.section && (
+            <label className="block space-y-1.5 text-sm"><span>Etapa usada pelo Pulse</span>
+              <select data-testid="select-section-status" className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm" value={status} onChange={(event) => setStatus(event.target.value as BoardSectionInputStatus)}>
+                {TASK_ORDER.map((key) => <option key={key} value={key}>{TASK_STATUS[key]}</option>)}
+              </select>
+            </label>
+          )}
+        </div>
+        <DialogFooter className="gap-2">
+          <Button variant="ghost" onClick={onClose}>Cancelar</Button>
+          <Button data-testid="button-save-structure" disabled={pending || !name.trim() || (editor.kind === 'board' && !roomId)} onClick={submit}>{pending ? 'Salvando…' : 'Salvar'}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function SectionTaskMenu({ task, sections, onEdit, onArchive }: { task: Task; sections: BoardSection[]; onEdit: () => void; onArchive: () => void }) {
+  const update = useUpdateTask();
+  const fb = useMutationFeedback();
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild><button data-testid={`button-task-menu-${task.id}`} className="rounded-md p-1 text-muted-foreground hover:bg-secondary hover:text-foreground" aria-label={`Ações para ${task.title}`}><MoreHorizontal className="h-4 w-4" /></button></DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-52">
+        <DropdownMenuItem onClick={onEdit}><Pencil className="mr-2 h-3.5 w-3.5" />Editar tarefa</DropdownMenuItem>
+        <DropdownMenuSeparator /><DropdownMenuLabel className="eyebrow">Mover para sessão</DropdownMenuLabel>
+        {sections.filter((section) => section.id !== task.sectionId).map((section) => (
+          <DropdownMenuItem key={section.id} onClick={() => update.mutate({ id: task.id, data: { version: task.version, boardId: section.boardId, sectionId: section.id } }, { onSuccess: () => fb.done(`Movida para ${section.name}`), onError: fb.fail })}>{section.name}</DropdownMenuItem>
+        ))}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={onArchive}><Archive className="mr-2 h-3.5 w-3.5" />Arquivar</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 export default function Quadro() {
+  const { base } = useMode();
+  const feedback = useMutationFeedback();
+  const { data: me } = useGetMe();
+  const { data: workspace, isLoading: roomsLoading, isError: roomsError, refetch } = useListBoardRooms();
+  const rooms = workspace?.rooms ?? [];
+  const { data: allTasks, isLoading: tasksLoading } = useListTasks();
+  const tasks = allTasks ?? [];
   const [search, setSearch] = useState('');
-  const params = search.trim() ? { search: search.trim() } : undefined;
-  const { data, isLoading, isError, refetch } = useListTasks(params);
-  const { move, archive } = useTaskActions();
+  const [active, setActive] = useState<{ roomId: string; boardId: string } | null>(null);
+  const [editor, setEditor] = useState<StructureEditor>(null);
   const [editing, setEditing] = useState<Task | null>(null);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState<{ boardId?: string; section?: BoardSection } | null>(null);
   const [archiving, setArchiving] = useState<Task | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
+  const updateTask = useUpdateTask();
+  const updateRoom = useUpdateBoardRoom();
+  const updateBoard = useUpdateBoard();
+  const updateSection = useUpdateBoardSection();
+  const isManager = me?.role === 'admin' || me?.role === 'operational';
+  const activeRoom = active ? rooms.find((room) => room.id === active.roomId) : undefined;
+  const activeBoard = activeRoom?.boards.find((board) => board.id === active?.boardId);
+  const roomSearch = search.trim().toLocaleLowerCase('pt-BR');
+  const filteredRooms = useMemo(() => rooms.map((room) => ({
+    ...room,
+    boards: room.boards.filter((board) => !roomSearch || `${room.name} ${board.name}`.toLocaleLowerCase('pt-BR').includes(roomSearch)),
+  })).filter((room) => !roomSearch || room.name.toLocaleLowerCase('pt-BR').includes(roomSearch) || room.boards.length), [rooms, roomSearch]);
+  const boardTasks = activeBoard ? tasks.filter((task) => task.boardId === activeBoard.id && (!roomSearch || `${task.title} ${task.description} ${task.participantName ?? ''}`.toLocaleLowerCase('pt-BR').includes(roomSearch))) : [];
+  const { archive } = useTaskActions();
+  const canCreateTeamRoom = isManager;
+  const editorKey = !editor ? 'closed' : editor.kind === 'room'
+    ? `room-${editor.room?.id ?? 'new'}`
+    : editor.kind === 'board'
+      ? `board-${editor.board?.id ?? editor.roomId}`
+      : `section-${editor.section?.id ?? editor.boardId}`;
+
+  const moveRoom = (index: number, delta: number) => {
+    const to = index + delta;
+    const first = rooms[index];
+    const second = rooms[to];
+    if (!first || !second) return;
+    Promise.all([
+      updateRoom.mutateAsync({ id: first.id, data: { version: first.version, position: second.position } }),
+      updateRoom.mutateAsync({ id: second.id, data: { version: second.version, position: first.position } }),
+    ]).then(() => feedback.done('Ordem das salas atualizada')).catch(feedback.fail);
+  };
+  const moveBoard = (room: BoardRoom, index: number, delta: number) => {
+    const to = index + delta;
+    const first = room.boards[index];
+    const second = room.boards[to];
+    if (!first || !second) return;
+    Promise.all([
+      updateBoard.mutateAsync({ id: first.id, data: { version: first.version, position: second.position } }),
+      updateBoard.mutateAsync({ id: second.id, data: { version: second.version, position: first.position } }),
+    ]).then(() => feedback.done('Ordem dos quadros atualizada')).catch(feedback.fail);
+  };
+  const moveSection = (index: number, delta: number) => {
+    if (!activeBoard) return;
+    const to = index + delta;
+    const first = activeBoard.sections[index];
+    const second = activeBoard.sections[to];
+    if (!first || !second) return;
+    Promise.all([
+      updateSection.mutateAsync({ id: first.id, data: { version: first.version, position: second.position } }),
+      updateSection.mutateAsync({ id: second.id, data: { version: second.version, position: first.position } }),
+    ]).then(() => feedback.done('Ordem das sessões atualizada')).catch(feedback.fail);
+  };
+  const moveTaskToSection = (task: Task, section: BoardSection) => updateTask.mutate(
+    { id: task.id, data: { version: task.version, boardId: section.boardId, sectionId: section.id } },
+    { onSuccess: () => feedback.done(`Movida para ${section.name}`), onError: feedback.fail },
+  );
+  const canManageRoom = (room: BoardRoom) => room.isDefault ? isManager : room.visibility === 'private' || isManager;
 
   return (
     <div>
-      <PageHeader eyebrow="Compromissos visíveis" title="Quadro" lead="Mova pelo menu de cada cartão ou arraste. Prazo vencido é sinalizado, nunca empurrado de coluna.">
-        <div className="relative"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input data-testid="input-search-tasks" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar tarefas" className="w-56 bg-card pl-9" /></div>
-        <Button data-testid="button-new-task" onClick={() => setCreating(true)}><Plus className="mr-1.5 h-4 w-4" />Nova tarefa</Button>
-      </PageHeader>
-      {isLoading ? <ListSkeleton rows={5} /> : isError ? <ErrorState onRetry={() => refetch()} /> : !data?.length ? (
-        <EmptyState title={params ? 'Nada encontrado' : 'Quadro vazio'} action={!params ? <Button onClick={() => setCreating(true)}>Criar a primeira tarefa</Button> : undefined}>
-          {params ? 'Tente outra busca.' : 'Uma promessa escrita é meio caminho andado.'}
-        </EmptyState>
+      {!activeBoard || !activeRoom ? (
+        <>
+          <PageHeader eyebrow="Intenção em movimento" title="Quadros" lead="Organize seus compromissos em salas e abra cada quadro para acompanhar os próximos passos.">
+            <Button data-testid="button-new-task" variant="outline" onClick={() => {
+              const defaultBoard = rooms.flatMap((room) => room.boards).find((board) => board.isDefault);
+              setCreating({ boardId: defaultBoard?.id });
+            }}><Plus className="mr-1.5 h-4 w-4" />Nova tarefa</Button>
+            <Button data-testid="button-new-room" onClick={() => setEditor({ kind: 'room' })} disabled={(workspace?.roomCount ?? 0) >= 4} title={(workspace?.roomCount ?? 0) >= 4 ? 'Limite de quatro salas atingido' : undefined}><Plus className="mr-1.5 h-4 w-4" />Nova sala</Button>
+          </PageHeader>
+          <div className="mb-5 flex flex-wrap items-center gap-3">
+            <div className="relative min-w-[230px] flex-1 sm:max-w-sm"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input data-testid="input-search-boards" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar salas e quadros" className="bg-card pl-9" /></div>
+            <div className="rounded-full border border-border px-3 py-2 text-xs text-muted-foreground"><span className="font-mono text-foreground">{workspace?.roomCount ?? 0}/4</span> salas <span className="mx-1.5">·</span><span className="font-mono text-foreground">{rooms.reduce((sum, room) => sum + room.boards.length, 0)}</span> quadros</div>
+          </div>
+          {roomsLoading || tasksLoading ? <ListSkeleton rows={5} /> : roomsError ? <ErrorState onRetry={() => refetch()} /> : filteredRooms.length === 0 ? (
+            <EmptyState title={roomSearch ? 'Nada encontrado' : 'Nenhuma sala disponível'}>{roomSearch ? 'Tente outro termo de busca.' : 'Crie uma sala para organizar seus quadros.'}</EmptyState>
+          ) : (
+            <div className="space-y-5">
+              {filteredRooms.map((room) => {
+                const manageable = canManageRoom(room);
+                return (
+                  <section key={room.id} data-testid={`room-${room.id}`} className="panel overflow-hidden">
+                    <header className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3.5 md:px-5">
+                      <span className="grid h-8 w-8 place-items-center rounded-lg bg-[hsl(var(--amber)/.08)] text-amber"><Sparkles className="h-4 w-4" /></span>
+                      <h2 className="font-display text-xl">{room.name}</h2>
+                      <span className="rounded-full border border-border px-2 py-0.5 font-mono text-[10px] text-muted-foreground">{room.boards.length}/10</span>
+                      <span className="text-xs text-muted-foreground">{room.visibility === 'private' && !room.isDefault ? 'privada' : 'equipe'}</span>
+                      {manageable && <div className="ml-auto flex items-center gap-1">
+                        <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Mover sala ${room.name} para cima`} onClick={() => moveRoom(rooms.findIndex((item) => item.id === room.id), -1)} disabled={rooms.findIndex((item) => item.id === room.id) === 0}><ArrowUp className="h-4 w-4" /></Button>
+                        <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Mover sala ${room.name} para baixo`} onClick={() => moveRoom(rooms.findIndex((item) => item.id === room.id), 1)} disabled={rooms.findIndex((item) => item.id === room.id) === rooms.length - 1}><ArrowDown className="h-4 w-4" /></Button>
+                        <Button size="sm" variant="ghost" onClick={() => setEditor({ kind: 'room', room })}><Pencil className="mr-1.5 h-3.5 w-3.5" />Editar sala</Button>
+                        <Button size="sm" variant="outline" onClick={() => setEditor({ kind: 'board', roomId: room.id })} disabled={room.boards.length >= 10}><Plus className="mr-1.5 h-3.5 w-3.5" />Novo quadro</Button>
+                      </div>}
+                    </header>
+                    {room.boards.length ? (
+                      <div className="grid gap-3 p-3 sm:grid-cols-2 xl:grid-cols-3 md:p-4">
+                        {room.boards.map((board, index) => {
+                          const boardCount = tasks.filter((task) => task.boardId === board.id).length;
+                          const boardManageable = manageable;
+                          return (
+                            <article key={board.id} data-testid={`board-tile-${board.id}`} className="group relative overflow-hidden rounded-xl border border-border bg-card/70 transition hover:-translate-y-0.5 hover:border-[hsl(var(--ember)/.35)]">
+                              <button onClick={() => { setActive({ roomId: room.id, boardId: board.id }); setSearch(''); }} className="block w-full p-4 text-left" aria-label={`Abrir ${board.name}`}>
+                                <div className="mb-3 flex items-center justify-between">
+                                  <span className="grid h-8 w-8 place-items-center rounded-lg" style={{ backgroundColor: `${board.fireColor}1f`, color: board.fireColor }}><Flame className="h-4 w-4" /></span>
+                                  <span className="font-mono text-[10px] text-muted-foreground">{boardCount} compromissos</span>
+                                </div>
+                                <h3 className="font-medium">{board.name}</h3>
+                                <div className="mt-2 flex min-h-5 flex-wrap gap-1.5">{board.sections.slice(0, 4).map((section) => <span key={section.id} className="rounded-full border border-border px-2 py-0.5 text-[10px] text-muted-foreground">{section.name}</span>)}{board.sections.length > 4 && <span className="px-1 py-0.5 text-[10px] text-muted-foreground">+{board.sections.length - 4}</span>}</div>
+                                <div className="mt-4 flex items-center justify-between text-[11px] text-muted-foreground"><span>{board.sections.length}/10 sessões</span><span className="text-amber">Abrir quadro ↗</span></div>
+                              </button>
+                              {boardManageable && <div className="flex items-center justify-end gap-1 border-t border-border/70 px-3 py-1.5">
+                                <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={`Mover ${board.name} para cima`} onClick={() => moveBoard(room, index, -1)} disabled={index === 0}><ArrowUp className="h-3.5 w-3.5" /></Button>
+                                <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={`Mover ${board.name} para baixo`} onClick={() => moveBoard(room, index, 1)} disabled={index === room.boards.length - 1}><ArrowDown className="h-3.5 w-3.5" /></Button>
+                                <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setEditor({ kind: 'board', roomId: room.id, board })}><Settings2 className="mr-1 h-3.5 w-3.5" />Personalizar</Button>
+                              </div>}
+                            </article>
+                          );
+                        })}
+                        {manageable && room.boards.length < 10 && <button onClick={() => setEditor({ kind: 'board', roomId: room.id })} className="flex min-h-36 items-center justify-center gap-2 rounded-xl border border-dashed border-border text-sm text-muted-foreground transition hover:border-[hsl(var(--ember)/.45)] hover:text-foreground"><Plus className="h-4 w-4" />Criar quadro</button>}
+                      </div>
+                    ) : <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-6 text-sm text-muted-foreground"><span>Esta sala ainda não tem quadros.</span>{manageable && <Button size="sm" variant="outline" onClick={() => setEditor({ kind: 'board', roomId: room.id })}><Plus className="mr-1.5 h-4 w-4" />Criar quadro</Button>}</div>}
+                  </section>
+                );
+              })}
+            </div>
+          )}
+          <p className="mt-5 flex items-center gap-2 text-xs text-muted-foreground"><Flame className="h-3.5 w-3.5 text-amber" />Até 4 salas · 10 quadros por sala · 10 sessões por quadro</p>
+        </>
       ) : (
-        <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-4 md:mx-0 md:grid md:grid-cols-5 md:overflow-visible md:px-0">
-          {TASK_ORDER.map((s) => {
-            const col = data.filter((t) => t.status === s);
-            return (
-              <div key={s} data-testid={`column-${s}`}
-                onDragOver={(e) => { e.preventDefault(); setOver(s); }} onDragLeave={() => setOver(null)}
-                onDrop={() => { const t = data.find((x) => x.id === dragId); if (t) move(t, s); setDragId(null); setOver(null); }}
-                className={cn('w-[78vw] shrink-0 snap-start rounded-2xl border border-border bg-card/40 p-2.5 transition-colors sm:w-[300px] md:w-auto', over === s && 'border-[hsl(var(--amber)/.5)] bg-[hsl(var(--amber)/.04)]')}>
-                <div className="mb-2 flex items-center justify-between px-1.5 pt-1">
-                  <span className={cn('text-xs font-semibold', s === 'progress' && 'text-amber', s === 'done' && 'text-[hsl(150_35%_68%)]')}>{TASK_STATUS[s]}</span>
-                  <span className="font-mono text-[11px] text-muted-foreground">{col.length}</span>
-                </div>
-                <div className="min-h-[80px] space-y-2">
-                  {col.map((t) => (
-                    <div key={t.id} draggable onDragStart={() => setDragId(t.id)} onDragEnd={() => setDragId(null)} data-testid={`card-task-${t.id}`}
-                      className={cn('lift group cursor-grab rounded-xl border border-border bg-card p-3 active:cursor-grabbing', dragId === t.id && 'opacity-50')}>
-                      <div className="float-right -mr-1 -mt-1"><TaskMenu task={t} onEdit={() => setEditing(t)} onArchive={() => setArchiving(t)} /></div>
-                      <TaskBody task={t} />
-                    </div>
-                  ))}
-                </div>
+        <>
+          <div className="mb-6">
+            <button data-testid="button-back-to-boards" onClick={() => { setActive(null); setSearch(''); }} className="mb-5 inline-flex items-center gap-2 text-xs text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" />Todos os quadros</button>
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <span className="grid h-11 w-11 place-items-center rounded-xl" style={{ backgroundColor: `${activeBoard.fireColor}22`, color: activeBoard.fireColor }}><Flame className="h-5 w-5" /></span>
+                <div><div className="eyebrow">{activeRoom.name}</div><h1 className="font-display mt-1 text-3xl font-normal">{activeBoard.name}</h1></div>
               </div>
-            );
-          })}
-        </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input data-testid="input-search-tasks" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar tarefas" className="w-52 bg-card pl-9" /></div>
+                {canManageRoom(activeRoom) && <Button size="sm" variant="outline" onClick={() => setEditor({ kind: 'board', roomId: activeRoom.id, board: activeBoard })}><Settings2 className="mr-1.5 h-4 w-4" />Personalizar</Button>}
+              </div>
+            </div>
+            <p className="mt-3 text-xs text-muted-foreground">{activeBoard.sections.length} sessões · {boardTasks.length} compromissos · arraste cartões entre sessões ou use o menu.</p>
+          </div>
+          {tasksLoading ? <ListSkeleton rows={5} /> : activeBoard.sections.length === 0 ? (
+            <EmptyState title="Este quadro ainda não tem sessões" action={canManageRoom(activeRoom) ? <Button onClick={() => setEditor({ kind: 'section', boardId: activeBoard.id })}><Plus className="mr-1.5 h-4 w-4" />Criar sessão</Button> : undefined}>Crie uma sessão para organizar os próximos passos.</EmptyState>
+          ) : (
+            <div className="-mx-4 flex snap-x items-start gap-3 overflow-x-auto px-4 pb-4 md:mx-0 md:px-0">
+              {activeBoard.sections.map((section, index) => {
+                const columnTasks = boardTasks.filter((task) => task.sectionId === section.id);
+                return (
+                  <section key={section.id} data-testid={`column-${section.id}`} onDragOver={(event) => { event.preventDefault(); setOver(section.id); }} onDragLeave={() => setOver(null)}
+                    onDrop={() => { const task = boardTasks.find((item) => item.id === dragId); if (task) moveTaskToSection(task, section); setDragId(null); setOver(null); }}
+                    className={cn('w-[82vw] max-w-[340px] shrink-0 snap-start rounded-2xl border border-border bg-card/40 p-2.5 transition-colors md:w-[300px]', over === section.id && 'border-[hsl(var(--amber)/.5)] bg-[hsl(var(--amber)/.04)]')}>
+                    <header className="mb-2 flex items-center gap-2 px-1.5 pt-1">
+                      <span className={cn('h-2 w-2 shrink-0 rounded-full', section.status === 'progress' ? 'bg-amber' : section.status === 'done' ? 'bg-[hsl(150_35%_68%)]' : section.status === 'not_done' ? 'bg-[hsl(var(--ember))]' : 'bg-muted-foreground/55')} />
+                      <h2 className="min-w-0 flex-1 truncate text-xs font-semibold">{section.name}</h2>
+                      <span className="font-mono text-[11px] text-muted-foreground">{columnTasks.length}</span>
+                      {canManageRoom(activeRoom) && <>
+                        <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={`Mover sessão ${section.name} para cima`} onClick={() => moveSection(index, -1)} disabled={index === 0}><ArrowUp className="h-3.5 w-3.5" /></Button>
+                        <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={`Mover sessão ${section.name} para baixo`} onClick={() => moveSection(index, 1)} disabled={index === activeBoard.sections.length - 1}><ArrowDown className="h-3.5 w-3.5" /></Button>
+                        <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={`Editar sessão ${section.name}`} onClick={() => setEditor({ kind: 'section', boardId: activeBoard.id, section })}><Pencil className="h-3.5 w-3.5" /></Button>
+                      </>}
+                    </header>
+                    <div className="min-h-[90px] space-y-2">
+                      {columnTasks.map((task) => (
+                        <article key={task.id} draggable onDragStart={() => setDragId(task.id)} onDragEnd={() => { setDragId(null); setOver(null); }} data-testid={`card-task-${task.id}`}
+                          className={cn('lift group rounded-xl border border-border bg-card p-3', dragId === task.id && 'opacity-50')}>
+                          <div className="float-right -mr-1 -mt-1"><SectionTaskMenu task={task} sections={activeBoard.sections} onEdit={() => setEditing(task)} onArchive={() => setArchiving(task)} /></div>
+                          <TaskBody task={task} />
+                        </article>
+                      ))}
+                      {!columnTasks.length && <div className="rounded-xl border border-dashed border-border/80 px-3 py-5 text-center text-[11px] text-muted-foreground">Sem compromissos nesta sessão.</div>}
+                    </div>
+                    <Button data-testid={`button-add-task-${section.id}`} variant="ghost" size="sm" className="mt-2 w-full justify-start text-muted-foreground" onClick={() => setCreating({ boardId: activeBoard.id, section })}><Plus className="mr-1.5 h-4 w-4" />Adicionar compromisso</Button>
+                  </section>
+                );
+              })}
+              {canManageRoom(activeRoom) && activeBoard.sections.length < 10 && <button data-testid="button-add-section" onClick={() => setEditor({ kind: 'section', boardId: activeBoard.id })} className="flex min-h-36 w-[250px] shrink-0 items-center justify-center gap-2 rounded-2xl border border-dashed border-border text-sm text-muted-foreground transition hover:border-[hsl(var(--ember)/.45)] hover:text-foreground"><Plus className="h-4 w-4" />Nova sessão</button>}
+            </div>
+          )}
+        </>
       )}
-      <TaskDialog open={creating} onOpenChange={setCreating} />
-      <TaskDialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)} task={editing} />
-      <ArchiveConfirm open={!!archiving} onOpenChange={(o) => !o && setArchiving(null)} onConfirm={() => { if (archiving) archive(archiving); setArchiving(null); }} />
+      <StructureDialog key={editorKey} editor={editor} rooms={rooms} canCreateTeamRoom={canCreateTeamRoom} onClose={() => setEditor(null)} />
+      <TaskDialog open={!!creating} onOpenChange={(open) => !open && setCreating(null)} boardId={creating?.boardId} sectionId={creating?.section?.id} initialStatus={creating?.section?.status} />
+      <TaskDialog open={!!editing} onOpenChange={(open) => !open && setEditing(null)} task={editing} />
+      <ArchiveConfirm open={!!archiving} onOpenChange={(open) => !open && setArchiving(null)} onConfirm={() => { if (archiving) archive(archiving); setArchiving(null); }} />
     </div>
   );
 }

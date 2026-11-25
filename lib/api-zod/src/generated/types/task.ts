@@ -10,6 +10,10 @@ import type { TaskStatus } from './taskStatus';
 
 export interface Task {
   id: string;
+  /** @nullable */
+  boardId: string | null;
+  /** @nullable */
+  sectionId: string | null;
   title: string;
   description: string;
   /** @nullable */

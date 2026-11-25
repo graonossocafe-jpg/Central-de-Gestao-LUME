@@ -18,6 +18,10 @@ export interface TaskInput {
   /** @maxLength 5000 */
   description?: string;
   /** @nullable */
+  boardId?: string | null;
+  /** @nullable */
+  sectionId?: string | null;
+  /** @nullable */
   participantId?: string | null;
   status?: TaskInputStatus;
   priority?: TaskInputPriority;

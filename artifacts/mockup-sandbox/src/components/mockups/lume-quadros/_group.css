@@ -1,0 +1,81 @@
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,400&family=Manrope:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+
+:root,
+.dark {
+  color-scheme: dark;
+  --background: 24 8% 7%;
+  --foreground: 36 22% 90%;
+  --border: 24 6% 17%;
+  --card: 24 7% 10%;
+  --card-foreground: 36 22% 90%;
+  --popover: 24 7% 11%;
+  --popover-foreground: 36 22% 90%;
+  --primary: 24 90% 54%;
+  --primary-foreground: 24 20% 7%;
+  --secondary: 24 6% 15%;
+  --secondary-foreground: 36 20% 88%;
+  --muted: 24 6% 13%;
+  --muted-foreground: 30 8% 58%;
+  --accent: 38 70% 18%;
+  --accent-foreground: 40 90% 72%;
+  --destructive: 4 70% 52%;
+  --destructive-foreground: 36 30% 96%;
+  --input: 24 6% 20%;
+  --ring: 32 92% 56%;
+  --radius: 0.75rem;
+  --app-font-sans: 'Manrope', system-ui, sans-serif;
+  --app-font-serif: 'Fraunces', Georgia, serif;
+  --app-font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --ember: 24 90% 54%;
+  --amber: 38 92% 58%;
+  --gold: 43 62% 60%;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  background:
+    radial-gradient(1200px 600px at 85% -10%, hsl(24 80% 30% / .10), transparent 60%),
+    radial-gradient(900px 500px at -10% 110%, hsl(38 80% 40% / .06), transparent 60%),
+    hsl(var(--background));
+  color: hsl(var(--foreground));
+  font-family: var(--app-font-sans);
+}
+
+.font-display {
+  font-family: var(--app-font-serif);
+  font-optical-sizing: auto;
+  letter-spacing: -0.015em;
+}
+
+.font-mono {
+  font-family: var(--app-font-mono);
+}
+
+.text-amber {
+  color: hsl(var(--amber));
+}
+
+.eyebrow {
+  color: hsl(var(--muted-foreground));
+  font-family: var(--app-font-mono);
+  font-size: 10.5px;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+}
+
+.panel {
+  background: linear-gradient(180deg, hsl(24 7% 11%), hsl(24 7% 9.5%));
+  border: 1px solid hsl(24 6% 16%);
+  border-radius: 16px;
+}
+
+.lift {
+  transition: transform .25s cubic-bezier(.2,.8,.2,1), border-color .25s;
+}
+
+.lift:hover {
+  transform: translateY(-2px);
+  border-color: hsl(var(--ember) / .35);
+}
