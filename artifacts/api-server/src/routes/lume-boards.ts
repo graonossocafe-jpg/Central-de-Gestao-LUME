@@ -11,21 +11,10 @@ import * as V from "@workspace/api-zod";
 import { context, HttpError, requireRole, type Context } from "../lib/lume-context";
 import { id, type Tx } from "../lib/lume-data";
 import { BOARD_STATUSES } from "../lib/lume-board-data";
+import { canManageRoom, canViewRoom } from "../lib/lume-board-access";
 
 const router = Router();
 const managers = ["admin", "operational"] as const;
-
-function canViewRoom(c: Context, room: typeof rooms.$inferSelect) {
-  if (room.isDefault) return true;
-  if (room.visibility === "private") return room.ownerId === c.userId;
-  return c.role === "admin" || c.role === "operational";
-}
-
-function canManageRoom(c: Context, room: typeof rooms.$inferSelect) {
-  if (room.isDefault) return c.role === "admin" || c.role === "operational";
-  if (room.ownerId === c.userId) return true;
-  return room.visibility === "team" && (c.role === "admin" || c.role === "operational");
-}
 
 async function visibleRoom(c: Context, roomId: string, query: typeof db | Tx = db) {
   const [room] = await query.select().from(rooms).where(and(eq(rooms.scope, c.scope), eq(rooms.id, roomId)));
