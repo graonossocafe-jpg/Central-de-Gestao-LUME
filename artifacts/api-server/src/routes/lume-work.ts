@@ -7,10 +7,12 @@ import { id, audit, mustPerson, mustTask, listTasksFor, listMeetingsFor, meeting
 import { resolveTaskPlacement } from "./lume-boards";
 import { writeMentorComment } from "../lib/lume-followup";
 import { requireIndividualCredit } from "../lib/lume-mentoring";
+import { syncCircleSessionSchedulingTasks } from "../lib/lume-scheduling-tasks";
 const router = Router();
 
 router.get("/tasks", async (req, res) => {
   const c = context(res); const query = V.ListTasksQueryParams.parse(req.query);
+  await db.transaction(tx => syncCircleSessionSchedulingTasks(tx, c, query.participantId));
   let rows = await listTasksFor(c);
   if (query.participantId) rows = rows.filter((r) => r.participantId === query.participantId);
   if (query.boardId) rows = rows.filter((r) => r.boardId === query.boardId);
@@ -93,6 +95,7 @@ router.post("/meetings", async (req, res) => {
     const [existing] = await tx.select().from(meetings).where(and(eq(meetings.scope, c.scope), eq(meetings.requestId, data.requestId)));
     if (existing) {
       if (existing.participantId !== data.participantId || existing.type !== data.type) throw new HttpError(409, "Identificador já utilizado.");
+      await syncCircleSessionSchedulingTasks(tx, c, data.participantId);
       return existing.id;
     }
     if (data.type === "individual" || data.type === "onboarding" || data.type === "black_group") {
@@ -113,6 +116,7 @@ router.post("/meetings", async (req, res) => {
     const meetingId = id();
     await tx.insert(meetings).values({ ...data, id: meetingId, scope: c.scope, startsAt: new Date(data.startsAt), mentor: data.mentor ?? c.name });
     await audit(tx, c, { title: "Encontro agendado na central", kind: "meeting", participantId: data.participantId, visibility: "shared", description: data.title });
+    await syncCircleSessionSchedulingTasks(tx, c, data.participantId);
     return meetingId;
   });
   res.status(201).json(V.CreateMeetingResponse.parse(await meetingRowDto(c, rowId)));
@@ -139,6 +143,7 @@ router.patch("/meetings/:id", async (req, res) => {
     await tx.update(meetings).set({ ...data,
       ...(data.status === "completed" && current.type === "individual" && current.status !== "completed" ? { mentor: c.name } : {}),
       ...(data.startsAt ? { startsAt: new Date(data.startsAt) } : {}), version: sql`${meetings.version} + 1` }).where(and(eq(meetings.scope, c.scope), eq(meetings.id, key), eq(meetings.version, version)));
+    await syncCircleSessionSchedulingTasks(tx, c, current.participantId);
     await audit(tx, c, { title: data.status === "completed" ? "Encontro realizado" : "Encontro atualizado", kind: "meeting", participantId: current.participantId, visibility: "shared", description: current.type === "onboarding" ? "Onboarding extra; nenhum crédito dos 12 individuais consumido." : current.title, previous: current });
   });
   res.json(V.UpdateMeetingResponse.parse(await meetingRowDto(c, key)));

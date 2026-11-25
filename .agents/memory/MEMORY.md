@@ -4,3 +4,4 @@
 - [Acompanhamento do iluminado](participant-followup.md) — chats com audiências explícitas, 12 sessões com comentário e vela de atenção com alertas.
 - [SDK de armazenamento](storage-sdk-compatibility.md) — upgrades de major podem quebrar metadados no sidecar mesmo quando o upload assinado funciona.
 - [Entrada da conta geral](private-entry.md) — o proprietário quer login na primeira tela, sem o perfil demonstrativo exposto como entrada.
+- [Revogação de acesso](role-revocation.md) — marcador privado não basta contra snapshots antigos; escritores de função precisam compartilhar serialização.

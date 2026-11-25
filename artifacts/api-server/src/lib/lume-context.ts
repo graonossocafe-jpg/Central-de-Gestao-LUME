@@ -5,8 +5,9 @@ import { db, lumeParticipants, lumeUsers, lumeAssignments } from "@workspace/db"
 import { and, eq, isNull } from "drizzle-orm";
 import { ensureWorkspace } from "./lume-seed";
 import { grantInitialAdmin } from "./initial-admin";
+import { INITIAL_ADMIN_MARKER, LUME_ROLES, type LumeRole, type RoleClient } from "./lume-role-writes";
 
-export type Role = "admin" | "mentor" | "professional" | "operational" | "participant";
+export type Role = LumeRole;
 export type Context = { scope: string; userId: string; name: string; role: Role; demo: boolean; participantId: string | null; assignedIds: string[] };
 
 export class HttpError extends Error {
@@ -21,6 +22,27 @@ export function canSeePerson(c: Context, id: string) {
 }
 export function canSeeShared(c: Context, id: string | null) {
   return id != null && canSeePerson(c, id) && c.role !== "professional";
+}
+
+/** Shared by the real context and isolated HTTP integration tests. The caller
+ * supplies the userId from Clerk getAuth, never a header/body identity.
+ */
+export async function resolveLumeIdentity(userId: string, options?: { client: RoleClient; initialAdminEmail: string | undefined }) {
+  const client = options ? options.client : clerkClient;
+  const configuredEmail = options ? options.initialAdminEmail : process.env.LUME_INITIAL_ADMIN_EMAIL;
+  // Every request reads current provider state, never cached token role claims.
+  // A processed identity cannot bootstrap again, so normal reads need no DB
+  // write lock. Only an unprocessed candidate enters the locked grant path.
+  const current = await client.users.getUser(userId);
+  const user = current.privateMetadata[INITIAL_ADMIN_MARKER] === true
+    ? current
+    : await grantInitialAdmin(client, current, configuredEmail ?? "");
+  const metadataRole = user.publicMetadata?.role as Role;
+  const role: Role = LUME_ROLES.includes(metadataRole) ? metadataRole : "participant";
+  const name = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.username || "Iluminado";
+  const primaryEmail = user.emailAddresses.find(e => e.id === user.primaryEmailAddressId);
+  if (!primaryEmail || primaryEmail.verification?.status !== "verified") throw new HttpError(403, "Confirme seu e-mail antes de continuar.");
+  return { role, name, email: primaryEmail.emailAddress.toLowerCase() };
 }
 
 export async function lumeContext(req: Request, res: Response, next: NextFunction) {
@@ -38,14 +60,7 @@ export async function lumeContext(req: Request, res: Response, next: NextFunctio
     } else {
       const { userId } = getAuth(req);
       if (!userId) throw new HttpError(401, "Entre na sua conta para continuar.");
-      const user = await grantInitialAdmin(clerkClient, await clerkClient.users.getUser(userId));
-      const allowed: Role[] = ["admin", "mentor", "professional", "operational", "participant"];
-      const metadataRole = user.publicMetadata?.role as Role;
-      const role = allowed.includes(metadataRole) ? metadataRole : "participant";
-      const name = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.username || "Iluminado";
-      const primaryEmail = user.emailAddresses.find((e) => e.id === user.primaryEmailAddressId);
-      if (!primaryEmail || primaryEmail.verification?.status !== "verified") throw new HttpError(403, "Confirme seu e-mail antes de continuar.");
-      const email = primaryEmail.emailAddress.toLowerCase();
+      const { role, name, email } = await resolveLumeIdentity(userId);
       await ensureWorkspace("live", false);
       await db.insert(lumeUsers).values({ id: userId, name }).onConflictDoUpdate({ target: lumeUsers.id, set: { name } });
       let [person] = await db.select().from(lumeParticipants).where(and(eq(lumeParticipants.scope, "live"), eq(lumeParticipants.ownerId, userId)));

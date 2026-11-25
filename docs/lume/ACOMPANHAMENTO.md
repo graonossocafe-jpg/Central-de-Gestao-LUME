@@ -63,4 +63,14 @@ O diagnóstico opcional `pnpm --filter @workspace/api-server exec tsx src/script
 
 O cliente GCS está limitado ao major 7 e a biblioteca de autenticação ao major 9, compatíveis com o modelo de credenciais do sidecar. Uma atualização de major exige repetir esse diagnóstico sem variáveis temporárias de projeto.
 
+## Tarefas para agendar sessões do Círculo
+
+O quadro padrão cria, para cada pessoa com matrícula ativa do Círculo dos Iluminados, período individual vigente e pelo menos um crédito não utilizado, uma única tarefa de agendamento na coluna padrão **Depois**. Uma reunião individual futura já agendada suprime o lembrete. O primeiro acesso administrativo à lista de tarefas reconcilia as matrículas existentes; matrículas novas e mudanças de agenda/realização reconciliam no mesmo commit da operação.
+
+Ao agendar, a tarefa passa para **Feito**. Ao cancelar o agendamento, ela volta para **Depois** com o mesmo identificador. Quando uma sessão individual é concluída, gera-se a próxima tarefa se a matrícula ainda tiver créditos e não houver outra reunião individual futura. Assim nunca há mais de um lembrete aberto para agendamento por pessoa. O fluxo consulta `sessionsTotal` e sessões concluídas da matrícula; não decrementa nem duplica créditos, não conta onboarding ou sessões de grupo e não inclui LUME Black nesta regra específica. Matrículas futuras, vencidas e a Jornada não geram tarefa. Fechar a matrícula ou consumir todos os créditos arquiva pendências; a trilha concluída é preservada.
+
+Essas tarefas ficam no espaço compartilhado de quadros, vinculadas ao mentorado, com audiência de equipe e no quadro padrão da conta que aciona a operação. Apenas administração e mentores executam a reconciliação; sandbox demonstrativo não gera tarefas reais. IDs de gatilho únicos e trava da linha do participante tornam o backfill idempotente e serializam a concorrência com matrícula/agendamento.
+
+**Verificação:** testes de API cobrem posição “Depois”, duplicidade concorrente, marcação ao agendar, reabertura ao cancelar, ciclo seguinte após conclusão, matrículas fora da elegibilidade, conta de créditos esgotada, isolamento da demonstração, bloqueio de mentor sem atribuição e leitura da lista que cria e retorna o cartão. A suíte integral registra 26 testes aprovados e a verificação de tipos da API passou.
+
 Esta entrega não publica o produto, não altera o aplicativo nativo e não conclui os demais capítulos do documento mestre.

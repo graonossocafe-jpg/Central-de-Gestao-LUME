@@ -6,6 +6,7 @@ import { context, requireRole, HttpError } from "../lib/lume-context";
 import { id, mustPerson, audit, meetingRowDto } from "../lib/lume-data";
 import { requireConversation, writeMentorComment } from "../lib/lume-followup";
 import { requireIndividualCredit } from "../lib/lume-mentoring";
+import { syncCircleSessionSchedulingTasks } from "../lib/lume-scheduling-tasks";
 
 const router = Router();
 router.post("/participants/:id/mentoring", async (req, res): Promise<void> => {
@@ -33,6 +34,7 @@ router.post("/participants/:id/mentoring", async (req, res): Promise<void> => {
     await writeMentorComment(tx, c, participantId, key, data.comment, data.channel);
     await tx.insert(contacts).values({ id: id(), scope: c.scope, participantId, author: c.name, type: "completed_call", summary: "Mentoria registrada. Comentário disponível na conversa com a audiência escolhida." });
     await audit(tx, c, { title: "Mentoria realizada", kind: "meeting", participantId, visibility: "shared", description: "Uma sessão individual registrada na matrícula, com comentário obrigatório." });
+    await syncCircleSessionSchedulingTasks(tx, c, participantId);
     return key;
   });
   res.status(201).json(V.RegisterMentoringResponse.parse(await meetingRowDto(c, meetingId)));

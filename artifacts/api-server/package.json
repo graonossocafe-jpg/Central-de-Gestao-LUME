@@ -8,6 +8,7 @@
     "build": "node ./build.mjs",
     "start": "node --enable-source-maps ./dist/index.mjs",
     "test": "tsx --test src/tests/*.test.ts",
+    "test:initial-admin:clerk": "tsx --test src/tests/integration/initial-admin.clerk.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "provision-access": "tsx src/scripts/provision-access.ts"
   },

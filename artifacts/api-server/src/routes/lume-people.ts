@@ -6,6 +6,7 @@ import { context, requireRole, HttpError } from "../lib/lume-context";
 import { id, mustPerson, personDtos, catalogFor, enrollmentDtos, listTasksFor, listMeetingsFor, listActivityFor, audit, personFilter } from "../lib/lume-data";
 import { addCalendarMonths } from "../lib/lume-catalog";
 import { resolveTaskPlacement } from "./lume-boards";
+import { syncCircleSessionSchedulingTasks } from "../lib/lume-scheduling-tasks";
 
 const router = Router();
 router.get("/products", async (_req, res) => {
@@ -109,6 +110,7 @@ router.post("/participants/:id/enrollments", async (req, res) => {
         assignee: "Gean", area: "Operação das mentorias",
       }).onConflictDoNothing();
     }
+    await syncCircleSessionSchedulingTasks(tx, c, key);
     await audit(tx, c, { title: "Contratação confirmada", kind: "enrollment", participantId: key, visibility: "shared", description: `${product.name} · ${data.ecosystemStart} a ${data.ecosystemEnd}. ${data.reason}`, previous: previous.map((e) => ({ id: e.id, ecosystemStart: e.ecosystemStart, ecosystemEnd: e.ecosystemEnd })) });
     return row!;
   });

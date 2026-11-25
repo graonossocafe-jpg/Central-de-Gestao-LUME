@@ -228,6 +228,9 @@ export default function Quadro() {
   const [editing, setEditing] = useState<Task | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const dragEndedAt = useRef(0);
+  const boardStripRef = useRef<HTMLDivElement>(null);
+  const boardPan = useRef<{ pointerId: number; startX: number; startScrollLeft: number } | null>(null);
+  const [isBoardPanning, setIsBoardPanning] = useState(false);
   const [creating, setCreating] = useState<{ boardId?: string; section?: BoardSection } | null>(null);
   const [archiving, setArchiving] = useState<Task | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
@@ -374,12 +377,41 @@ export default function Quadro() {
                 {canManageRoom(activeRoom) && <Button size="sm" variant="outline" onClick={() => setEditor({ kind: 'board', roomId: activeRoom.id, board: activeBoard })}><Settings2 className="mr-1.5 h-4 w-4" />Personalizar</Button>}
               </div>
             </div>
-            <p className="mt-3 text-xs text-muted-foreground">{activeBoard.sections.length} sessões · {boardTasks.length} compromissos · arraste cartões entre sessões ou use o menu.</p>
+            <p className="mt-3 text-xs text-muted-foreground">{activeBoard.sections.length} sessões · {boardTasks.length} compromissos · arraste cartões entre sessões; segure o botão direito e arraste para navegar.</p>
           </div>
           {tasksLoading ? <ListSkeleton rows={5} /> : activeBoard.sections.length === 0 ? (
             <EmptyState title="Este quadro ainda não tem sessões" action={canManageRoom(activeRoom) ? <Button onClick={() => setEditor({ kind: 'section', boardId: activeBoard.id })}><Plus className="mr-1.5 h-4 w-4" />Criar sessão</Button> : undefined}>Crie uma sessão para organizar os próximos passos.</EmptyState>
           ) : (
-            <div className="-mx-4 flex snap-x items-start gap-3 overflow-x-auto px-4 pb-4 md:mx-0 md:px-0">
+            <div
+              ref={boardStripRef}
+              data-testid="board-session-strip"
+              aria-label="Sessões do quadro. Segure o botão direito e arraste para navegar."
+              onPointerDown={(event) => {
+                if (event.pointerType !== 'mouse' || event.button !== 2) return;
+                event.preventDefault();
+                boardPan.current = { pointerId: event.pointerId, startX: event.clientX, startScrollLeft: event.currentTarget.scrollLeft };
+                setIsBoardPanning(true);
+                event.currentTarget.setPointerCapture(event.pointerId);
+              }}
+              onPointerMove={(event) => {
+                const pan = boardPan.current;
+                if (!pan || pan.pointerId !== event.pointerId) return;
+                event.preventDefault();
+                event.currentTarget.scrollLeft = pan.startScrollLeft - (event.clientX - pan.startX);
+              }}
+              onPointerUp={(event) => {
+                if (boardPan.current?.pointerId !== event.pointerId) return;
+                boardPan.current = null;
+                setIsBoardPanning(false);
+              }}
+              onPointerCancel={() => { boardPan.current = null; setIsBoardPanning(false); }}
+              onLostPointerCapture={() => { boardPan.current = null; setIsBoardPanning(false); }}
+              onContextMenu={(event) => event.preventDefault()}
+              className={cn(
+                '-mx-4 flex snap-x items-start gap-3 overflow-x-auto px-4 pb-4 touch-pan-x scrollbar-none md:mx-0 md:px-0',
+                isBoardPanning ? 'cursor-grabbing select-none snap-none' : 'cursor-grab',
+              )}
+            >
               {activeBoard.sections.map((section, index) => {
                 const columnTasks = boardTasks.filter((task) => task.sectionId === section.id);
                 return (

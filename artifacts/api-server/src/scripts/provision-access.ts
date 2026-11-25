@@ -7,6 +7,7 @@ import { createClerkClient } from "@clerk/express";
 import { db, pool, lumeUsers, lumeParticipants, lumeAssignments } from "@workspace/db";
 import { and, eq, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
+import { assignLumeRole, type LumeRole } from "../lib/lume-role-writes";
 
 const args = process.argv.slice(2);
 const value = (name: string) => args[args.indexOf(name) + 1];
@@ -41,7 +42,7 @@ async function main() {
     await db.insert(lumeAssignments).values({ id: randomUUID(), scope: "live", userId: user.id, participantId: assignmentId, kind: "mentor", revokedAt: has("--revoke") ? new Date() : null })
       .onConflictDoUpdate({ target: [lumeAssignments.scope, lumeAssignments.userId, lumeAssignments.participantId, lumeAssignments.kind], set: { revokedAt: has("--revoke") ? new Date() : null } });
   }
-  await clerk.users.updateUserMetadata(user.id, { publicMetadata: { ...user.publicMetadata, role } });
+  await assignLumeRole(clerk, user.id, role as LumeRole);
   console.log("Permissão confirmada no provedor de identidade. A próxima requisição aplica a função e as atribuições atuais.");
 }
 main().catch((error) => { console.error(error instanceof Error ? error.message : "Não foi possível provisionar o acesso."); process.exitCode = 1; }).finally(() => pool.end());
