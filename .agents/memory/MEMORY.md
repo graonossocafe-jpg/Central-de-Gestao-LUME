@@ -6,4 +6,4 @@
 - [Entrada da conta geral](private-entry.md) — o proprietário quer login na primeira tela, sem o perfil demonstrativo exposto como entrada.
 - [Revogação de acesso](role-revocation.md) — marcador privado não basta contra snapshots antigos; escritores de função precisam compartilhar serialização.
 - [Integração com Google Agenda](google-calendar.md) — cada mentor conecta a própria agenda; a sincronização é bidirecional e os encontros enviam convites.
-- [Acesso de administrador do Gean](gean-admin-access.md) — Gean terá ADM global; só admins convidam, e o resgate livre do código ainda precisa de limite claro.
+- [Acesso de administrador do Gean](gean-admin-access.md) — Gean terá ADM global com código preso ao e-mail; membros resgatam convites livres para quadros selecionados.
