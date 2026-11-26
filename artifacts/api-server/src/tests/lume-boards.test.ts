@@ -221,7 +221,7 @@ test("workspace migration creates Geral > Quadro atual and backfills existing ta
   }
 });
 
-test("board API preserves task placement and enforces room, board, and section caps", async () => {
+test("board API preserves task placement and enforces room, board, and section caps under concurrency", async () => {
   const initial = expectStatus(await api("/lume/board-rooms"), 200, "load initial rooms");
   assert.equal(initial.roomCount, 1);
   const defaultRoom = initial.rooms.find((room: any) => room.isDefault);
@@ -249,27 +249,38 @@ test("board API preserves task placement and enforces room, board, and section c
   const filteredTasks = expectStatus(await api(`/lume/tasks?boardId=${encodeURIComponent(defaultBoard.id)}`), 200, "filter tasks by board");
   assert.ok(filteredTasks.some((item: any) => item.id === task.id));
 
-  const privateRoom = expectStatus(await api("/lume/board-rooms", "POST", {
-    name: "Test private room",
-    visibility: "private",
-  }), 201, "create private room");
-  for (let index = 0; index < 2; index++) {
-    expectStatus(await api("/lume/board-rooms", "POST", {
-      name: `Capacity room ${index + 1}`,
+  const roomAttempts = await Promise.all(Array.from({ length: 12 }, (_, index) =>
+    api("/lume/board-rooms", "POST", {
+      name: `Concurrent room ${index + 1}`,
       visibility: "private",
-    }), 201, `create room ${index + 2}`);
-  }
-  assert.equal((await api("/lume/board-rooms", "POST", { name: "Room over cap", visibility: "private" })).status, 409);
+    })));
+  assert.equal(roomAttempts.filter((result) => result.status === 201).length, 3, "only the three remaining room slots should be created");
+  assert.equal(roomAttempts.filter((result) => result.status === 409).length, 9, "all other concurrent room requests should hit the cap");
+  assert.ok(roomAttempts.every((result) => result.status === 201 || result.status === 409), "room requests should either succeed or report the cap");
+  const createdRoom = roomAttempts.find((result) => result.status === 201)!.data;
+  const roomsAfterConcurrentCreation = expectStatus(await api("/lume/board-rooms"), 200, "reload rooms after concurrent creation");
+  assert.equal(roomsAfterConcurrentCreation.roomCount, 4, "the room count should remain at its cap");
 
-  const board = expectStatus(await api(`/lume/board-rooms/${privateRoom.id}/boards`, "POST", {
-    name: "Capacity board",
-    fireColor: "#C8713C",
-  }), 201, "create first board");
+  const boardAttempts = await Promise.all(Array.from({ length: 12 }, (_, index) =>
+    api(`/lume/board-rooms/${createdRoom.id}/boards`, "POST", {
+      name: `Concurrent board ${index + 1}`,
+      fireColor: "#C8713C",
+    })));
+  assert.equal(boardAttempts.filter((result) => result.status === 201).length, 10, "only ten concurrent boards should be created");
+  assert.equal(boardAttempts.filter((result) => result.status === 409).length, 2, "the remaining concurrent board requests should hit the cap");
+  assert.ok(boardAttempts.every((result) => result.status === 201 || result.status === 409), "board requests should either succeed or report the cap");
+  const board = boardAttempts.find((result) => result.status === 201)!.data;
   assert.equal(board.sections.length, 0, "new boards start without sessions");
-  const customSection = expectStatus(await api(`/lume/boards/${board.id}/sections`, "POST", {
-    name: "Review",
-    status: "progress",
-  }), 201, "create custom section");
+
+  const sectionAttempts = await Promise.all(Array.from({ length: 12 }, (_, index) =>
+    api(`/lume/boards/${board.id}/sections`, "POST", {
+      name: `Concurrent session ${index + 1}`,
+      status: "progress",
+    })));
+  assert.equal(sectionAttempts.filter((result) => result.status === 201).length, 10, "only ten concurrent sessions should be created");
+  assert.equal(sectionAttempts.filter((result) => result.status === 409).length, 2, "the remaining concurrent session requests should hit the cap");
+  assert.ok(sectionAttempts.every((result) => result.status === 201 || result.status === 409), "session requests should either succeed or report the cap");
+  const customSection = sectionAttempts.find((result) => result.status === 201)!.data;
   const customTask = expectStatus(await api("/lume/tasks", "POST", {
     title: "Custom section task",
     boardId: board.id,
@@ -279,31 +290,14 @@ test("board API preserves task placement and enforces room, board, and section c
   }), 201, "create task in custom section");
   assert.equal(customTask.sectionId, customSection.id);
 
-  for (let index = 0; index < 9; index++) {
-    expectStatus(await api(`/lume/boards/${board.id}/sections`, "POST", {
-      name: `Extra section ${index + 1}`,
-      status: "later",
-    }), 201, `create session ${index + 2}`);
-  }
-  assert.equal((await api(`/lume/boards/${board.id}/sections`, "POST", { name: "Session over cap", status: "later" })).status, 409);
-
-  for (let index = 0; index < 9; index++) {
-    expectStatus(await api(`/lume/board-rooms/${privateRoom.id}/boards`, "POST", {
-      name: `Extra board ${index + 2}`,
-      fireColor: "#A45A36",
-    }), 201, `create board ${index + 2}`);
-  }
-  assert.equal((await api(`/lume/board-rooms/${privateRoom.id}/boards`, "POST", {
-    name: "Board over cap",
-    fireColor: "#A45A36",
-  })).status, 409);
-
-  const finalRooms = expectStatus(await api("/lume/board-rooms"), 200, "reload rooms");
-  const savedRoom = finalRooms.rooms.find((room: any) => room.id === privateRoom.id);
+  const finalRooms = expectStatus(await api("/lume/board-rooms"), 200, "reload all resources after concurrent creation");
+  const savedRoom = finalRooms.rooms.find((room: any) => room.id === createdRoom.id);
   assert.ok(savedRoom);
   assert.equal(savedRoom.boards.length, 10);
-  assert.equal(savedRoom.boards[0].sections.length, 10);
-  assert.ok(savedRoom.boards.slice(1).every((item: any) => item.sections.length === 0), "all newly created boards start without sessions");
+  assert.equal(savedRoom.boards.find((item: any) => item.id === board.id)?.sections.length, 10);
+  assert.ok(savedRoom.boards.every((item: any) => item.sections.length <= 10), "no board should exceed ten sessions");
+  assert.ok(finalRooms.rooms.every((room: any) => room.boards.length <= 10), "no room should exceed ten boards");
+  assert.ok(finalRooms.rooms.every((room: any) => room.boards.every((item: any) => item.sections.length <= 10)), "no session count should exceed its board cap");
   assert.equal(finalRooms.roomCount, 4);
   assert.equal(savedRoom.visibility, "private");
 });
