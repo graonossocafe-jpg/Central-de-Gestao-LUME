@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { router } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useAuth } from "@clerk/expo";
 import {
   getListBoardRoomsQueryKey,
   getListTasksQueryKey,
@@ -26,6 +27,7 @@ import {
 import { Action, Body, Page, Panel, Status, Tag, dateLabel, message, taskLabels } from "@/components/lume";
 import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
 import { useColors } from "@/hooks/useColors";
+import { clearLastBoardSelection, readLastBoardSelection, saveLastBoardSelection, type BoardSelection } from "@/lib/last-board-selection";
 
 type Editor =
   | { kind: "room"; room?: BoardRoom }
@@ -277,6 +279,7 @@ function StructureEditor({
 export default function Board() {
   const c = useColors();
   const client = useQueryClient();
+  const { isSignedIn, userId } = useAuth();
   const viewer = useGetMe();
   const workspace = useListBoardRooms({ query: { refetchInterval: 30000 } });
   const taskQuery = useListTasks(undefined, { query: { refetchInterval: 30000 } });
@@ -284,15 +287,96 @@ export default function Board() {
   const updateRoom = useUpdateBoardRoom();
   const updateBoard = useUpdateBoard();
   const updateSection = useUpdateBoardSection();
-  const [active, setActive] = useState<{ roomId: string; boardId: string } | null>(null);
+  const [active, setActive] = useState<BoardSelection | null>(null);
+  const [savedSelection, setSavedSelection] = useState<BoardSelection | null>(null);
+  const [selectionLoadedFor, setSelectionLoadedFor] = useState<string | null>(null);
+  const [selectionReadyFor, setSelectionReadyFor] = useState<string | null>(null);
   const [editor, setEditor] = useState<Editor>(null);
   const [notice, setNotice] = useState("");
   const rooms = workspace.data?.rooms ?? [];
   const tasks = taskQuery.data ?? [];
+  const selectionReady = !isSignedIn || (!!userId && selectionReadyFor === userId);
   const activeRoom = active ? rooms.find((room) => room.id === active.roomId) : undefined;
   const activeBoard = activeRoom?.boards.find((board) => board.id === active?.boardId);
   const isManager = viewer.data?.role === "admin" || viewer.data?.role === "operational";
   const defaultBoard = useMemo(() => rooms.flatMap((room) => room.boards).find((board) => board.isDefault), [rooms]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setActive(null);
+    setSavedSelection(null);
+    setSelectionLoadedFor(null);
+    setSelectionReadyFor(null);
+
+    if (!isSignedIn || !userId) return () => { cancelled = true; };
+
+    void readLastBoardSelection(userId).then((selection) => {
+      if (cancelled) return;
+      setSavedSelection(selection);
+      setSelectionLoadedFor(userId);
+    }).catch((error) => {
+      if (cancelled) return;
+      console.warn("Could not read the saved board selection.", error);
+      setNotice("Não foi possível restaurar o último quadro. Escolha um na lista.");
+      setSelectionLoadedFor(userId);
+    });
+
+    return () => { cancelled = true; };
+  }, [isSignedIn, userId]);
+
+  useEffect(() => {
+    if (!isSignedIn || !userId || selectionLoadedFor !== userId || selectionReadyFor === userId || !workspace.data) return;
+
+    if (!savedSelection) {
+      setActive(null);
+      setSelectionReadyFor(userId);
+      return;
+    }
+
+    const room = rooms.find((candidate) =>
+      candidate.boards.some((board) => board.id === savedSelection.boardId),
+    );
+    if (!room) {
+      setActive(null);
+      setNotice("Seu último quadro não está mais acessível. Escolha outro na lista.");
+      setSelectionReadyFor(userId);
+      void clearLastBoardSelection().catch((error) => {
+        console.warn("Could not clear an inaccessible saved board selection.", error);
+      });
+      return;
+    }
+
+    setActive({ roomId: room.id, boardId: savedSelection.boardId });
+    setSelectionReadyFor(userId);
+  }, [isSignedIn, userId, selectionLoadedFor, savedSelection, workspace.data, rooms]);
+
+  useEffect(() => {
+    if (!isSignedIn || !userId || selectionReadyFor !== userId || !workspace.data || !active) return;
+    const room = rooms.find((candidate) =>
+      candidate.boards.some((board) => board.id === active.boardId),
+    );
+    if (!room) {
+      setActive(null);
+      setSavedSelection(null);
+      setNotice("Seu último quadro não está mais acessível. Escolha outro na lista.");
+      void clearLastBoardSelection().catch((error) => {
+        console.warn("Could not clear an inaccessible saved board selection.", error);
+      });
+    } else if (room.id !== active.roomId) {
+      setActive({ roomId: room.id, boardId: active.boardId });
+    }
+  }, [isSignedIn, userId, selectionReadyFor, workspace.data, active, rooms]);
+
+  useEffect(() => {
+    if (!isSignedIn || !userId || selectionReadyFor !== userId) return;
+    const save = active
+      ? saveLastBoardSelection(userId, active)
+      : clearLastBoardSelection();
+    void save.catch((error) => {
+      console.warn("Could not save the current board selection.", error);
+      setNotice("Não foi possível salvar sua última seleção de quadro.");
+    });
+  }, [active, isSignedIn, userId, selectionReadyFor]);
 
   const refreshStructure = async () => {
     await Promise.all([
@@ -370,7 +454,7 @@ export default function Board() {
       )}
       {!!notice && <Panel><Body>{notice}</Body></Panel>}
       <Status loading={workspace.isLoading || viewer.isLoading} error={workspace.error ?? viewer.error} retry={() => { void Promise.all([workspace.refetch(), viewer.refetch()]); }} />
-      {!workspace.isLoading && !workspace.error && (
+      {!workspace.isLoading && !workspace.error && selectionReady && (
         !activeBoard || !activeRoom ? (
           <>
             <Body muted>Escolha uma sala e abra um quadro para ver as sessões e os próximos passos.</Body>
