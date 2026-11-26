@@ -19,4 +19,8 @@ Somente o proprietário e Gean devem gerar códigos de convite.
 
 **Why:** o usuário escolheu restringir a criação de convites aos dois administradores.
 
-**How to apply:** manter a identidade e o login de Gean separados da conta do proprietário; não reduzir o acesso de Gean a administrador de quadro. Membros não recebem privilégios globais, acesso automático a quadros novos nem permissão para gerar convites.
+O proprietário permanece sendo o usuário atual; Gean não pode removê-lo nem transferir a propriedade.
+
+**Why:** o usuário escolheu manter a propriedade principal somente na própria conta, mesmo dando a Gean ADM global.
+
+**How to apply:** manter a identidade e o login de Gean separados da conta do proprietário e modelar “proprietário” separadamente de “administrador”. Gean pode administrar a Central e gerar convites, mas não pode remover o proprietário ou transferir essa titularidade. Membros não recebem privilégios globais, acesso automático a quadros novos nem permissão para gerar convites.
