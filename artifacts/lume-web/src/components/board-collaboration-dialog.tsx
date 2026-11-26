@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   useAddBoardMember, useAddRoomMember, useCreateBoardLabel, useDeleteBoardLabel,
   useRemoveBoardMember, useRemoveRoomMember, useListBoardLabels, useListBoardMembers,
@@ -33,6 +33,7 @@ export function BoardCollaborationDialog({ resource, open, onOpenChange }: {
   const [tab, setTab] = useState<"people" | "labels">("people");
   const [memberToAdd, setMemberToAdd] = useState("");
   const [issuedCode, setIssuedCode] = useState("");
+  useEffect(() => { setIssuedCode(""); }, [open, resource?.id]);
   const [labelName, setLabelName] = useState("");
   const [labelColor, setLabelColor] = useState<string>(LABEL_COLORS[0]);
   const roomId = resource?.kind === "room" ? resource.id : "";
@@ -178,7 +179,7 @@ export function BoardCollaborationDialog({ resource, open, onOpenChange }: {
               <section className="space-y-3 rounded-xl border border-border p-4">
                 <div>
                   <h3 className="text-sm font-medium">Convidar por código</h3>
-                  <p className="mt-1 text-xs text-muted-foreground">Este código libera apenas {resource?.kind === "room" ? "esta sala e seus quadros" : "este quadro"}, vale sete dias e pode ser usado uma vez.</p>
+                  <p className="mt-1 text-xs text-muted-foreground">Este código libera apenas {resource?.kind === "room" ? "os quadros atuais desta sala, sem incluir quadros futuros" : "este quadro"}, vale sete dias e pode ser usado uma vez.</p>
                 </div>
                 <Button type="button" variant="outline" disabled={busy} onClick={() => void createAccessCode()} data-testid="button-create-board-access-code">
                   <Plus className="h-4 w-4" />Gerar código

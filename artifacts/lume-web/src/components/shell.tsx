@@ -30,7 +30,10 @@ function useNav(): Item[] {
   if (staff) items.push({ href: `${base}/pulse`, label: 'Pulse', icon: Activity });
   items.push({ href: `${base}/game`, label: 'Game', icon: Trophy }, { href: `${base}/fases`, label: 'Fases e Lua', icon: Layers });
   if (staff) items.push({ href: `${base}/configuracoes`, label: 'Configurações', icon: Settings2 });
-  if (base === '/app') items.push({ href: `${base}/perfil`, label: 'Perfil', icon: UserRound });
+  if (base === '/app') items.push(
+    { href: '/convite', label: 'Resgatar convite', icon: LogIn },
+    { href: `${base}/perfil`, label: 'Perfil', icon: UserRound },
+  );
   return items;
 }
 

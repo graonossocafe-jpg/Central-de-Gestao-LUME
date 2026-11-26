@@ -118,16 +118,24 @@ function AuthFrame({ children }: { children: ReactNode }) {
         <p className="mt-1 text-xs text-muted-foreground">Contas novas entram como pendentes. A equipe confirma seu acesso.</p>
       </div>
       <div className="relative w-full">{children}</div>
+      <LinkToInvitation />
     </div>
   );
 }
 
+function LinkToInvitation() {
+  const [, setLocation] = useLocation();
+  return <button type="button" className="relative text-sm text-amber hover:underline" onClick={() => setLocation('/convite')} data-testid="link-enter-invitation">Recebi um código de convite</button>;
+}
+
 function SignInPage() {
-  return <AuthFrame><SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`} forceRedirectUrl={invitationRedirectTarget()} /></AuthFrame>;
+  const redirect = invitationRedirectTarget();
+  return <AuthFrame><SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up${redirect ? `?redirect_url=${encodeURIComponent(redirect)}` : ''}`} forceRedirectUrl={redirect} /></AuthFrame>;
 }
 
 function SignUpPage() {
-  return <AuthFrame><SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in`} forceRedirectUrl={invitationRedirectTarget()} /></AuthFrame>;
+  const redirect = invitationRedirectTarget();
+  return <AuthFrame><SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in${redirect ? `?redirect_url=${encodeURIComponent(redirect)}` : ''}`} forceRedirectUrl={redirect} /></AuthFrame>;
 }
 
 function ClerkQueryClientCacheInvalidator() {

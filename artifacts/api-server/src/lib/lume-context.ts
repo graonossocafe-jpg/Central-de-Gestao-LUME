@@ -79,7 +79,8 @@ export async function lumeContext(req: Request, res: Response, next: NextFunctio
       const { role: providerRole, name, email, initialAdminGranted } = await resolveLumeIdentity(userId);
       await ensureWorkspace("live", false);
       await db.insert(lumeUsers).values({ id: userId, name, email }).onConflictDoUpdate({ target: lumeUsers.id, set: { name, email } });
-      if (initialAdminGranted && providerRole === "admin") {
+      const configuredOwnerEmail = process.env.LUME_INITIAL_ADMIN_EMAIL?.trim().toLowerCase();
+      if (initialAdminGranted && providerRole === "admin" && configuredOwnerEmail && email === configuredOwnerEmail) {
         await db.insert(lumeWorkspaceAuthorities).values({
           id: randomUUID(), scope: "live", userId, role: "owner", grantedBy: userId,
         }).onConflictDoNothing();
@@ -116,7 +117,9 @@ export async function lumeContext(req: Request, res: Response, next: NextFunctio
         eq(lumeBoardGuestUsers.userId, userId),
       )).limit(1);
       let [person] = await db.select().from(lumeParticipants).where(and(eq(lumeParticipants.scope, "live"), eq(lumeParticipants.ownerId, userId)));
-       const boardGuest = !person && (Boolean(guestUser || pendingInvitation || pendingCode) || memberships.some((membership) => membership.memberType === "guest"));
+       const boardGuest = Boolean(guestUser) || (!person && (
+         Boolean(pendingInvitation || pendingCode) || memberships.some((membership) => membership.memberType === "guest")
+       ));
       if (!person && role === "participant" && !boardGuest) {
         // No email-only auto-link to an existing manually created or imported profile.
         // Account ownership and a historical participant require explicit review.
@@ -132,7 +135,7 @@ export async function lumeContext(req: Request, res: Response, next: NextFunctio
         boardRoomIds: memberships.flatMap((membership) => membership.roomId ? [membership.roomId] : []),
         boardIds: memberships.flatMap((membership) => membership.boardId ? [membership.boardId] : []),
         boardGuest,
-        workspaceRole: authority?.role as "owner" | "admin" | undefined ??
+        workspaceRole: (authority?.role as "owner" | "admin" | undefined) ??
           (boardGuest || memberships.length ? "member" : null),
       } satisfies Context;
     }

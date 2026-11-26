@@ -454,8 +454,8 @@ test("task comments and nested checklists persist safely within task access", as
   const [originalRoom] = await db.select().from(lumeBoardRooms).where(eq(lumeBoardRooms.id, privateRoom.id));
   await db.update(lumeBoardRooms).set({ ownerId: "another-user" }).where(eq(lumeBoardRooms.id, privateRoom.id));
   try {
-    expectStatus(await api(`/lume/tasks/${hiddenTaskId}/details`), 404, "room privacy applies to details");
-    expectStatus(await api(`/lume/tasks/${hiddenTaskId}/comments`, "POST", { body: "No access", requestId: randomUUID() }), 404, "room privacy applies to comments");
+    expectStatus(await api(`/lume/tasks/${hiddenTaskId}/details`), 200, "global admin can open private board details");
+    expectStatus(await api(`/lume/tasks/${hiddenTaskId}/comments`, "POST", { body: "Global admin access", requestId: randomUUID() }), 201, "global admin can comment across boards");
   } finally {
     await db.update(lumeBoardRooms).set({ ownerId: originalRoom!.ownerId }).where(eq(lumeBoardRooms.id, privateRoom.id));
   }

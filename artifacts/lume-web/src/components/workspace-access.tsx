@@ -14,8 +14,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useMutationFeedback } from "@/lib/lume";
 
-const knownGeanEmail = "graonosso.cafe@gmail.com";
-
 function statusLabel(status: string) {
   return status === "pending" ? "Pendente" : status === "redeemed" ? "Resgatado" : status === "expired" ? "Expirado" : "Revogado";
 }
@@ -27,7 +25,7 @@ function dateLabel(value: string) {
 export function WorkspaceAccess({ isOwner }: { isOwner: boolean }) {
   const feedback = useMutationFeedback();
   const queryClient = useQueryClient();
-  const [email, setEmail] = useState(knownGeanEmail);
+  const [email, setEmail] = useState("");
   const [issuedCode, setIssuedCode] = useState("");
   const codesQuery = useListInvitationCodes();
   const adminsQuery = useListWorkspaceAdmins();
@@ -102,6 +100,7 @@ export function WorkspaceAccess({ isOwner }: { isOwner: boolean }) {
               required
               maxLength={254}
               value={email}
+              placeholder="E-mail da conta própria do Gean"
               onChange={(event) => setEmail(event.target.value)}
               aria-label="E-mail verificado do Gean"
               data-testid="input-gean-admin-email"

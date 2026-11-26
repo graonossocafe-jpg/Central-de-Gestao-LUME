@@ -57,6 +57,7 @@ function invitationStatus(row: typeof invitations.$inferSelect) {
 async function membersResponse(c: Context, resource: Resource) {
   const manager = canManageRoom(c, resource.room);
   const canCreateInviteCodes = !c.demo && (c.workspaceRole === "owner" || c.workspaceRole === "admin");
+  const canManageMembers = canCreateInviteCodes || (c.demo && c.role === "admin");
   const conditions = resource.boardId
     ? or(
       eq(memberships.boardId, resource.boardId),
@@ -99,7 +100,7 @@ async function membersResponse(c: Context, resource: Resource) {
   return V.ListBoardMembersResponse.parse({
     resourceId: resource.boardId ?? resource.roomId,
     canManage: manager,
-    canManageMembers: canCreateInviteCodes,
+    canManageMembers,
     canCreateInviteCodes,
     members: memberList,
     invitations: pendingRows.map((row) => ({
@@ -192,7 +193,7 @@ for (const kind of ["room", "board"] as const) {
   });
   router.post(`${base}/members`, async (req, res) => {
     const c = context(res);
-    if (c.demo || (c.workspaceRole !== "owner" && c.workspaceRole !== "admin")) {
+    if (!(c.demo && c.role === "admin") && c.workspaceRole !== "owner" && c.workspaceRole !== "admin") {
       throw new HttpError(403, "Somente a pessoa proprietária e os administradores podem alterar acessos.");
     }
     const resource = await resourceFor(c, kind, req.params.id!, true);
@@ -207,7 +208,7 @@ for (const kind of ["room", "board"] as const) {
   });
   router.delete(`${base}/members/:userId`, async (req, res) => {
     const c = context(res);
-    if (c.demo || (c.workspaceRole !== "owner" && c.workspaceRole !== "admin")) {
+    if (!(c.demo && c.role === "admin") && c.workspaceRole !== "owner" && c.workspaceRole !== "admin") {
       throw new HttpError(403, "Somente a pessoa proprietária e os administradores podem alterar acessos.");
     }
     const resource = await resourceFor(c, kind, req.params.id!, true);

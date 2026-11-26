@@ -15,7 +15,7 @@ import * as V from "@workspace/api-zod";
 import { context, HttpError, type Context } from "../lib/lume-context";
 import { id } from "../lib/lume-data";
 import { canManageRoom } from "../lib/lume-board-access";
-import { hashInvitationCode, invitationCodeStatus, INVITATION_CODE_COOKIE, INVITATION_CODE_DAYS, normalizeInvitationCode, createInvitationCode } from "../lib/lume-invitation-codes";
+import { invitationCodeStatus, INVITATION_CODE_COOKIE, INVITATION_CODE_DAYS, createInvitationCode } from "../lib/lume-invitation-codes";
 
 const router = Router();
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -36,6 +36,17 @@ function pendingCode(row: typeof lumeAccessCodes.$inferSelect) {
   return !row.redeemedAt && !row.revokedAt && row.expiresAt > new Date();
 }
 
+async function verifyAuthority(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], c: Context, ownerOnly = false) {
+  const [authority] = await tx.select().from(lumeWorkspaceAuthorities).where(and(
+    eq(lumeWorkspaceAuthorities.scope, c.scope),
+    eq(lumeWorkspaceAuthorities.userId, c.userId),
+    isNull(lumeWorkspaceAuthorities.revokedAt),
+  )).for("share");
+  if (!authority || (ownerOnly && authority.role !== "owner")) {
+    throw new HttpError(403, "Seu acesso administrativo mudou. Recarregue a Central.");
+  }
+}
+
 async function createCode(
   c: Context,
   kind: "member" | "admin",
@@ -47,6 +58,7 @@ async function createCode(
   const codeId = id();
   const expiresAt = new Date(now.getTime() + INVITATION_CODE_DAYS * 86400000);
   await db.transaction(async (tx) => {
+    await verifyAuthority(tx, c, kind === "admin");
     await tx.insert(lumeAccessCodes).values({
       id: codeId,
       scope: c.scope,
@@ -64,9 +76,20 @@ async function createCode(
         roomId: resource.roomId,
         boardId: resource.boardId,
       });
+      // A room invitation snapshots its current boards. It must not silently
+      // grant access to boards added to the room after the invitation.
+      if (resource.roomId) {
+        const roomBoards = await tx.select({ id: lumeBoards.id }).from(lumeBoards).where(and(
+          eq(lumeBoards.scope, c.scope), eq(lumeBoards.roomId, resource.roomId),
+        ));
+        if (!roomBoards.length) throw new HttpError(400, "Crie pelo menos um quadro nesta sala antes de convidar.");
+        await tx.insert(lumeAccessCodeResources).values(roomBoards.map((board) => ({
+          id: id(), scope: c.scope, accessCodeId: codeId, roomId: null, boardId: board.id,
+        })));
+      }
     }
   });
-  return V.CreatedInvitationCode.parse({
+  return V.CreateBoardAccessCodeResponse.parse({
     id: codeId,
     code: generated.formatted,
     kind,
@@ -136,10 +159,11 @@ router.get("/invitation-codes", async (_req, res) => {
     .limit(100);
   const codes = [];
   for (const row of rows) {
-    const [resource] = await db.select().from(lumeAccessCodeResources).where(and(
+    const resources = await db.select().from(lumeAccessCodeResources).where(and(
       eq(lumeAccessCodeResources.scope, c.scope),
       eq(lumeAccessCodeResources.accessCodeId, row.id),
-    )).limit(1);
+    ));
+    const resource = resources.find((item) => item.roomId) ?? resources[0];
     let resourceKind: "room" | "board" | null = null;
     let resourceId: string | null = null;
     let resourceName: string | null = null;
@@ -168,14 +192,15 @@ router.get("/invitation-codes", async (_req, res) => {
       createdAt: row.createdAt.toISOString(),
     });
   }
-  res.json(V.InvitationCodes.parse({ codes }));
+  res.json(V.ListInvitationCodesResponse.parse({ codes }));
 });
 
-router.post("/invitation-codes/:id/revoke", async (req, res) => {
+router.post("/access-codes/:id/revoke", async (req, res) => {
   const c = context(res);
   requireAccessAdmin(c);
   const { id: codeId } = V.RevokeInvitationCodeParams.parse(req.params);
   await db.transaction(async (tx) => {
+    await verifyAuthority(tx, c);
     const [code] = await tx.select().from(lumeAccessCodes).where(and(
       eq(lumeAccessCodes.scope, c.scope),
       eq(lumeAccessCodes.id, codeId),
@@ -203,7 +228,7 @@ router.get("/workspace/admins", async (_req, res) => {
       isNull(lumeWorkspaceAuthorities.revokedAt),
     ))
     .orderBy(asc(lumeWorkspaceAuthorities.grantedAt));
-  res.json(V.WorkspaceAdmins.parse({
+  res.json(V.ListWorkspaceAdminsResponse.parse({
     admins: rows.map((row) => ({
       ...row,
       email: row.email ?? null,
@@ -223,7 +248,16 @@ router.post("/workspace/admins/:userId/revoke", async (req, res) => {
     isNull(lumeWorkspaceAuthorities.revokedAt),
   ));
   if (!authority || authority.role === "owner") throw new HttpError(404, "Administrador não encontrado.");
-  await db.update(lumeWorkspaceAuthorities).set({ revokedAt: new Date() }).where(eq(lumeWorkspaceAuthorities.id, authority.id));
+  await db.transaction(async (tx) => {
+    await verifyAuthority(tx, c, true);
+    await tx.update(lumeWorkspaceAuthorities).set({ revokedAt: new Date() }).where(eq(lumeWorkspaceAuthorities.id, authority.id));
+    await tx.update(lumeAccessCodes).set({ revokedAt: new Date() }).where(and(
+      eq(lumeAccessCodes.scope, c.scope),
+      eq(lumeAccessCodes.createdBy, userId),
+      isNull(lumeAccessCodes.redeemedAt),
+      isNull(lumeAccessCodes.revokedAt),
+    ));
+  });
   res.sendStatus(204);
 });
 
@@ -240,6 +274,14 @@ router.post("/invitation-codes/redeem", async (req, res) => {
       eq(lumeAccessCodes.codeHash, codeHash),
     )).for("update");
     if (!code || !pendingCode(code)) throw new HttpError(404, "Código inválido, expirado, revogado ou já utilizado.");
+    const [issuer] = await tx.select().from(lumeWorkspaceAuthorities).where(and(
+      eq(lumeWorkspaceAuthorities.scope, c.scope),
+      eq(lumeWorkspaceAuthorities.userId, code.createdBy),
+      isNull(lumeWorkspaceAuthorities.revokedAt),
+    )).for("share");
+    if (!issuer || (code.kind === "admin" && issuer.role !== "owner")) {
+      throw new HttpError(404, "O responsável por este convite não possui mais autorização.");
+    }
     if (code.kind === "admin") {
       if (!c.email || c.email !== code.targetEmail) {
         throw new HttpError(403, "Este código ADM só pode ser resgatado pela conta com o e-mail verificado indicado.");
@@ -260,40 +302,35 @@ router.post("/invitation-codes/redeem", async (req, res) => {
       return { accepted: true, role: "admin" as const, resourceNames: [] };
     }
 
-    const [resource] = await tx.select().from(lumeAccessCodeResources).where(and(
+    const resources = await tx.select().from(lumeAccessCodeResources).where(and(
       eq(lumeAccessCodeResources.scope, c.scope),
       eq(lumeAccessCodeResources.accessCodeId, code.id),
-    )).limit(1);
-    if (!resource) throw new HttpError(409, "O espaço deste convite não está mais disponível.");
-    let resourceName: string | null = null;
-    if (resource.roomId) {
-      const [room] = await tx.select({ id: lumeBoardRooms.id, name: lumeBoardRooms.name }).from(lumeBoardRooms).where(and(
-        eq(lumeBoardRooms.scope, c.scope), eq(lumeBoardRooms.id, resource.roomId),
-      ));
-      if (!room) throw new HttpError(409, "A sala deste convite não está mais disponível.");
-      resourceName = room.name;
-    } else if (resource.boardId) {
+    ));
+    const boardResources = resources.filter((resource) => resource.boardId);
+    if (!boardResources.length) throw new HttpError(409, "Os quadros deste convite não estão mais disponíveis.");
+    const resourceNames: string[] = [];
+    for (const resource of boardResources) {
       const [board] = await tx.select({ id: lumeBoards.id, name: lumeBoards.name }).from(lumeBoards).where(and(
-        eq(lumeBoards.scope, c.scope), eq(lumeBoards.id, resource.boardId),
+        eq(lumeBoards.scope, c.scope), eq(lumeBoards.id, resource.boardId!),
       ));
       if (!board) throw new HttpError(409, "O quadro deste convite não está mais disponível.");
-      resourceName = board.name;
+      resourceNames.push(board.name);
     }
     await tx.insert(lumeBoardGuestUsers).values({ id: id(), scope: c.scope, userId: c.userId }).onConflictDoNothing();
-    await tx.insert(lumeBoardMemberships).values({
+    await tx.insert(lumeBoardMemberships).values(boardResources.map((resource) => ({
       id: id(),
       scope: c.scope,
       userId: c.userId,
-      roomId: resource.roomId,
+      roomId: null,
       boardId: resource.boardId,
       memberType: "member",
       addedBy: code.createdBy,
-    }).onConflictDoNothing();
+    }))).onConflictDoNothing();
     await tx.update(lumeAccessCodes).set({ redeemedAt: new Date(), redeemedBy: c.userId }).where(eq(lumeAccessCodes.id, code.id));
-    return { accepted: true, role: "member" as const, resourceNames: resourceName ? [resourceName] : [] };
+    return { accepted: true, role: "member" as const, resourceNames };
   });
   res.clearCookie(INVITATION_CODE_COOKIE, { signed: true, httpOnly: true, sameSite: "lax", secure: req.secure, path: "/" });
-  res.json(V.InvitationCodeRedemption.parse(result));
+  res.json(V.RedeemInvitationCodeResponse.parse(result));
 });
 
 export default router;

@@ -39,7 +39,8 @@ router.post(
         maxAge: 7 * 86400000,
         path: "/",
       });
-      res.json({ prepared: true });
+      res.setHeader("Cache-Control", "no-store");
+      res.json(V.PrepareInvitationCodeResponse.parse({ prepared: true }));
     } catch (error) {
       next(error);
     }
