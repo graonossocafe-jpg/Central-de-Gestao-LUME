@@ -19,11 +19,11 @@ Somente o proprietário e Gean devem gerar códigos de convite.
 
 **Why:** o usuário escolheu restringir a criação de convites aos dois administradores.
 
-Convites de membro podem ser resgatados por qualquer conta, cada código só pode ser usado uma vez e expira após sete dias. O código que concede ADM global a Gean só pode ser resgatado por uma conta com o e-mail verificado dele; o prazo desse código ainda não foi definido.
+Convites de membro podem ser resgatados por qualquer conta, cada código só pode ser usado uma vez e expira após sete dias. O código que concede ADM global a Gean só pode ser resgatado por uma conta com o e-mail verificado dele e também expira após sete dias.
 
-**Why:** o usuário escolheu resgate livre, uso único e validade de sete dias para convites comuns, e restringiu o convite ADM de Gean ao e-mail dele.
+**Why:** o usuário escolheu resgate livre, uso único e validade de sete dias para convites comuns; restringiu o convite ADM de Gean ao e-mail dele e também escolheu validade de sete dias para ele.
 
-**How to apply:** manter o papel e os recursos do convite definidos por quem o criou; qualquer conta pode resgatar código de membro uma vez, dentro de sete dias. O convite ADM de Gean exige correspondência com o e-mail verificado. Resgatar um código nunca pode aumentar o acesso além do concedido.
+**How to apply:** manter o papel e os recursos do convite definidos por quem o criou; qualquer conta pode resgatar código de membro uma vez, dentro de sete dias. O convite ADM de Gean exige correspondência com o e-mail verificado e vence em sete dias. Resgatar um código nunca pode aumentar o acesso além do concedido.
 
 O proprietário permanece sendo o usuário atual; Gean não pode removê-lo nem transferir a propriedade.
 
