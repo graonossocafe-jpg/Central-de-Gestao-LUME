@@ -15,4 +15,8 @@ Membros padrão recebem acesso somente aos quadros e salas escolhidos em cada co
 
 **Why:** o usuário escolheu limitar cada membro aos recursos selecionados por convite, em vez de dar acesso a todos os quadros.
 
-**How to apply:** manter a identidade e o login de Gean separados da conta do proprietário; não reduzir o acesso de Gean a administrador de quadro. Membros não recebem privilégios globais nem acesso automático a quadros novos.
+Somente o proprietário e Gean devem gerar códigos de convite.
+
+**Why:** o usuário escolheu restringir a criação de convites aos dois administradores.
+
+**How to apply:** manter a identidade e o login de Gean separados da conta do proprietário; não reduzir o acesso de Gean a administrador de quadro. Membros não recebem privilégios globais, acesso automático a quadros novos nem permissão para gerar convites.
