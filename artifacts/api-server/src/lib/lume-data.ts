@@ -16,6 +16,7 @@ import {
   lumeTaskLabels as taskLabels,
   lumeBoardLabels as boardLabels,
   lumeUsers as users,
+  lumeGoogleCalendarEvents as googleEvents,
 } from "@workspace/db";
 import { type Context, HttpError } from "./lume-context";
 import { catalog, businessDate } from "./lume-catalog";
@@ -155,7 +156,22 @@ export async function mustTask(c: Context, taskId: string, query: typeof db | Tx
 export async function listMeetingsFor(c: Context) {
   const rows = await db.select({ meeting: meetings, participantName: people.name }).from(meetings).innerJoin(people, eq(meetings.participantId, people.id))
     .where(and(eq(meetings.scope, c.scope), personFilter(c))).orderBy(asc(meetings.startsAt));
-  return rows.map(({ meeting: { scope, requestId, ...m }, participantName }) => ({ ...m, participantName, startsAt: m.startsAt.toISOString() }));
+  const meetingIds = rows.map(({ meeting }) => meeting.id);
+  const links = meetingIds.length ? await db.select({
+    meetingId: googleEvents.meetingId,
+    syncStatus: googleEvents.syncStatus,
+    syncError: googleEvents.syncError,
+  }).from(googleEvents).where(and(eq(googleEvents.scope, c.scope), inArray(googleEvents.meetingId, meetingIds))) : [];
+  return rows.map(({ meeting: { scope, requestId, calendarOwnerId: _calendarOwnerId, ...m }, participantName }) => {
+    const link = links.find((item) => item.meetingId === m.id);
+    return {
+      ...m,
+      participantName,
+      startsAt: m.startsAt.toISOString(),
+      googleCalendarStatus: link?.syncStatus ?? "not_linked",
+      googleCalendarError: link?.syncError ?? "",
+    };
+  });
 }
 export async function listActivityFor(c: Context, participantId?: string) {
   const ids = await visiblePersonIds(c);

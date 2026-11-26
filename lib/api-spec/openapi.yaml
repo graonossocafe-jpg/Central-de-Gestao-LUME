@@ -779,6 +779,64 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Meeting" }
+  /lume/meetings/{id}/google-calendar:
+    post:
+      operationId: syncMeetingToGoogleCalendar
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "200":
+          description: Encontro vinculado à agenda Google de quem está agendando
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Meeting" }
+  /lume/google-calendar/status:
+    get:
+      operationId: getGoogleCalendarStatus
+      responses:
+        "200":
+          description: Situação da conexão Google do usuário atual
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GoogleCalendarStatus" }
+  /lume/google-calendar/connect:
+    post:
+      operationId: startGoogleCalendarOAuth
+      responses:
+        "200":
+          description: Endereço seguro para autorizar a conta Google
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [authorizationUrl]
+                properties:
+                  authorizationUrl: { type: string, format: uri }
+  /lume/google-calendar/oauth/callback:
+    get:
+      operationId: googleCalendarOAuthCallback
+      parameters:
+        - { name: code, in: query, required: false, schema: { type: string } }
+        - { name: state, in: query, required: true, schema: { type: string } }
+        - { name: error, in: query, required: false, schema: { type: string } }
+      responses:
+        "302":
+          description: Volta à Agenda após autorização
+  /lume/google-calendar/sync:
+    post:
+      operationId: syncGoogleCalendar
+      responses:
+        "200":
+          description: Encontros LUME conciliados com a conta Google atual
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GoogleCalendarSyncResult" }
+  /lume/google-calendar/disconnect:
+    post:
+      operationId: disconnectGoogleCalendar
+      responses:
+        "204":
+          description: Conta Google desconectada sem apagar os encontros
   /lume/activity:
     get:
       operationId: listActivity
@@ -1465,7 +1523,7 @@ components:
         commentChannel: { type: string, enum: [shared, mentors] }
     Meeting:
       type: object
-      required: [id, title, participantId, participantName, enrollmentId, type, startsAt, duration, mentor, status, summary, version]
+      required: [id, title, participantId, participantName, enrollmentId, type, startsAt, duration, mentor, status, summary, version, googleCalendarStatus, googleCalendarError]
       properties:
         id: { type: string }
         title: { type: string }
@@ -1479,6 +1537,29 @@ components:
         status: { type: string }
         summary: { type: string }
         version: { type: integer }
+        googleCalendarStatus: { type: string, enum: [not_linked, pending, synced, error, conflict] }
+        googleCalendarError: { type: string }
+    GoogleCalendarStatus:
+      type: object
+      required: [configured, connected, email, lastSyncedAt, pendingMeetings, failedMeetings]
+      properties:
+        configured: { type: boolean }
+        connected: { type: boolean }
+        email: { type: [string, "null"], format: email }
+        lastSyncedAt: { type: [string, "null"], format: date-time }
+        pendingMeetings: { type: integer }
+        failedMeetings: { type: integer }
+    GoogleCalendarSyncResult:
+      type: object
+      required: [updatedFromGoogle, createdInGoogle, updatedInGoogle, cancellations, conflicts, errors, lastSyncedAt]
+      properties:
+        updatedFromGoogle: { type: integer }
+        createdInGoogle: { type: integer }
+        updatedInGoogle: { type: integer }
+        cancellations: { type: integer }
+        conflicts: { type: integer }
+        errors: { type: integer }
+        lastSyncedAt: { type: string, format: date-time }
     ContactInput:
       type: object
       required: [participantId, type, summary]

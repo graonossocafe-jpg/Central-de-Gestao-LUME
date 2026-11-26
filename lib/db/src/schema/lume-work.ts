@@ -78,6 +78,7 @@ export const lumeMeetings = pgTable("lume_meetings", {
   scope: text("scope").notNull(),
   participantId: text("participant_id").notNull().references(() => lumeParticipants.id),
   enrollmentId: text("enrollment_id").references(() => lumeEnrollments.id),
+  calendarOwnerId: text("calendar_owner_id"),
   title: text("title").notNull(),
   type: text("type").notNull(),
   startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),

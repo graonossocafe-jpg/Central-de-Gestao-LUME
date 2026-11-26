@@ -51,6 +51,9 @@ import type {
   EnrollmentInput,
   Game,
   GetGameParams,
+  GoogleCalendarOAuthCallbackParams,
+  GoogleCalendarStatus,
+  GoogleCalendarSyncResult,
   HealthStatus,
   ListParticipantMessages200,
   ListParticipantsParams,
@@ -76,6 +79,7 @@ import type {
   RequestParticipantUpload201,
   Settings,
   SettingsInput,
+  StartGoogleCalendarOAuth200,
   Task,
   TaskAttachment,
   TaskAttachmentInput,
@@ -5150,6 +5154,475 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getUpdateMeetingMutationOptions(options), queryClient);
+    }
+
+export const getSyncMeetingToGoogleCalendarUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/meetings/${id}/google-calendar`
+}
+
+export const syncMeetingToGoogleCalendar = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<Meeting> => {
+
+  return customFetch<Meeting>(getSyncMeetingToGoogleCalendarUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getSyncMeetingToGoogleCalendarMutationKey = () => ['syncMeetingToGoogleCalendar'] as const;
+
+export const getSyncMeetingToGoogleCalendarMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof syncMeetingToGoogleCalendar>>, TError,SyncMeetingToGoogleCalendarMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof syncMeetingToGoogleCalendar>>, TError,SyncMeetingToGoogleCalendarMutationVariables, TContext> => {
+
+const mutationKey = getSyncMeetingToGoogleCalendarMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof syncMeetingToGoogleCalendar>>, SyncMeetingToGoogleCalendarMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  syncMeetingToGoogleCalendar(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SyncMeetingToGoogleCalendarMutationResult = NonNullable<Awaited<ReturnType<typeof syncMeetingToGoogleCalendar>>>
+
+    export type SyncMeetingToGoogleCalendarMutationError = ErrorType<unknown>
+    export type SyncMeetingToGoogleCalendarMutationVariables = {id: string}
+
+    export const useSyncMeetingToGoogleCalendar = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof syncMeetingToGoogleCalendar>>, TError,SyncMeetingToGoogleCalendarMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof syncMeetingToGoogleCalendar>>,
+        TError,
+        SyncMeetingToGoogleCalendarMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSyncMeetingToGoogleCalendarMutationOptions(options), queryClient);
+    }
+
+export const getGetGoogleCalendarStatusUrl = () => {
+
+
+
+
+  return `/api/lume/google-calendar/status`
+}
+
+export const getGoogleCalendarStatus = async ( options?: Parameters<typeof customFetch>[1]): Promise<GoogleCalendarStatus> => {
+
+  return customFetch<GoogleCalendarStatus>(getGetGoogleCalendarStatusUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetGoogleCalendarStatusQueryKey = () => {
+    return [
+    `/api/lume/google-calendar/status`
+    ] as const;
+    }
+
+
+export const getGetGoogleCalendarStatusQueryOptions = <TData = Awaited<ReturnType<typeof getGoogleCalendarStatus>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getGoogleCalendarStatus>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetGoogleCalendarStatusQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getGoogleCalendarStatus>>> = ({ signal }) => getGoogleCalendarStatus({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getGoogleCalendarStatus>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetGoogleCalendarStatusQueryResult = NonNullable<Awaited<ReturnType<typeof getGoogleCalendarStatus>>>
+export type GetGoogleCalendarStatusQueryError = ErrorType<unknown>
+
+
+export function useGetGoogleCalendarStatus<TData = Awaited<ReturnType<typeof getGoogleCalendarStatus>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getGoogleCalendarStatus>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getGoogleCalendarStatus>>,
+          TError,
+          Awaited<ReturnType<typeof getGoogleCalendarStatus>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetGoogleCalendarStatus<TData = Awaited<ReturnType<typeof getGoogleCalendarStatus>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getGoogleCalendarStatus>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getGoogleCalendarStatus>>,
+          TError,
+          Awaited<ReturnType<typeof getGoogleCalendarStatus>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetGoogleCalendarStatus<TData = Awaited<ReturnType<typeof getGoogleCalendarStatus>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getGoogleCalendarStatus>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetGoogleCalendarStatus<TData = Awaited<ReturnType<typeof getGoogleCalendarStatus>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getGoogleCalendarStatus>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetGoogleCalendarStatusQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getStartGoogleCalendarOAuthUrl = () => {
+
+
+
+
+  return `/api/lume/google-calendar/connect`
+}
+
+export const startGoogleCalendarOAuth = async ( options?: Parameters<typeof customFetch>[1]): Promise<StartGoogleCalendarOAuth200> => {
+
+  return customFetch<StartGoogleCalendarOAuth200>(getStartGoogleCalendarOAuthUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getStartGoogleCalendarOAuthMutationKey = () => ['startGoogleCalendarOAuth'] as const;
+
+export const getStartGoogleCalendarOAuthMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startGoogleCalendarOAuth>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof startGoogleCalendarOAuth>>, TError,void, TContext> => {
+
+const mutationKey = getStartGoogleCalendarOAuthMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof startGoogleCalendarOAuth>>, void> = () => {
+
+
+          return  startGoogleCalendarOAuth(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type StartGoogleCalendarOAuthMutationResult = NonNullable<Awaited<ReturnType<typeof startGoogleCalendarOAuth>>>
+
+    export type StartGoogleCalendarOAuthMutationError = ErrorType<unknown>
+
+
+    export const useStartGoogleCalendarOAuth = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startGoogleCalendarOAuth>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof startGoogleCalendarOAuth>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getStartGoogleCalendarOAuthMutationOptions(options), queryClient);
+    }
+
+export const getGoogleCalendarOAuthCallbackUrl = (params: GoogleCalendarOAuthCallbackParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/lume/google-calendar/oauth/callback?${stringifiedParams}` : `/api/lume/google-calendar/oauth/callback`
+}
+
+export const googleCalendarOAuthCallback = async (params: GoogleCalendarOAuthCallbackParams, options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
+
+  return customFetch<unknown>(getGoogleCalendarOAuthCallbackUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGoogleCalendarOAuthCallbackQueryKey = (params?: GoogleCalendarOAuthCallbackParams,) => {
+    return [
+    `/api/lume/google-calendar/oauth/callback`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGoogleCalendarOAuthCallbackQueryOptions = <TData = Awaited<ReturnType<typeof googleCalendarOAuthCallback>>, TError = ErrorType<void>>(params: GoogleCalendarOAuthCallbackParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof googleCalendarOAuthCallback>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGoogleCalendarOAuthCallbackQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof googleCalendarOAuthCallback>>> = ({ signal }) => googleCalendarOAuthCallback(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof googleCalendarOAuthCallback>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GoogleCalendarOAuthCallbackQueryResult = NonNullable<Awaited<ReturnType<typeof googleCalendarOAuthCallback>>>
+export type GoogleCalendarOAuthCallbackQueryError = ErrorType<void>
+
+
+export function useGoogleCalendarOAuthCallback<TData = Awaited<ReturnType<typeof googleCalendarOAuthCallback>>, TError = ErrorType<void>>(
+ params: GoogleCalendarOAuthCallbackParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof googleCalendarOAuthCallback>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof googleCalendarOAuthCallback>>,
+          TError,
+          Awaited<ReturnType<typeof googleCalendarOAuthCallback>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGoogleCalendarOAuthCallback<TData = Awaited<ReturnType<typeof googleCalendarOAuthCallback>>, TError = ErrorType<void>>(
+ params: GoogleCalendarOAuthCallbackParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof googleCalendarOAuthCallback>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof googleCalendarOAuthCallback>>,
+          TError,
+          Awaited<ReturnType<typeof googleCalendarOAuthCallback>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGoogleCalendarOAuthCallback<TData = Awaited<ReturnType<typeof googleCalendarOAuthCallback>>, TError = ErrorType<void>>(
+ params: GoogleCalendarOAuthCallbackParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof googleCalendarOAuthCallback>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGoogleCalendarOAuthCallback<TData = Awaited<ReturnType<typeof googleCalendarOAuthCallback>>, TError = ErrorType<void>>(
+ params: GoogleCalendarOAuthCallbackParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof googleCalendarOAuthCallback>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGoogleCalendarOAuthCallbackQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSyncGoogleCalendarUrl = () => {
+
+
+
+
+  return `/api/lume/google-calendar/sync`
+}
+
+export const syncGoogleCalendar = async ( options?: Parameters<typeof customFetch>[1]): Promise<GoogleCalendarSyncResult> => {
+
+  return customFetch<GoogleCalendarSyncResult>(getSyncGoogleCalendarUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getSyncGoogleCalendarMutationKey = () => ['syncGoogleCalendar'] as const;
+
+export const getSyncGoogleCalendarMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof syncGoogleCalendar>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof syncGoogleCalendar>>, TError,void, TContext> => {
+
+const mutationKey = getSyncGoogleCalendarMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof syncGoogleCalendar>>, void> = () => {
+
+
+          return  syncGoogleCalendar(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SyncGoogleCalendarMutationResult = NonNullable<Awaited<ReturnType<typeof syncGoogleCalendar>>>
+
+    export type SyncGoogleCalendarMutationError = ErrorType<unknown>
+
+
+    export const useSyncGoogleCalendar = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof syncGoogleCalendar>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof syncGoogleCalendar>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getSyncGoogleCalendarMutationOptions(options), queryClient);
+    }
+
+export const getDisconnectGoogleCalendarUrl = () => {
+
+
+
+
+  return `/api/lume/google-calendar/disconnect`
+}
+
+export const disconnectGoogleCalendar = async ( options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getDisconnectGoogleCalendarUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getDisconnectGoogleCalendarMutationKey = () => ['disconnectGoogleCalendar'] as const;
+
+export const getDisconnectGoogleCalendarMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof disconnectGoogleCalendar>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof disconnectGoogleCalendar>>, TError,void, TContext> => {
+
+const mutationKey = getDisconnectGoogleCalendarMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof disconnectGoogleCalendar>>, void> = () => {
+
+
+          return  disconnectGoogleCalendar(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DisconnectGoogleCalendarMutationResult = NonNullable<Awaited<ReturnType<typeof disconnectGoogleCalendar>>>
+
+    export type DisconnectGoogleCalendarMutationError = ErrorType<unknown>
+
+
+    export const useDisconnectGoogleCalendar = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof disconnectGoogleCalendar>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof disconnectGoogleCalendar>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getDisconnectGoogleCalendarMutationOptions(options), queryClient);
     }
 
 export const getListActivityUrl = () => {

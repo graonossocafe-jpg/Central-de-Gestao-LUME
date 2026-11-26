@@ -39,7 +39,7 @@ router.get("/activity", async (_req, res) => {
 async function settingsDto(scope: string) {
   const [row] = await db.select().from(settings).where(eq(settings.scope, scope));
   if (!row) throw new HttpError(500, "Configuração indisponível.");
-  return { ...row, timezone: "America/Sao_Paulo", googleCalendarStatus: "disconnected", luaStatus: "pending", dependencies };
+  return { ...row, timezone: "America/Sao_Paulo", googleCalendarStatus: "per-mentor", luaStatus: "pending", dependencies };
 }
 router.get("/settings", async (_req, res) => {
   const c = context(res); requireRole(c, "admin");

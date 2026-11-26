@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 const PHASES = [
   { n: 1, title: 'Fundação web e mobile', body: 'Identidade compartilhada, permissões, catálogo e contratos. Base inicial disponível; validação autenticada e gestão completa de papéis ainda pendentes.', state: 'Parcial' },
   { n: 2, title: 'Entrada guiada e operação', body: 'Rascunho automático, formulários, testes externos, Hotmart, endereço, kit e acompanhamento operacional. Depende dos materiais oficiais.', state: 'Planejada' },
-  { n: 3, title: 'Acompanhamento e agenda', body: 'Quadros, colaboração, ficha, contatos, presenças, onboarding, créditos e Google Agenda. Há um núcleo inicial de tarefas e encontros; os fluxos completos ainda não estão liberados.', state: 'Parcial' },
+  { n: 3, title: 'Acompanhamento e agenda', body: 'Quadros, colaboração, ficha, contatos, presenças, onboarding, créditos e sincronização individual com Google Agenda. A conexão ainda depende das credenciais OAuth do aplicativo.', state: 'Parcial' },
   { n: 4, title: 'Pulse, relatórios e Lua', body: 'Critérios aprovados, upgrades assistidos, relatórios e Lua IA com confirmação de ações. As contagens iniciais não representam um índice de ascensão.', state: 'Planejada', lua: true },
   { n: 5, title: 'Game e comunidade', body: 'Lançamentos validados, migração reconciliada do histórico, recortes de pontuação e compartilhamento voluntário. Sem ranking fictício.', state: 'Planejada' },
   { n: 6, title: 'Conteúdo e cuidado especializado', body: 'Dose de Ascensão, feedback institucional, eventos e neuropsicologia com casos e documentos estritamente autorizados.', state: 'Planejada' },

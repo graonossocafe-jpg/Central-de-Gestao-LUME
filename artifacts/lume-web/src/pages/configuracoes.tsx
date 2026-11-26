@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'wouter';
 import { ExternalLink, ShieldCheck } from 'lucide-react';
-import { useGetMe, useGetSettings, useUpdateSettings } from '@workspace/api-client-react';
+import { getGetGoogleCalendarStatusQueryKey, useGetGoogleCalendarStatus, useGetMe, useGetSettings, useUpdateSettings } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -18,7 +19,9 @@ export default function Configuracoes() {
   const { data: me } = useGetMe();
   const staff = isStaff(me);
   const admin = isAdmin(me);
+  const { base } = useMode();
   const { data, isLoading, isError, refetch } = useGetSettings();
+  const { data: googleStatus } = useGetGoogleCalendarStatus({ query: { enabled: staff, queryKey: getGetGoogleCalendarStatusQueryKey() } });
   const update = useUpdateSettings();
   const fb = useMutationFeedback();
   const [f, setF] = useState<Form | null>(null);
@@ -61,10 +64,10 @@ export default function Configuracoes() {
         <div className="space-y-4 lg:col-span-2">
           <Section title="Integrações">
             <ul className="space-y-2 text-sm">
-              <li className="flex items-center justify-between"><span>Google Agenda</span><Pill tone={data.googleCalendarStatus === 'connected' ? 'ok' : 'muted'}>{data.googleCalendarStatus === 'connected' ? 'conectado' : 'desconectado'}</Pill></li>
+              <li data-testid="status-google-calendar-settings" className="flex items-center justify-between gap-3"><span>Google Agenda</span><div className="flex items-center gap-2"><Pill tone={googleStatus?.connected ? 'ok' : 'muted'}>{googleStatus?.connected ? 'conectado' : googleStatus?.configured ? 'não conectado' : 'OAuth pendente'}</Pill><Link data-testid="link-google-calendar-settings" href={`${base}/agenda`} className="text-xs text-amber hover:underline">Gerenciar</Link></div></li>
               <li className="flex items-center justify-between"><span>Lua (IA)</span><Pill tone="amber">{data.luaStatus}</Pill></li>
             </ul>
-            <p className="mt-3 text-xs text-muted-foreground">Nenhuma integração externa está conectada nesta entrega.</p>
+            <p className="mt-3 text-xs text-muted-foreground">Cada mentor conecta a própria conta Google pela Agenda. O Lua ainda depende de configuração externa.</p>
           </Section>
           <Section title={`Dependências · ${data.dependencies.length}`}>
             <ul className="space-y-3">{data.dependencies.map((d) => (

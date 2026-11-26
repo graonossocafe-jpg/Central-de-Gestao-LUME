@@ -29,7 +29,7 @@ export const dependencies = [
   { id: "game", title: "Importação do Game", owner: "Vitor e Gean", status: "pending", description: "Aguardando exportação atual; prévia, reconciliação e publicação ainda não implementadas." },
   { id: "game-rules", title: "Limites, validação e patamares do Game", owner: "Gestão", status: "pending", description: "Regras recuperadas são referências; limites e faixas não publicados." },
   { id: "dose", title: "Curadoria da Dose de Ascensão", owner: "Vitor e Gean", status: "pending", description: "Nenhuma dose oficial publicada nesta entrega." },
-  { id: "google", title: "Google Agenda", owner: "Cada profissional", status: "disconnected", description: "Somente encontros registrados na central. OAuth e sincronização na entrega de agenda." },
+  { id: "google", title: "Google Agenda", owner: "Cada profissional", status: "pending", description: "Conexão OAuth individual e sincronização dos encontros LUME; aguardando credenciais do aplicativo Google." },
   { id: "lua", title: "Lua IA", owner: "Gestão", status: "pending", description: "Ferramentas autorizadas e integração de IA previstas na entrega 4; não estão ativas." },
   { id: "feedback", title: "Periodicidade do feedback", owner: "Gestão", status: "pending", description: "Intervalo, adiamento e formulário institucional aguardam aprovação." },
   { id: "neuro", title: "Parceria de neuropsicologia", owner: "Direção e profissional", status: "pending", description: "Casos restritos na entrega 6, sem promessas de prazo, testes ou número de sessões." },

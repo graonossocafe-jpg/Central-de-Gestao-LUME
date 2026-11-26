@@ -23,3 +23,4 @@ export * from "./lume-work";
 export * from "./lume-task-details";
 export * from "./lume-followup";
 export * from "./lume-collaboration";
+export * from "./lume-google-calendar";

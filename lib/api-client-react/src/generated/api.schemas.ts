@@ -477,6 +477,17 @@ export interface Task {
   createdAt: string;
 }
 
+export type MeetingGoogleCalendarStatus = typeof MeetingGoogleCalendarStatus[keyof typeof MeetingGoogleCalendarStatus];
+
+
+export const MeetingGoogleCalendarStatus = {
+  not_linked: 'not_linked',
+  pending: 'pending',
+  synced: 'synced',
+  error: 'error',
+  conflict: 'conflict',
+} as const;
+
 export interface Meeting {
   id: string;
   title: string;
@@ -491,6 +502,8 @@ export interface Meeting {
   status: string;
   summary: string;
   version: number;
+  googleCalendarStatus: MeetingGoogleCalendarStatus;
+  googleCalendarError: string;
 }
 
 export interface Contact {
@@ -1170,6 +1183,27 @@ export interface MeetingUpdate {
   commentChannel?: MeetingUpdateCommentChannel;
 }
 
+export interface GoogleCalendarStatus {
+  configured: boolean;
+  connected: boolean;
+  /** @nullable */
+  email: string | null;
+  /** @nullable */
+  lastSyncedAt: string | null;
+  pendingMeetings: number;
+  failedMeetings: number;
+}
+
+export interface GoogleCalendarSyncResult {
+  updatedFromGoogle: number;
+  createdInGoogle: number;
+  updatedInGoogle: number;
+  cancellations: number;
+  conflicts: number;
+  errors: number;
+  lastSyncedAt: string;
+}
+
 export type ContactInputType = typeof ContactInputType[keyof typeof ContactInputType];
 
 
@@ -1307,6 +1341,16 @@ export type ListTasksParams = {
 participantId?: string;
 search?: string;
 boardId?: string;
+};
+
+export type StartGoogleCalendarOAuth200 = {
+  authorizationUrl: string;
+};
+
+export type GoogleCalendarOAuthCallbackParams = {
+code?: string;
+state: string;
+error?: string;
 };
 
 export type GetGameParams = {

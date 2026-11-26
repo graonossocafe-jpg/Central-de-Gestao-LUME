@@ -201,7 +201,9 @@ export const RegisterMentoringResponse = zod.object({
   "mentor": zod.string(),
   "status": zod.string(),
   "summary": zod.string(),
-  "version": zod.int()
+  "version": zod.int(),
+  "googleCalendarStatus": zod.enum(['not_linked', 'pending', 'synced', 'error', 'conflict']),
+  "googleCalendarError": zod.string()
 })
 
 
@@ -334,7 +336,9 @@ export const GetDashboardResponse = zod.object({
   "mentor": zod.string(),
   "status": zod.string(),
   "summary": zod.string(),
-  "version": zod.int()
+  "version": zod.int(),
+  "googleCalendarStatus": zod.enum(['not_linked', 'pending', 'synced', 'error', 'conflict']),
+  "googleCalendarError": zod.string()
 })),
   "attention": zod.array(zod.object({
   "id": zod.string(),
@@ -588,7 +592,9 @@ export const GetParticipantResponse = zod.object({
   "mentor": zod.string(),
   "status": zod.string(),
   "summary": zod.string(),
-  "version": zod.int()
+  "version": zod.int(),
+  "googleCalendarStatus": zod.enum(['not_linked', 'pending', 'synced', 'error', 'conflict']),
+  "googleCalendarError": zod.string()
 })),
   "contacts": zod.array(zod.object({
   "id": zod.string(),
@@ -1670,7 +1676,9 @@ export const ListMeetingsResponseItem = zod.object({
   "mentor": zod.string(),
   "status": zod.string(),
   "summary": zod.string(),
-  "version": zod.int()
+  "version": zod.int(),
+  "googleCalendarStatus": zod.enum(['not_linked', 'pending', 'synced', 'error', 'conflict']),
+  "googleCalendarError": zod.string()
 })
 export const ListMeetingsResponse = zod.array(ListMeetingsResponseItem)
 
@@ -1710,7 +1718,9 @@ export const CreateMeetingResponse = zod.object({
   "mentor": zod.string(),
   "status": zod.string(),
   "summary": zod.string(),
-  "version": zod.int()
+  "version": zod.int(),
+  "googleCalendarStatus": zod.enum(['not_linked', 'pending', 'synced', 'error', 'conflict']),
+  "googleCalendarError": zod.string()
 })
 
 
@@ -1752,8 +1762,70 @@ export const UpdateMeetingResponse = zod.object({
   "mentor": zod.string(),
   "status": zod.string(),
   "summary": zod.string(),
-  "version": zod.int()
+  "version": zod.int(),
+  "googleCalendarStatus": zod.enum(['not_linked', 'pending', 'synced', 'error', 'conflict']),
+  "googleCalendarError": zod.string()
 })
+
+
+export const SyncMeetingToGoogleCalendarParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const SyncMeetingToGoogleCalendarResponse = zod.object({
+  "id": zod.string(),
+  "title": zod.string(),
+  "participantId": zod.string(),
+  "participantName": zod.string(),
+  "enrollmentId": zod.string().nullable(),
+  "type": zod.string(),
+  "startsAt": zod.string(),
+  "duration": zod.int(),
+  "mentor": zod.string(),
+  "status": zod.string(),
+  "summary": zod.string(),
+  "version": zod.int(),
+  "googleCalendarStatus": zod.enum(['not_linked', 'pending', 'synced', 'error', 'conflict']),
+  "googleCalendarError": zod.string()
+})
+
+
+export const GetGoogleCalendarStatusResponse = zod.object({
+  "configured": zod.boolean(),
+  "connected": zod.boolean(),
+  "email": zod.email().nullable(),
+  "lastSyncedAt": zod.coerce.date().nullable(),
+  "pendingMeetings": zod.int(),
+  "failedMeetings": zod.int()
+})
+
+
+export const StartGoogleCalendarOAuthResponse = zod.object({
+  "authorizationUrl": zod.url()
+})
+
+
+export const GoogleCalendarOAuthCallbackQueryParams = zod.object({
+  "code": zod.coerce.string().optional(),
+  "state": zod.coerce.string(),
+  "error": zod.coerce.string().optional()
+})
+
+export const GoogleCalendarOAuthCallbackResponse = zod.void()
+
+
+export const SyncGoogleCalendarResponse = zod.object({
+  "updatedFromGoogle": zod.int(),
+  "createdInGoogle": zod.int(),
+  "updatedInGoogle": zod.int(),
+  "cancellations": zod.int(),
+  "conflicts": zod.int(),
+  "errors": zod.int(),
+  "lastSyncedAt": zod.coerce.date()
+})
+
+
+export const DisconnectGoogleCalendarResponse = zod.void()
 
 
 export const ListActivityResponseItem = zod.object({

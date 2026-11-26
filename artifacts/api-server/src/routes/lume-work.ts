@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { db, lumeTasks as tasks, lumeMeetings as meetings, lumeEnrollments as enrollments, lumeTaskAssignees as taskAssignees, lumeTaskLabels as taskLabels, lumeBoardLabels as boardLabels, lumeUsers as users } from "@workspace/db";
+import { db, lumeTasks as tasks, lumeMeetings as meetings, lumeEnrollments as enrollments, lumeTaskAssignees as taskAssignees, lumeTaskLabels as taskLabels, lumeBoardLabels as boardLabels, lumeUsers as users, lumeGoogleCalendarEvents as googleEvents } from "@workspace/db";
 import * as V from "@workspace/api-zod";
 import { context, HttpError, requireRole } from "../lib/lume-context";
 import { id, audit, mustPerson, mustTask, listTasksFor, listMeetingsFor, meetingRowDto } from "../lib/lume-data";
@@ -8,6 +8,7 @@ import { resolveTaskPlacement } from "./lume-boards";
 import { writeMentorComment } from "../lib/lume-followup";
 import { requireIndividualCredit } from "../lib/lume-mentoring";
 import { syncCircleSessionSchedulingTasks } from "../lib/lume-scheduling-tasks";
+import { syncMeetingToGoogle } from "../lib/lume-google-calendar-sync";
 import { getBoardCollaboration, validateBoardPeople } from "../lib/lume-collaboration-access";
 const router = Router();
 
@@ -190,11 +191,14 @@ router.post("/meetings", async (req, res) => {
       if (!e) throw new HttpError(400, "Contratação inválida.");
     }
     const meetingId = id();
-    await tx.insert(meetings).values({ ...data, id: meetingId, scope: c.scope, startsAt: new Date(data.startsAt), mentor: data.mentor ?? c.name });
+    await tx.insert(meetings).values({ ...data, id: meetingId, scope: c.scope, calendarOwnerId: c.userId, startsAt: new Date(data.startsAt), mentor: data.mentor ?? c.name });
     await audit(tx, c, { title: "Encontro agendado na central", kind: "meeting", participantId: data.participantId, visibility: "shared", description: data.title });
     await syncCircleSessionSchedulingTasks(tx, c, data.participantId);
     return meetingId;
   });
+  const [createdMeeting] = await db.select({ calendarOwnerId: meetings.calendarOwnerId }).from(meetings)
+    .where(and(eq(meetings.scope, c.scope), eq(meetings.id, rowId)));
+  if (createdMeeting?.calendarOwnerId === c.userId) await syncMeetingToGoogle(c.scope, rowId, c.userId);
   res.status(201).json(V.CreateMeetingResponse.parse(await meetingRowDto(c, rowId)));
 });
 router.patch("/meetings/:id", async (req, res) => {
@@ -222,6 +226,11 @@ router.patch("/meetings/:id", async (req, res) => {
     await syncCircleSessionSchedulingTasks(tx, c, current.participantId);
     await audit(tx, c, { title: data.status === "completed" ? "Encontro realizado" : "Encontro atualizado", kind: "meeting", participantId: current.participantId, visibility: "shared", description: current.type === "onboarding" ? "Onboarding extra; nenhum crédito dos 12 individuais consumido." : current.title, previous: current });
   });
+  const [currentCalendarOwner] = await db.select({ ownerId: meetings.calendarOwnerId }).from(meetings)
+    .where(and(eq(meetings.scope, c.scope), eq(meetings.id, key)));
+  const [calendarLink] = await db.select({ id: googleEvents.id }).from(googleEvents)
+    .where(and(eq(googleEvents.scope, c.scope), eq(googleEvents.meetingId, key)));
+  if (currentCalendarOwner?.ownerId || calendarLink) await syncMeetingToGoogle(c.scope, key, c.userId);
   res.json(V.UpdateMeetingResponse.parse(await meetingRowDto(c, key)));
 });
 export default router;

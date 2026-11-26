@@ -5,6 +5,7 @@
  * Serviços compartilhados da Central LUME para web e mobile.
  * OpenAPI spec version: 0.1.0
  */
+import type { MeetingGoogleCalendarStatus } from './meetingGoogleCalendarStatus';
 
 export interface Meeting {
   id: string;
@@ -20,4 +21,6 @@ export interface Meeting {
   status: string;
   summary: string;
   version: number;
+  googleCalendarStatus: MeetingGoogleCalendarStatus;
+  googleCalendarError: string;
 }
