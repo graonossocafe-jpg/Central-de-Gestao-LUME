@@ -176,6 +176,97 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Viewer" }
+  /lume/invitation-codes/prepare:
+    post:
+      operationId: prepareInvitationCode
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InvitationCodePrepare" }
+      responses:
+        "200":
+          description: Código validado e guardado para concluir o cadastro ou login
+          content:
+            application/json:
+              schema: { type: object, required: [prepared], properties: { prepared: { type: boolean } } }
+  /lume/invitation-codes/redeem:
+    post:
+      operationId: redeemInvitationCode
+      responses:
+        "200":
+          description: Código consumido e acesso concedido à conta autenticada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InvitationCodeRedemption" }
+  /lume/invitation-codes:
+    get:
+      operationId: listInvitationCodes
+      responses:
+        "200":
+          description: Códigos ativos e histórico que o administrador pode consultar
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InvitationCodes" }
+  /lume/access-codes/boards/{id}:
+    post:
+      operationId: createBoardAccessCode
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "201":
+          description: Código de uso único, válido por sete dias, para este quadro
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CreatedInvitationCode" }
+  /lume/access-codes/rooms/{id}:
+    post:
+      operationId: createRoomAccessCode
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "201":
+          description: Código de uso único, válido por sete dias, para esta sala
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CreatedInvitationCode" }
+  /lume/access-codes/{id}/revoke:
+    post:
+      operationId: revokeInvitationCode
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "204": { description: Código pendente revogado }
+  /lume/workspace/admin-access-codes:
+    post:
+      operationId: createAdminAccessCode
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AdminAccessCodeCreate" }
+      responses:
+        "201":
+          description: Código de uso único vinculado ao e-mail verificado do administrador
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CreatedInvitationCode" }
+  /lume/workspace/admins:
+    get:
+      operationId: listWorkspaceAdmins
+      responses:
+        "200":
+          description: Responsável e administradores globais ativos
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WorkspaceAdmins" }
+  /lume/workspace/admins/{userId}/revoke:
+    post:
+      operationId: revokeWorkspaceAdmin
+      parameters:
+        - { $ref: "#/components/parameters/UserId" }
+      responses:
+        "204": { description: Acesso administrativo revogado; a conta proprietária não pode ser removida }
   /lume/dashboard:
     get:
       operationId: getDashboard
@@ -1012,13 +1103,77 @@ components:
         status: { type: string }
     Viewer:
       type: object
-      required: [id, name, role, demo, participantId]
+      required: [id, name, role, demo, participantId, workspaceRole]
       properties:
         id: { type: string }
         name: { type: string }
         role: { type: string, enum: [admin, mentor, professional, operational, participant] }
         demo: { type: boolean }
         participantId: { type: [string, "null"] }
+        workspaceRole: { type: [string, "null"], enum: [owner, admin, member] }
+    InvitationCodePrepare:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string, minLength: 16, maxLength: 24 }
+    AdminAccessCodeCreate:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+    CreatedInvitationCode:
+      type: object
+      required: [id, code, kind, expiresAt]
+      properties:
+        id: { type: string }
+        code: { type: string }
+        kind: { type: string, enum: [member, admin] }
+        expiresAt: { type: string, format: date-time }
+    InvitationCode:
+      type: object
+      required: [id, kind, status, resourceKind, resourceId, resourceName, targetEmail, expiresAt, createdAt]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [member, admin] }
+        status: { type: string, enum: [pending, redeemed, expired, revoked] }
+        resourceKind: { type: [string, "null"], enum: [room, board] }
+        resourceId: { type: [string, "null"] }
+        resourceName: { type: [string, "null"] }
+        targetEmail: { type: [string, "null"], format: email }
+        expiresAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+    InvitationCodes:
+      type: object
+      required: [codes]
+      properties:
+        codes:
+          type: array
+          items: { $ref: "#/components/schemas/InvitationCode" }
+    InvitationCodeRedemption:
+      type: object
+      required: [accepted, role, resourceNames]
+      properties:
+        accepted: { type: boolean }
+        role: { type: string, enum: [member, admin] }
+        resourceNames:
+          type: array
+          items: { type: string }
+    WorkspaceAdmin:
+      type: object
+      required: [userId, name, email, role, grantedAt]
+      properties:
+        userId: { type: string }
+        name: { type: string }
+        email: { type: [string, "null"], format: email }
+        role: { type: string, enum: [owner, admin] }
+        grantedAt: { type: string, format: date-time }
+    WorkspaceAdmins:
+      type: object
+      required: [admins]
+      properties:
+        admins:
+          type: array
+          items: { $ref: "#/components/schemas/WorkspaceAdmin" }
     Product:
       type: object
       required: [id, name, description, version, ecosystemMonths, upgradeMonths, programDuration, individualSessions, extraOnboarding, benefits]
@@ -1409,10 +1564,12 @@ components:
         createdAt: { type: string, format: date-time }
     BoardMembers:
       type: object
-      required: [resourceId, canManage, members, invitations, availableMembers]
+      required: [resourceId, canManage, canManageMembers, canCreateInviteCodes, members, invitations, availableMembers]
       properties:
         resourceId: { type: string }
         canManage: { type: boolean }
+        canManageMembers: { type: boolean }
+        canCreateInviteCodes: { type: boolean }
         members:
           type: array
           items: { $ref: "#/components/schemas/BoardMember" }

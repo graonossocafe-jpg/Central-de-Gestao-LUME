@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'wouter';
-import { ExternalLink, ShieldCheck } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import { getGetGoogleCalendarStatusQueryKey, useGetGoogleCalendarStatus, useGetMe, useGetSettings, useUpdateSettings } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -8,6 +8,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { ErrorState, Field, ListSkeleton, PageHeader, Pill, Section } from '@/components/lume-ui';
 import { NoAccess } from '@/pages/states';
 import { isAdmin, isStaff, useMode, useMutationFeedback } from '@/lib/lume';
+import { WorkspaceAccess } from '@/components/workspace-access';
 
 const LINKS = [
   ['bigFiveUrl', 'Teste Big Five'], ['predominanceUrl', 'Teste de predominância'], ['communityUrl', 'Comunidade'], ['hotmartVideoUrl', 'Vídeo de boas-vindas (Hotmart)'],
@@ -77,10 +78,13 @@ export default function Configuracoes() {
               </li>
             ))}</ul>
           </Section>
-          <Section title="Primeiro administrador">
-            <div className="flex gap-3 text-sm"><ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-amber" />
-              <p className="text-foreground/80">Ninguém vira administrador por cadastro. O papel vem de metadados confiáveis do servidor: após criar a conta, o responsável técnico define o papel <span className="font-mono text-xs">admin</span> nos metadados públicos do usuário no painel de autenticação. {demo && 'Na demonstração, você já navega como administração fictícia.'}</p></div>
-          </Section>
+          {admin && (
+            <Section title="Acessos da equipe">
+              {demo
+                ? <p className="text-sm text-muted-foreground">A demonstração não cria convites reais nem altera acessos.</p>
+                : <WorkspaceAccess isOwner={me?.workspaceRole === 'owner'} />}
+            </Section>
+          )}
         </div>
       </div>
     </div>

@@ -56,6 +56,7 @@ function invitationStatus(row: typeof invitations.$inferSelect) {
 
 async function membersResponse(c: Context, resource: Resource) {
   const manager = canManageRoom(c, resource.room);
+  const canCreateInviteCodes = !c.demo && (c.workspaceRole === "owner" || c.workspaceRole === "admin");
   const conditions = resource.boardId
     ? or(
       eq(memberships.boardId, resource.boardId),
@@ -98,6 +99,8 @@ async function membersResponse(c: Context, resource: Resource) {
   return V.ListBoardMembersResponse.parse({
     resourceId: resource.boardId ?? resource.roomId,
     canManage: manager,
+    canManageMembers: canCreateInviteCodes,
+    canCreateInviteCodes,
     members: memberList,
     invitations: pendingRows.map((row) => ({
       id: row.id,
@@ -123,6 +126,9 @@ function labelDto(row: typeof labels.$inferSelect) {
 
 async function createInvitation(c: Context, resource: Resource, emailAddress: string) {
   if (c.demo) throw new HttpError(403, "O modo de demonstração não envia convites reais.");
+  if (c.workspaceRole !== "owner" && c.workspaceRole !== "admin") {
+    throw new HttpError(403, "Somente a pessoa proprietária e os administradores podem enviar convites.");
+  }
   const email = emailAddress.trim().toLowerCase();
   if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new HttpError(400, "Informe um e-mail válido.");
   if (email === c.email) throw new HttpError(400, "Você já tem acesso a este espaço.");
@@ -160,6 +166,9 @@ async function createInvitation(c: Context, resource: Resource, emailAddress: st
 }
 
 async function resendInvitation(c: Context, inviteId: string) {
+  if (c.demo || (c.workspaceRole !== "owner" && c.workspaceRole !== "admin")) {
+    throw new HttpError(403, "Somente a pessoa proprietária e os administradores podem reenviar convites.");
+  }
   const [before] = await db.select().from(invitations).where(and(eq(invitations.scope, c.scope), eq(invitations.id, inviteId)));
   if (!before || before.acceptedAt) throw new HttpError(404, "Convite não encontrado ou já aceito.");
   const resource = before.roomId
@@ -183,6 +192,9 @@ for (const kind of ["room", "board"] as const) {
   });
   router.post(`${base}/members`, async (req, res) => {
     const c = context(res);
+    if (c.demo || (c.workspaceRole !== "owner" && c.workspaceRole !== "admin")) {
+      throw new HttpError(403, "Somente a pessoa proprietária e os administradores podem alterar acessos.");
+    }
     const resource = await resourceFor(c, kind, req.params.id!, true);
     const data = V.AddBoardMemberBody.parse(req.body);
     const [user] = await db.select().from(users).where(eq(users.id, data.userId));
@@ -195,6 +207,9 @@ for (const kind of ["room", "board"] as const) {
   });
   router.delete(`${base}/members/:userId`, async (req, res) => {
     const c = context(res);
+    if (c.demo || (c.workspaceRole !== "owner" && c.workspaceRole !== "admin")) {
+      throw new HttpError(403, "Somente a pessoa proprietária e os administradores podem alterar acessos.");
+    }
     const resource = await resourceFor(c, kind, req.params.id!, true);
     const target = kind === "room"
       ? and(eq(memberships.scope, c.scope), eq(memberships.roomId, resource.roomId!), eq(memberships.userId, req.params.userId!))

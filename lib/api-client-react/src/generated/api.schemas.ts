@@ -217,6 +217,18 @@ export const ViewerRole = {
   participant: 'participant',
 } as const;
 
+/**
+ * @nullable
+ */
+export type ViewerWorkspaceRole = typeof ViewerWorkspaceRole[keyof typeof ViewerWorkspaceRole] | null;
+
+
+export const ViewerWorkspaceRole = {
+  owner: 'owner',
+  admin: 'admin',
+  member: 'member',
+} as const;
+
 export interface Viewer {
   id: string;
   name: string;
@@ -224,6 +236,120 @@ export interface Viewer {
   demo: boolean;
   /** @nullable */
   participantId: string | null;
+  /** @nullable */
+  workspaceRole: ViewerWorkspaceRole;
+}
+
+export interface InvitationCodePrepare {
+  /**
+     * @minLength 16
+     * @maxLength 24
+     */
+  code: string;
+}
+
+export interface AdminAccessCodeCreate {
+  /** @maxLength 254 */
+  email: string;
+}
+
+export type CreatedInvitationCodeKind = typeof CreatedInvitationCodeKind[keyof typeof CreatedInvitationCodeKind];
+
+
+export const CreatedInvitationCodeKind = {
+  member: 'member',
+  admin: 'admin',
+} as const;
+
+export interface CreatedInvitationCode {
+  id: string;
+  code: string;
+  kind: CreatedInvitationCodeKind;
+  expiresAt: string;
+}
+
+export type InvitationCodeKind = typeof InvitationCodeKind[keyof typeof InvitationCodeKind];
+
+
+export const InvitationCodeKind = {
+  member: 'member',
+  admin: 'admin',
+} as const;
+
+export type InvitationCodeStatus = typeof InvitationCodeStatus[keyof typeof InvitationCodeStatus];
+
+
+export const InvitationCodeStatus = {
+  pending: 'pending',
+  redeemed: 'redeemed',
+  expired: 'expired',
+  revoked: 'revoked',
+} as const;
+
+/**
+ * @nullable
+ */
+export type InvitationCodeResourceKind = typeof InvitationCodeResourceKind[keyof typeof InvitationCodeResourceKind] | null;
+
+
+export const InvitationCodeResourceKind = {
+  room: 'room',
+  board: 'board',
+} as const;
+
+export interface InvitationCode {
+  id: string;
+  kind: InvitationCodeKind;
+  status: InvitationCodeStatus;
+  /** @nullable */
+  resourceKind: InvitationCodeResourceKind;
+  /** @nullable */
+  resourceId: string | null;
+  /** @nullable */
+  resourceName: string | null;
+  /** @nullable */
+  targetEmail: string | null;
+  expiresAt: string;
+  createdAt: string;
+}
+
+export interface InvitationCodes {
+  codes: InvitationCode[];
+}
+
+export type InvitationCodeRedemptionRole = typeof InvitationCodeRedemptionRole[keyof typeof InvitationCodeRedemptionRole];
+
+
+export const InvitationCodeRedemptionRole = {
+  member: 'member',
+  admin: 'admin',
+} as const;
+
+export interface InvitationCodeRedemption {
+  accepted: boolean;
+  role: InvitationCodeRedemptionRole;
+  resourceNames: string[];
+}
+
+export type WorkspaceAdminRole = typeof WorkspaceAdminRole[keyof typeof WorkspaceAdminRole];
+
+
+export const WorkspaceAdminRole = {
+  owner: 'owner',
+  admin: 'admin',
+} as const;
+
+export interface WorkspaceAdmin {
+  userId: string;
+  name: string;
+  /** @nullable */
+  email: string | null;
+  role: WorkspaceAdminRole;
+  grantedAt: string;
+}
+
+export interface WorkspaceAdmins {
+  admins: WorkspaceAdmin[];
 }
 
 export interface Product {
@@ -987,6 +1113,8 @@ export interface BoardMemberCandidate {
 export interface BoardMembers {
   resourceId: string;
   canManage: boolean;
+  canManageMembers: boolean;
+  canCreateInviteCodes: boolean;
   members: BoardMember[];
   invitations: BoardInvitation[];
   availableMembers: BoardMemberCandidate[];
@@ -1329,6 +1457,10 @@ export type RequestParticipantUpload201 = {
 
 export type ReadLumeNotification200 = {
   ok: boolean;
+};
+
+export type PrepareInvitationCode200 = {
+  prepared: boolean;
 };
 
 export type ListParticipantsParams = {

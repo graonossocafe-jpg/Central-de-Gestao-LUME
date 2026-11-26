@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from "react";
 import {
   useAddBoardMember, useAddRoomMember, useCreateBoardLabel, useDeleteBoardLabel,
-  useRemoveBoardMember, useRemoveRoomMember, useInviteToBoard, useInviteToRoom,
-  useListBoardLabels, useListBoardMembers, useListRoomMembers, useResendBoardInvitation,
-  useRevokeBoardInvitation, useUpdateBoardLabel,
+  useRemoveBoardMember, useRemoveRoomMember, useListBoardLabels, useListBoardMembers,
+  useListRoomMembers, useRevokeBoardInvitation, useUpdateBoardLabel,
+  useCreateBoardAccessCode, useCreateRoomAccessCode, useListInvitationCodes, useRevokeInvitationCode,
 } from "@workspace/api-client-react";
-import { MailPlus, Plus, Send, Tag, Trash2, Users } from "lucide-react";
+import { Copy, Plus, Tag, Trash2, Users } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,7 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { useMutationFeedback } from "@/lib/lume";
 import {
   getListBoardLabelsQueryKey, getListBoardMembersQueryKey, getListBoardRoomsQueryKey,
-  getListRoomMembersQueryKey, getListTasksQueryKey,
+  getListRoomMembersQueryKey, getListTasksQueryKey, getListInvitationCodesQueryKey,
 } from "@workspace/api-client-react";
 
 const LABEL_COLORS = [
@@ -32,7 +32,7 @@ export function BoardCollaborationDialog({ resource, open, onOpenChange }: {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<"people" | "labels">("people");
   const [memberToAdd, setMemberToAdd] = useState("");
-  const [inviteEmail, setInviteEmail] = useState("");
+  const [issuedCode, setIssuedCode] = useState("");
   const [labelName, setLabelName] = useState("");
   const [labelColor, setLabelColor] = useState<string>(LABEL_COLORS[0]);
   const roomId = resource?.kind === "room" ? resource.id : "";
@@ -41,22 +41,26 @@ export function BoardCollaborationDialog({ resource, open, onOpenChange }: {
   const roomMembers = useListRoomMembers(roomId, { query: { enabled: open && !!roomId } });
   const boardMembers = useListBoardMembers(boardId, { query: { enabled: open && !!boardId } });
   const labelsQuery = useListBoardLabels(boardId, { query: { enabled: open && !!boardId } });
+  const membership = resource?.kind === "room" ? roomMembers.data : boardMembers.data;
   const addRoomMember = useAddRoomMember();
   const addBoardMember = useAddBoardMember();
   const removeRoomMember = useRemoveRoomMember();
   const removeBoardMember = useRemoveBoardMember();
-  const inviteRoom = useInviteToRoom();
-  const inviteBoard = useInviteToBoard();
-  const resendInvite = useResendBoardInvitation();
   const revokeInvite = useRevokeBoardInvitation();
+  const createRoomCode = useCreateRoomAccessCode();
+  const createBoardCode = useCreateBoardAccessCode();
+  const accessCodesQuery = useListInvitationCodes({ query: { enabled: open && !!membership?.canCreateInviteCodes } });
+  const revokeCode = useRevokeInvitationCode();
   const createLabel = useCreateBoardLabel();
   const updateLabel = useUpdateBoardLabel();
   const deleteLabel = useDeleteBoardLabel();
-  const membership = resource?.kind === "room" ? roomMembers.data : boardMembers.data;
   const labels = labelsQuery.data ?? [];
   const busy = addRoomMember.isPending || addBoardMember.isPending || removeRoomMember.isPending ||
-    removeBoardMember.isPending || inviteRoom.isPending || inviteBoard.isPending || resendInvite.isPending ||
-    revokeInvite.isPending || createLabel.isPending || updateLabel.isPending || deleteLabel.isPending;
+    removeBoardMember.isPending || revokeInvite.isPending || createRoomCode.isPending || createBoardCode.isPending ||
+    revokeCode.isPending || createLabel.isPending || updateLabel.isPending || deleteLabel.isPending;
+  const resourceCodes = (accessCodesQuery.data?.codes ?? []).filter((code) =>
+    code.kind === "member" && code.resourceKind === resource?.kind && code.resourceId === resource?.id,
+  );
 
   const run = async (work: () => Promise<unknown>, success: string) => {
     try {
@@ -69,6 +73,7 @@ export function BoardCollaborationDialog({ resource, open, onOpenChange }: {
           queryClient.invalidateQueries({ queryKey: getListBoardMembersQueryKey(boardId) }),
           queryClient.invalidateQueries({ queryKey: getListBoardLabelsQueryKey(boardId) }),
         ] : []),
+        queryClient.invalidateQueries({ queryKey: getListInvitationCodesQueryKey() }),
         ...(resource?.kind === "room" ? [queryClient.invalidateQueries({
           predicate: (query) => {
             const key = query.queryKey[0];
@@ -97,13 +102,27 @@ export function BoardCollaborationDialog({ resource, open, onOpenChange }: {
       : removeBoardMember.mutateAsync({ id: resource.id, userId }), "Acesso removido.");
   };
 
-  const sendInvite = (event: FormEvent) => {
-    event.preventDefault();
-    if (!resource || !inviteEmail.trim()) return;
-    void run(() => resource.kind === "room"
-      ? inviteRoom.mutateAsync({ id: resource.id, data: { email: inviteEmail.trim() } })
-      : inviteBoard.mutateAsync({ id: resource.id, data: { email: inviteEmail.trim() } }), "Convite enviado por e-mail.");
-    setInviteEmail("");
+  const createAccessCode = async () => {
+    if (!resource) return;
+    try {
+      const result = await (resource.kind === "room"
+        ? createRoomCode.mutateAsync({ id: resource.id })
+        : createBoardCode.mutateAsync({ id: resource.id }));
+      setIssuedCode(result.code);
+      await queryClient.invalidateQueries({ queryKey: getListInvitationCodesQueryKey() });
+      feedback.done("Código criado. Copie agora; ele não será exibido novamente.");
+    } catch (error) {
+      feedback.fail(error);
+    }
+  };
+
+  const copyCode = async () => {
+    try {
+      await navigator.clipboard.writeText(issuedCode);
+      feedback.done("Código copiado.");
+    } catch {
+      feedback.fail(new Error("Não foi possível copiar. Selecione e copie o código."));
+    }
   };
 
   const addLabel = (event: FormEvent) => {
@@ -113,10 +132,12 @@ export function BoardCollaborationDialog({ resource, open, onOpenChange }: {
     setLabelName("");
   };
 
-  const inviteAction = (id: string, action: "resend" | "revoke") => {
-    void run(() => action === "resend"
-      ? resendInvite.mutateAsync({ id })
-      : revokeInvite.mutateAsync({ id }), action === "resend" ? "Novo convite enviado." : "Convite revogado.");
+  const inviteAction = (id: string) => {
+    void run(() => revokeInvite.mutateAsync({ id }), "Convite revogado.");
+  };
+
+  const revokeAccessCode = (id: string) => {
+    void run(() => revokeCode.mutateAsync({ id }), "Código revogado.");
   };
 
   return (
@@ -138,7 +159,7 @@ export function BoardCollaborationDialog({ resource, open, onOpenChange }: {
 
         {tab === "people" && (
           <div className="space-y-5">
-            {membership?.canManage ? (
+            {membership?.canManageMembers ? (
               <>
                 <div>
                   <h3 className="mb-2 text-sm font-medium">Adicionar alguém que já tem conta</h3>
@@ -150,16 +171,42 @@ export function BoardCollaborationDialog({ resource, open, onOpenChange }: {
                     <Button type="button" variant="outline" disabled={!memberToAdd || busy} onClick={addMember}><Plus className="h-4 w-4" />Adicionar</Button>
                   </div>
                 </div>
-                <form onSubmit={sendInvite} className="space-y-2">
-                  <h3 className="text-sm font-medium">Convidar por e-mail</h3>
-                  <div className="flex gap-2">
-                    <Input type="email" required maxLength={254} value={inviteEmail} onChange={(event) => setInviteEmail(event.target.value)} placeholder="nome@exemplo.com" aria-label="E-mail do convite" />
-                    <Button type="submit" disabled={!inviteEmail.trim() || busy}><MailPlus className="h-4 w-4" />Convidar</Button>
-                  </div>
-                  <p className="text-xs text-muted-foreground">O acesso só é liberado depois que a pessoa entra com esse e-mail e aceita o convite.</p>
-                </form>
               </>
             ) : <p className="text-sm text-muted-foreground">Somente quem gerencia este espaço pode alterar participantes ou enviar convites.</p>}
+
+            {membership?.canCreateInviteCodes && (
+              <section className="space-y-3 rounded-xl border border-border p-4">
+                <div>
+                  <h3 className="text-sm font-medium">Convidar por código</h3>
+                  <p className="mt-1 text-xs text-muted-foreground">Este código libera apenas {resource?.kind === "room" ? "esta sala e seus quadros" : "este quadro"}, vale sete dias e pode ser usado uma vez.</p>
+                </div>
+                <Button type="button" variant="outline" disabled={busy} onClick={() => void createAccessCode()} data-testid="button-create-board-access-code">
+                  <Plus className="h-4 w-4" />Gerar código
+                </Button>
+                {issuedCode && (
+                  <div className="rounded-lg border border-amber/40 bg-amber/5 p-3" data-testid="issued-board-access-code">
+                    <p className="text-xs text-muted-foreground">Copie agora. O código não será mostrado novamente.</p>
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <code className="select-all rounded bg-background px-2 py-1.5 text-sm tracking-widest">{issuedCode}</code>
+                      <Button type="button" size="sm" variant="outline" onClick={copyCode}><Copy className="h-3.5 w-3.5" />Copiar</Button>
+                    </div>
+                  </div>
+                )}
+                {resourceCodes.length > 0 && (
+                  <ul className="divide-y divide-border rounded-lg border border-border">
+                    {resourceCodes.map((code) => (
+                      <li key={code.id} className="flex items-center justify-between gap-3 px-3 py-2.5">
+                        <div>
+                          <p className="text-sm">{code.status === "pending" ? "Pendente" : code.status === "redeemed" ? "Resgatado" : code.status === "expired" ? "Expirado" : "Revogado"}</p>
+                          <p className="text-xs text-muted-foreground">Vence {new Date(code.expiresAt).toLocaleString("pt-BR", { dateStyle: "medium", timeStyle: "short" })}</p>
+                        </div>
+                        {code.status === "pending" && <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => revokeAccessCode(code.id)}>Revogar</Button>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            )}
 
             <div>
               <h3 className="mb-2 text-sm font-medium">Pessoas com acesso</h3>
@@ -178,7 +225,7 @@ export function BoardCollaborationDialog({ resource, open, onOpenChange }: {
                             {member.memberType === "guest" ? " · convidado" : ""}
                           </p>
                         </div>
-                        {membership.canManage && !member.isOwner && !inherited && (
+                      {membership.canManageMembers && !member.isOwner && !inherited && (
                           <Button type="button" size="icon" variant="ghost" aria-label={`Remover ${member.name}`} disabled={busy} onClick={() => removeMember(member.userId)}><Trash2 className="h-4 w-4" /></Button>
                         )}
                       </li>
@@ -190,7 +237,7 @@ export function BoardCollaborationDialog({ resource, open, onOpenChange }: {
 
             {!!membership?.invitations.length && (
               <div>
-                <h3 className="mb-2 text-sm font-medium">Convites</h3>
+                <h3 className="mb-2 text-sm font-medium">Convites anteriores por e-mail</h3>
                 <ul className="divide-y divide-border rounded-lg border border-border">
                   {membership.invitations.map((invite) => (
                     <li key={invite.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
@@ -198,10 +245,9 @@ export function BoardCollaborationDialog({ resource, open, onOpenChange }: {
                         <p className="truncate text-sm">{invite.email}</p>
                         <p className="text-xs text-muted-foreground">{invite.status === "pending" ? "Pendente" : invite.status === "accepted" ? "Aceito" : invite.status === "expired" ? "Expirado" : "Revogado"}</p>
                       </div>
-                      {membership.canManage && invite.status !== "accepted" && invite.status !== "revoked" && (
+                      {membership.canManageMembers && invite.status !== "accepted" && invite.status !== "revoked" && (
                         <div className="flex gap-1">
-                          <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => inviteAction(invite.id, "resend")}><Send className="h-3.5 w-3.5" />Reenviar</Button>
-                          <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => inviteAction(invite.id, "revoke")}>Revogar</Button>
+                          <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => inviteAction(invite.id)}>Revogar</Button>
                         </div>
                       )}
                     </li>

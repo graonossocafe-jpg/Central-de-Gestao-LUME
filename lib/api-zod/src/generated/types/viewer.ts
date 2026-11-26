@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { ViewerRole } from './viewerRole';
+import type { ViewerWorkspaceRole } from './viewerWorkspaceRole';
 
 export interface Viewer {
   id: string;
@@ -14,4 +15,6 @@ export interface Viewer {
   demo: boolean;
   /** @nullable */
   participantId: string | null;
+  /** @nullable */
+  workspaceRole: ViewerWorkspaceRole;
 }

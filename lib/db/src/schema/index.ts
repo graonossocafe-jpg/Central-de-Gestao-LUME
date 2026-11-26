@@ -24,3 +24,6 @@ export * from "./lume-task-details";
 export * from "./lume-followup";
 export * from "./lume-collaboration";
 export * from "./lume-google-calendar";
+export * from "./lume-workspace-authorities";
+export * from "./lume-access-codes";
+export * from "./lume-access-code-resources";

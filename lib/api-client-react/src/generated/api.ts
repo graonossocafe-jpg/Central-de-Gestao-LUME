@@ -26,6 +26,7 @@ import type {
 
 import type {
   Activity,
+  AdminAccessCodeCreate,
   Board,
   BoardInput,
   BoardInvitation,
@@ -46,6 +47,7 @@ import type {
   BoardUpdate,
   Contact,
   ContactInput,
+  CreatedInvitationCode,
   Dashboard,
   Enrollment,
   EnrollmentInput,
@@ -55,6 +57,9 @@ import type {
   GoogleCalendarStatus,
   GoogleCalendarSyncResult,
   HealthStatus,
+  InvitationCodePrepare,
+  InvitationCodeRedemption,
+  InvitationCodes,
   ListParticipantMessages200,
   ListParticipantsParams,
   ListTasksParams,
@@ -73,6 +78,7 @@ import type {
   ParticipantMessageInput,
   ParticipantUpdate,
   ParticipantUploadInput,
+  PrepareInvitationCode200,
   Product,
   ProductUpdate,
   ReadLumeNotification200,
@@ -93,7 +99,8 @@ import type {
   TaskDetails,
   TaskInput,
   TaskUpdate,
-  Viewer
+  Viewer,
+  WorkspaceAdmins
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -1271,6 +1278,700 @@ export function useGetMe<TData = Awaited<ReturnType<typeof getMe>>, TError = Err
 
 
 
+
+export const getPrepareInvitationCodeUrl = () => {
+
+
+
+
+  return `/api/lume/invitation-codes/prepare`
+}
+
+export const prepareInvitationCode = async (invitationCodePrepare: InvitationCodePrepare, options?: Parameters<typeof customFetch>[1]): Promise<PrepareInvitationCode200> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<PrepareInvitationCode200>(getPrepareInvitationCodeUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(invitationCodePrepare)
+  }
+);}
+
+
+
+
+
+export const getPrepareInvitationCodeMutationKey = () => ['prepareInvitationCode'] as const;
+
+export const getPrepareInvitationCodeMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof prepareInvitationCode>>, TError,PrepareInvitationCodeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof prepareInvitationCode>>, TError,PrepareInvitationCodeMutationVariables, TContext> => {
+
+const mutationKey = getPrepareInvitationCodeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof prepareInvitationCode>>, PrepareInvitationCodeMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  prepareInvitationCode(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PrepareInvitationCodeMutationResult = NonNullable<Awaited<ReturnType<typeof prepareInvitationCode>>>
+    export type PrepareInvitationCodeMutationBody = BodyType<InvitationCodePrepare>
+    export type PrepareInvitationCodeMutationError = ErrorType<unknown>
+    export type PrepareInvitationCodeMutationVariables = {data: BodyType<InvitationCodePrepare>}
+
+    export const usePrepareInvitationCode = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof prepareInvitationCode>>, TError,PrepareInvitationCodeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof prepareInvitationCode>>,
+        TError,
+        PrepareInvitationCodeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPrepareInvitationCodeMutationOptions(options), queryClient);
+    }
+
+export const getRedeemInvitationCodeUrl = () => {
+
+
+
+
+  return `/api/lume/invitation-codes/redeem`
+}
+
+export const redeemInvitationCode = async ( options?: Parameters<typeof customFetch>[1]): Promise<InvitationCodeRedemption> => {
+
+  return customFetch<InvitationCodeRedemption>(getRedeemInvitationCodeUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRedeemInvitationCodeMutationKey = () => ['redeemInvitationCode'] as const;
+
+export const getRedeemInvitationCodeMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof redeemInvitationCode>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof redeemInvitationCode>>, TError,void, TContext> => {
+
+const mutationKey = getRedeemInvitationCodeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof redeemInvitationCode>>, void> = () => {
+
+
+          return  redeemInvitationCode(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RedeemInvitationCodeMutationResult = NonNullable<Awaited<ReturnType<typeof redeemInvitationCode>>>
+
+    export type RedeemInvitationCodeMutationError = ErrorType<unknown>
+
+
+    export const useRedeemInvitationCode = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof redeemInvitationCode>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof redeemInvitationCode>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getRedeemInvitationCodeMutationOptions(options), queryClient);
+    }
+
+export const getListInvitationCodesUrl = () => {
+
+
+
+
+  return `/api/lume/invitation-codes`
+}
+
+export const listInvitationCodes = async ( options?: Parameters<typeof customFetch>[1]): Promise<InvitationCodes> => {
+
+  return customFetch<InvitationCodes>(getListInvitationCodesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListInvitationCodesQueryKey = () => {
+    return [
+    `/api/lume/invitation-codes`
+    ] as const;
+    }
+
+
+export const getListInvitationCodesQueryOptions = <TData = Awaited<ReturnType<typeof listInvitationCodes>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listInvitationCodes>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListInvitationCodesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listInvitationCodes>>> = ({ signal }) => listInvitationCodes({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listInvitationCodes>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListInvitationCodesQueryResult = NonNullable<Awaited<ReturnType<typeof listInvitationCodes>>>
+export type ListInvitationCodesQueryError = ErrorType<unknown>
+
+
+export function useListInvitationCodes<TData = Awaited<ReturnType<typeof listInvitationCodes>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listInvitationCodes>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listInvitationCodes>>,
+          TError,
+          Awaited<ReturnType<typeof listInvitationCodes>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListInvitationCodes<TData = Awaited<ReturnType<typeof listInvitationCodes>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listInvitationCodes>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listInvitationCodes>>,
+          TError,
+          Awaited<ReturnType<typeof listInvitationCodes>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListInvitationCodes<TData = Awaited<ReturnType<typeof listInvitationCodes>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listInvitationCodes>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListInvitationCodes<TData = Awaited<ReturnType<typeof listInvitationCodes>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listInvitationCodes>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListInvitationCodesQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateBoardAccessCodeUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/access-codes/boards/${id}`
+}
+
+export const createBoardAccessCode = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<CreatedInvitationCode> => {
+
+  return customFetch<CreatedInvitationCode>(getCreateBoardAccessCodeUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getCreateBoardAccessCodeMutationKey = () => ['createBoardAccessCode'] as const;
+
+export const getCreateBoardAccessCodeMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createBoardAccessCode>>, TError,CreateBoardAccessCodeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createBoardAccessCode>>, TError,CreateBoardAccessCodeMutationVariables, TContext> => {
+
+const mutationKey = getCreateBoardAccessCodeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createBoardAccessCode>>, CreateBoardAccessCodeMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  createBoardAccessCode(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateBoardAccessCodeMutationResult = NonNullable<Awaited<ReturnType<typeof createBoardAccessCode>>>
+
+    export type CreateBoardAccessCodeMutationError = ErrorType<unknown>
+    export type CreateBoardAccessCodeMutationVariables = {id: string}
+
+    export const useCreateBoardAccessCode = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createBoardAccessCode>>, TError,CreateBoardAccessCodeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createBoardAccessCode>>,
+        TError,
+        CreateBoardAccessCodeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateBoardAccessCodeMutationOptions(options), queryClient);
+    }
+
+export const getCreateRoomAccessCodeUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/access-codes/rooms/${id}`
+}
+
+export const createRoomAccessCode = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<CreatedInvitationCode> => {
+
+  return customFetch<CreatedInvitationCode>(getCreateRoomAccessCodeUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getCreateRoomAccessCodeMutationKey = () => ['createRoomAccessCode'] as const;
+
+export const getCreateRoomAccessCodeMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createRoomAccessCode>>, TError,CreateRoomAccessCodeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createRoomAccessCode>>, TError,CreateRoomAccessCodeMutationVariables, TContext> => {
+
+const mutationKey = getCreateRoomAccessCodeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createRoomAccessCode>>, CreateRoomAccessCodeMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  createRoomAccessCode(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateRoomAccessCodeMutationResult = NonNullable<Awaited<ReturnType<typeof createRoomAccessCode>>>
+
+    export type CreateRoomAccessCodeMutationError = ErrorType<unknown>
+    export type CreateRoomAccessCodeMutationVariables = {id: string}
+
+    export const useCreateRoomAccessCode = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createRoomAccessCode>>, TError,CreateRoomAccessCodeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createRoomAccessCode>>,
+        TError,
+        CreateRoomAccessCodeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateRoomAccessCodeMutationOptions(options), queryClient);
+    }
+
+export const getRevokeInvitationCodeUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/access-codes/${id}/revoke`
+}
+
+export const revokeInvitationCode = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getRevokeInvitationCodeUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRevokeInvitationCodeMutationKey = () => ['revokeInvitationCode'] as const;
+
+export const getRevokeInvitationCodeMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revokeInvitationCode>>, TError,RevokeInvitationCodeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof revokeInvitationCode>>, TError,RevokeInvitationCodeMutationVariables, TContext> => {
+
+const mutationKey = getRevokeInvitationCodeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof revokeInvitationCode>>, RevokeInvitationCodeMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  revokeInvitationCode(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RevokeInvitationCodeMutationResult = NonNullable<Awaited<ReturnType<typeof revokeInvitationCode>>>
+
+    export type RevokeInvitationCodeMutationError = ErrorType<unknown>
+    export type RevokeInvitationCodeMutationVariables = {id: string}
+
+    export const useRevokeInvitationCode = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revokeInvitationCode>>, TError,RevokeInvitationCodeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof revokeInvitationCode>>,
+        TError,
+        RevokeInvitationCodeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRevokeInvitationCodeMutationOptions(options), queryClient);
+    }
+
+export const getCreateAdminAccessCodeUrl = () => {
+
+
+
+
+  return `/api/lume/workspace/admin-access-codes`
+}
+
+export const createAdminAccessCode = async (adminAccessCodeCreate: AdminAccessCodeCreate, options?: Parameters<typeof customFetch>[1]): Promise<CreatedInvitationCode> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<CreatedInvitationCode>(getCreateAdminAccessCodeUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(adminAccessCodeCreate)
+  }
+);}
+
+
+
+
+
+export const getCreateAdminAccessCodeMutationKey = () => ['createAdminAccessCode'] as const;
+
+export const getCreateAdminAccessCodeMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAdminAccessCode>>, TError,CreateAdminAccessCodeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createAdminAccessCode>>, TError,CreateAdminAccessCodeMutationVariables, TContext> => {
+
+const mutationKey = getCreateAdminAccessCodeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createAdminAccessCode>>, CreateAdminAccessCodeMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createAdminAccessCode(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateAdminAccessCodeMutationResult = NonNullable<Awaited<ReturnType<typeof createAdminAccessCode>>>
+    export type CreateAdminAccessCodeMutationBody = BodyType<AdminAccessCodeCreate>
+    export type CreateAdminAccessCodeMutationError = ErrorType<unknown>
+    export type CreateAdminAccessCodeMutationVariables = {data: BodyType<AdminAccessCodeCreate>}
+
+    export const useCreateAdminAccessCode = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAdminAccessCode>>, TError,CreateAdminAccessCodeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createAdminAccessCode>>,
+        TError,
+        CreateAdminAccessCodeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateAdminAccessCodeMutationOptions(options), queryClient);
+    }
+
+export const getListWorkspaceAdminsUrl = () => {
+
+
+
+
+  return `/api/lume/workspace/admins`
+}
+
+export const listWorkspaceAdmins = async ( options?: Parameters<typeof customFetch>[1]): Promise<WorkspaceAdmins> => {
+
+  return customFetch<WorkspaceAdmins>(getListWorkspaceAdminsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListWorkspaceAdminsQueryKey = () => {
+    return [
+    `/api/lume/workspace/admins`
+    ] as const;
+    }
+
+
+export const getListWorkspaceAdminsQueryOptions = <TData = Awaited<ReturnType<typeof listWorkspaceAdmins>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listWorkspaceAdmins>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListWorkspaceAdminsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listWorkspaceAdmins>>> = ({ signal }) => listWorkspaceAdmins({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listWorkspaceAdmins>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListWorkspaceAdminsQueryResult = NonNullable<Awaited<ReturnType<typeof listWorkspaceAdmins>>>
+export type ListWorkspaceAdminsQueryError = ErrorType<unknown>
+
+
+export function useListWorkspaceAdmins<TData = Awaited<ReturnType<typeof listWorkspaceAdmins>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listWorkspaceAdmins>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listWorkspaceAdmins>>,
+          TError,
+          Awaited<ReturnType<typeof listWorkspaceAdmins>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListWorkspaceAdmins<TData = Awaited<ReturnType<typeof listWorkspaceAdmins>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listWorkspaceAdmins>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listWorkspaceAdmins>>,
+          TError,
+          Awaited<ReturnType<typeof listWorkspaceAdmins>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListWorkspaceAdmins<TData = Awaited<ReturnType<typeof listWorkspaceAdmins>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listWorkspaceAdmins>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListWorkspaceAdmins<TData = Awaited<ReturnType<typeof listWorkspaceAdmins>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listWorkspaceAdmins>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListWorkspaceAdminsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getRevokeWorkspaceAdminUrl = (userId: string,) => {
+
+
+
+
+  return `/api/lume/workspace/admins/${userId}/revoke`
+}
+
+export const revokeWorkspaceAdmin = async (userId: string, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getRevokeWorkspaceAdminUrl(userId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRevokeWorkspaceAdminMutationKey = () => ['revokeWorkspaceAdmin'] as const;
+
+export const getRevokeWorkspaceAdminMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revokeWorkspaceAdmin>>, TError,RevokeWorkspaceAdminMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof revokeWorkspaceAdmin>>, TError,RevokeWorkspaceAdminMutationVariables, TContext> => {
+
+const mutationKey = getRevokeWorkspaceAdminMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof revokeWorkspaceAdmin>>, RevokeWorkspaceAdminMutationVariables> = (props) => {
+          const {userId} = props ?? {};
+
+          return  revokeWorkspaceAdmin(userId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RevokeWorkspaceAdminMutationResult = NonNullable<Awaited<ReturnType<typeof revokeWorkspaceAdmin>>>
+
+    export type RevokeWorkspaceAdminMutationError = ErrorType<unknown>
+    export type RevokeWorkspaceAdminMutationVariables = {userId: string}
+
+    export const useRevokeWorkspaceAdmin = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revokeWorkspaceAdmin>>, TError,RevokeWorkspaceAdminMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof revokeWorkspaceAdmin>>,
+        TError,
+        RevokeWorkspaceAdminMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRevokeWorkspaceAdminMutationOptions(options), queryClient);
+    }
 
 export const getGetDashboardUrl = () => {
 

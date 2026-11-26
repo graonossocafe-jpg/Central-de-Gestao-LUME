@@ -8,7 +8,10 @@ import { dependencies, businessDate } from "../lib/lume-catalog";
 const router = Router();
 router.get("/me", (_req, res) => {
   const c = context(res);
-  res.json(V.GetMeResponse.parse({ id: c.userId, name: c.name, role: c.role, demo: c.demo, participantId: c.participantId }));
+  res.json(V.GetMeResponse.parse({
+    id: c.userId, name: c.name, role: c.role, demo: c.demo, participantId: c.participantId,
+    workspaceRole: c.workspaceRole ?? null,
+  }));
 });
 router.get("/dashboard", async (_req, res) => {
   const c = context(res);

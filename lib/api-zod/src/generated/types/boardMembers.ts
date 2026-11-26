@@ -12,6 +12,8 @@ import type { BoardMemberCandidate } from './boardMemberCandidate';
 export interface BoardMembers {
   resourceId: string;
   canManage: boolean;
+  canManageMembers: boolean;
+  canCreateInviteCodes: boolean;
   members: BoardMember[];
   invitations: BoardInvitation[];
   availableMembers: BoardMemberCandidate[];

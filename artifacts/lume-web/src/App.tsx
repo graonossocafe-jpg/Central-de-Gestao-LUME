@@ -24,6 +24,7 @@ import Game from '@/pages/game';
 import Configuracoes from '@/pages/configuracoes';
 import Fases from '@/pages/fases';
 import Perfil from '@/pages/perfil';
+import { InvitationLanding, RedeemInvitation } from '@/pages/invitation';
 
 const clerkPubKey = publishableKeyFromHost(
   window.location.hostname,
@@ -33,6 +34,10 @@ const clerkPubKey = publishableKeyFromHost(
 const clerkProxyUrl = import.meta.env.VITE_CLERK_PROXY_URL;
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, '');
+const invitationRedirectTarget = () => {
+  const target = new URLSearchParams(window.location.search).get('redirect_url');
+  return target === `${basePath}/app/convite` ? target : undefined;
+};
 
 function stripBase(path: string): string {
   return basePath && path.startsWith(basePath)
@@ -118,11 +123,11 @@ function AuthFrame({ children }: { children: ReactNode }) {
 }
 
 function SignInPage() {
-  return <AuthFrame><SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`} /></AuthFrame>;
+  return <AuthFrame><SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`} forceRedirectUrl={invitationRedirectTarget()} /></AuthFrame>;
 }
 
 function SignUpPage() {
-  return <AuthFrame><SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in`} /></AuthFrame>;
+  return <AuthFrame><SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in`} forceRedirectUrl={invitationRedirectTarget()} /></AuthFrame>;
 }
 
 function ClerkQueryClientCacheInvalidator() {
@@ -163,6 +168,7 @@ function Pages({ base }: { base: '/demo' | '/app' }) {
       <Route path={`${base}/iluminados`} component={Participants} />
       <Route path={`${base}/iluminados/:id`} component={ParticipantDetail} />
       <Route path={`${base}/quadro`} component={Quadro} />
+      {base === '/app' && <Route path="/app/convite" component={RedeemInvitation} />}
       <Route path={`${base}/agenda`} component={Agenda} />
       <Route path={`${base}/produtos`} component={Produtos} />
       <Route path={`${base}/pulse`} component={Pulse} />
@@ -217,6 +223,9 @@ function ClerkProviderWithRoutes() {
         <Route path="/" component={HomeRedirect} />
         <Route path="/sign-in/*?" component={SignInPage} />
         <Route path="/sign-up/*?" component={SignUpPage} />
+        <Route path="/convite">
+          <QueryClientProvider client={appClient}><InvitationLanding /></QueryClientProvider>
+        </Route>
         <Route path="/demo/*?"><Redirect to="/" replace /></Route>
         <Route path="/app/*?" component={AppArea} />
         {/* Root SignIn owns its multi-step paths, including OAuth callbacks.

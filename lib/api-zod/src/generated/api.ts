@@ -274,8 +274,110 @@ export const GetMeResponse = zod.object({
   "name": zod.string(),
   "role": zod.enum(['admin', 'mentor', 'professional', 'operational', 'participant']),
   "demo": zod.boolean(),
-  "participantId": zod.string().nullable()
+  "participantId": zod.string().nullable(),
+  "workspaceRole": zod.union([zod.literal('owner'),zod.literal('admin'),zod.literal('member'),zod.literal(null)]).nullable()
 })
+
+
+export const prepareInvitationCodeBodyCodeMin = 16;
+export const prepareInvitationCodeBodyCodeMax = 24;
+
+
+
+export const PrepareInvitationCodeBody = zod.object({
+  "code": zod.string().min(prepareInvitationCodeBodyCodeMin).max(prepareInvitationCodeBodyCodeMax)
+})
+
+export const PrepareInvitationCodeResponse = zod.object({
+  "prepared": zod.boolean()
+})
+
+
+export const RedeemInvitationCodeResponse = zod.object({
+  "accepted": zod.boolean(),
+  "role": zod.enum(['member', 'admin']),
+  "resourceNames": zod.array(zod.string())
+})
+
+
+export const ListInvitationCodesResponse = zod.object({
+  "codes": zod.array(zod.object({
+  "id": zod.string(),
+  "kind": zod.enum(['member', 'admin']),
+  "status": zod.enum(['pending', 'redeemed', 'expired', 'revoked']),
+  "resourceKind": zod.union([zod.literal('room'),zod.literal('board'),zod.literal(null)]).nullable(),
+  "resourceId": zod.string().nullable(),
+  "resourceName": zod.string().nullable(),
+  "targetEmail": zod.email().nullable(),
+  "expiresAt": zod.coerce.date(),
+  "createdAt": zod.coerce.date()
+}))
+})
+
+
+export const CreateBoardAccessCodeParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const CreateBoardAccessCodeResponse = zod.object({
+  "id": zod.string(),
+  "code": zod.string(),
+  "kind": zod.enum(['member', 'admin']),
+  "expiresAt": zod.coerce.date()
+})
+
+
+export const CreateRoomAccessCodeParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const CreateRoomAccessCodeResponse = zod.object({
+  "id": zod.string(),
+  "code": zod.string(),
+  "kind": zod.enum(['member', 'admin']),
+  "expiresAt": zod.coerce.date()
+})
+
+
+export const RevokeInvitationCodeParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const RevokeInvitationCodeResponse = zod.void()
+
+
+export const createAdminAccessCodeBodyEmailMax = 254;
+
+
+
+export const CreateAdminAccessCodeBody = zod.object({
+  "email": zod.email().max(createAdminAccessCodeBodyEmailMax)
+})
+
+export const CreateAdminAccessCodeResponse = zod.object({
+  "id": zod.string(),
+  "code": zod.string(),
+  "kind": zod.enum(['member', 'admin']),
+  "expiresAt": zod.coerce.date()
+})
+
+
+export const ListWorkspaceAdminsResponse = zod.object({
+  "admins": zod.array(zod.object({
+  "userId": zod.string(),
+  "name": zod.string(),
+  "email": zod.email().nullable(),
+  "role": zod.enum(['owner', 'admin']),
+  "grantedAt": zod.coerce.date()
+}))
+})
+
+
+export const RevokeWorkspaceAdminParams = zod.object({
+  "userId": zod.coerce.string()
+})
+
+export const RevokeWorkspaceAdminResponse = zod.void()
 
 
 export const getDashboardResponsePrioritiesItemLabelsItemColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
@@ -1097,6 +1199,8 @@ export const ListRoomMembersParams = zod.object({
 export const ListRoomMembersResponse = zod.object({
   "resourceId": zod.string(),
   "canManage": zod.boolean(),
+  "canManageMembers": zod.boolean(),
+  "canCreateInviteCodes": zod.boolean(),
   "members": zod.array(zod.object({
   "userId": zod.string(),
   "name": zod.string(),
@@ -1133,6 +1237,8 @@ export const AddRoomMemberBody = zod.object({
 export const AddRoomMemberResponse = zod.object({
   "resourceId": zod.string(),
   "canManage": zod.boolean(),
+  "canManageMembers": zod.boolean(),
+  "canCreateInviteCodes": zod.boolean(),
   "members": zod.array(zod.object({
   "userId": zod.string(),
   "name": zod.string(),
@@ -1170,6 +1276,8 @@ export const ListBoardMembersParams = zod.object({
 export const ListBoardMembersResponse = zod.object({
   "resourceId": zod.string(),
   "canManage": zod.boolean(),
+  "canManageMembers": zod.boolean(),
+  "canCreateInviteCodes": zod.boolean(),
   "members": zod.array(zod.object({
   "userId": zod.string(),
   "name": zod.string(),
@@ -1206,6 +1314,8 @@ export const AddBoardMemberBody = zod.object({
 export const AddBoardMemberResponse = zod.object({
   "resourceId": zod.string(),
   "canManage": zod.boolean(),
+  "canManageMembers": zod.boolean(),
+  "canCreateInviteCodes": zod.boolean(),
   "members": zod.array(zod.object({
   "userId": zod.string(),
   "name": zod.string(),

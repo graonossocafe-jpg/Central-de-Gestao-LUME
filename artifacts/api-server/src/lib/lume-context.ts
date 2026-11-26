@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { getAuth, clerkClient } from "@clerk/express";
 import type { Request, Response, NextFunction } from "express";
-import { db, lumeBoardGuestUsers, lumeBoardInvitations, lumeBoardMemberships, lumeParticipants, lumeUsers, lumeAssignments } from "@workspace/db";
+import { db, lumeAccessCodes, lumeBoardGuestUsers, lumeBoardInvitations, lumeBoardMemberships, lumeParticipants, lumeUsers, lumeAssignments, lumeWorkspaceAuthorities } from "@workspace/db";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { ensureWorkspace } from "./lume-seed";
 import { grantInitialAdmin } from "./initial-admin";
@@ -20,6 +20,7 @@ export type Context = {
   boardRoomIds?: string[];
   boardIds?: string[];
   boardGuest?: boolean;
+  workspaceRole?: "owner" | "admin" | "member" | null;
 };
 
 export class HttpError extends Error {
@@ -54,7 +55,10 @@ export async function resolveLumeIdentity(userId: string, options?: { client: Ro
   const name = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.username || "Iluminado";
   const primaryEmail = user.emailAddresses.find(e => e.id === user.primaryEmailAddressId);
   if (!primaryEmail || primaryEmail.verification?.status !== "verified") throw new HttpError(403, "Confirme seu e-mail antes de continuar.");
-  return { role, name, email: primaryEmail.emailAddress.toLowerCase() };
+  return {
+    role, name, email: primaryEmail.emailAddress.toLowerCase(),
+    initialAdminGranted: user.privateMetadata[INITIAL_ADMIN_MARKER] === true,
+  };
 }
 
 export async function lumeContext(req: Request, res: Response, next: NextFunction) {
@@ -68,13 +72,26 @@ export async function lumeContext(req: Request, res: Response, next: NextFunctio
       }
       const scope = `demo:${id}`;
       await ensureWorkspace(scope, true);
-      res.locals.lume = { scope, userId: `demo-user:${id}`, name: "Gean", role: "admin", demo: true, participantId: null, assignedIds: [], boardRoomIds: [], boardIds: [], boardGuest: false } satisfies Context;
+      res.locals.lume = { scope, userId: `demo-user:${id}`, name: "Gean", role: "admin", demo: true, participantId: null, assignedIds: [], boardRoomIds: [], boardIds: [], boardGuest: false, workspaceRole: null } satisfies Context;
     } else {
       const { userId } = getAuth(req);
       if (!userId) throw new HttpError(401, "Entre na sua conta para continuar.");
-      const { role, name, email } = await resolveLumeIdentity(userId);
+      const { role: providerRole, name, email, initialAdminGranted } = await resolveLumeIdentity(userId);
       await ensureWorkspace("live", false);
-      await db.insert(lumeUsers).values({ id: userId, name }).onConflictDoUpdate({ target: lumeUsers.id, set: { name } });
+      await db.insert(lumeUsers).values({ id: userId, name, email }).onConflictDoUpdate({ target: lumeUsers.id, set: { name, email } });
+      if (initialAdminGranted && providerRole === "admin") {
+        await db.insert(lumeWorkspaceAuthorities).values({
+          id: randomUUID(), scope: "live", userId, role: "owner", grantedBy: userId,
+        }).onConflictDoNothing();
+      }
+      const [authority] = await db.select().from(lumeWorkspaceAuthorities).where(and(
+        eq(lumeWorkspaceAuthorities.scope, "live"),
+        eq(lumeWorkspaceAuthorities.userId, userId),
+        isNull(lumeWorkspaceAuthorities.revokedAt),
+      )).limit(1);
+      // App-wide administrator access is granted only by a persisted workspace
+      // authority. A stale Clerk role alone cannot survive a revoked grant.
+      const role: Role = authority ? "admin" : providerRole === "admin" ? "participant" : providerRole;
       const [pendingInvitation] = await db.select({ id: lumeBoardInvitations.id }).from(lumeBoardInvitations).where(and(
         eq(lumeBoardInvitations.scope, "live"),
         eq(lumeBoardInvitations.email, email),
@@ -82,6 +99,14 @@ export async function lumeContext(req: Request, res: Response, next: NextFunctio
         isNull(lumeBoardInvitations.revokedAt),
         gt(lumeBoardInvitations.expiresAt, new Date()),
       )).limit(1);
+      const preparedCodeHash = req.signedCookies?.lume_invitation_code;
+      const [pendingCode] = typeof preparedCodeHash === "string" ? await db.select({ id: lumeAccessCodes.id }).from(lumeAccessCodes).where(and(
+        eq(lumeAccessCodes.scope, "live"),
+        eq(lumeAccessCodes.codeHash, preparedCodeHash),
+        isNull(lumeAccessCodes.redeemedAt),
+        isNull(lumeAccessCodes.revokedAt),
+        gt(lumeAccessCodes.expiresAt, new Date()),
+      )).limit(1) : [];
       const memberships = await db.select().from(lumeBoardMemberships).where(and(
         eq(lumeBoardMemberships.scope, "live"),
         eq(lumeBoardMemberships.userId, userId),
@@ -91,7 +116,7 @@ export async function lumeContext(req: Request, res: Response, next: NextFunctio
         eq(lumeBoardGuestUsers.userId, userId),
       )).limit(1);
       let [person] = await db.select().from(lumeParticipants).where(and(eq(lumeParticipants.scope, "live"), eq(lumeParticipants.ownerId, userId)));
-      const boardGuest = !person && (Boolean(guestUser || pendingInvitation) || memberships.some((membership) => membership.memberType === "guest"));
+       const boardGuest = !person && (Boolean(guestUser || pendingInvitation || pendingCode) || memberships.some((membership) => membership.memberType === "guest"));
       if (!person && role === "participant" && !boardGuest) {
         // No email-only auto-link to an existing manually created or imported profile.
         // Account ownership and a historical participant require explicit review.
@@ -107,6 +132,8 @@ export async function lumeContext(req: Request, res: Response, next: NextFunctio
         boardRoomIds: memberships.flatMap((membership) => membership.roomId ? [membership.roomId] : []),
         boardIds: memberships.flatMap((membership) => membership.boardId ? [membership.boardId] : []),
         boardGuest,
+        workspaceRole: authority?.role as "owner" | "admin" | undefined ??
+          (boardGuest || memberships.length ? "member" : null),
       } satisfies Context;
     }
     next();
