@@ -9,13 +9,13 @@ import { Body, Title, Action, Field, Tag, Status, taskLabels, message } from "@/
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 
-function TaskForm({ task }: { task?: Task }) {
+function TaskForm({ task, boardId, sectionId, initialStatus }: { task?: Task; boardId?: string; sectionId?: string; initialStatus?: Task["status"] }) {
   const c = useColors(); const insets = useSafeAreaInsets(); const client = useQueryClient(); const me = useGetMe();
   const [title, setTitle] = useState<string>(task?.title ?? "");
   const [description, setDescription] = useState<string>(task?.description ?? "");
   const [dueDate, setDueDate] = useState<string>(task?.dueDate ?? "");
   const [plannedDate, setPlannedDate] = useState<string>(task?.plannedDate ?? "");
-  const [status, setStatus] = useState<Task["status"]>(task?.status ?? "week");
+  const [status, setStatus] = useState<Task["status"]>(task?.status ?? initialStatus ?? "week");
   const [error, setError] = useState<string>("");
   const done = () => { void client.invalidateQueries(); if (Platform.OS !== "web") void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); router.back(); };
   const create = useCreateTask({ mutation: { onSuccess: done, onError: (e) => setError(message(e)) } });
@@ -26,7 +26,7 @@ function TaskForm({ task }: { task?: Task }) {
     if ([dueDate, plannedDate].some((s) => s && (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(Date.parse(s))))) { setError("Use datas no formato AAAA-MM-DD."); return; }
     const data = { title, description, status, dueDate: dueDate || null, plannedDate: plannedDate || null };
     if (task) update.mutate({ id: task.id, data: { ...data, version: task.version } });
-    else create.mutate({ data: { ...data, visibility: "private", participantId: me.data?.participantId ?? null } });
+    else create.mutate({ data: { ...data, ...(boardId ? { boardId } : {}), ...(sectionId ? { sectionId } : {}), visibility: "private", participantId: me.data?.participantId ?? null } });
   };
   return <KeyboardAwareScrollViewCompat style={{ flex: 1, backgroundColor: c.background }} contentContainerStyle={{ padding: 22, gap: 18, paddingTop: (Platform.OS === "web" ? 67 : insets.top) + 24, paddingBottom: insets.bottom + 50 }} bottomOffset={60}>
     <Action title="Voltar" secondary icon="arrow-back-outline" onPress={() => router.back()} /><Title>{task ? "Rever o próximo passo" : "Um próximo passo"}</Title><Tag>{task?.visibility === "team" ? "Equipe" : task?.visibility === "shared" ? "Acompanhamento compartilhado" : "Espaço privado"}</Tag>
@@ -40,8 +40,8 @@ function TaskForm({ task }: { task?: Task }) {
   </KeyboardAwareScrollViewCompat>;
 }
 export default function TaskScreen() {
-  const { id } = useLocalSearchParams<{ id?: string }>(); const q = useListTasks();
-  if (!id) return <TaskForm />;
+  const { id, boardId, sectionId, initialStatus } = useLocalSearchParams<{ id?: string; boardId?: string; sectionId?: string; initialStatus?: Task["status"] }>(); const q = useListTasks();
+  if (!id) return <TaskForm boardId={boardId} sectionId={sectionId} initialStatus={initialStatus} />;
   const task = q.data?.find((t) => t.id === id);
   if (!task) return <View style={{ flex: 1 }}><Status loading={q.isLoading} error={q.error ?? (!q.isLoading ? new Error("Tarefa não encontrada.") : undefined)} retry={() => { void q.refetch(); }} /></View>;
   return <TaskForm task={task} key={`${task.id}:${task.version}`} />;

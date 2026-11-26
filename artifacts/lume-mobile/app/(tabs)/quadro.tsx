@@ -1,22 +1,539 @@
-import React, { useState } from "react";
-import { View, ScrollView, Pressable, Text } from "react-native";
-import { useListTasks } from "@workspace/api-client-react";
+import React, { useMemo, useState } from "react";
+import { Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { router } from "expo-router";
-import { Page, Body, Panel, Tag, Status, Action, taskLabels, dateLabel } from "@/components/lume";
+import { useQueryClient } from "@tanstack/react-query";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  getListBoardRoomsQueryKey,
+  getListTasksQueryKey,
+  useCreateBoard,
+  useCreateBoardRoom,
+  useCreateBoardSection,
+  useGetMe,
+  useListBoardRooms,
+  useListTasks,
+  useUpdateBoard,
+  useUpdateBoardRoom,
+  useUpdateBoardSection,
+  useUpdateTask,
+  type Board,
+  type BoardRoom,
+  type BoardRoomInputVisibility,
+  type BoardSection,
+  type BoardSectionInputStatus,
+  type Task,
+} from "@workspace/api-client-react";
+import { Action, Body, Page, Panel, Status, Tag, dateLabel, message, taskLabels } from "@/components/lume";
+import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
 import { useColors } from "@/hooks/useColors";
 
+type Editor =
+  | { kind: "room"; room?: BoardRoom }
+  | { kind: "board"; roomId: string; board?: Board }
+  | { kind: "section"; boardId: string; section?: BoardSection }
+  | null;
+
+const sectionStatuses = Object.keys(taskLabels) as BoardSectionInputStatus[];
+
+function CompactAction({
+  label,
+  onPress,
+  disabled = false,
+  selected = false,
+  testID,
+}: {
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  selected?: boolean;
+  testID?: string;
+}) {
+  const c = useColors();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled, selected }}
+      testID={testID}
+      disabled={disabled}
+      onPress={(event) => { event.stopPropagation(); onPress(); }}
+      style={({ pressed }) => ({
+        minHeight: 38,
+        paddingHorizontal: 12,
+        paddingVertical: 8,
+        justifyContent: "center",
+        borderRadius: c.radius,
+        borderWidth: 1,
+        borderColor: selected ? c.primary : c.border,
+        backgroundColor: selected ? c.accent : c.card,
+        opacity: disabled ? 0.4 : pressed ? 0.7 : 1,
+      })}
+    >
+      <Text style={{ color: selected ? c.accentForeground : c.foreground, fontFamily: "Manrope_600SemiBold", fontSize: 12 }}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+function StructureEditor({
+  editor,
+  rooms,
+  canCreateTeamRoom,
+  onClose,
+}: {
+  editor: Exclude<Editor, null>;
+  rooms: BoardRoom[];
+  canCreateTeamRoom: boolean;
+  onClose: () => void;
+}) {
+  const c = useColors();
+  const insets = useSafeAreaInsets();
+  const client = useQueryClient();
+  const [name, setName] = useState(
+    editor.kind === "room" ? editor.room?.name ?? "" :
+      editor.kind === "board" ? editor.board?.name ?? "" : editor.section?.name ?? "",
+  );
+  const [visibility, setVisibility] = useState<BoardRoomInputVisibility>(
+    editor.kind === "room" ? editor.room?.visibility ?? "private" : "private",
+  );
+  const [fireColor, setFireColor] = useState(editor.kind === "board" ? editor.board?.fireColor ?? "#E8641E" : "#E8641E");
+  const [roomId, setRoomId] = useState(editor.kind === "board" ? editor.board?.roomId ?? editor.roomId : "");
+  const [sectionStatus, setSectionStatus] = useState<BoardSectionInputStatus>("later");
+  const [error, setError] = useState("");
+  const createRoom = useCreateBoardRoom();
+  const updateRoom = useUpdateBoardRoom();
+  const createBoard = useCreateBoard();
+  const updateBoard = useUpdateBoard();
+  const createSection = useCreateBoardSection();
+  const updateSection = useUpdateBoardSection();
+  const pending = createRoom.isPending || updateRoom.isPending || createBoard.isPending ||
+    updateBoard.isPending || createSection.isPending || updateSection.isPending;
+
+  const save = async () => {
+    const cleanedName = name.trim();
+    if (!cleanedName) {
+      setError("Informe um nome para continuar.");
+      return;
+    }
+    if (editor.kind === "board" && !/^#[0-9a-fA-F]{6}$/.test(fireColor)) {
+      setError("Use uma cor hexadecimal no formato #E8641E.");
+      return;
+    }
+    if (editor.kind === "board" && !roomId) {
+      setError("Escolha uma sala para este quadro.");
+      return;
+    }
+    setError("");
+    try {
+      if (editor.kind === "room") {
+        if (editor.room) {
+          await updateRoom.mutateAsync({
+            id: editor.room.id,
+            data: { version: editor.room.version, name: cleanedName, ...(!editor.room.isDefault ? { visibility } : {}) },
+          });
+        } else {
+          await createRoom.mutateAsync({ data: { name: cleanedName, visibility } });
+        }
+      } else if (editor.kind === "board") {
+        if (editor.board) {
+          await updateBoard.mutateAsync({
+            id: editor.board.id,
+            data: { version: editor.board.version, name: cleanedName, fireColor, roomId },
+          });
+        } else {
+          await createBoard.mutateAsync({ roomId: editor.roomId, data: { name: cleanedName, fireColor } });
+        }
+      } else if (editor.section) {
+        await updateSection.mutateAsync({ id: editor.section.id, data: { version: editor.section.version, name: cleanedName } });
+      } else {
+        await createSection.mutateAsync({ boardId: editor.boardId, data: { name: cleanedName, status: sectionStatus } });
+      }
+      await Promise.all([
+        client.invalidateQueries({ queryKey: getListBoardRoomsQueryKey() }),
+        client.invalidateQueries({ queryKey: getListTasksQueryKey() }),
+      ]);
+      onClose();
+    } catch (cause) {
+      setError(message(cause));
+    }
+  };
+
+  const title = editor.kind === "room"
+    ? editor.room ? "Editar sala" : "Nova sala"
+    : editor.kind === "board"
+      ? editor.board ? "Editar quadro" : "Novo quadro"
+      : editor.section ? "Editar sessão" : "Nova sessão";
+  const manageableRooms = rooms.filter((room) => room.canManage);
+  const fullDestination = editor.kind === "board" && manageableRooms.some(
+    (room) => room.id === roomId && room.id !== editor.board?.roomId && room.boards.length >= 10,
+  );
+
+  return (
+    <Modal
+      visible
+      animationType="slide"
+      presentationStyle="fullScreen"
+      onRequestClose={onClose}
+    >
+      <KeyboardAwareScrollViewCompat
+        style={{ flex: 1, backgroundColor: c.background }}
+        contentContainerStyle={{
+          paddingHorizontal: 22,
+          paddingTop: (Platform.OS === "web" ? 67 : insets.top) + 18,
+          paddingBottom: (Platform.OS === "web" ? 34 : insets.bottom) + 30,
+          gap: 16,
+        }}
+        keyboardShouldPersistTaps="handled"
+        bottomOffset={80}
+      >
+      <Panel>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+        <Text style={{ color: c.foreground, fontFamily: "Manrope_700Bold", fontSize: 17 }}>{title}</Text>
+        <CompactAction label="Fechar" onPress={onClose} />
+      </View>
+      <View style={{ gap: 8 }}>
+        <Body>Nome</Body>
+        <TextInput
+          accessibilityLabel="Nome"
+          testID="input-structure-name"
+          value={name}
+          onChangeText={setName}
+          maxLength={80}
+          placeholder="Digite um nome"
+          placeholderTextColor={c.mutedForeground}
+          style={{ minHeight: 48, borderWidth: 1, borderColor: c.input, borderRadius: c.radius, backgroundColor: c.background, color: c.foreground, paddingHorizontal: 13, fontFamily: "Manrope_400Regular", fontSize: 15 }}
+        />
+      </View>
+
+      {editor.kind === "room" && !editor.room?.isDefault && (
+        <View style={{ gap: 8 }}>
+          <Body>Visibilidade da sala</Body>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            <CompactAction label="Privada" selected={visibility === "private"} onPress={() => setVisibility("private")} />
+            {canCreateTeamRoom && <CompactAction label="Equipe" selected={visibility === "team"} onPress={() => setVisibility("team")} />}
+          </View>
+          <Body muted>Salas de equipe só podem ser criadas ou alteradas por administradores e operação.</Body>
+        </View>
+      )}
+
+      {editor.kind === "board" && (
+        <>
+          <View style={{ gap: 8 }}>
+            <Body>Sala do quadro</Body>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+              {manageableRooms.map((room) => (
+                <CompactAction
+                  key={room.id}
+                  label={`${room.name}${room.id !== editor.board?.roomId && room.boards.length >= 10 ? " · cheia" : ""}`}
+                  selected={room.id === roomId}
+                  disabled={room.id !== editor.board?.roomId && room.boards.length >= 10}
+                  onPress={() => setRoomId(room.id)}
+                />
+              ))}
+            </View>
+          </View>
+          <View style={{ gap: 8 }}>
+            <Body>Cor do quadro · hexadecimal</Body>
+            <TextInput
+              accessibilityLabel="Cor do quadro"
+              testID="input-board-fire-color"
+              value={fireColor}
+              onChangeText={setFireColor}
+              autoCapitalize="characters"
+              maxLength={7}
+              placeholder="#E8641E"
+              placeholderTextColor={c.mutedForeground}
+              style={{ minHeight: 48, borderWidth: 1, borderColor: c.input, borderRadius: c.radius, backgroundColor: c.background, color: c.foreground, paddingHorizontal: 13, fontFamily: "Manrope_400Regular", fontSize: 15 }}
+            />
+          </View>
+        </>
+      )}
+
+      {editor.kind === "section" && !editor.section && (
+        <View style={{ gap: 8 }}>
+          <Body>Etapa padrão das tarefas</Body>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            {sectionStatuses.map((status) => (
+              <CompactAction key={status} label={taskLabels[status]} selected={status === sectionStatus} onPress={() => setSectionStatus(status)} />
+            ))}
+          </View>
+        </View>
+      )}
+
+      {!!error && <Body>{error}</Body>}
+      {editor.kind === "board" && fullDestination && <Body>Essa sala já atingiu o limite de 10 quadros.</Body>}
+      <Action
+        title={pending ? "Salvando…" : "Salvar"}
+        disabled={pending || !name.trim() || fullDestination || (editor.kind === "board" && !roomId)}
+        onPress={() => void save()}
+      />
+      <Body muted>Limites: 4 salas, 10 quadros por sala e 10 sessões por quadro.</Body>
+      </Panel>
+      </KeyboardAwareScrollViewCompat>
+    </Modal>
+  );
+}
+
 export default function Board() {
-  const c = useColors(); const [status, setStatus] = useState<keyof typeof taskLabels>("week");
-  const q = useListTasks(undefined, { query: { refetchInterval: 30000 } });
-  const rows = q.data?.filter((t) => t.status === status) ?? [];
-  return <Page eyebrow="Intenção em ação" title="Meu quadro" refreshing={q.isRefetching} onRefresh={() => { void q.refetch(); }}>
-    <Body muted>Um quadro, vários próximos passos. O prazo e o dia planejado são informações diferentes.</Body>
-    <Action title="Nova tarefa" icon="add-outline" onPress={() => router.push("/task")} />
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-      {(Object.keys(taskLabels) as (keyof typeof taskLabels)[]).map((s) => <Pressable key={s} accessibilityRole="tab" accessibilityState={{ selected: s === status }} onPress={() => setStatus(s)} style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 30, backgroundColor: s === status ? c.accent : c.card, borderColor: c.border, borderWidth: 1 }}><Text style={{ color: s === status ? c.accentForeground : c.mutedForeground, fontSize: 12 }}>{taskLabels[s]}</Text></Pressable>)}
-    </ScrollView>
-    <Status loading={q.isLoading} error={q.error} retry={() => { void q.refetch(); }} />
-    {q.data && rows.length === 0 && <Panel><Body>Nenhuma tarefa nesta etapa.</Body><Body muted>Você pode criar um passo novo ou mover uma tarefa de outra etapa.</Body></Panel>}
-    {rows.map((t) => <Pressable key={t.id} accessibilityRole="button" accessibilityLabel={`Editar ${t.title}`} onPress={() => router.push({ pathname: "/task", params: { id: t.id } })}><Panel><Tag>{t.visibility === "private" ? "Privada" : t.visibility === "shared" ? "Acompanhamento compartilhado" : "Equipe"}</Tag><Body>{t.title}</Body>{!!t.description && <Body muted>{t.description}</Body>}<View style={{ gap: 4 }}><Body muted>{t.assignee}{t.participantName ? ` · ${t.participantName}` : ""}</Body>{t.dueDate && <Body muted>Prazo: {dateLabel(t.dueDate)}</Body>}</View></Panel></Pressable>)}
-  </Page>;
+  const c = useColors();
+  const client = useQueryClient();
+  const viewer = useGetMe();
+  const workspace = useListBoardRooms({ query: { refetchInterval: 30000 } });
+  const taskQuery = useListTasks(undefined, { query: { refetchInterval: 30000 } });
+  const updateTask = useUpdateTask();
+  const updateRoom = useUpdateBoardRoom();
+  const updateBoard = useUpdateBoard();
+  const updateSection = useUpdateBoardSection();
+  const [active, setActive] = useState<{ roomId: string; boardId: string } | null>(null);
+  const [editor, setEditor] = useState<Editor>(null);
+  const [notice, setNotice] = useState("");
+  const rooms = workspace.data?.rooms ?? [];
+  const tasks = taskQuery.data ?? [];
+  const activeRoom = active ? rooms.find((room) => room.id === active.roomId) : undefined;
+  const activeBoard = activeRoom?.boards.find((board) => board.id === active?.boardId);
+  const isManager = viewer.data?.role === "admin" || viewer.data?.role === "operational";
+  const defaultBoard = useMemo(() => rooms.flatMap((room) => room.boards).find((board) => board.isDefault), [rooms]);
+
+  const refreshStructure = async () => {
+    await Promise.all([
+      client.invalidateQueries({ queryKey: getListBoardRoomsQueryKey() }),
+      client.invalidateQueries({ queryKey: getListTasksQueryKey() }),
+    ]);
+  };
+  const run = async (operation: () => Promise<unknown>, success: string) => {
+    setNotice("");
+    try {
+      await operation();
+      await refreshStructure();
+      setNotice(success);
+    } catch (cause) {
+      setNotice(message(cause));
+    }
+  };
+  const reorderRoom = (index: number, delta: number) => {
+    const first = rooms[index];
+    const second = rooms[index + delta];
+    if (!first?.canManage || !second?.canManage) return;
+    void run(async () => {
+      await Promise.all([
+        updateRoom.mutateAsync({ id: first.id, data: { version: first.version, position: second.position } }),
+        updateRoom.mutateAsync({ id: second.id, data: { version: second.version, position: first.position } }),
+      ]);
+    }, "Ordem das salas atualizada.");
+  };
+  const reorderBoard = (room: BoardRoom, index: number, delta: number) => {
+    const first = room.boards[index];
+    const second = room.boards[index + delta];
+    if (!room.canManage || !first || !second) return;
+    void run(async () => {
+      await Promise.all([
+        updateBoard.mutateAsync({ id: first.id, data: { version: first.version, position: second.position } }),
+        updateBoard.mutateAsync({ id: second.id, data: { version: second.version, position: first.position } }),
+      ]);
+    }, "Ordem dos quadros atualizada.");
+  };
+  const reorderSection = (index: number, delta: number) => {
+    if (!activeRoom?.canManage || !activeBoard) return;
+    const first = activeBoard.sections[index];
+    const second = activeBoard.sections[index + delta];
+    if (!first || !second) return;
+    void run(async () => {
+      await Promise.all([
+        updateSection.mutateAsync({ id: first.id, data: { version: first.version, position: second.position } }),
+        updateSection.mutateAsync({ id: second.id, data: { version: second.version, position: first.position } }),
+      ]);
+    }, "Ordem das sessões atualizada.");
+  };
+  const moveTask = (task: Task, section: BoardSection) => {
+    if (!task.boardId || task.sectionId === section.id) return;
+    void run(
+      () => updateTask.mutateAsync({ id: task.id, data: { version: task.version, boardId: section.boardId, sectionId: section.id } }),
+      `Tarefa movida para ${section.name}.`,
+    );
+  };
+
+  return (
+    <Page
+      eyebrow="Intenção em ação"
+      title={activeBoard ? activeBoard.name : "Quadros"}
+      refreshing={workspace.isRefetching || taskQuery.isRefetching}
+      onRefresh={() => { void Promise.all([workspace.refetch(), taskQuery.refetch()]); }}
+    >
+      {editor && (
+        <StructureEditor
+          key={`${editor.kind}-${editor.kind === "room" ? editor.room?.id ?? "new" : editor.kind === "board" ? editor.board?.id ?? editor.roomId : editor.section?.id ?? editor.boardId}`}
+          editor={editor}
+          rooms={rooms}
+          canCreateTeamRoom={isManager}
+          onClose={() => setEditor(null)}
+        />
+      )}
+      {!!notice && <Panel><Body>{notice}</Body></Panel>}
+      <Status loading={workspace.isLoading || viewer.isLoading} error={workspace.error ?? viewer.error} retry={() => { void Promise.all([workspace.refetch(), viewer.refetch()]); }} />
+      {!workspace.isLoading && !workspace.error && (
+        !activeBoard || !activeRoom ? (
+          <>
+            <Body muted>Escolha uma sala e abra um quadro para ver as sessões e os próximos passos.</Body>
+            <Action
+              title="Nova tarefa"
+              icon="add-outline"
+              onPress={() => router.push(defaultBoard ? { pathname: "/task", params: { boardId: defaultBoard.id } } : "/task")}
+            />
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+              <Tag>{`${workspace.data?.roomCount ?? 0}/4 salas`}</Tag>
+              <CompactAction
+                label="Nova sala"
+                testID="button-new-room"
+                disabled={(workspace.data?.roomCount ?? 0) >= 4}
+                onPress={() => setEditor({ kind: "room" })}
+              />
+            </View>
+            {rooms.length === 0 ? (
+              <Panel><Body>Nenhuma sala disponível.</Body><Body muted>Crie uma sala para começar a organizar seus quadros.</Body></Panel>
+            ) : rooms.map((room, roomIndex) => (
+              <Panel key={room.id}>
+                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+                  <View style={{ flex: 1, gap: 5 }}>
+                    <Text style={{ color: c.foreground, fontFamily: "Manrope_700Bold", fontSize: 18 }}>{room.name}</Text>
+                    <Body muted>{`${room.visibility === "private" && !room.isDefault ? "Privada" : "Equipe"} · ${room.boards.length}/10 quadros`}</Body>
+                  </View>
+                  {room.canManage && (
+                    <View style={{ gap: 6 }}>
+                      <CompactAction label="Editar sala" onPress={() => setEditor({ kind: "room", room })} />
+                      <View style={{ flexDirection: "row", gap: 6 }}>
+                        <CompactAction label="↑" testID={`button-room-up-${room.id}`} disabled={roomIndex === 0 || !rooms[roomIndex - 1]?.canManage} onPress={() => reorderRoom(roomIndex, -1)} />
+                        <CompactAction label="↓" testID={`button-room-down-${room.id}`} disabled={roomIndex === rooms.length - 1 || !rooms[roomIndex + 1]?.canManage} onPress={() => reorderRoom(roomIndex, 1)} />
+                      </View>
+                    </View>
+                  )}
+                </View>
+                {room.boards.map((board, boardIndex) => (
+                  <View key={board.id} style={{ gap: 8, borderTopWidth: 1, borderTopColor: c.border, paddingTop: 12 }}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Abrir quadro ${board.name}`}
+                      testID={`button-open-board-${board.id}`}
+                      onPress={() => { setActive({ roomId: room.id, boardId: board.id }); setNotice(""); }}
+                      style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1, flexDirection: "row", alignItems: "center", gap: 10 })}
+                    >
+                      <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: board.fireColor }} />
+                      <View style={{ flex: 1, gap: 3 }}>
+                        <Text style={{ color: c.foreground, fontFamily: "Manrope_600SemiBold", fontSize: 15 }}>{board.name}</Text>
+                        <Body muted>{`${board.sections.length}/10 sessões · ${tasks.filter((task) => task.boardId === board.id).length} tarefas`}</Body>
+                      </View>
+                      <Text style={{ color: c.primary, fontSize: 20 }}>›</Text>
+                    </Pressable>
+                    {room.canManage && (
+                      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 7 }}>
+                        <CompactAction label="Editar quadro" onPress={() => setEditor({ kind: "board", roomId: room.id, board })} />
+                        <CompactAction label="↑" testID={`button-board-up-${board.id}`} disabled={boardIndex === 0} onPress={() => reorderBoard(room, boardIndex, -1)} />
+                        <CompactAction label="↓" testID={`button-board-down-${board.id}`} disabled={boardIndex === room.boards.length - 1} onPress={() => reorderBoard(room, boardIndex, 1)} />
+                      </View>
+                    )}
+                  </View>
+                ))}
+                {room.boards.length === 0 && <Body muted>Esta sala ainda não tem quadros.</Body>}
+                {room.canManage && (
+                  <Action
+                    title={room.boards.length >= 10 ? "Limite de quadros atingido" : "Adicionar quadro"}
+                    secondary
+                    icon="add-outline"
+                    disabled={room.boards.length >= 10}
+                    onPress={() => setEditor({ kind: "board", roomId: room.id })}
+                  />
+                )}
+              </Panel>
+            ))}
+            <Body muted>Até 4 salas · 10 quadros por sala · 10 sessões por quadro.</Body>
+          </>
+        ) : (
+          <>
+            <CompactAction label="‹ Todas as salas" onPress={() => { setActive(null); setNotice(""); }} />
+            <Panel>
+              <Body muted>{activeRoom.name}</Body>
+              <Body muted>{`${activeBoard.sections.length} sessões · ${tasks.filter((task) => task.boardId === activeBoard.id).length} tarefas`}</Body>
+              {activeRoom.canManage && (
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                  <CompactAction label="Editar quadro" onPress={() => setEditor({ kind: "board", roomId: activeRoom.id, board: activeBoard })} />
+                  <CompactAction
+                    label={activeBoard.sections.length >= 10 ? "Limite de sessões atingido" : "Nova sessão"}
+                    testID="button-new-section"
+                    disabled={activeBoard.sections.length >= 10}
+                    onPress={() => setEditor({ kind: "section", boardId: activeBoard.id })}
+                  />
+                </View>
+              )}
+            </Panel>
+            <Status loading={taskQuery.isLoading} error={taskQuery.error} retry={() => { void taskQuery.refetch(); }} />
+            {activeBoard.sections.length === 0 ? (
+              <Panel>
+                <Body>Este quadro ainda não tem sessões.</Body>
+                {activeRoom.canManage && <Action title="Criar primeira sessão" icon="add-outline" onPress={() => setEditor({ kind: "section", boardId: activeBoard.id })} />}
+              </Panel>
+            ) : activeBoard.sections.map((section, index) => {
+              const sectionTasks = tasks.filter((task) => task.boardId === activeBoard.id && task.sectionId === section.id);
+              return (
+                <Panel key={section.id}>
+                  <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+                    <View style={{ flex: 1, gap: 3 }}>
+                      <Text style={{ color: c.foreground, fontFamily: "Manrope_700Bold", fontSize: 16 }}>{section.name}</Text>
+                      <Body muted>{`${taskLabels[section.status]} · ${sectionTasks.length} tarefas`}</Body>
+                    </View>
+                    {activeRoom.canManage && (
+                      <View style={{ gap: 6 }}>
+                        <CompactAction label="Editar" onPress={() => setEditor({ kind: "section", boardId: activeBoard.id, section })} />
+                        <View style={{ flexDirection: "row", gap: 6 }}>
+                          <CompactAction label="↑" testID={`button-section-up-${section.id}`} disabled={index === 0} onPress={() => reorderSection(index, -1)} />
+                          <CompactAction label="↓" testID={`button-section-down-${section.id}`} disabled={index === activeBoard.sections.length - 1} onPress={() => reorderSection(index, 1)} />
+                        </View>
+                      </View>
+                    )}
+                  </View>
+                  {sectionTasks.length === 0
+                    ? <Body muted>Nenhuma tarefa nesta sessão.</Body>
+                    : sectionTasks.map((task) => (
+                      <Pressable
+                        key={task.id}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Editar ${task.title}`}
+                        testID={`button-task-${task.id}`}
+                        onPress={() => router.push({ pathname: "/task", params: { id: task.id } })}
+                        style={({ pressed }) => ({ padding: 13, borderWidth: 1, borderColor: c.border, borderRadius: c.radius, backgroundColor: c.background, gap: 7, opacity: pressed ? 0.75 : 1 })}
+                      >
+                        <Tag>{taskLabels[task.status]}</Tag>
+                        <Text style={{ color: c.foreground, fontFamily: "Manrope_600SemiBold", fontSize: 15 }}>{task.title}</Text>
+                        {!!task.description && <Body muted>{task.description}</Body>}
+                        <Body muted>{`${task.assignees.length ? task.assignees.map((person) => person.name).join(", ") : task.assignee}${task.participantName ? ` · ${task.participantName}` : ""}`}</Body>
+                        {task.dueDate && <Body muted>{`Prazo: ${dateLabel(task.dueDate)}`}</Body>}
+                        {activeBoard.sections.length > 1 && (
+                          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 7, paddingTop: 3 }}>
+                            {activeBoard.sections.filter((destination) => destination.id !== task.sectionId).map((destination) => (
+                              <CompactAction
+                                key={destination.id}
+                                label={`Mover · ${destination.name}`}
+                                disabled={updateTask.isPending}
+                                onPress={() => moveTask(task, destination)}
+                              />
+                            ))}
+                          </ScrollView>
+                        )}
+                      </Pressable>
+                    ))}
+                  <Action
+                    title="Adicionar tarefa"
+                    secondary
+                    icon="add-outline"
+                    onPress={() => router.push({
+                      pathname: "/task",
+                      params: { boardId: activeBoard.id, sectionId: section.id, initialStatus: section.status },
+                    })}
+                  />
+                </Panel>
+              );
+            })}
+          </>
+        )
+      )}
+    </Page>
+  );
 }
