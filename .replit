@@ -26,3 +26,6 @@ defaultBucketID = "replit-objstore-c8f48fa0-585e-4932-beea-576fe3254b18"
 
 [userenv.shared]
 LUME_INITIAL_ADMIN_EMAIL = "graonosso.cafe@gmail.com"
+
+[nix]
+channel = "stable-25_05"
