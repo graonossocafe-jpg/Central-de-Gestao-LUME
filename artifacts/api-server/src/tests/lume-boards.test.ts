@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
+import express, { type ErrorRequestHandler } from "express";
 import { and, eq } from "drizzle-orm";
 import {
   db,
@@ -30,6 +31,7 @@ import { listTasksFor, mustTask } from "../lib/lume-data";
 import type { lumeBoardRooms as BoardRoomsTable } from "@workspace/db";
 import { ensureWorkspace } from "../lib/lume-seed";
 import app from "../app";
+import boardsRouter from "../routes/lume-boards";
 
 type Room = typeof BoardRoomsTable.$inferSelect;
 
@@ -79,11 +81,39 @@ test("resource guests see only the room or boards explicitly assigned to them", 
 });
 
 let server: ReturnType<typeof app.listen>;
+let authenticatedFixtureServer: ReturnType<ReturnType<typeof express>["listen"]>;
 let baseUrl = "";
 let demoCookie: string | undefined;
 let demoScope: string | undefined;
+const authenticatedScope = `test:authenticated-board-access:${randomUUID()}`;
+const authenticatedUsers = {
+  owner: `fixture-owner-${randomUUID()}`,
+  participant: `fixture-participant-${randomUUID()}`,
+  mentor: `fixture-mentor-${randomUUID()}`,
+  professional: `fixture-professional-${randomUUID()}`,
+  operational: `fixture-operational-${randomUUID()}`,
+  admin: `fixture-admin-${randomUUID()}`,
+};
+const authenticatedRoomIds = {
+  private: randomUUID(),
+  team: randomUUID(),
+};
+const authenticatedBoardIds = {
+  private: randomUUID(),
+  team: randomUUID(),
+};
 
 before(async () => {
+  await ensureWorkspace(authenticatedScope, false);
+  await db.insert(lumeBoardRooms).values([
+    { id: authenticatedRoomIds.private, scope: authenticatedScope, ownerId: authenticatedUsers.owner, name: "Private fixture", visibility: "private", position: 1 },
+    { id: authenticatedRoomIds.team, scope: authenticatedScope, ownerId: "fixture-team-owner", name: "Team fixture", visibility: "team", position: 2 },
+  ]);
+  await db.insert(lumeBoards).values([
+    { id: authenticatedBoardIds.private, scope: authenticatedScope, roomId: authenticatedRoomIds.private, name: "Private board" },
+    { id: authenticatedBoardIds.team, scope: authenticatedScope, roomId: authenticatedRoomIds.team, name: "Team board" },
+  ]);
+
   server = app.listen(0, "127.0.0.1");
   await new Promise<void>((resolve, reject) => {
     server.once("listening", resolve);
@@ -91,6 +121,49 @@ before(async () => {
   });
   const address = server.address() as AddressInfo;
   baseUrl = `http://127.0.0.1:${address.port}/api`;
+
+  // Isolated authenticated-route fixture: the production app still gets its
+  // identity only from Clerk. This harness injects fixed synthetic accounts
+  // directly into the real board router and is never mounted by the app.
+  const fixtureApp = express();
+  fixtureApp.use(express.json());
+  fixtureApp.use((req, res, next) => {
+    const fixtureKey = req.get("x-fixture-user") as keyof typeof authenticatedUsers | undefined;
+    const userId = fixtureKey ? authenticatedUsers[fixtureKey] : undefined;
+    if (!fixtureKey || !userId) {
+      res.status(401).json({ error: "Unknown test identity." });
+      return;
+    }
+    const role = fixtureKey === "mentor" ? "mentor"
+      : fixtureKey === "professional" ? "professional"
+      : fixtureKey === "operational" ? "operational"
+      : fixtureKey === "admin" ? "admin"
+      : "participant";
+    res.locals.lume = {
+      scope: authenticatedScope,
+      userId,
+      name: `Synthetic ${fixtureKey}`,
+      role,
+      demo: false,
+      participantId: null,
+      assignedIds: [],
+      boardRoomIds: [],
+      boardIds: [],
+      boardGuest: false,
+    } satisfies Context;
+    next();
+  }, boardsRouter);
+  const fixtureErrors: ErrorRequestHandler = (error, _req, res, _next) => {
+    res.status(error instanceof HttpError ? error.status : 500).json({
+      error: error instanceof Error ? error.message : "Unexpected test fixture error.",
+    });
+  };
+  fixtureApp.use(fixtureErrors);
+  authenticatedFixtureServer = fixtureApp.listen(0, "127.0.0.1");
+  await new Promise<void>((resolve, reject) => {
+    authenticatedFixtureServer.once("listening", resolve);
+    authenticatedFixtureServer.once("error", reject);
+  });
 });
 
 after(async () => {
@@ -112,8 +185,21 @@ after(async () => {
       });
     }
   } finally {
-    if (server) await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
-    await pool.end();
+    try {
+      await db.transaction(async (tx) => {
+        await tx.delete(lumeBoardSections).where(eq(lumeBoardSections.scope, authenticatedScope));
+        await tx.delete(lumeBoards).where(eq(lumeBoards.scope, authenticatedScope));
+        await tx.delete(lumeBoardRooms).where(eq(lumeBoardRooms.scope, authenticatedScope));
+        await tx.delete(lumeProducts).where(eq(lumeProducts.scope, authenticatedScope));
+        await tx.delete(lumeSettings).where(eq(lumeSettings.scope, authenticatedScope));
+      });
+    } finally {
+      if (authenticatedFixtureServer) {
+        await new Promise<void>((resolve, reject) => authenticatedFixtureServer.close((error) => error ? reject(error) : resolve()));
+      }
+      if (server) await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+      await pool.end();
+    }
   }
 });
 
@@ -146,6 +232,27 @@ function expectStatus(result: { status: number; data: any }, expected: number, l
   return result.data;
 }
 
+async function authenticatedApi(
+  who: keyof typeof authenticatedUsers,
+  path: string,
+  method = "GET",
+  body?: unknown,
+) {
+  const response = await fetch(`http://127.0.0.1:${(authenticatedFixtureServer.address() as AddressInfo).port}${path}`, {
+    method,
+    headers: {
+      "x-fixture-user": who,
+      ...(body !== undefined ? { "content-type": "application/json" } : {}),
+    },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  });
+  const text = await response.text();
+  let data: any;
+  try { data = text ? JSON.parse(text) : null; }
+  catch { data = text; }
+  return { status: response.status, data };
+}
+
 test("board access policies restrict private and team rooms by role", () => {
   const privateRoom = makeRoom({ ownerId: "private-owner" });
   const teamRoom = makeRoom({ id: "room-team", ownerId: "team-owner", visibility: "team" });
@@ -172,6 +279,84 @@ test("board access policies restrict private and team rooms by role", () => {
     () => requireRole(testContext("participant"), "admin", "operational"),
     (error: unknown) => error instanceof HttpError && error.status === 403,
   );
+});
+
+test("authenticated board routes keep private rooms account-scoped and apply team and Geral rules", async () => {
+  const ownerRooms = expectStatus(await authenticatedApi("owner", "/board-rooms"), 200, "private owner lists rooms");
+  const ownerPrivate = ownerRooms.rooms.find((room: any) => room.id === authenticatedRoomIds.private);
+  assert.ok(ownerPrivate, "the private-room owner should see their room");
+  assert.equal(ownerPrivate.canManage, true);
+
+  const renamed = expectStatus(await authenticatedApi("owner", `/board-rooms/${authenticatedRoomIds.private}`, "PATCH", {
+    name: "Owner managed private room",
+    version: ownerPrivate.version,
+  }), 200, "private owner renames room");
+  assert.equal(renamed.name, "Owner managed private room");
+  const newBoard = expectStatus(await authenticatedApi("owner", `/board-rooms/${authenticatedRoomIds.private}/boards`, "POST", {
+    name: "Owner-created board",
+    fireColor: "#C8713C",
+  }), 201, "private owner creates board");
+  assert.equal(newBoard.roomId, authenticatedRoomIds.private);
+
+  for (const who of ["participant", "mentor", "professional"] as const) {
+    const listing = expectStatus(await authenticatedApi(who, "/board-rooms"), 200, `${who} lists rooms`);
+    assert.equal(listing.rooms.some((room: any) => room.id === authenticatedRoomIds.private), false, `${who} must not see the private room`);
+
+    const renameAttempt = await authenticatedApi(who, `/board-rooms/${authenticatedRoomIds.private}`, "PATCH", {
+      name: `${who} unauthorized rename`,
+      version: renamed.version,
+    });
+    assert.equal(renameAttempt.status, 404, `${who} should not be able to manage the private room`);
+    const boardAttempt = await authenticatedApi(who, `/board-rooms/${authenticatedRoomIds.private}/boards`, "POST", {
+      name: `${who} unauthorized board`,
+      fireColor: "#C8713C",
+    });
+    assert.equal(boardAttempt.status, 404, `${who} should not be able to add boards to the private room`);
+    const boardEditAttempt = await authenticatedApi(who, `/boards/${authenticatedBoardIds.private}`, "PATCH", {
+      name: `${who} unauthorized board edit`,
+      version: 1,
+    });
+    assert.equal(boardEditAttempt.status, 404, `${who} should not be able to edit a board in the private room`);
+  }
+
+  for (const who of ["owner", "participant", "mentor", "professional", "operational", "admin"] as const) {
+    const listing = expectStatus(await authenticatedApi(who, "/board-rooms"), 200, `${who} sees Geral`);
+    const geral = listing.rooms.find((room: any) => room.isDefault);
+    assert.ok(geral, `Geral should be visible to ${who}`);
+    assert.equal(geral.name, "Geral");
+    assert.equal(geral.canManage, who === "operational" || who === "admin", `Geral management should follow admin and operational roles for ${who}`);
+    assert.equal(
+      listing.rooms.some((room: any) => room.id === authenticatedRoomIds.team),
+      who === "operational" || who === "admin",
+      `team-room visibility should follow admin and operational roles for ${who}`,
+    );
+  }
+
+  for (const who of ["participant", "mentor", "professional"] as const) {
+    const teamEditAttempt = await authenticatedApi(who, `/board-rooms/${authenticatedRoomIds.team}`, "PATCH", {
+      name: `${who} unauthorized team rename`,
+      version: 1,
+    });
+    assert.equal(teamEditAttempt.status, 404, `${who} should not be able to manage the team room`);
+  }
+
+  const operationalRooms = expectStatus(await authenticatedApi("operational", "/board-rooms"), 200, "operational lists team room");
+  const teamRoom = operationalRooms.rooms.find((room: any) => room.id === authenticatedRoomIds.team);
+  assert.ok(teamRoom);
+  assert.equal(teamRoom.canManage, true);
+  expectStatus(await authenticatedApi("operational", `/board-rooms/${authenticatedRoomIds.team}`, "PATCH", {
+    name: "Operational managed team room",
+    version: teamRoom.version,
+  }), 200, "operational manages team room");
+  expectStatus(await authenticatedApi("admin", `/board-rooms/${authenticatedRoomIds.team}`, "PATCH", {
+    name: "Admin managed team room",
+    version: 2,
+  }), 200, "admin manages team room");
+
+  const [privateRoomAfterAttempts] = await db.select().from(lumeBoardRooms).where(eq(lumeBoardRooms.id, authenticatedRoomIds.private));
+  const privateBoardsAfterAttempts = await db.select().from(lumeBoards).where(eq(lumeBoards.roomId, authenticatedRoomIds.private));
+  assert.equal(privateRoomAfterAttempts?.name, "Owner managed private room", "unauthorized updates must leave the room unchanged");
+  assert.equal(privateBoardsAfterAttempts.length, 2, "unauthorized board creation must leave the private room unchanged");
 });
 
 test("workspace migration creates Geral > Quadro atual and backfills existing tasks", async () => {
