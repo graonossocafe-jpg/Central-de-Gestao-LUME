@@ -10,7 +10,6 @@ import {
 import * as V from "@workspace/api-zod";
 import { context, HttpError, requireRole, type Context } from "../lib/lume-context";
 import { id, type Tx } from "../lib/lume-data";
-import { BOARD_STATUSES } from "../lib/lume-board-data";
 import { canManageRoom, canViewBoard, canViewRoom } from "../lib/lume-board-access";
 
 const router = Router();
@@ -211,9 +210,6 @@ router.post("/board-rooms/:roomId/boards", async (req, res) => {
       id: newId, scope: c.scope, roomId, name: data.name.trim(), fireColor: data.fireColor.toUpperCase(),
       position: data.position ?? total,
     });
-    await tx.insert(sections).values(BOARD_STATUSES.map((item, position) => ({
-      id: id(), scope: c.scope, boardId: newId, name: item.name, status: item.key, position, isDefault: true,
-    })));
     return newId;
   });
   res.status(201).json(V.CreateBoardResponse.parse(await boardDto(db, c.scope, boardId)));

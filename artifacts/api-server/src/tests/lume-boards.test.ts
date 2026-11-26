@@ -265,6 +265,7 @@ test("board API preserves task placement and enforces room, board, and section c
     name: "Capacity board",
     fireColor: "#C8713C",
   }), 201, "create first board");
+  assert.equal(board.sections.length, 0, "new boards start without sessions");
   const customSection = expectStatus(await api(`/lume/boards/${board.id}/sections`, "POST", {
     name: "Review",
     status: "progress",
@@ -278,11 +279,11 @@ test("board API preserves task placement and enforces room, board, and section c
   }), 201, "create task in custom section");
   assert.equal(customTask.sectionId, customSection.id);
 
-  for (let index = 0; index < 4; index++) {
+  for (let index = 0; index < 9; index++) {
     expectStatus(await api(`/lume/boards/${board.id}/sections`, "POST", {
       name: `Extra section ${index + 1}`,
       status: "later",
-    }), 201, `create session ${index + 7}`);
+    }), 201, `create session ${index + 2}`);
   }
   assert.equal((await api(`/lume/boards/${board.id}/sections`, "POST", { name: "Session over cap", status: "later" })).status, 409);
 
@@ -302,6 +303,7 @@ test("board API preserves task placement and enforces room, board, and section c
   assert.ok(savedRoom);
   assert.equal(savedRoom.boards.length, 10);
   assert.equal(savedRoom.boards[0].sections.length, 10);
+  assert.ok(savedRoom.boards.slice(1).every((item: any) => item.sections.length === 0), "all newly created boards start without sessions");
   assert.equal(finalRooms.roomCount, 4);
   assert.equal(savedRoom.visibility, "private");
 });

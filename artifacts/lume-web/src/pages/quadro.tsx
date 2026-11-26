@@ -159,10 +159,19 @@ function StructureDialog({ editor, rooms, canCreateTeamRoom, onClose }: { editor
       <DialogContent className="max-h-[90dvh] overflow-y-auto border-border bg-popover sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="font-display text-2xl font-normal">{title}</DialogTitle>
-          <DialogDescription>Os limites são aplicados pela central: 4 salas, 10 quadros por sala e 10 sessões por quadro.</DialogDescription>
+          <DialogDescription>
+            {editor.kind === 'section' && !editor.section
+              ? 'Digite o nome e pressione Enter para criar. A sessão começa em Depois; a etapa pode ser ajustada nas opções.'
+              : 'Os limites são aplicados pela central: 4 salas, 10 quadros por sala e 10 sessões por quadro.'}
+          </DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
-          <label className="block space-y-1.5 text-sm"><span>Nome</span><Input data-testid="input-structure-name" value={name} onChange={(event) => setName(event.target.value)} maxLength={80} autoFocus /></label>
+          <label className="block space-y-1.5 text-sm"><span>Nome</span><Input data-testid="input-structure-name" value={name} onChange={(event) => setName(event.target.value)} onKeyDown={(event) => {
+            if (event.key === 'Enter' && editor.kind === 'section' && !editor.section) {
+              event.preventDefault();
+              submit();
+            }
+          }} maxLength={80} autoFocus /></label>
           {editor.kind === 'room' && !editor.room?.isDefault && (
             <label className="block space-y-1.5 text-sm"><span>Visibilidade da sala</span>
               <select data-testid="select-room-visibility" className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm" value={visibility} onChange={(event) => setVisibility(event.target.value as BoardRoomInputVisibility)}>
@@ -182,16 +191,21 @@ function StructureDialog({ editor, rooms, canCreateTeamRoom, onClose }: { editor
             </>
           )}
           {editor.kind === 'section' && !editor.section && (
-            <label className="block space-y-1.5 text-sm"><span>Etapa usada pelo Pulse</span>
-              <select data-testid="select-section-status" className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm" value={status} onChange={(event) => setStatus(event.target.value as BoardSectionInputStatus)}>
-                {TASK_ORDER.map((key) => <option key={key} value={key}>{TASK_STATUS[key]}</option>)}
-              </select>
-            </label>
+            <details className="rounded-xl border border-border bg-background/50 px-3 py-2.5">
+              <summary data-testid="toggle-session-options" className="cursor-pointer text-sm text-muted-foreground">Opções da sessão · etapa do Pulse</summary>
+              <label className="mt-3 block space-y-1.5 text-sm"><span>Etapa padrão das tarefas</span>
+                <select data-testid="select-section-status" className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm" value={status} onChange={(event) => setStatus(event.target.value as BoardSectionInputStatus)}>
+                  {TASK_ORDER.map((key) => <option key={key} value={key}>{TASK_STATUS[key]}</option>)}
+                </select>
+              </label>
+            </details>
           )}
         </div>
         <DialogFooter className="gap-2">
           <Button variant="ghost" onClick={onClose}>Cancelar</Button>
-          <Button data-testid="button-save-structure" disabled={pending || !name.trim() || (editor.kind === 'board' && !roomId)} onClick={submit}>{pending ? 'Salvando…' : 'Salvar'}</Button>
+          <Button data-testid="button-save-structure" disabled={pending || !name.trim() || (editor.kind === 'board' && !roomId)} onClick={submit}>
+            {pending ? 'Salvando…' : editor.kind === 'section' && !editor.section ? 'Criar sessão' : 'Salvar'}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -408,7 +422,7 @@ export default function Quadro() {
             <p className="mt-3 text-xs text-muted-foreground">{activeBoard.sections.length} sessões · {boardTasks.length} compromissos · arraste cartões entre sessões; segure o botão esquerdo em um espaço livre para navegar.</p>
           </div>
           {tasksLoading ? <ListSkeleton rows={5} /> : activeBoard.sections.length === 0 ? (
-            <EmptyState title="Este quadro ainda não tem sessões" action={canManageRoom(activeRoom) ? <Button onClick={() => setEditor({ kind: 'section', boardId: activeBoard.id })}><Plus className="mr-1.5 h-4 w-4" />Criar sessão</Button> : undefined}>Crie uma sessão para organizar os próximos passos.</EmptyState>
+            <EmptyState title="Este quadro ainda não tem sessões" action={canManageRoom(activeRoom) ? <Button data-testid="button-create-first-session" onClick={() => setEditor({ kind: 'section', boardId: activeBoard.id })}><Plus className="mr-1.5 h-4 w-4" />Nova sessão</Button> : undefined}>Crie a primeira sessão para organizar os próximos passos.</EmptyState>
           ) : (
             <div
               ref={boardStripRef}
