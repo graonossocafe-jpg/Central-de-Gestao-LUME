@@ -19,6 +19,12 @@ Somente o proprietário e Gean devem gerar códigos de convite.
 
 **Why:** o usuário escolheu restringir a criação de convites aos dois administradores.
 
+O usuário escolheu que qualquer conta possa resgatar um código, sem vínculo obrigatório ao e-mail. Ainda falta confirmar se isso também vale para um código que concede ADM global.
+
+**Why:** o usuário escolheu “Qualquer conta” para o resgate de códigos, mas o alcance sobre convites de administrador tem consequência de segurança diferente.
+
+**How to apply:** manter o papel e os recursos do convite definidos por quem o criou; não permitir que resgatar o código aumente o acesso além do que foi concedido.
+
 O proprietário permanece sendo o usuário atual; Gean não pode removê-lo nem transferir a propriedade.
 
 **Why:** o usuário escolheu manter a propriedade principal somente na própria conta, mesmo dando a Gean ADM global.
