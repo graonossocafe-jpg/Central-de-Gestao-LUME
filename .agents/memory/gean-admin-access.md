@@ -11,4 +11,8 @@ Os demais convidados devem receber papel padrão de membro, não administrador t
 
 **Why:** o usuário escolheu “Membro padrão” como acesso inicial do restante da equipe.
 
-**How to apply:** manter a identidade e o login de Gean separados da conta do proprietário; não reduzir o acesso de Gean a administrador de quadro. Membros não recebem privilégios globais automaticamente. Ainda falta definir se o membro padrão verá todos os quadros ou só os atribuídos.
+Membros padrão recebem acesso somente aos quadros e salas escolhidos em cada convite.
+
+**Why:** o usuário escolheu limitar cada membro aos recursos selecionados por convite, em vez de dar acesso a todos os quadros.
+
+**How to apply:** manter a identidade e o login de Gean separados da conta do proprietário; não reduzir o acesso de Gean a administrador de quadro. Membros não recebem privilégios globais nem acesso automático a quadros novos.
