@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { router } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@clerk/expo";
+import { Ionicons } from "@expo/vector-icons";
 import {
   getListBoardRoomsQueryKey,
   getListTasksQueryKey,
@@ -291,15 +293,28 @@ export default function Board() {
   const [savedSelection, setSavedSelection] = useState<BoardSelection | null>(null);
   const [selectionLoadedFor, setSelectionLoadedFor] = useState<string | null>(null);
   const [selectionReadyFor, setSelectionReadyFor] = useState<string | null>(null);
+  const [taskSearch, setTaskSearch] = useState("");
   const [editor, setEditor] = useState<Editor>(null);
   const [notice, setNotice] = useState("");
   const rooms = workspace.data?.rooms ?? [];
   const tasks = taskQuery.data ?? [];
+  const searchTerm = taskSearch.trim().toLocaleLowerCase("pt-BR");
   const selectionReady = !isSignedIn || (!!userId && selectionReadyFor === userId);
   const activeRoom = active ? rooms.find((room) => room.id === active.roomId) : undefined;
   const activeBoard = activeRoom?.boards.find((board) => board.id === active?.boardId);
   const isManager = viewer.data?.role === "admin" || viewer.data?.role === "operational";
   const defaultBoard = useMemo(() => rooms.flatMap((room) => room.boards).find((board) => board.isDefault), [rooms]);
+  const accessibleBoardLocations = useMemo(() => new Map(
+    rooms.flatMap((room) => room.boards.map((board) => [board.id, { room, board }] as const)),
+  ), [rooms]);
+  const matchingTasks = useMemo(() => {
+    if (!searchTerm) return [];
+    return tasks.flatMap((task) => {
+      const location = task.boardId ? accessibleBoardLocations.get(task.boardId) : undefined;
+      if (!location || !`${task.title} ${task.description}`.toLocaleLowerCase("pt-BR").includes(searchTerm)) return [];
+      return [{ task, ...location }];
+    });
+  }, [tasks, accessibleBoardLocations, searchTerm]);
 
   useEffect(() => {
     let cancelled = false;
@@ -439,7 +454,7 @@ export default function Board() {
   return (
     <Page
       eyebrow="Intenção em ação"
-      title={activeBoard ? activeBoard.name : "Quadros"}
+      title={searchTerm ? "Buscar tarefas" : activeBoard ? activeBoard.name : "Quadros"}
       refreshing={workspace.isRefetching || taskQuery.isRefetching}
       onRefresh={() => { void Promise.all([workspace.refetch(), taskQuery.refetch()]); }}
     >
@@ -453,8 +468,67 @@ export default function Board() {
         />
       )}
       {!!notice && <Panel><Body>{notice}</Body></Panel>}
-      <Status loading={workspace.isLoading || viewer.isLoading} error={workspace.error ?? viewer.error} retry={() => { void Promise.all([workspace.refetch(), viewer.refetch()]); }} />
-      {!workspace.isLoading && !workspace.error && selectionReady && (
+      <KeyboardAvoidingView behavior="padding" style={{ width: "100%", gap: 12 }}>
+        <View style={{ minHeight: 50, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 13, borderWidth: 1, borderColor: c.input, borderRadius: c.radius, backgroundColor: c.card }}>
+          <Ionicons name="search-outline" size={18} color={c.mutedForeground} />
+          <TextInput
+            accessibilityLabel="Buscar tarefas em todos os quadros"
+            testID="input-search-tasks-all-boards"
+            value={taskSearch}
+            onChangeText={setTaskSearch}
+            placeholder="Buscar em todos os quadros"
+            placeholderTextColor={c.mutedForeground}
+            autoCorrect={false}
+            returnKeyType="search"
+            style={{ flex: 1, minHeight: 48, color: c.foreground, fontFamily: "Manrope_400Regular", fontSize: 14 }}
+          />
+          {!!taskSearch && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Limpar busca"
+              testID="button-clear-task-search"
+              onPress={() => setTaskSearch("")}
+              hitSlop={8}
+            >
+              <Ionicons name="close-circle" size={19} color={c.mutedForeground} />
+            </Pressable>
+          )}
+        </View>
+        {!!searchTerm && (
+          <>
+            <Body muted>Resultados dos quadros e tarefas que sua conta pode acessar.</Body>
+            <Status
+              loading={workspace.isLoading || taskQuery.isLoading}
+              error={workspace.error ?? taskQuery.error}
+              retry={() => { void Promise.all([workspace.refetch(), taskQuery.refetch()]); }}
+            />
+            {!workspace.isLoading && !workspace.error && !taskQuery.isLoading && !taskQuery.error && (
+              matchingTasks.length === 0 ? (
+                <Panel><Body>Nenhuma tarefa encontrada.</Body><Body muted>Tente outro título ou detalhe da tarefa.</Body></Panel>
+              ) : matchingTasks.map(({ task, room, board }) => (
+                <Pressable
+                  key={task.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Abrir ${task.title} · ${room.name} · ${board.name}`}
+                  testID={`button-search-task-${task.id}`}
+                  onPress={() => router.push({ pathname: "/task", params: { id: task.id } })}
+                  style={({ pressed }) => ({ padding: 15, borderWidth: 1, borderColor: c.border, borderRadius: c.radius, backgroundColor: c.card, gap: 7, opacity: pressed ? 0.75 : 1 })}
+                >
+                  <Body muted>{`${room.name} · ${board.name}`}</Body>
+                  <Text style={{ color: c.foreground, fontFamily: "Manrope_600SemiBold", fontSize: 15 }}>{task.title}</Text>
+                  {!!task.description && <Body muted>{task.description}</Body>}
+                  <Tag>{taskLabels[task.status]}</Tag>
+                  {task.dueDate && <Body muted>{`Prazo: ${dateLabel(task.dueDate)}`}</Body>}
+                </Pressable>
+              ))
+            )}
+          </>
+        )}
+      </KeyboardAvoidingView>
+      {!searchTerm && (
+        <>
+          <Status loading={workspace.isLoading || viewer.isLoading} error={workspace.error ?? viewer.error} retry={() => { void Promise.all([workspace.refetch(), viewer.refetch()]); }} />
+          {!workspace.isLoading && !workspace.error && selectionReady && (
         !activeBoard || !activeRoom ? (
           <>
             <Body muted>Escolha uma sala e abra um quadro para ver as sessões e os próximos passos.</Body>
@@ -617,6 +691,8 @@ export default function Board() {
             })}
           </>
         )
+          )}
+        </>
       )}
     </Page>
   );
