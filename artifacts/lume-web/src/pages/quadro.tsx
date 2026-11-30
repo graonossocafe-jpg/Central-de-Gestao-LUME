@@ -248,7 +248,7 @@ export default function Quadro() {
   const [editing, setEditing] = useState<Task | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const dragEndedAt = useRef(0);
-  const boardStripRef = useRef<HTMLDivElement>(null);
+  const boardCanvasRef = useRef<HTMLDivElement>(null);
   const boardPan = useRef<{ pointerId: number; startX: number; startScrollLeft: number } | null>(null);
   const [isBoardPanning, setIsBoardPanning] = useState(false);
   const [creating, setCreating] = useState<{ boardId?: string; section?: BoardSection } | null>(null);
@@ -290,6 +290,11 @@ export default function Quadro() {
       onError: feedback.fail,
     });
   }, [acceptInvitation, feedback, queryClient]);
+  useEffect(() => {
+    if (!activeBoard) return;
+    boardPan.current = null;
+    if (boardCanvasRef.current) boardCanvasRef.current.scrollLeft = 0;
+  }, [activeBoard?.id]);
   const editorKey = !editor ? 'closed' : editor.kind === 'room'
     ? `room-${editor.room?.id ?? 'new'}`
     : editor.kind === 'board'
@@ -405,7 +410,39 @@ export default function Quadro() {
           <p className="mt-5 flex items-center gap-2 text-xs text-muted-foreground"><Flame className="h-3.5 w-3.5 text-amber" />Até 4 salas · 10 quadros por sala · 10 sessões por quadro</p>
         </>
       ) : (
-        <>
+        <div
+          ref={boardCanvasRef}
+          data-testid="board-canvas"
+          role="region"
+          aria-label="Quadro deslizante. Arraste uma área vazia para navegar."
+          tabIndex={0}
+          onPointerDown={(event) => {
+            if (event.pointerType !== 'mouse' || event.button !== 0) return;
+            if ((event.target as HTMLElement).closest('article[draggable],button,a,input,textarea,select,[role="button"]')) return;
+            event.preventDefault();
+            boardPan.current = { pointerId: event.pointerId, startX: event.clientX, startScrollLeft: event.currentTarget.scrollLeft };
+            setIsBoardPanning(true);
+            event.currentTarget.setPointerCapture(event.pointerId);
+          }}
+          onPointerMove={(event) => {
+            const pan = boardPan.current;
+            if (!pan || pan.pointerId !== event.pointerId) return;
+            event.preventDefault();
+            event.currentTarget.scrollLeft = pan.startScrollLeft - (event.clientX - pan.startX);
+          }}
+          onPointerUp={(event) => {
+            if (boardPan.current?.pointerId !== event.pointerId) return;
+            boardPan.current = null;
+            setIsBoardPanning(false);
+          }}
+          onPointerCancel={() => { boardPan.current = null; setIsBoardPanning(false); }}
+          onLostPointerCapture={() => { boardPan.current = null; setIsBoardPanning(false); }}
+          className={cn(
+            '-mx-4 w-auto overflow-x-auto overflow-y-hidden overscroll-x-contain px-4 touch-pan-x scrollbar-none md:-mx-8 md:px-8',
+            isBoardPanning ? 'cursor-grabbing select-none' : 'cursor-grab',
+          )}
+        >
+          <div className="w-max min-w-full">
           <div className="mb-6">
             <button data-testid="button-back-to-boards" onClick={() => { setActive(null); setSearch(''); }} className="mb-5 inline-flex items-center gap-2 text-xs text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" />Todos os quadros</button>
             <div className="flex flex-wrap items-end justify-between gap-4">
@@ -419,47 +456,18 @@ export default function Quadro() {
                 {canManageRoom(activeRoom) && <Button size="sm" variant="outline" onClick={() => setEditor({ kind: 'board', roomId: activeRoom.id, board: activeBoard })}><Settings2 className="mr-1.5 h-4 w-4" />Personalizar</Button>}
               </div>
             </div>
-            <p className="mt-3 text-xs text-muted-foreground">{activeBoard.sections.length} sessões · {boardTasks.length} compromissos · arraste cartões entre sessões; segure o botão esquerdo em um espaço livre para navegar.</p>
+            <p className="mt-3 text-xs text-muted-foreground">{activeBoard.sections.length} sessões · {boardTasks.length} compromissos · arraste uma área vazia para navegar ou um cartão para movê-lo entre sessões.</p>
           </div>
           {tasksLoading ? <ListSkeleton rows={5} /> : activeBoard.sections.length === 0 ? (
             <EmptyState title="Este quadro ainda não tem sessões" action={canManageRoom(activeRoom) ? <Button data-testid="button-create-first-session" onClick={() => setEditor({ kind: 'section', boardId: activeBoard.id })}><Plus className="mr-1.5 h-4 w-4" />Nova sessão</Button> : undefined}>Crie a primeira sessão para organizar os próximos passos.</EmptyState>
           ) : (
-            <div
-              ref={boardStripRef}
-              data-testid="board-session-strip"
-              aria-label="Sessões do quadro. Segure o botão esquerdo em um espaço livre e arraste para navegar."
-              onPointerDown={(event) => {
-                if (event.pointerType !== 'mouse' || event.button !== 0) return;
-                if ((event.target as HTMLElement).closest('article[draggable],button,a,input,textarea,select,[role="button"]')) return;
-                event.preventDefault();
-                boardPan.current = { pointerId: event.pointerId, startX: event.clientX, startScrollLeft: event.currentTarget.scrollLeft };
-                setIsBoardPanning(true);
-                event.currentTarget.setPointerCapture(event.pointerId);
-              }}
-              onPointerMove={(event) => {
-                const pan = boardPan.current;
-                if (!pan || pan.pointerId !== event.pointerId) return;
-                event.preventDefault();
-                event.currentTarget.scrollLeft = pan.startScrollLeft - (event.clientX - pan.startX);
-              }}
-              onPointerUp={(event) => {
-                if (boardPan.current?.pointerId !== event.pointerId) return;
-                boardPan.current = null;
-                setIsBoardPanning(false);
-              }}
-              onPointerCancel={() => { boardPan.current = null; setIsBoardPanning(false); }}
-              onLostPointerCapture={() => { boardPan.current = null; setIsBoardPanning(false); }}
-              className={cn(
-                '-mx-4 flex snap-x items-start gap-3 overflow-x-auto px-4 pb-4 touch-pan-x scrollbar-none md:mx-0 md:px-0',
-                isBoardPanning ? 'cursor-grabbing select-none snap-none' : 'cursor-grab',
-              )}
-            >
+            <div data-testid="board-session-strip" className="flex w-max min-w-full items-start gap-3 pb-4">
               {activeBoard.sections.map((section, index) => {
                 const columnTasks = boardTasks.filter((task) => task.sectionId === section.id);
                 return (
                   <section key={section.id} data-testid={`column-${section.id}`} onDragOver={(event) => { event.preventDefault(); setOver(section.id); }} onDragLeave={() => setOver(null)}
                     onDrop={() => { const task = boardTasks.find((item) => item.id === dragId); if (task) moveTaskToSection(task, section); setDragId(null); setOver(null); }}
-                    className={cn('w-[82vw] max-w-[340px] shrink-0 snap-start rounded-2xl border border-border bg-card/40 p-2.5 transition-colors md:w-[300px]', over === section.id && 'border-[hsl(var(--amber)/.5)] bg-[hsl(var(--amber)/.04)]')}>
+                     className={cn('w-[82vw] max-w-[340px] shrink-0 rounded-2xl border border-border bg-card/40 p-2.5 transition-colors md:w-[300px]', over === section.id && 'border-[hsl(var(--amber)/.5)] bg-[hsl(var(--amber)/.04)]')}>
                     <header className="mb-2 flex items-center gap-2 px-1.5 pt-1">
                       <span className={cn('h-2 w-2 shrink-0 rounded-full', section.status === 'progress' ? 'bg-amber' : section.status === 'done' ? 'bg-[hsl(150_35%_68%)]' : section.status === 'not_done' ? 'bg-[hsl(var(--ember))]' : 'bg-muted-foreground/55')} />
                       <h2 className="min-w-0 flex-1 truncate text-xs font-semibold">{section.name}</h2>
@@ -505,7 +513,8 @@ export default function Quadro() {
               {canManageRoom(activeRoom) && activeBoard.sections.length < 10 && <button data-testid="button-add-section" onClick={() => setEditor({ kind: 'section', boardId: activeBoard.id })} className="flex min-h-36 w-[250px] shrink-0 items-center justify-center gap-2 rounded-2xl border border-dashed border-border text-sm text-muted-foreground transition hover:border-[hsl(var(--ember)/.45)] hover:text-foreground"><Plus className="h-4 w-4" />Nova sessão</button>}
             </div>
           )}
-        </>
+          </div>
+        </div>
       )}
       <StructureDialog key={editorKey} editor={editor} rooms={rooms} canCreateTeamRoom={canCreateTeamRoom} onClose={() => setEditor(null)} />
       <BoardCollaborationDialog resource={collaborating} open={!!collaborating} onOpenChange={(open) => !open && setCollaborating(null)} />
