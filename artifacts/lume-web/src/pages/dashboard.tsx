@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Link } from 'wouter';
 import { ArrowUpRight, CalendarClock, Plus, Sparkles } from 'lucide-react';
-import { useGetDashboard, useGetMe, useGetParticipant, useListActivity, useUpdateParticipant, getGetParticipantQueryKey, type ParticipantInputProductId } from '@workspace/api-client-react';
+import { useGetDashboard, useGetMe, useGetParticipant, useListActivity, useUpdateParticipant, useListWelcomeSubmissions, getGetParticipantQueryKey, getListWelcomeSubmissionsQueryKey, type ParticipantInputProductId } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState, ErrorState, Flame, Initials, PageHeader, Pill, ProductBadge, Section, Stat } from '@/components/lume-ui';
 import { TaskDialog } from '@/components/dialogs';
-import { useMode, isStaff, fAgo, fDateTime, fDate, isOverdue, PRIORITY, TASK_STATUS, MEETING_TYPE, PRODUCT_LABEL, useMutationFeedback } from '@/lib/lume';
+import { useMode, isAdmin, isStaff, fAgo, fDateTime, fDate, isOverdue, PRIORITY, TASK_STATUS, MEETING_TYPE, PRODUCT_LABEL, useMutationFeedback } from '@/lib/lume';
 import { cn } from '@/lib/utils';
 
 function greeting() { const h = new Date().getHours(); return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'; }
@@ -33,11 +33,17 @@ function StaffHome() {
   const { data: me } = useGetMe();
   const { data, isLoading, isError, refetch } = useGetDashboard();
   const { data: activity } = useListActivity();
+  const welcomeSubmissions = useListWelcomeSubmissions({
+    query: { enabled: isAdmin(me), queryKey: getListWelcomeSubmissionsQueryKey() },
+  });
   const [newTask, setNewTask] = useState(false);
   if (isLoading) return <DashSkeleton />;
   if (isError || !data) return <ErrorState onRetry={() => refetch()} />;
   const totalProducts = data.productCounts.reduce((a, p) => a + p.count, 0) || 1;
   const feed = (activity ?? data.activity).slice(0, 8);
+  const pendingWelcome = (welcomeSubmissions.data ?? []).filter((submission) =>
+    !submission.profile.completedAt || !submission.profile.participantId || !submission.profile.planReviewedAt,
+  );
 
   return (
     <div>
@@ -53,6 +59,26 @@ function StaffHome() {
         <Stat label="Tarefas abertas" value={data.openTasks} hint={<span className={data.overdueTasks ? 'text-[hsl(24_95%_66%)]' : ''}>{data.overdueTasks} com prazo vencido</span>} />
         <Stat label="Pedem contato" value={data.needsContact} hint="sem contato registrado" tone="ember" />
       </div>
+
+      {isAdmin(me) && (
+        <Section className="rise mt-5" title={`Boas-vindas · ${pendingWelcome.length} para revisar`}
+          aside={<Link href={`${base}/cadastros-boas-vindas`} data-testid="link-review-welcome" className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-amber">Abrir revisão <ArrowUpRight className="h-3.5 w-3.5" /></Link>}>
+          {welcomeSubmissions.isLoading ? <div className="text-sm text-muted-foreground">Carregando cadastros…</div>
+            : welcomeSubmissions.isError ? <ErrorState message="Não foi possível carregar os cadastros." onRetry={() => welcomeSubmissions.refetch()} />
+            : pendingWelcome.length === 0 ? <EmptyState title="Nenhum cadastro novo para revisar">Novas contas aparecem aqui assim que iniciam as boas-vindas.</EmptyState>
+            : <ul className="divide-y divide-border">
+              {pendingWelcome.slice(0, 4).map(({ profile, email, accountName }) => (
+                <li key={profile.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5" data-testid={`row-welcome-review-${profile.id}`}>
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-medium">{profile.preferredName || profile.name || accountName}</div>
+                    <div className="truncate text-xs text-muted-foreground">{email}</div>
+                  </div>
+                  <Pill tone={profile.completedAt ? 'amber' : 'muted'}>{!profile.completedAt ? 'em preenchimento' : !profile.participantId ? 'aguardando vínculo' : 'plano aguardando revisão'}</Pill>
+                </li>
+              ))}
+            </ul>}
+        </Section>
+      )}
 
       <div className="mt-5 grid gap-4 lg:grid-cols-3">
         <Section className="rise lg:col-span-2" title="Prioridades" aside={<Link href={`${base}/quadro`} className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-amber">Abrir quadro <ArrowUpRight className="h-3.5 w-3.5" /></Link>}>

@@ -1,9 +1,10 @@
-import { pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import { boolean, pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 
 export const lumeUsers = pgTable("lume_users", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
   email: text("email"),
+  welcomeEligible: boolean("welcome_eligible").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

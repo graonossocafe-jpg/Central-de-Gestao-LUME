@@ -240,6 +240,276 @@ export interface Viewer {
   workspaceRole: ViewerWorkspaceRole;
 }
 
+/**
+ * @nullable
+ */
+export type WelcomeProfileIdentityField = typeof WelcomeProfileIdentityField[keyof typeof WelcomeProfileIdentityField] | null;
+
+
+export const WelcomeProfileIdentityField = {
+  masculino: 'masculino',
+  feminino: 'feminino',
+  outro: 'outro',
+} as const;
+
+/**
+ * @nullable
+ */
+export type WelcomeProfileReportedProductId = typeof WelcomeProfileReportedProductId[keyof typeof WelcomeProfileReportedProductId] | null;
+
+
+export const WelcomeProfileReportedProductId = {
+  jornada: 'jornada',
+  circulo: 'circulo',
+  black: 'black',
+} as const;
+
+/**
+ * @nullable
+ */
+export type WelcomeProfileReviewedProductId = typeof WelcomeProfileReviewedProductId[keyof typeof WelcomeProfileReviewedProductId] | null;
+
+
+export const WelcomeProfileReviewedProductId = {
+  jornada: 'jornada',
+  circulo: 'circulo',
+  black: 'black',
+} as const;
+
+/**
+ * @nullable
+ */
+export type WelcomeProfileInvitedByType = typeof WelcomeProfileInvitedByType[keyof typeof WelcomeProfileInvitedByType] | null;
+
+
+export const WelcomeProfileInvitedByType = {
+  mentor: 'mentor',
+  unknown: 'unknown',
+  direct: 'direct',
+} as const;
+
+/**
+ * @nullable
+ */
+export type WelcomeProfileSource = typeof WelcomeProfileSource[keyof typeof WelcomeProfileSource] | null;
+
+
+export const WelcomeProfileSource = {
+  instagram: 'instagram',
+  youtube: 'youtube',
+  google: 'google',
+  referral: 'referral',
+  mentor_invitation: 'mentor_invitation',
+  whatsapp: 'whatsapp',
+  event: 'event',
+  vitor: 'vitor',
+  other: 'other',
+} as const;
+
+export interface WelcomeProfile {
+  id: string;
+  userId: string;
+  /** @nullable */
+  participantId: string | null;
+  name: string;
+  preferredName: string;
+  /** @nullable */
+  age: number | null;
+  profession: string;
+  /** @nullable */
+  identityField: WelcomeProfileIdentityField;
+  phone: string;
+  /** @nullable */
+  reportedProductId: WelcomeProfileReportedProductId;
+  planUnsure: boolean;
+  /** @nullable */
+  reviewedProductId: WelcomeProfileReviewedProductId;
+  /** @nullable */
+  planReviewedAt: string | null;
+  /** @nullable */
+  invitedByType: WelcomeProfileInvitedByType;
+  /** @nullable */
+  invitedByMentorId: string | null;
+  /** @nullable */
+  invitedByMentorName: string | null;
+  /** @nullable */
+  source: WelcomeProfileSource;
+  sourceDetails: string;
+  referrerName: string;
+  currentStep: number;
+  /** @nullable */
+  bigFiveCompletedAt: string | null;
+  /** @nullable */
+  predominanceCompletedAt: string | null;
+  /** @nullable */
+  completedAt: string | null;
+  /** @nullable */
+  linkedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
+ * @nullable
+ */
+export type WelcomeProfileUpdateIdentityField = typeof WelcomeProfileUpdateIdentityField[keyof typeof WelcomeProfileUpdateIdentityField] | null;
+
+
+export const WelcomeProfileUpdateIdentityField = {
+  masculino: 'masculino',
+  feminino: 'feminino',
+  outro: 'outro',
+} as const;
+
+/**
+ * @nullable
+ */
+export type WelcomeProfileUpdateReportedProductId = typeof WelcomeProfileUpdateReportedProductId[keyof typeof WelcomeProfileUpdateReportedProductId] | null;
+
+
+export const WelcomeProfileUpdateReportedProductId = {
+  jornada: 'jornada',
+  circulo: 'circulo',
+  black: 'black',
+} as const;
+
+/**
+ * @nullable
+ */
+export type WelcomeProfileUpdateInvitedByType = typeof WelcomeProfileUpdateInvitedByType[keyof typeof WelcomeProfileUpdateInvitedByType] | null;
+
+
+export const WelcomeProfileUpdateInvitedByType = {
+  mentor: 'mentor',
+  unknown: 'unknown',
+  direct: 'direct',
+} as const;
+
+/**
+ * @nullable
+ */
+export type WelcomeProfileUpdateSource = typeof WelcomeProfileUpdateSource[keyof typeof WelcomeProfileUpdateSource] | null;
+
+
+export const WelcomeProfileUpdateSource = {
+  instagram: 'instagram',
+  youtube: 'youtube',
+  google: 'google',
+  referral: 'referral',
+  mentor_invitation: 'mentor_invitation',
+  whatsapp: 'whatsapp',
+  event: 'event',
+  vitor: 'vitor',
+  other: 'other',
+} as const;
+
+export interface WelcomeProfileUpdate {
+  /** @maxLength 160 */
+  name?: string;
+  /** @maxLength 80 */
+  preferredName?: string;
+  /**
+     * @minimum 0
+     * @maximum 130
+     * @nullable
+     */
+  age?: number | null;
+  /** @maxLength 200 */
+  profession?: string;
+  /** @nullable */
+  identityField?: WelcomeProfileUpdateIdentityField;
+  /** @maxLength 40 */
+  phone?: string;
+  /** @nullable */
+  reportedProductId?: WelcomeProfileUpdateReportedProductId;
+  planUnsure?: boolean;
+  /** @nullable */
+  invitedByType?: WelcomeProfileUpdateInvitedByType;
+  /** @nullable */
+  invitedByMentorId?: string | null;
+  /** @nullable */
+  source?: WelcomeProfileUpdateSource;
+  /** @maxLength 500 */
+  sourceDetails?: string;
+  /** @maxLength 160 */
+  referrerName?: string;
+  /**
+     * @minimum 0
+     * @maximum 8
+     */
+  currentStep?: number;
+}
+
+export interface WelcomeTestConfig {
+  url: string;
+  instructions: string;
+  exampleImageUrl: string;
+  /** @nullable */
+  completedAt: string | null;
+}
+
+export interface WelcomeMentor {
+  id: string;
+  name: string;
+  photoUrl: string;
+  active: boolean;
+}
+
+export interface WelcomeResponse {
+  required: boolean;
+  profile: WelcomeProfile | null;
+  bigFive: WelcomeTestConfig;
+  predominance: WelcomeTestConfig;
+  mentors: WelcomeMentor[];
+}
+
+export interface WelcomeMentorInput {
+  /**
+     * @minLength 1
+     * @maxLength 160
+     */
+  name: string;
+  /** @maxLength 2000 */
+  photoUrl?: string;
+}
+
+export interface WelcomeMentorUpdate {
+  /**
+     * @minLength 1
+     * @maxLength 160
+     */
+  name?: string;
+  /** @maxLength 2000 */
+  photoUrl?: string;
+  active?: boolean;
+}
+
+export interface WelcomeSubmission {
+  profile: WelcomeProfile;
+  email: string;
+  accountName: string;
+  /** @nullable */
+  suggestedParticipantId: string | null;
+}
+
+export interface WelcomeSubmissionLink {
+  /** @minLength 1 */
+  participantId: string;
+}
+
+export type WelcomePlanReviewReviewedProductId = typeof WelcomePlanReviewReviewedProductId[keyof typeof WelcomePlanReviewReviewedProductId];
+
+
+export const WelcomePlanReviewReviewedProductId = {
+  jornada: 'jornada',
+  circulo: 'circulo',
+  black: 'black',
+} as const;
+
+export interface WelcomePlanReview {
+  reviewedProductId: WelcomePlanReviewReviewedProductId;
+}
+
 export interface InvitationCodePrepare {
   /**
      * @minLength 16
@@ -1382,6 +1652,14 @@ export interface SettingsInput {
   bigFiveUrl?: string;
   /** @maxLength 2000 */
   predominanceUrl?: string;
+  /** @maxLength 5000 */
+  bigFiveInstructions?: string;
+  /** @maxLength 5000 */
+  predominanceInstructions?: string;
+  /** @maxLength 2000 */
+  bigFiveExampleImageUrl?: string;
+  /** @maxLength 2000 */
+  predominanceExampleImageUrl?: string;
   /** @maxLength 2000 */
   communityUrl?: string;
   /** @maxLength 2000 */
@@ -1409,6 +1687,10 @@ export interface Settings {
   version: number;
   bigFiveUrl: string;
   predominanceUrl: string;
+  bigFiveInstructions: string;
+  predominanceInstructions: string;
+  bigFiveExampleImageUrl: string;
+  predominanceExampleImageUrl: string;
   communityUrl: string;
   hotmartVideoUrl: string;
   externalTestInstructions: string;

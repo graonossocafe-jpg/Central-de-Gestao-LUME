@@ -176,6 +176,134 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Viewer" }
+  /lume/welcome:
+    get:
+      operationId: getWelcome
+      responses:
+        "200":
+          description: Dados privados do onboarding da própria conta e materiais configurados.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WelcomeResponse" }
+    patch:
+      operationId: updateWelcome
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WelcomeProfileUpdate" }
+      responses:
+        "200":
+          description: Respostas e etapa salvas para retomada.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WelcomeResponse" }
+  /lume/welcome/complete:
+    post:
+      operationId: completeWelcome
+      responses:
+        "200":
+          description: Dados conferidos e onboarding finalizado.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WelcomeResponse" }
+  /lume/welcome/tests/{testKey}/complete:
+    post:
+      operationId: completeWelcomeTest
+      parameters:
+        - name: testKey
+          in: path
+          required: true
+          schema: { type: string, enum: [big-five, predominance] }
+      responses:
+        "200":
+          description: Conclusão informada para um teste que já está configurado.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WelcomeResponse" }
+  /lume/welcome/submissions:
+    get:
+      operationId: listWelcomeSubmissions
+      responses:
+        "200":
+          description: Cadastros de boas-vindas visíveis somente à administração.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/WelcomeSubmission" }
+  /lume/welcome/submissions/{id}:
+    patch:
+      operationId: linkWelcomeSubmission
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WelcomeSubmissionLink" }
+      responses:
+        "200":
+          description: Conta vinculada ao cadastro escolhido, sem confirmar plano ou matrícula.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WelcomeSubmission" }
+  /lume/welcome/submissions/{id}/plan:
+    patch:
+      operationId: reviewWelcomePlan
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WelcomePlanReview" }
+      responses:
+        "200":
+          description: Plano informado revisado sem alterar matrícula, acesso ou saldo.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WelcomeProfile" }
+  /lume/welcome/mentors:
+    get:
+      operationId: listWelcomeMentors
+      responses:
+        "200":
+          description: Mentores ativos para atribuição de convite.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/WelcomeMentor" }
+    post:
+      operationId: createWelcomeMentor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WelcomeMentorInput" }
+      responses:
+        "201":
+          description: Mentor adicionado ao diretório administrável.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WelcomeMentor" }
+  /lume/welcome/mentors/{id}:
+    patch:
+      operationId: updateWelcomeMentor
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WelcomeMentorUpdate" }
+      responses:
+        "200":
+          description: Diretório de mentores atualizado sem alterar atribuições existentes.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WelcomeMentor" }
   /lume/invitation-codes/prepare:
     post:
       operationId: prepareInvitationCode
@@ -1111,6 +1239,113 @@ components:
         demo: { type: boolean }
         participantId: { type: [string, "null"] }
         workspaceRole: { type: [string, "null"], enum: [owner, admin, member] }
+    WelcomeProfile:
+      type: object
+      required: [id, userId, participantId, name, preferredName, age, profession, identityField, phone, reportedProductId, planUnsure, reviewedProductId, planReviewedAt, invitedByType, invitedByMentorId, invitedByMentorName, source, sourceDetails, referrerName, currentStep, bigFiveCompletedAt, predominanceCompletedAt, completedAt, linkedAt, createdAt, updatedAt]
+      properties:
+        id: { type: string }
+        userId: { type: string }
+        participantId: { type: [string, "null"] }
+        name: { type: string }
+        preferredName: { type: string }
+        age: { type: [integer, "null"] }
+        profession: { type: string }
+        identityField: { type: [string, "null"], enum: [masculino, feminino, outro, null] }
+        phone: { type: string }
+        reportedProductId: { type: [string, "null"], enum: [jornada, circulo, black, null] }
+        planUnsure: { type: boolean }
+        reviewedProductId: { type: [string, "null"], enum: [jornada, circulo, black, null] }
+        planReviewedAt: { type: [string, "null"], format: date-time }
+        invitedByType: { type: [string, "null"], enum: [mentor, unknown, direct, null] }
+        invitedByMentorId: { type: [string, "null"] }
+        invitedByMentorName: { type: [string, "null"] }
+        source: { type: [string, "null"], enum: [instagram, youtube, google, referral, mentor_invitation, whatsapp, event, vitor, other, null] }
+        sourceDetails: { type: string }
+        referrerName: { type: string }
+        currentStep: { type: integer }
+        bigFiveCompletedAt: { type: [string, "null"], format: date-time }
+        predominanceCompletedAt: { type: [string, "null"], format: date-time }
+        completedAt: { type: [string, "null"], format: date-time }
+        linkedAt: { type: [string, "null"], format: date-time }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    WelcomeProfileUpdate:
+      type: object
+      properties:
+        name: { type: string, maxLength: 160 }
+        preferredName: { type: string, maxLength: 80 }
+        age: { type: [integer, "null"], minimum: 0, maximum: 130 }
+        profession: { type: string, maxLength: 200 }
+        identityField: { type: [string, "null"], enum: [masculino, feminino, outro, null] }
+        phone: { type: string, maxLength: 40 }
+        reportedProductId: { type: [string, "null"], enum: [jornada, circulo, black, null] }
+        planUnsure: { type: boolean }
+        invitedByType: { type: [string, "null"], enum: [mentor, unknown, direct, null] }
+        invitedByMentorId: { type: [string, "null"] }
+        source: { type: [string, "null"], enum: [instagram, youtube, google, referral, mentor_invitation, whatsapp, event, vitor, other, null] }
+        sourceDetails: { type: string, maxLength: 500 }
+        referrerName: { type: string, maxLength: 160 }
+        currentStep: { type: integer, minimum: 0, maximum: 8 }
+    WelcomeTestConfig:
+      type: object
+      required: [url, instructions, exampleImageUrl, completedAt]
+      properties:
+        url: { type: string }
+        instructions: { type: string }
+        exampleImageUrl: { type: string }
+        completedAt: { type: [string, "null"], format: date-time }
+    WelcomeResponse:
+      type: object
+      required: [required, profile, bigFive, predominance, mentors]
+      properties:
+        required: { type: boolean }
+        profile:
+          anyOf:
+            - { $ref: "#/components/schemas/WelcomeProfile" }
+            - { type: "null" }
+        bigFive: { $ref: "#/components/schemas/WelcomeTestConfig" }
+        predominance: { $ref: "#/components/schemas/WelcomeTestConfig" }
+        mentors:
+          type: array
+          items: { $ref: "#/components/schemas/WelcomeMentor" }
+    WelcomeMentor:
+      type: object
+      required: [id, name, photoUrl, active]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        photoUrl: { type: string }
+        active: { type: boolean }
+    WelcomeMentorInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 160 }
+        photoUrl: { type: string, maxLength: 2000 }
+    WelcomeMentorUpdate:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 160 }
+        photoUrl: { type: string, maxLength: 2000 }
+        active: { type: boolean }
+    WelcomeSubmission:
+      type: object
+      required: [profile, email, accountName, suggestedParticipantId]
+      properties:
+        profile: { $ref: "#/components/schemas/WelcomeProfile" }
+        email: { type: string }
+        accountName: { type: string }
+        suggestedParticipantId: { type: [string, "null"] }
+    WelcomeSubmissionLink:
+      type: object
+      required: [participantId]
+      properties:
+        participantId: { type: string, minLength: 1 }
+    WelcomePlanReview:
+      type: object
+      required: [reviewedProductId]
+      properties:
+        reviewedProductId: { type: string, enum: [jornada, circulo, black] }
     InvitationCodePrepare:
       type: object
       required: [code]
@@ -1787,6 +2022,10 @@ components:
         version: { type: integer }
         bigFiveUrl: { type: string, maxLength: 2000 }
         predominanceUrl: { type: string, maxLength: 2000 }
+        bigFiveInstructions: { type: string, maxLength: 5000 }
+        predominanceInstructions: { type: string, maxLength: 5000 }
+        bigFiveExampleImageUrl: { type: string, maxLength: 2000 }
+        predominanceExampleImageUrl: { type: string, maxLength: 2000 }
         communityUrl: { type: string, maxLength: 2000 }
         hotmartVideoUrl: { type: string, maxLength: 2000 }
         externalTestInstructions: { type: string, maxLength: 5000 }
@@ -1803,11 +2042,15 @@ components:
         description: { type: string }
     Settings:
       type: object
-      required: [version, bigFiveUrl, predominanceUrl, communityUrl, hotmartVideoUrl, externalTestInstructions, kitDescription, operationName, timezone, googleCalendarStatus, luaStatus, dependencies]
+      required: [version, bigFiveUrl, predominanceUrl, bigFiveInstructions, predominanceInstructions, bigFiveExampleImageUrl, predominanceExampleImageUrl, communityUrl, hotmartVideoUrl, externalTestInstructions, kitDescription, operationName, timezone, googleCalendarStatus, luaStatus, dependencies]
       properties:
         version: { type: integer }
         bigFiveUrl: { type: string }
         predominanceUrl: { type: string }
+        bigFiveInstructions: { type: string }
+        predominanceInstructions: { type: string }
+        bigFiveExampleImageUrl: { type: string }
+        predominanceExampleImageUrl: { type: string }
         communityUrl: { type: string }
         hotmartVideoUrl: { type: string }
         externalTestInstructions: { type: string }

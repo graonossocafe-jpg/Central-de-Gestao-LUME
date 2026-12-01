@@ -279,6 +279,423 @@ export const GetMeResponse = zod.object({
 })
 
 
+export const GetWelcomeResponse = zod.object({
+  "required": zod.boolean(),
+  "profile": zod.union([zod.object({
+  "id": zod.string(),
+  "userId": zod.string(),
+  "participantId": zod.string().nullable(),
+  "name": zod.string(),
+  "preferredName": zod.string(),
+  "age": zod.int().nullable(),
+  "profession": zod.string(),
+  "identityField": zod.union([zod.literal('masculino'),zod.literal('feminino'),zod.literal('outro'),zod.literal(null)]).nullable(),
+  "phone": zod.string(),
+  "reportedProductId": zod.union([zod.literal('jornada'),zod.literal('circulo'),zod.literal('black'),zod.literal(null)]).nullable(),
+  "planUnsure": zod.boolean(),
+  "reviewedProductId": zod.union([zod.literal('jornada'),zod.literal('circulo'),zod.literal('black'),zod.literal(null)]).nullable(),
+  "planReviewedAt": zod.coerce.date().nullable(),
+  "invitedByType": zod.union([zod.literal('mentor'),zod.literal('unknown'),zod.literal('direct'),zod.literal(null)]).nullable(),
+  "invitedByMentorId": zod.string().nullable(),
+  "invitedByMentorName": zod.string().nullable(),
+  "source": zod.union([zod.literal('instagram'),zod.literal('youtube'),zod.literal('google'),zod.literal('referral'),zod.literal('mentor_invitation'),zod.literal('whatsapp'),zod.literal('event'),zod.literal('vitor'),zod.literal('other'),zod.literal(null)]).nullable(),
+  "sourceDetails": zod.string(),
+  "referrerName": zod.string(),
+  "currentStep": zod.int(),
+  "bigFiveCompletedAt": zod.coerce.date().nullable(),
+  "predominanceCompletedAt": zod.coerce.date().nullable(),
+  "completedAt": zod.coerce.date().nullable(),
+  "linkedAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+}),zod.null()]),
+  "bigFive": zod.object({
+  "url": zod.string(),
+  "instructions": zod.string(),
+  "exampleImageUrl": zod.string(),
+  "completedAt": zod.coerce.date().nullable()
+}),
+  "predominance": zod.object({
+  "url": zod.string(),
+  "instructions": zod.string(),
+  "exampleImageUrl": zod.string(),
+  "completedAt": zod.coerce.date().nullable()
+}),
+  "mentors": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "photoUrl": zod.string(),
+  "active": zod.boolean()
+}))
+})
+
+
+export const updateWelcomeBodyNameMax = 160;
+
+export const updateWelcomeBodyPreferredNameMax = 80;
+
+export const updateWelcomeBodyAgeMin = 0;
+export const updateWelcomeBodyAgeMax = 130;
+
+export const updateWelcomeBodyProfessionMax = 200;
+
+export const updateWelcomeBodyPhoneMax = 40;
+
+export const updateWelcomeBodySourceDetailsMax = 500;
+
+export const updateWelcomeBodyReferrerNameMax = 160;
+
+export const updateWelcomeBodyCurrentStepMin = 0;
+export const updateWelcomeBodyCurrentStepMax = 8;
+
+
+
+export const UpdateWelcomeBody = zod.object({
+  "name": zod.string().max(updateWelcomeBodyNameMax).optional(),
+  "preferredName": zod.string().max(updateWelcomeBodyPreferredNameMax).optional(),
+  "age": zod.int().min(updateWelcomeBodyAgeMin).max(updateWelcomeBodyAgeMax).nullish(),
+  "profession": zod.string().max(updateWelcomeBodyProfessionMax).optional(),
+  "identityField": zod.union([zod.literal('masculino'),zod.literal('feminino'),zod.literal('outro'),zod.literal(null)]).nullish(),
+  "phone": zod.string().max(updateWelcomeBodyPhoneMax).optional(),
+  "reportedProductId": zod.union([zod.literal('jornada'),zod.literal('circulo'),zod.literal('black'),zod.literal(null)]).nullish(),
+  "planUnsure": zod.boolean().optional(),
+  "invitedByType": zod.union([zod.literal('mentor'),zod.literal('unknown'),zod.literal('direct'),zod.literal(null)]).nullish(),
+  "invitedByMentorId": zod.string().nullish(),
+  "source": zod.union([zod.literal('instagram'),zod.literal('youtube'),zod.literal('google'),zod.literal('referral'),zod.literal('mentor_invitation'),zod.literal('whatsapp'),zod.literal('event'),zod.literal('vitor'),zod.literal('other'),zod.literal(null)]).nullish(),
+  "sourceDetails": zod.string().max(updateWelcomeBodySourceDetailsMax).optional(),
+  "referrerName": zod.string().max(updateWelcomeBodyReferrerNameMax).optional(),
+  "currentStep": zod.int().min(updateWelcomeBodyCurrentStepMin).max(updateWelcomeBodyCurrentStepMax).optional()
+})
+
+export const UpdateWelcomeResponse = zod.object({
+  "required": zod.boolean(),
+  "profile": zod.union([zod.object({
+  "id": zod.string(),
+  "userId": zod.string(),
+  "participantId": zod.string().nullable(),
+  "name": zod.string(),
+  "preferredName": zod.string(),
+  "age": zod.int().nullable(),
+  "profession": zod.string(),
+  "identityField": zod.union([zod.literal('masculino'),zod.literal('feminino'),zod.literal('outro'),zod.literal(null)]).nullable(),
+  "phone": zod.string(),
+  "reportedProductId": zod.union([zod.literal('jornada'),zod.literal('circulo'),zod.literal('black'),zod.literal(null)]).nullable(),
+  "planUnsure": zod.boolean(),
+  "reviewedProductId": zod.union([zod.literal('jornada'),zod.literal('circulo'),zod.literal('black'),zod.literal(null)]).nullable(),
+  "planReviewedAt": zod.coerce.date().nullable(),
+  "invitedByType": zod.union([zod.literal('mentor'),zod.literal('unknown'),zod.literal('direct'),zod.literal(null)]).nullable(),
+  "invitedByMentorId": zod.string().nullable(),
+  "invitedByMentorName": zod.string().nullable(),
+  "source": zod.union([zod.literal('instagram'),zod.literal('youtube'),zod.literal('google'),zod.literal('referral'),zod.literal('mentor_invitation'),zod.literal('whatsapp'),zod.literal('event'),zod.literal('vitor'),zod.literal('other'),zod.literal(null)]).nullable(),
+  "sourceDetails": zod.string(),
+  "referrerName": zod.string(),
+  "currentStep": zod.int(),
+  "bigFiveCompletedAt": zod.coerce.date().nullable(),
+  "predominanceCompletedAt": zod.coerce.date().nullable(),
+  "completedAt": zod.coerce.date().nullable(),
+  "linkedAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+}),zod.null()]),
+  "bigFive": zod.object({
+  "url": zod.string(),
+  "instructions": zod.string(),
+  "exampleImageUrl": zod.string(),
+  "completedAt": zod.coerce.date().nullable()
+}),
+  "predominance": zod.object({
+  "url": zod.string(),
+  "instructions": zod.string(),
+  "exampleImageUrl": zod.string(),
+  "completedAt": zod.coerce.date().nullable()
+}),
+  "mentors": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "photoUrl": zod.string(),
+  "active": zod.boolean()
+}))
+})
+
+
+export const CompleteWelcomeResponse = zod.object({
+  "required": zod.boolean(),
+  "profile": zod.union([zod.object({
+  "id": zod.string(),
+  "userId": zod.string(),
+  "participantId": zod.string().nullable(),
+  "name": zod.string(),
+  "preferredName": zod.string(),
+  "age": zod.int().nullable(),
+  "profession": zod.string(),
+  "identityField": zod.union([zod.literal('masculino'),zod.literal('feminino'),zod.literal('outro'),zod.literal(null)]).nullable(),
+  "phone": zod.string(),
+  "reportedProductId": zod.union([zod.literal('jornada'),zod.literal('circulo'),zod.literal('black'),zod.literal(null)]).nullable(),
+  "planUnsure": zod.boolean(),
+  "reviewedProductId": zod.union([zod.literal('jornada'),zod.literal('circulo'),zod.literal('black'),zod.literal(null)]).nullable(),
+  "planReviewedAt": zod.coerce.date().nullable(),
+  "invitedByType": zod.union([zod.literal('mentor'),zod.literal('unknown'),zod.literal('direct'),zod.literal(null)]).nullable(),
+  "invitedByMentorId": zod.string().nullable(),
+  "invitedByMentorName": zod.string().nullable(),
+  "source": zod.union([zod.literal('instagram'),zod.literal('youtube'),zod.literal('google'),zod.literal('referral'),zod.literal('mentor_invitation'),zod.literal('whatsapp'),zod.literal('event'),zod.literal('vitor'),zod.literal('other'),zod.literal(null)]).nullable(),
+  "sourceDetails": zod.string(),
+  "referrerName": zod.string(),
+  "currentStep": zod.int(),
+  "bigFiveCompletedAt": zod.coerce.date().nullable(),
+  "predominanceCompletedAt": zod.coerce.date().nullable(),
+  "completedAt": zod.coerce.date().nullable(),
+  "linkedAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+}),zod.null()]),
+  "bigFive": zod.object({
+  "url": zod.string(),
+  "instructions": zod.string(),
+  "exampleImageUrl": zod.string(),
+  "completedAt": zod.coerce.date().nullable()
+}),
+  "predominance": zod.object({
+  "url": zod.string(),
+  "instructions": zod.string(),
+  "exampleImageUrl": zod.string(),
+  "completedAt": zod.coerce.date().nullable()
+}),
+  "mentors": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "photoUrl": zod.string(),
+  "active": zod.boolean()
+}))
+})
+
+
+export const CompleteWelcomeTestParams = zod.object({
+  "testKey": zod.enum(['big-five', 'predominance'])
+})
+
+export const CompleteWelcomeTestResponse = zod.object({
+  "required": zod.boolean(),
+  "profile": zod.union([zod.object({
+  "id": zod.string(),
+  "userId": zod.string(),
+  "participantId": zod.string().nullable(),
+  "name": zod.string(),
+  "preferredName": zod.string(),
+  "age": zod.int().nullable(),
+  "profession": zod.string(),
+  "identityField": zod.union([zod.literal('masculino'),zod.literal('feminino'),zod.literal('outro'),zod.literal(null)]).nullable(),
+  "phone": zod.string(),
+  "reportedProductId": zod.union([zod.literal('jornada'),zod.literal('circulo'),zod.literal('black'),zod.literal(null)]).nullable(),
+  "planUnsure": zod.boolean(),
+  "reviewedProductId": zod.union([zod.literal('jornada'),zod.literal('circulo'),zod.literal('black'),zod.literal(null)]).nullable(),
+  "planReviewedAt": zod.coerce.date().nullable(),
+  "invitedByType": zod.union([zod.literal('mentor'),zod.literal('unknown'),zod.literal('direct'),zod.literal(null)]).nullable(),
+  "invitedByMentorId": zod.string().nullable(),
+  "invitedByMentorName": zod.string().nullable(),
+  "source": zod.union([zod.literal('instagram'),zod.literal('youtube'),zod.literal('google'),zod.literal('referral'),zod.literal('mentor_invitation'),zod.literal('whatsapp'),zod.literal('event'),zod.literal('vitor'),zod.literal('other'),zod.literal(null)]).nullable(),
+  "sourceDetails": zod.string(),
+  "referrerName": zod.string(),
+  "currentStep": zod.int(),
+  "bigFiveCompletedAt": zod.coerce.date().nullable(),
+  "predominanceCompletedAt": zod.coerce.date().nullable(),
+  "completedAt": zod.coerce.date().nullable(),
+  "linkedAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+}),zod.null()]),
+  "bigFive": zod.object({
+  "url": zod.string(),
+  "instructions": zod.string(),
+  "exampleImageUrl": zod.string(),
+  "completedAt": zod.coerce.date().nullable()
+}),
+  "predominance": zod.object({
+  "url": zod.string(),
+  "instructions": zod.string(),
+  "exampleImageUrl": zod.string(),
+  "completedAt": zod.coerce.date().nullable()
+}),
+  "mentors": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "photoUrl": zod.string(),
+  "active": zod.boolean()
+}))
+})
+
+
+export const ListWelcomeSubmissionsResponseItem = zod.object({
+  "profile": zod.object({
+  "id": zod.string(),
+  "userId": zod.string(),
+  "participantId": zod.string().nullable(),
+  "name": zod.string(),
+  "preferredName": zod.string(),
+  "age": zod.int().nullable(),
+  "profession": zod.string(),
+  "identityField": zod.union([zod.literal('masculino'),zod.literal('feminino'),zod.literal('outro'),zod.literal(null)]).nullable(),
+  "phone": zod.string(),
+  "reportedProductId": zod.union([zod.literal('jornada'),zod.literal('circulo'),zod.literal('black'),zod.literal(null)]).nullable(),
+  "planUnsure": zod.boolean(),
+  "reviewedProductId": zod.union([zod.literal('jornada'),zod.literal('circulo'),zod.literal('black'),zod.literal(null)]).nullable(),
+  "planReviewedAt": zod.coerce.date().nullable(),
+  "invitedByType": zod.union([zod.literal('mentor'),zod.literal('unknown'),zod.literal('direct'),zod.literal(null)]).nullable(),
+  "invitedByMentorId": zod.string().nullable(),
+  "invitedByMentorName": zod.string().nullable(),
+  "source": zod.union([zod.literal('instagram'),zod.literal('youtube'),zod.literal('google'),zod.literal('referral'),zod.literal('mentor_invitation'),zod.literal('whatsapp'),zod.literal('event'),zod.literal('vitor'),zod.literal('other'),zod.literal(null)]).nullable(),
+  "sourceDetails": zod.string(),
+  "referrerName": zod.string(),
+  "currentStep": zod.int(),
+  "bigFiveCompletedAt": zod.coerce.date().nullable(),
+  "predominanceCompletedAt": zod.coerce.date().nullable(),
+  "completedAt": zod.coerce.date().nullable(),
+  "linkedAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+}),
+  "email": zod.string(),
+  "accountName": zod.string(),
+  "suggestedParticipantId": zod.string().nullable()
+})
+export const ListWelcomeSubmissionsResponse = zod.array(ListWelcomeSubmissionsResponseItem)
+
+
+export const LinkWelcomeSubmissionParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+
+
+
+export const LinkWelcomeSubmissionBody = zod.object({
+  "participantId": zod.string().min(1)
+})
+
+export const LinkWelcomeSubmissionResponse = zod.object({
+  "profile": zod.object({
+  "id": zod.string(),
+  "userId": zod.string(),
+  "participantId": zod.string().nullable(),
+  "name": zod.string(),
+  "preferredName": zod.string(),
+  "age": zod.int().nullable(),
+  "profession": zod.string(),
+  "identityField": zod.union([zod.literal('masculino'),zod.literal('feminino'),zod.literal('outro'),zod.literal(null)]).nullable(),
+  "phone": zod.string(),
+  "reportedProductId": zod.union([zod.literal('jornada'),zod.literal('circulo'),zod.literal('black'),zod.literal(null)]).nullable(),
+  "planUnsure": zod.boolean(),
+  "reviewedProductId": zod.union([zod.literal('jornada'),zod.literal('circulo'),zod.literal('black'),zod.literal(null)]).nullable(),
+  "planReviewedAt": zod.coerce.date().nullable(),
+  "invitedByType": zod.union([zod.literal('mentor'),zod.literal('unknown'),zod.literal('direct'),zod.literal(null)]).nullable(),
+  "invitedByMentorId": zod.string().nullable(),
+  "invitedByMentorName": zod.string().nullable(),
+  "source": zod.union([zod.literal('instagram'),zod.literal('youtube'),zod.literal('google'),zod.literal('referral'),zod.literal('mentor_invitation'),zod.literal('whatsapp'),zod.literal('event'),zod.literal('vitor'),zod.literal('other'),zod.literal(null)]).nullable(),
+  "sourceDetails": zod.string(),
+  "referrerName": zod.string(),
+  "currentStep": zod.int(),
+  "bigFiveCompletedAt": zod.coerce.date().nullable(),
+  "predominanceCompletedAt": zod.coerce.date().nullable(),
+  "completedAt": zod.coerce.date().nullable(),
+  "linkedAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+}),
+  "email": zod.string(),
+  "accountName": zod.string(),
+  "suggestedParticipantId": zod.string().nullable()
+})
+
+
+export const ReviewWelcomePlanParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const ReviewWelcomePlanBody = zod.object({
+  "reviewedProductId": zod.enum(['jornada', 'circulo', 'black'])
+})
+
+export const ReviewWelcomePlanResponse = zod.object({
+  "id": zod.string(),
+  "userId": zod.string(),
+  "participantId": zod.string().nullable(),
+  "name": zod.string(),
+  "preferredName": zod.string(),
+  "age": zod.int().nullable(),
+  "profession": zod.string(),
+  "identityField": zod.union([zod.literal('masculino'),zod.literal('feminino'),zod.literal('outro'),zod.literal(null)]).nullable(),
+  "phone": zod.string(),
+  "reportedProductId": zod.union([zod.literal('jornada'),zod.literal('circulo'),zod.literal('black'),zod.literal(null)]).nullable(),
+  "planUnsure": zod.boolean(),
+  "reviewedProductId": zod.union([zod.literal('jornada'),zod.literal('circulo'),zod.literal('black'),zod.literal(null)]).nullable(),
+  "planReviewedAt": zod.coerce.date().nullable(),
+  "invitedByType": zod.union([zod.literal('mentor'),zod.literal('unknown'),zod.literal('direct'),zod.literal(null)]).nullable(),
+  "invitedByMentorId": zod.string().nullable(),
+  "invitedByMentorName": zod.string().nullable(),
+  "source": zod.union([zod.literal('instagram'),zod.literal('youtube'),zod.literal('google'),zod.literal('referral'),zod.literal('mentor_invitation'),zod.literal('whatsapp'),zod.literal('event'),zod.literal('vitor'),zod.literal('other'),zod.literal(null)]).nullable(),
+  "sourceDetails": zod.string(),
+  "referrerName": zod.string(),
+  "currentStep": zod.int(),
+  "bigFiveCompletedAt": zod.coerce.date().nullable(),
+  "predominanceCompletedAt": zod.coerce.date().nullable(),
+  "completedAt": zod.coerce.date().nullable(),
+  "linkedAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+
+
+export const ListWelcomeMentorsResponseItem = zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "photoUrl": zod.string(),
+  "active": zod.boolean()
+})
+export const ListWelcomeMentorsResponse = zod.array(ListWelcomeMentorsResponseItem)
+
+
+export const createWelcomeMentorBodyNameMax = 160;
+
+export const createWelcomeMentorBodyPhotoUrlMax = 2000;
+
+
+
+export const CreateWelcomeMentorBody = zod.object({
+  "name": zod.string().min(1).max(createWelcomeMentorBodyNameMax),
+  "photoUrl": zod.string().max(createWelcomeMentorBodyPhotoUrlMax).optional()
+})
+
+export const CreateWelcomeMentorResponse = zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "photoUrl": zod.string(),
+  "active": zod.boolean()
+})
+
+
+export const UpdateWelcomeMentorParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const updateWelcomeMentorBodyNameMax = 160;
+
+export const updateWelcomeMentorBodyPhotoUrlMax = 2000;
+
+
+
+export const UpdateWelcomeMentorBody = zod.object({
+  "name": zod.string().min(1).max(updateWelcomeMentorBodyNameMax).optional(),
+  "photoUrl": zod.string().max(updateWelcomeMentorBodyPhotoUrlMax).optional(),
+  "active": zod.boolean().optional()
+})
+
+export const UpdateWelcomeMentorResponse = zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "photoUrl": zod.string(),
+  "active": zod.boolean()
+})
+
+
 export const prepareInvitationCodeBodyCodeMin = 16;
 export const prepareInvitationCodeBodyCodeMax = 24;
 
@@ -1954,6 +2371,10 @@ export const GetSettingsResponse = zod.object({
   "version": zod.int(),
   "bigFiveUrl": zod.string(),
   "predominanceUrl": zod.string(),
+  "bigFiveInstructions": zod.string(),
+  "predominanceInstructions": zod.string(),
+  "bigFiveExampleImageUrl": zod.string(),
+  "predominanceExampleImageUrl": zod.string(),
   "communityUrl": zod.string(),
   "hotmartVideoUrl": zod.string(),
   "externalTestInstructions": zod.string(),
@@ -1976,6 +2397,14 @@ export const updateSettingsBodyBigFiveUrlMax = 2000;
 
 export const updateSettingsBodyPredominanceUrlMax = 2000;
 
+export const updateSettingsBodyBigFiveInstructionsMax = 5000;
+
+export const updateSettingsBodyPredominanceInstructionsMax = 5000;
+
+export const updateSettingsBodyBigFiveExampleImageUrlMax = 2000;
+
+export const updateSettingsBodyPredominanceExampleImageUrlMax = 2000;
+
 export const updateSettingsBodyCommunityUrlMax = 2000;
 
 export const updateSettingsBodyHotmartVideoUrlMax = 2000;
@@ -1992,6 +2421,10 @@ export const UpdateSettingsBody = zod.object({
   "version": zod.int(),
   "bigFiveUrl": zod.string().max(updateSettingsBodyBigFiveUrlMax).optional(),
   "predominanceUrl": zod.string().max(updateSettingsBodyPredominanceUrlMax).optional(),
+  "bigFiveInstructions": zod.string().max(updateSettingsBodyBigFiveInstructionsMax).optional(),
+  "predominanceInstructions": zod.string().max(updateSettingsBodyPredominanceInstructionsMax).optional(),
+  "bigFiveExampleImageUrl": zod.string().max(updateSettingsBodyBigFiveExampleImageUrlMax).optional(),
+  "predominanceExampleImageUrl": zod.string().max(updateSettingsBodyPredominanceExampleImageUrlMax).optional(),
   "communityUrl": zod.string().max(updateSettingsBodyCommunityUrlMax).optional(),
   "hotmartVideoUrl": zod.string().max(updateSettingsBodyHotmartVideoUrlMax).optional(),
   "externalTestInstructions": zod.string().max(updateSettingsBodyExternalTestInstructionsMax).optional(),
@@ -2003,6 +2436,10 @@ export const UpdateSettingsResponse = zod.object({
   "version": zod.int(),
   "bigFiveUrl": zod.string(),
   "predominanceUrl": zod.string(),
+  "bigFiveInstructions": zod.string(),
+  "predominanceInstructions": zod.string(),
+  "bigFiveExampleImageUrl": zod.string(),
+  "predominanceExampleImageUrl": zod.string(),
   "communityUrl": zod.string(),
   "hotmartVideoUrl": zod.string(),
   "externalTestInstructions": zod.string(),

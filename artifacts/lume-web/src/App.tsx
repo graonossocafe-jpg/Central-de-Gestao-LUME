@@ -5,12 +5,12 @@ import { publishableKeyFromHost } from '@clerk/react/internal';
 import { dark } from '@clerk/themes';
 import { ptBR } from '@clerk/localizations';
 import { Route, Switch, Redirect, useLocation, Router as WouterRouter } from 'wouter';
-import { setDemoMode } from '@workspace/api-client-react';
+import { getGetWelcomeQueryKey, setDemoMode, useGetMe, useGetWelcome } from '@workspace/api-client-react';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { Shell } from '@/components/shell';
-import { Flame } from '@/components/lume-ui';
+import { ErrorState, Flame } from '@/components/lume-ui';
 import { ModeContext, type Mode } from '@/lib/lume';
 import NotFound from '@/pages/not-found';
 import Dashboard from '@/pages/dashboard';
@@ -25,6 +25,8 @@ import Configuracoes from '@/pages/configuracoes';
 import Fases from '@/pages/fases';
 import Perfil from '@/pages/perfil';
 import { InvitationLanding, RedeemInvitation } from '@/pages/invitation';
+import BoasVindas from '@/pages/boas-vindas';
+import BoasVindasAdmin from '@/pages/boas-vindas-admin';
 
 const clerkPubKey = publishableKeyFromHost(
   window.location.hostname,
@@ -163,10 +165,34 @@ function Area({ mode, children }: { mode: Mode; children: ReactNode }) {
   return (
     <QueryClientProvider client={mode.demo ? demoClient : appClient}>
       <ModeContext.Provider value={mode}>
-        <Shell><ErrorBoundary resetKey={location}>{children}</ErrorBoundary></Shell>
+        {mode.demo
+          ? <Shell><ErrorBoundary resetKey={location}>{children}</ErrorBoundary></Shell>
+          : <AuthenticatedArea location={location}>{children}</AuthenticatedArea>}
       </ModeContext.Provider>
     </QueryClientProvider>
   );
+}
+
+function AuthenticatedArea({ children, location }: { children: ReactNode; location: string }) {
+  const me = useGetMe();
+  const isParticipant = me.data?.role === 'participant';
+  const welcome = useGetWelcome({
+    query: { enabled: isParticipant, queryKey: getGetWelcomeQueryKey() },
+  });
+
+  if (me.isLoading || (isParticipant && welcome.isLoading)) {
+    return <main className="grid min-h-[100dvh] place-items-center bg-background px-4"><div className="text-center"><Flame className="mx-auto h-10 w-10 animate-pulse text-amber" /><p className="mt-3 text-sm text-muted-foreground">Preparando sua Central…</p></div></main>;
+  }
+  if (me.isError || !me.data) {
+    return <main className="mx-auto flex min-h-[100dvh] max-w-xl items-center px-4"><ErrorState message="Não foi possível confirmar sua conta." onRetry={() => me.refetch()} /></main>;
+  }
+  if (isParticipant && welcome.isError) {
+    return <main className="mx-auto flex min-h-[100dvh] max-w-xl items-center px-4"><ErrorState message="Não foi possível conferir seu cadastro de chegada." onRetry={() => welcome.refetch()} /></main>;
+  }
+  if (isParticipant && welcome.data?.required) {
+    return <main className="min-h-[100dvh] bg-background"><ErrorBoundary resetKey={location}><BoasVindas /></ErrorBoundary></main>;
+  }
+  return <Shell><ErrorBoundary resetKey={location}>{children}</ErrorBoundary></Shell>;
 }
 
 function Pages({ base }: { base: '/demo' | '/app' }) {
@@ -177,6 +203,7 @@ function Pages({ base }: { base: '/demo' | '/app' }) {
       <Route path={`${base}/iluminados/:id`} component={ParticipantDetail} />
       <Route path={`${base}/quadro`} component={Quadro} />
       {base === '/app' && <Route path="/app/convite" component={RedeemInvitation} />}
+      {base === '/app' && <Route path="/app/cadastros-boas-vindas" component={BoasVindasAdmin} />}
       <Route path={`${base}/agenda`} component={Agenda} />
       <Route path={`${base}/produtos`} component={Produtos} />
       <Route path={`${base}/pulse`} component={Pulse} />

@@ -11,6 +11,10 @@ export interface Settings {
   version: number;
   bigFiveUrl: string;
   predominanceUrl: string;
+  bigFiveInstructions: string;
+  predominanceInstructions: string;
+  bigFiveExampleImageUrl: string;
+  predominanceExampleImageUrl: string;
   communityUrl: string;
   hotmartVideoUrl: string;
   externalTestInstructions: string;

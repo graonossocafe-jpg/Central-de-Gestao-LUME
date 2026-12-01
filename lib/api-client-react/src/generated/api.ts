@@ -100,6 +100,15 @@ import type {
   TaskInput,
   TaskUpdate,
   Viewer,
+  WelcomeMentor,
+  WelcomeMentorInput,
+  WelcomeMentorUpdate,
+  WelcomePlanReview,
+  WelcomeProfile,
+  WelcomeProfileUpdate,
+  WelcomeResponse,
+  WelcomeSubmission,
+  WelcomeSubmissionLink,
   WorkspaceAdmins
 } from './api.schemas';
 
@@ -1278,6 +1287,840 @@ export function useGetMe<TData = Awaited<ReturnType<typeof getMe>>, TError = Err
 
 
 
+
+export const getGetWelcomeUrl = () => {
+
+
+
+
+  return `/api/lume/welcome`
+}
+
+export const getWelcome = async ( options?: Parameters<typeof customFetch>[1]): Promise<WelcomeResponse> => {
+
+  return customFetch<WelcomeResponse>(getGetWelcomeUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetWelcomeQueryKey = () => {
+    return [
+    `/api/lume/welcome`
+    ] as const;
+    }
+
+
+export const getGetWelcomeQueryOptions = <TData = Awaited<ReturnType<typeof getWelcome>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWelcome>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetWelcomeQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getWelcome>>> = ({ signal }) => getWelcome({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getWelcome>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetWelcomeQueryResult = NonNullable<Awaited<ReturnType<typeof getWelcome>>>
+export type GetWelcomeQueryError = ErrorType<unknown>
+
+
+export function useGetWelcome<TData = Awaited<ReturnType<typeof getWelcome>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWelcome>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getWelcome>>,
+          TError,
+          Awaited<ReturnType<typeof getWelcome>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetWelcome<TData = Awaited<ReturnType<typeof getWelcome>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWelcome>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getWelcome>>,
+          TError,
+          Awaited<ReturnType<typeof getWelcome>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetWelcome<TData = Awaited<ReturnType<typeof getWelcome>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWelcome>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetWelcome<TData = Awaited<ReturnType<typeof getWelcome>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWelcome>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetWelcomeQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateWelcomeUrl = () => {
+
+
+
+
+  return `/api/lume/welcome`
+}
+
+export const updateWelcome = async (welcomeProfileUpdate: WelcomeProfileUpdate, options?: Parameters<typeof customFetch>[1]): Promise<WelcomeResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<WelcomeResponse>(getUpdateWelcomeUrl(),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(welcomeProfileUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdateWelcomeMutationKey = () => ['updateWelcome'] as const;
+
+export const getUpdateWelcomeMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateWelcome>>, TError,UpdateWelcomeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateWelcome>>, TError,UpdateWelcomeMutationVariables, TContext> => {
+
+const mutationKey = getUpdateWelcomeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateWelcome>>, UpdateWelcomeMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateWelcome(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateWelcomeMutationResult = NonNullable<Awaited<ReturnType<typeof updateWelcome>>>
+    export type UpdateWelcomeMutationBody = BodyType<WelcomeProfileUpdate>
+    export type UpdateWelcomeMutationError = ErrorType<unknown>
+    export type UpdateWelcomeMutationVariables = {data: BodyType<WelcomeProfileUpdate>}
+
+    export const useUpdateWelcome = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateWelcome>>, TError,UpdateWelcomeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateWelcome>>,
+        TError,
+        UpdateWelcomeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateWelcomeMutationOptions(options), queryClient);
+    }
+
+export const getCompleteWelcomeUrl = () => {
+
+
+
+
+  return `/api/lume/welcome/complete`
+}
+
+export const completeWelcome = async ( options?: Parameters<typeof customFetch>[1]): Promise<WelcomeResponse> => {
+
+  return customFetch<WelcomeResponse>(getCompleteWelcomeUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getCompleteWelcomeMutationKey = () => ['completeWelcome'] as const;
+
+export const getCompleteWelcomeMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeWelcome>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof completeWelcome>>, TError,void, TContext> => {
+
+const mutationKey = getCompleteWelcomeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof completeWelcome>>, void> = () => {
+
+
+          return  completeWelcome(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CompleteWelcomeMutationResult = NonNullable<Awaited<ReturnType<typeof completeWelcome>>>
+
+    export type CompleteWelcomeMutationError = ErrorType<unknown>
+
+
+    export const useCompleteWelcome = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeWelcome>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof completeWelcome>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getCompleteWelcomeMutationOptions(options), queryClient);
+    }
+
+export const getCompleteWelcomeTestUrl = (testKey: 'big-five' | 'predominance',) => {
+
+
+
+
+  return `/api/lume/welcome/tests/${testKey}/complete`
+}
+
+export const completeWelcomeTest = async (testKey: 'big-five' | 'predominance', options?: Parameters<typeof customFetch>[1]): Promise<WelcomeResponse> => {
+
+  return customFetch<WelcomeResponse>(getCompleteWelcomeTestUrl(testKey),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getCompleteWelcomeTestMutationKey = () => ['completeWelcomeTest'] as const;
+
+export const getCompleteWelcomeTestMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeWelcomeTest>>, TError,CompleteWelcomeTestMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof completeWelcomeTest>>, TError,CompleteWelcomeTestMutationVariables, TContext> => {
+
+const mutationKey = getCompleteWelcomeTestMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof completeWelcomeTest>>, CompleteWelcomeTestMutationVariables> = (props) => {
+          const {testKey} = props ?? {};
+
+          return  completeWelcomeTest(testKey,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CompleteWelcomeTestMutationResult = NonNullable<Awaited<ReturnType<typeof completeWelcomeTest>>>
+
+    export type CompleteWelcomeTestMutationError = ErrorType<unknown>
+    export type CompleteWelcomeTestMutationVariables = {testKey: 'big-five' | 'predominance'}
+
+    export const useCompleteWelcomeTest = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeWelcomeTest>>, TError,CompleteWelcomeTestMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof completeWelcomeTest>>,
+        TError,
+        CompleteWelcomeTestMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCompleteWelcomeTestMutationOptions(options), queryClient);
+    }
+
+export const getListWelcomeSubmissionsUrl = () => {
+
+
+
+
+  return `/api/lume/welcome/submissions`
+}
+
+export const listWelcomeSubmissions = async ( options?: Parameters<typeof customFetch>[1]): Promise<WelcomeSubmission[]> => {
+
+  return customFetch<WelcomeSubmission[]>(getListWelcomeSubmissionsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListWelcomeSubmissionsQueryKey = () => {
+    return [
+    `/api/lume/welcome/submissions`
+    ] as const;
+    }
+
+
+export const getListWelcomeSubmissionsQueryOptions = <TData = Awaited<ReturnType<typeof listWelcomeSubmissions>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listWelcomeSubmissions>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListWelcomeSubmissionsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listWelcomeSubmissions>>> = ({ signal }) => listWelcomeSubmissions({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listWelcomeSubmissions>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListWelcomeSubmissionsQueryResult = NonNullable<Awaited<ReturnType<typeof listWelcomeSubmissions>>>
+export type ListWelcomeSubmissionsQueryError = ErrorType<unknown>
+
+
+export function useListWelcomeSubmissions<TData = Awaited<ReturnType<typeof listWelcomeSubmissions>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listWelcomeSubmissions>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listWelcomeSubmissions>>,
+          TError,
+          Awaited<ReturnType<typeof listWelcomeSubmissions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListWelcomeSubmissions<TData = Awaited<ReturnType<typeof listWelcomeSubmissions>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listWelcomeSubmissions>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listWelcomeSubmissions>>,
+          TError,
+          Awaited<ReturnType<typeof listWelcomeSubmissions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListWelcomeSubmissions<TData = Awaited<ReturnType<typeof listWelcomeSubmissions>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listWelcomeSubmissions>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListWelcomeSubmissions<TData = Awaited<ReturnType<typeof listWelcomeSubmissions>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listWelcomeSubmissions>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListWelcomeSubmissionsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getLinkWelcomeSubmissionUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/welcome/submissions/${id}`
+}
+
+export const linkWelcomeSubmission = async (id: string,
+    welcomeSubmissionLink: WelcomeSubmissionLink, options?: Parameters<typeof customFetch>[1]): Promise<WelcomeSubmission> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<WelcomeSubmission>(getLinkWelcomeSubmissionUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(welcomeSubmissionLink)
+  }
+);}
+
+
+
+
+
+export const getLinkWelcomeSubmissionMutationKey = () => ['linkWelcomeSubmission'] as const;
+
+export const getLinkWelcomeSubmissionMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof linkWelcomeSubmission>>, TError,LinkWelcomeSubmissionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof linkWelcomeSubmission>>, TError,LinkWelcomeSubmissionMutationVariables, TContext> => {
+
+const mutationKey = getLinkWelcomeSubmissionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof linkWelcomeSubmission>>, LinkWelcomeSubmissionMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  linkWelcomeSubmission(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type LinkWelcomeSubmissionMutationResult = NonNullable<Awaited<ReturnType<typeof linkWelcomeSubmission>>>
+    export type LinkWelcomeSubmissionMutationBody = BodyType<WelcomeSubmissionLink>
+    export type LinkWelcomeSubmissionMutationError = ErrorType<unknown>
+    export type LinkWelcomeSubmissionMutationVariables = {id: string;data: BodyType<WelcomeSubmissionLink>}
+
+    export const useLinkWelcomeSubmission = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof linkWelcomeSubmission>>, TError,LinkWelcomeSubmissionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof linkWelcomeSubmission>>,
+        TError,
+        LinkWelcomeSubmissionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getLinkWelcomeSubmissionMutationOptions(options), queryClient);
+    }
+
+export const getReviewWelcomePlanUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/welcome/submissions/${id}/plan`
+}
+
+export const reviewWelcomePlan = async (id: string,
+    welcomePlanReview: WelcomePlanReview, options?: Parameters<typeof customFetch>[1]): Promise<WelcomeProfile> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<WelcomeProfile>(getReviewWelcomePlanUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(welcomePlanReview)
+  }
+);}
+
+
+
+
+
+export const getReviewWelcomePlanMutationKey = () => ['reviewWelcomePlan'] as const;
+
+export const getReviewWelcomePlanMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewWelcomePlan>>, TError,ReviewWelcomePlanMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof reviewWelcomePlan>>, TError,ReviewWelcomePlanMutationVariables, TContext> => {
+
+const mutationKey = getReviewWelcomePlanMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reviewWelcomePlan>>, ReviewWelcomePlanMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  reviewWelcomePlan(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReviewWelcomePlanMutationResult = NonNullable<Awaited<ReturnType<typeof reviewWelcomePlan>>>
+    export type ReviewWelcomePlanMutationBody = BodyType<WelcomePlanReview>
+    export type ReviewWelcomePlanMutationError = ErrorType<unknown>
+    export type ReviewWelcomePlanMutationVariables = {id: string;data: BodyType<WelcomePlanReview>}
+
+    export const useReviewWelcomePlan = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewWelcomePlan>>, TError,ReviewWelcomePlanMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof reviewWelcomePlan>>,
+        TError,
+        ReviewWelcomePlanMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReviewWelcomePlanMutationOptions(options), queryClient);
+    }
+
+export const getListWelcomeMentorsUrl = () => {
+
+
+
+
+  return `/api/lume/welcome/mentors`
+}
+
+export const listWelcomeMentors = async ( options?: Parameters<typeof customFetch>[1]): Promise<WelcomeMentor[]> => {
+
+  return customFetch<WelcomeMentor[]>(getListWelcomeMentorsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListWelcomeMentorsQueryKey = () => {
+    return [
+    `/api/lume/welcome/mentors`
+    ] as const;
+    }
+
+
+export const getListWelcomeMentorsQueryOptions = <TData = Awaited<ReturnType<typeof listWelcomeMentors>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listWelcomeMentors>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListWelcomeMentorsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listWelcomeMentors>>> = ({ signal }) => listWelcomeMentors({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listWelcomeMentors>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListWelcomeMentorsQueryResult = NonNullable<Awaited<ReturnType<typeof listWelcomeMentors>>>
+export type ListWelcomeMentorsQueryError = ErrorType<unknown>
+
+
+export function useListWelcomeMentors<TData = Awaited<ReturnType<typeof listWelcomeMentors>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listWelcomeMentors>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listWelcomeMentors>>,
+          TError,
+          Awaited<ReturnType<typeof listWelcomeMentors>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListWelcomeMentors<TData = Awaited<ReturnType<typeof listWelcomeMentors>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listWelcomeMentors>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listWelcomeMentors>>,
+          TError,
+          Awaited<ReturnType<typeof listWelcomeMentors>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListWelcomeMentors<TData = Awaited<ReturnType<typeof listWelcomeMentors>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listWelcomeMentors>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListWelcomeMentors<TData = Awaited<ReturnType<typeof listWelcomeMentors>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listWelcomeMentors>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListWelcomeMentorsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateWelcomeMentorUrl = () => {
+
+
+
+
+  return `/api/lume/welcome/mentors`
+}
+
+export const createWelcomeMentor = async (welcomeMentorInput: WelcomeMentorInput, options?: Parameters<typeof customFetch>[1]): Promise<WelcomeMentor> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<WelcomeMentor>(getCreateWelcomeMentorUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(welcomeMentorInput)
+  }
+);}
+
+
+
+
+
+export const getCreateWelcomeMentorMutationKey = () => ['createWelcomeMentor'] as const;
+
+export const getCreateWelcomeMentorMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createWelcomeMentor>>, TError,CreateWelcomeMentorMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createWelcomeMentor>>, TError,CreateWelcomeMentorMutationVariables, TContext> => {
+
+const mutationKey = getCreateWelcomeMentorMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createWelcomeMentor>>, CreateWelcomeMentorMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createWelcomeMentor(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateWelcomeMentorMutationResult = NonNullable<Awaited<ReturnType<typeof createWelcomeMentor>>>
+    export type CreateWelcomeMentorMutationBody = BodyType<WelcomeMentorInput>
+    export type CreateWelcomeMentorMutationError = ErrorType<unknown>
+    export type CreateWelcomeMentorMutationVariables = {data: BodyType<WelcomeMentorInput>}
+
+    export const useCreateWelcomeMentor = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createWelcomeMentor>>, TError,CreateWelcomeMentorMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createWelcomeMentor>>,
+        TError,
+        CreateWelcomeMentorMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateWelcomeMentorMutationOptions(options), queryClient);
+    }
+
+export const getUpdateWelcomeMentorUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/welcome/mentors/${id}`
+}
+
+export const updateWelcomeMentor = async (id: string,
+    welcomeMentorUpdate: WelcomeMentorUpdate, options?: Parameters<typeof customFetch>[1]): Promise<WelcomeMentor> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<WelcomeMentor>(getUpdateWelcomeMentorUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(welcomeMentorUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdateWelcomeMentorMutationKey = () => ['updateWelcomeMentor'] as const;
+
+export const getUpdateWelcomeMentorMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateWelcomeMentor>>, TError,UpdateWelcomeMentorMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateWelcomeMentor>>, TError,UpdateWelcomeMentorMutationVariables, TContext> => {
+
+const mutationKey = getUpdateWelcomeMentorMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateWelcomeMentor>>, UpdateWelcomeMentorMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateWelcomeMentor(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateWelcomeMentorMutationResult = NonNullable<Awaited<ReturnType<typeof updateWelcomeMentor>>>
+    export type UpdateWelcomeMentorMutationBody = BodyType<WelcomeMentorUpdate>
+    export type UpdateWelcomeMentorMutationError = ErrorType<unknown>
+    export type UpdateWelcomeMentorMutationVariables = {id: string;data: BodyType<WelcomeMentorUpdate>}
+
+    export const useUpdateWelcomeMentor = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateWelcomeMentor>>, TError,UpdateWelcomeMentorMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateWelcomeMentor>>,
+        TError,
+        UpdateWelcomeMentorMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateWelcomeMentorMutationOptions(options), queryClient);
+    }
 
 export const getPrepareInvitationCodeUrl = () => {
 

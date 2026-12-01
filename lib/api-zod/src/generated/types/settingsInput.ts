@@ -12,6 +12,14 @@ export interface SettingsInput {
   bigFiveUrl?: string;
   /** @maxLength 2000 */
   predominanceUrl?: string;
+  /** @maxLength 5000 */
+  bigFiveInstructions?: string;
+  /** @maxLength 5000 */
+  predominanceInstructions?: string;
+  /** @maxLength 2000 */
+  bigFiveExampleImageUrl?: string;
+  /** @maxLength 2000 */
+  predominanceExampleImageUrl?: string;
   /** @maxLength 2000 */
   communityUrl?: string;
   /** @maxLength 2000 */

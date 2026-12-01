@@ -14,9 +14,10 @@ import googleCalendar from "./lume-google-calendar";
 import collaboration from "./lume-collaboration";
 import invitationCodes from "./lume-invitation-codes";
 import taskAttachments from "./lume-task-attachments";
+import welcome from "./lume-welcome";
 
 const router = Router();
 router.use(rateLimit({ windowMs: 60000, limit: 240, standardHeaders: true, legacyHeaders: false, message: { error: "Muitas solicitações. Aguarde um minuto." } }));
 router.use(lumeContext);
-router.use(overview, people, work, boards, taskDetails, collaboration, invitationCodes, taskAttachments, conversations, participantFiles, mentoring, attention, googleCalendar);
+router.use(overview, people, work, boards, taskDetails, collaboration, invitationCodes, taskAttachments, conversations, participantFiles, mentoring, attention, googleCalendar, welcome);
 export default router;

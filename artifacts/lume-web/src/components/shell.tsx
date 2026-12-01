@@ -2,14 +2,14 @@ import { useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useClerk } from '@clerk/react';
 import {
-  Home, Users, UserRound, KanbanSquare, CalendarDays, Gem, Activity, Trophy, Layers, Settings2,
+  Home, Users, UserRound, UserRoundPlus, KanbanSquare, CalendarDays, Gem, Activity, Trophy, Layers, Settings2,
   PanelLeftClose, PanelLeftOpen, MoreHorizontal, LogOut, LogIn,
 } from 'lucide-react';
 import { useGetMe } from '@workspace/api-client-react';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Flame, Initials, Wordmark } from '@/components/lume-ui';
-import { useMode, isStaff, ROLE_LABEL } from '@/lib/lume';
+import { useMode, isAdmin, isStaff, ROLE_LABEL } from '@/lib/lume';
 import { cn } from '@/lib/utils';
 import { NotificationInbox } from '@/components/notification-inbox';
 
@@ -21,7 +21,7 @@ function useNav(): Item[] {
   const staff = isStaff(me);
   const items: Item[] = [{ href: base, label: 'Início', icon: Home, exact: true }];
   if (staff) items.push({ href: `${base}/iluminados`, label: 'Iluminados', icon: Users });
-  else if (me?.participantId) items.push({ href: `${base}/iluminados/${me.participantId}`, label: 'Meu registro', icon: UserRound });
+  if (!isAdmin(me) && me?.participantId) items.push({ href: `${base}/iluminados/${me.participantId}`, label: 'Meu registro', icon: UserRound });
   items.push(
     { href: `${base}/quadro`, label: 'Quadros', icon: KanbanSquare },
     { href: `${base}/agenda`, label: 'Agenda', icon: CalendarDays },
@@ -30,6 +30,7 @@ function useNav(): Item[] {
   if (staff) items.push({ href: `${base}/pulse`, label: 'Pulse', icon: Activity });
   items.push({ href: `${base}/game`, label: 'Game', icon: Trophy }, { href: `${base}/fases`, label: 'Fases e Lua', icon: Layers });
   if (staff) items.push({ href: `${base}/configuracoes`, label: 'Configurações', icon: Settings2 });
+  if (isAdmin(me)) items.push({ href: `${base}/cadastros-boas-vindas`, label: 'Boas-vindas', icon: UserRoundPlus });
   if (base === '/app') items.push(
     { href: '/convite', label: 'Resgatar convite', icon: LogIn },
     { href: `${base}/perfil`, label: 'Perfil', icon: UserRound },

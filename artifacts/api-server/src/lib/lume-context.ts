@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { getAuth, clerkClient } from "@clerk/express";
 import type { Request, Response, NextFunction } from "express";
-import { db, lumeAccessCodes, lumeBoardGuestUsers, lumeBoardInvitations, lumeBoardMemberships, lumeParticipants, lumeUsers, lumeAssignments, lumeWorkspaceAuthorities } from "@workspace/db";
-import { and, eq, gt, isNull } from "drizzle-orm";
+import { db, lumeAccessCodes, lumeBoardGuestUsers, lumeBoardInvitations, lumeBoardMemberships, lumeParticipants, lumeUsers, lumeAssignments, lumeWorkspaceAuthorities, lumeWelcomeProfiles } from "@workspace/db";
+import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { ensureWorkspace } from "./lume-seed";
 import { grantInitialAdmin } from "./initial-admin";
 import { INITIAL_ADMIN_MARKER, LUME_ROLES, type LumeRole, type RoleClient } from "./lume-role-writes";
@@ -21,6 +21,7 @@ export type Context = {
   boardIds?: string[];
   boardGuest?: boolean;
   workspaceRole?: "owner" | "admin" | "member" | null;
+  welcomeEligible?: boolean;
 };
 
 export class HttpError extends Error {
@@ -78,7 +79,10 @@ export async function lumeContext(req: Request, res: Response, next: NextFunctio
       if (!userId) throw new HttpError(401, "Entre na sua conta para continuar.");
       const { role: providerRole, name, email, initialAdminGranted } = await resolveLumeIdentity(userId);
       await ensureWorkspace("live", false);
-      await db.insert(lumeUsers).values({ id: userId, name, email }).onConflictDoUpdate({ target: lumeUsers.id, set: { name, email } });
+      const [knownUser] = await db.select({ id: lumeUsers.id, welcomeEligible: lumeUsers.welcomeEligible }).from(lumeUsers).where(eq(lumeUsers.id, userId)).limit(1);
+      await db.insert(lumeUsers).values({
+        id: userId, name, email, welcomeEligible: !knownUser && providerRole === "participant",
+      }).onConflictDoUpdate({ target: lumeUsers.id, set: { name, email } });
       const configuredOwnerEmail = process.env.LUME_INITIAL_ADMIN_EMAIL?.trim().toLowerCase();
       if (initialAdminGranted && providerRole === "admin" && configuredOwnerEmail && email === configuredOwnerEmail) {
         await db.insert(lumeWorkspaceAuthorities).values({
@@ -121,12 +125,27 @@ export async function lumeContext(req: Request, res: Response, next: NextFunctio
          Boolean(pendingInvitation || pendingCode) || memberships.some((membership) => membership.memberType === "guest")
        ));
       if (!person && role === "participant" && !boardGuest) {
-        // No email-only auto-link to an existing manually created or imported profile.
-        // Account ownership and a historical participant require explicit review.
-        const [existing] = await db.select().from(lumeParticipants).where(and(eq(lumeParticipants.scope, "live"), eq(lumeParticipants.email, email)));
-        if (existing) throw new HttpError(409, "Já existe um cadastro com este e-mail. A gestão precisa conferir o vínculo com sua conta.");
-        [person] = await db.insert(lumeParticipants).values({ id: randomUUID(), scope: "live", ownerId: userId, name, email }).onConflictDoNothing().returning();
-        if (!person) [person] = await db.select().from(lumeParticipants).where(and(eq(lumeParticipants.scope, "live"), eq(lumeParticipants.ownerId, userId)));
+        // Do not attach an existing profile by email alone. The onboarding review
+        // lets administration link the account explicitly without blocking signup.
+         const [existing] = await db.select().from(lumeParticipants).where(and(eq(lumeParticipants.scope, "live"), sql`lower(${lumeParticipants.email}) = ${email}`));
+        if (!existing) {
+          [person] = await db.insert(lumeParticipants).values({ id: randomUUID(), scope: "live", ownerId: userId, name, email }).onConflictDoNothing().returning();
+          if (!person) [person] = await db.select().from(lumeParticipants).where(and(eq(lumeParticipants.scope, "live"), eq(lumeParticipants.ownerId, userId)));
+        }
+      }
+      const hasWorkspaceMembership = Boolean(boardGuest || memberships.length || authority);
+      let welcomeEligible = Boolean(knownUser?.welcomeEligible || (!knownUser && providerRole === "participant") ||
+        (role === "participant" && !boardGuest && !person));
+      const [existingWelcomeProfile] = await db.select({ id: lumeWelcomeProfiles.id }).from(lumeWelcomeProfiles)
+        .where(and(eq(lumeWelcomeProfiles.scope, "live"), eq(lumeWelcomeProfiles.userId, userId))).limit(1);
+      if (hasWorkspaceMembership && !existingWelcomeProfile) {
+        welcomeEligible = false;
+        await db.update(lumeUsers).set({ welcomeEligible: false }).where(eq(lumeUsers.id, userId));
+      }
+      if (welcomeEligible && role === "participant" && !hasWorkspaceMembership) {
+        await db.insert(lumeWelcomeProfiles).values({
+          id: randomUUID(), scope: "live", userId, participantId: person?.id ?? null, name,
+        }).onConflictDoNothing();
       }
       const assignments = await db.select().from(lumeAssignments).where(and(eq(lumeAssignments.scope, "live"), eq(lumeAssignments.userId, userId), isNull(lumeAssignments.revokedAt)));
       res.locals.lume = {
@@ -135,6 +154,7 @@ export async function lumeContext(req: Request, res: Response, next: NextFunctio
         boardRoomIds: memberships.flatMap((membership) => membership.roomId ? [membership.roomId] : []),
         boardIds: memberships.flatMap((membership) => membership.boardId ? [membership.boardId] : []),
         boardGuest,
+        welcomeEligible,
         workspaceRole: (authority?.role as "owner" | "admin" | undefined) ??
           (boardGuest || memberships.length ? "member" : null),
       } satisfies Context;

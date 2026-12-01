@@ -1,15 +1,20 @@
 import { Router } from "express";
 import { and, eq, sql, inArray } from "drizzle-orm";
-import { db, lumeSettings as settings, lumeGameEntries as entries } from "@workspace/db";
+import { db, lumeSettings as settings, lumeGameEntries as entries, lumeWelcomeProfiles as welcomeProfiles } from "@workspace/db";
 import * as V from "@workspace/api-zod";
 import { context, requireRole, HttpError } from "../lib/lume-context";
 import { personDtos, listTasksFor, listMeetingsFor, listActivityFor, audit } from "../lib/lume-data";
 import { dependencies, businessDate } from "../lib/lume-catalog";
 const router = Router();
-router.get("/me", (_req, res) => {
+router.get("/me", async (_req, res): Promise<void> => {
   const c = context(res);
+  const [welcome] = c.role === "participant" ? await db.select({ preferredName: welcomeProfiles.preferredName })
+    .from(welcomeProfiles).where(and(eq(welcomeProfiles.scope, c.scope), eq(welcomeProfiles.userId, c.userId))).limit(1) : [];
+  const displayName = welcome
+    ? welcome.preferredName.trim() || c.name.trim().split(/\s+/)[0] || c.name
+    : c.name;
   res.json(V.GetMeResponse.parse({
-    id: c.userId, name: c.name, role: c.role, demo: c.demo, participantId: c.participantId,
+    id: c.userId, name: displayName, role: c.role, demo: c.demo, participantId: c.participantId,
     workspaceRole: c.workspaceRole ?? null,
   }));
 });
@@ -51,7 +56,7 @@ router.get("/settings", async (_req, res) => {
 router.patch("/settings", async (req, res) => {
   const c = context(res); requireRole(c, "admin");
   const { version, ...data } = V.UpdateSettingsBody.parse(req.body);
-  for (const field of ["bigFiveUrl", "predominanceUrl", "communityUrl", "hotmartVideoUrl"] as const) {
+  for (const field of ["bigFiveUrl", "predominanceUrl", "bigFiveExampleImageUrl", "predominanceExampleImageUrl", "communityUrl", "hotmartVideoUrl"] as const) {
     const value = data[field];
     if (value) {
       try { const u = new URL(value); if (u.protocol !== "https:") throw new Error(); } catch { throw new HttpError(400, "Use um link HTTPS válido ou deixe o campo vazio."); }
