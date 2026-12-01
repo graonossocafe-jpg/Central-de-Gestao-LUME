@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { Check, Pencil } from 'lucide-react';
-import { useGetMe, useListProducts, useUpdateProduct, type Product } from '@workspace/api-client-react';
+import { useGetMe, useGetWelcome, useListProducts, useUpdateProduct, type Product } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ErrorState, Flame, ListSkeleton, PageHeader } from '@/components/lume-ui';
-import { isAdmin, useMutationFeedback } from '@/lib/lume';
+import { isAdmin, useMode, useMutationFeedback } from '@/lib/lume';
 import { cn } from '@/lib/utils';
 
 const SKIN: Record<string, { ring: string; title: string; label: string }> = {
@@ -15,20 +15,46 @@ const SKIN: Record<string, { ring: string; title: string; label: string }> = {
 };
 
 export default function Produtos() {
-  const { data: me } = useGetMe();
+  const meQuery = useGetMe();
+  const me = meQuery.data;
+  const { demo } = useMode();
   const { data, isLoading, isError, refetch } = useListProducts();
+  const welcomeQuery = useGetWelcome();
   const [editing, setEditing] = useState<Product | null>(null);
+  const participantView = !demo && me?.role === 'participant';
+  const profile = participantView ? welcomeQuery.data?.profile : null;
+  const reportedProduct = profile?.reportedProductId
+    ? data?.find((product) => product.id === profile.reportedProductId)
+    : undefined;
+  const visibleProducts = participantView
+    ? reportedProduct ? [reportedProduct] : []
+    : data ?? [];
+  const retry = () => {
+    void refetch();
+    if (participantView) void welcomeQuery.refetch();
+    if (meQuery.isError) void meQuery.refetch();
+  };
   return (
     <div>
-      <PageHeader eyebrow="Ecossistema LUME" title="Três caminhos, uma chama" lead="Descrições editáveis pela administração. Cada edição gera nova versão; matrículas guardam a versão vigente no momento." />
-      {isLoading ? <ListSkeleton rows={3} /> : isError || !data ? <ErrorState onRetry={() => refetch()} /> : (
+      <PageHeader eyebrow="Ecossistema LUME" title={participantView ? 'Seu plano informado' : 'Três caminhos, uma chama'} lead={participantView ? 'Aqui aparece apenas o plano que você selecionou na chegada.' : 'Descrições editáveis pela administração. Cada edição gera nova versão; matrículas guardam a versão vigente no momento.'} />
+      {meQuery.isLoading || isLoading || (participantView && welcomeQuery.isLoading) ? <ListSkeleton rows={3} /> : meQuery.isError || isError || !data || (participantView && welcomeQuery.isError) ? <ErrorState onRetry={retry} /> : participantView && !profile?.reportedProductId ? (
+        <div className="rounded-2xl border border-border bg-card/60 p-5" data-testid="participant-plan-unselected">
+          <p className="font-medium">{profile?.planUnsure ? 'Você informou que não tem certeza do plano.' : 'Nenhum plano foi informado na chegada.'}</p>
+          <p className="mt-2 text-sm text-muted-foreground">{profile?.planUnsure ? 'A equipe poderá conferir essa informação no seu cadastro.' : 'A escolha do plano acontece apenas durante a chegada; esta página é somente para consulta.'}</p>
+        </div>
+      ) : participantView && !reportedProduct ? (
+        <div className="rounded-2xl border border-border bg-card/60 p-5" data-testid="participant-plan-unavailable">
+          <p className="font-medium">Seu plano informado não está no catálogo atual.</p>
+          <p className="mt-2 text-sm text-muted-foreground">A equipe poderá conferir essa informação no seu cadastro.</p>
+        </div>
+      ) : (
         <div className="grid gap-4 lg:grid-cols-3">
-          {data.map((p, i) => {
+          {visibleProducts.map((p, i) => {
             const s = SKIN[p.id] ?? SKIN.jornada;
             return (
               <article key={p.id} data-testid={`card-product-${p.id}`} className={cn('rise lift relative flex flex-col overflow-hidden rounded-2xl border p-6', s.ring)} style={{ animationDelay: `${i * 80}ms` }}>
                 <Flame className="absolute -right-6 -top-6 h-32 w-32 opacity-[.07]" lit={false} />
-                <div className="eyebrow">Versão {p.version} · {s.label}</div>
+                <div className="eyebrow">{participantView ? 'Plano informado por você' : `Versão ${p.version} · ${s.label}`}</div>
                 <h2 className={cn('font-display mt-2 text-4xl', s.title)}>{p.name}</h2>
                 <p className="mt-3 text-sm leading-relaxed text-foreground/80" data-testid={`text-product-description-${p.id}`}>{p.description}</p>
                 <dl className="mt-5 grid grid-cols-2 gap-3 border-t border-border/70 pt-4 text-sm">

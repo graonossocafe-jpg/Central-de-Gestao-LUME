@@ -174,6 +174,7 @@ export default function BoasVindas() {
   const predInstructions = welcome.predominance.instructions;
   const testImage = welcome.bigFive.exampleImageUrl;
   const predImage = welcome.predominance.exampleImageUrl;
+  const activeProductSelected = !!activeProduct && !form.planUnsure && form.reportedProductId === activeProduct.id;
   const productTone = activeProduct?.id === 'black'
     ? 'border-[hsl(43_75%_55%/.58)] bg-[radial-gradient(500px_260px_at_90%_0%,hsl(43_80%_55%/.16),transparent),hsl(24_8%_8%)] shadow-[inset_0_1px_0_hsl(43_75%_55%/.28)]'
     : activeProduct?.id === 'circulo'
@@ -212,7 +213,14 @@ export default function BoasVindas() {
                   <span className="font-mono text-xs text-muted-foreground" aria-live="polite">Plano {activeProductIndex + 1} de {products.length}</span>
                   <Button variant="outline" size="icon" aria-label="Próximo plano" data-testid="button-product-next" disabled={activeProductIndex >= products.length - 1} onClick={() => moveProduct(1)}><ChevronRight className="h-4 w-4" /></Button>
                 </div>
-                <article className={`relative min-h-64 overflow-hidden rounded-2xl border p-5 sm:p-6 ${productTone}`} data-testid={`welcome-product-${activeProduct.id}`}>
+                <button
+                  type="button"
+                  aria-pressed={activeProductSelected}
+                  data-testid={`button-select-product-${activeProduct.id}`}
+                  onClick={() => chooseProduct(activeProduct.id as NonNullable<ProfileForm['reportedProductId']>)}
+                  className={`relative block min-h-64 w-full rounded-2xl border p-5 text-left outline-none transition-[transform,box-shadow,border-color,background-color] duration-300 ease-out focus-visible:ring-2 focus-visible:ring-[hsl(var(--amber))] focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:p-6 ${productTone} ${activeProductSelected ? 'scale-[1.01] border-[hsl(var(--amber)/.75)] shadow-[0_0_34px_hsl(var(--amber)/.14),inset_0_0_0_1px_hsl(var(--amber)/.24)]' : 'hover:-translate-y-0.5 hover:shadow-[0_8px_28px_hsl(var(--ember)/.1)]'}`}
+                  data-product-id={activeProduct.id}
+                >
                   <div className="flex items-start justify-between gap-3">
                     <Flame className={`h-6 w-6 ${activeProduct.id === 'black' ? 'flicker text-[hsl(43_85%_62%)]' : activeProduct.id === 'circulo' ? 'text-[hsl(var(--silver))]' : 'text-amber'}`} />
                     {activeProduct.id === 'black' && <span className="rounded-full border border-[hsl(43_75%_55%/.5)] bg-[hsl(43_75%_55%/.1)] px-2.5 py-1 text-[10px] font-bold tracking-[.2em] text-[hsl(43_85%_70%)]">BLACK</span>}
@@ -220,12 +228,29 @@ export default function BoasVindas() {
                   </div>
                   <h2 className={`font-display mt-5 text-2xl sm:text-3xl ${activeProduct.id === 'black' ? 'text-[hsl(43_85%_76%)]' : activeProduct.id === 'circulo' ? 'text-[hsl(var(--silver))]' : ''}`}>{activeProduct.name}</h2>
                   <p className="mt-3 min-h-16 text-sm leading-relaxed text-muted-foreground">{activeProduct.description}</p>
-                  <Button className="mt-5" variant={!form.planUnsure && form.reportedProductId === activeProduct.id ? 'default' : 'outline'} aria-pressed={!form.planUnsure && form.reportedProductId === activeProduct.id} data-testid={`button-select-product-${activeProduct.id}`} onClick={() => chooseProduct(activeProduct.id as NonNullable<ProfileForm['reportedProductId']>)}>Este é meu plano</Button>
-                </article>
+                  <span className={`mt-5 inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-all duration-300 ${activeProductSelected ? 'border-[hsl(var(--amber)/.55)] bg-[hsl(var(--amber)/.14)] text-amber' : 'border-border bg-background/30'}`}>
+                    {activeProductSelected && <Check className="h-4 w-4" />}
+                    {activeProductSelected ? 'Plano selecionado' : 'Esse é meu plano'}
+                  </span>
+                  <div className={`grid transition-[grid-template-rows,opacity] duration-500 ease-out ${activeProductSelected ? 'mt-5 grid-rows-[1fr] opacity-100' : 'mt-0 grid-rows-[0fr] opacity-0'}`} aria-hidden={!activeProductSelected}>
+                    <div className="overflow-hidden">
+                      <div className="border-t border-border/70 pt-4">
+                        <p className="eyebrow">Tudo sobre este plano</p>
+                        <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
+                          <div><dt className="text-xs text-muted-foreground">Ecossistema</dt><dd className="mt-1">{activeProduct.ecosystemMonths} meses</dd></div>
+                          <div><dt className="text-xs text-muted-foreground">Upgrade</dt><dd className="mt-1">{activeProduct.upgradeMonths} meses</dd></div>
+                          <div><dt className="text-xs text-muted-foreground">Programa</dt><dd className="mt-1">{activeProduct.programDuration}</dd></div>
+                          <div><dt className="text-xs text-muted-foreground">Sessões individuais</dt><dd className="mt-1">{activeProduct.individualSessions ? `${activeProduct.individualSessions}${activeProduct.extraOnboarding ? ' + 1 onboarding extra' : ''}` : 'Nenhuma'}</dd></div>
+                        </dl>
+                        {activeProduct.benefits.length > 0 && <ul className="mt-4 space-y-1.5 text-sm text-foreground/85">{activeProduct.benefits.map((benefit) => <li key={benefit} className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-amber" />{benefit}</li>)}</ul>}
+                      </div>
+                    </div>
+                  </div>
+                </button>
               </> : <div className="rounded-xl border border-border p-4 text-sm text-muted-foreground">A lista oficial de planos não está disponível agora. Escolha “Não tenho certeza” para continuar sem bloquear seu cadastro.</div>}
             </div>
             <ChoiceCard testId="choice-plan-unsure" selected={form.planUnsure} onClick={chooseUnsurePlan}><span className="font-medium">Não tenho certeza</span><span className="mt-1 block text-sm text-muted-foreground">A equipe poderá conferir essa informação depois.</span></ChoiceCard>
-            <p className="text-xs text-muted-foreground">A escolha será registrada como plano informado. A revisão não cria matrícula nem libera acessos exclusivos.</p>
+            <p className="text-xs text-muted-foreground">Toque em qualquer parte do cartão para selecionar e abrir os detalhes. A escolha será registrada como plano informado; a revisão não cria matrícula nem libera acessos exclusivos.</p>
           </div>}
           {step === 6 && <><div className="space-y-2">{activeMentors.map((mentor) => <ChoiceCard key={mentor.id} testId={`choice-mentor-${mentor.id}`} selected={form.invitedByType === 'mentor' && form.invitedByMentorId === mentor.id} onClick={() => setInvitation('mentor', mentor.id)}><div className="flex items-center gap-3">{mentor.photoUrl && /^https:\/\//i.test(mentor.photoUrl) ? <img src={mentor.photoUrl} alt="" className="h-10 w-10 rounded-full object-cover" /> : <span className="grid h-10 w-10 place-items-center rounded-full bg-secondary text-sm">{mentor.name.slice(0, 1)}</span>}<span className="font-medium">{mentor.name}</span></div></ChoiceCard>)}{[['unknown', 'Não sei'], ['direct', 'Entrei sem convite']].map(([value, label]) => <ChoiceCard key={value} testId={`choice-invited-${value}`} selected={form.invitedByType === value} onClick={() => setInvitation(value as ProfileForm['invitedByType'], null)}><span className="font-medium">{label}</span></ChoiceCard>)}</div><p className="text-xs leading-relaxed text-muted-foreground">A pessoa que convidou não se torna automaticamente responsável pelo seu acompanhamento.</p></>}
           {step === 7 && <><div className="grid gap-2 sm:grid-cols-2">{sourceOptions.map(([value, label]) => <ChoiceCard key={value} testId={`choice-source-${value}`} selected={form.source === value} onClick={() => setField('source', value)}><span className="font-medium">{label}</span></ChoiceCard>)}</div>{form.source === 'other' && <div><FieldLabel>Conte um pouco mais</FieldLabel><Input data-testid="input-welcome-source-details" maxLength={500} value={form.sourceDetails} onChange={(e) => setField('sourceDetails', e.target.value)} placeholder="Onde conheceu a LUME?" /></div>}{form.source === 'referral' && <div><FieldLabel note="Opcional">Nome de quem indicou</FieldLabel><Input data-testid="input-welcome-referrer-name" maxLength={160} value={form.referrerName} onChange={(e) => setField('referrerName', e.target.value)} placeholder="Nome" /></div>}</>}
