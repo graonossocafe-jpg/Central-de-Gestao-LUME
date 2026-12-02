@@ -62,6 +62,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const nav = useNav();
   const active = useActive();
   const { data: me } = useGetMe();
+  const fullScreenBoards = nav.some((item) => item.label === 'Quadros' && active(item));
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('lume-sidebar') === '1');
   const [more, setMore] = useState(false);
   const toggle = () => { setCollapsed((c) => { localStorage.setItem('lume-sidebar', c ? '0' : '1'); return !c; }); };
@@ -70,7 +71,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const rest = nav.slice(4);
 
   return (
-    <div className="flex min-h-[100dvh]">
+    <div className={cn('flex min-h-[100dvh]', fullScreenBoards && 'h-[100dvh] min-h-0 overflow-hidden')}>
       <aside className={cn('sticky top-0 hidden h-[100dvh] shrink-0 flex-col border-r border-sidebar-border bg-sidebar/90 backdrop-blur md:flex transition-[width] duration-300', collapsed ? 'w-[76px]' : 'w-[248px]')}>
         <div className={cn('flex items-center px-4 pb-4 pt-5', collapsed ? 'justify-center' : 'justify-between')}>
           <Link href={nav[0].href} data-testid="link-logo"><Wordmark compact={collapsed} /></Link>
@@ -117,7 +118,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className={cn('flex min-w-0 flex-1 flex-col', fullScreenBoards && 'min-h-0 overflow-hidden')}>
         {demo && (
           <div className="sticky top-0 z-30 border-b border-[hsl(var(--amber)/.25)] bg-[hsl(30_30%_8%/.92)] backdrop-blur" data-testid="banner-demo">
             <div className="mx-auto flex max-w-[1280px] flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 md:px-8">
@@ -134,7 +135,10 @@ export function Shell({ children }: { children: ReactNode }) {
           <Link href={nav[0].href}><Wordmark /></Link>
           <div className="flex items-center gap-1"><NotificationInbox compact />{me && <Initials name={me.name} size={32} color="hsl(38 60% 62%)" />}</div>
         </header>
-        <main className="mx-auto w-full max-w-[1280px] flex-1 px-4 pb-28 pt-5 md:px-8 md:pb-12 md:pt-8">
+        <main className={cn(
+          'mx-auto w-full max-w-[1280px] flex-1 px-4 pb-28 pt-5 md:px-8 md:pb-12 md:pt-8',
+          fullScreenBoards && 'mx-0 min-h-0 max-w-none overflow-y-auto px-0 pb-0 pt-0 md:px-0 md:pb-0 md:pt-0',
+        )}>
           {publicHome && (
             <div className="rise panel mb-6 overflow-hidden p-5 md:p-7">
               <div className="eyebrow">Você está vendo a Central sem entrar</div>
