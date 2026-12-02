@@ -5,6 +5,7 @@
  * Serviços compartilhados da Central LUME para web e mobile.
  * OpenAPI spec version: 0.1.0
  */
+import type { BoardCustomField } from './boardCustomField';
 import type { BoardSection } from './boardSection';
 
 export interface Board {
@@ -13,6 +14,7 @@ export interface Board {
   name: string;
   /** @pattern ^#[0-9A-Fa-f]{6}$ */
   fireColor: string;
+  customFields: BoardCustomField[];
   position: number;
   isDefault: boolean;
   version: number;

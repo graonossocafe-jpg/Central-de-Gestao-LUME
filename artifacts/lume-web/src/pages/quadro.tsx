@@ -59,8 +59,8 @@ function TaskBody({ task, completion }: { task: Task; completion?: ReactNode }) 
       <div className="mt-1.5 flex items-start gap-2 text-sm font-medium leading-snug">{completion}<span className="min-w-0 break-words">{task.title}</span></div>
       {task.description && <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{task.description}</p>}
       <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-        {task.dueDate && <span className={overdue ? 'text-[hsl(24_95%_66%)]' : ''}>prazo {fDate(task.dueDate, 'd MMM')}</span>}
-        {task.plannedDate && <span>planejada {fDate(task.plannedDate, 'd MMM')}</span>}
+        {task.dueDate && <span className={overdue ? 'text-[hsl(24_95%_66%)]' : ''}>prazo {fDate(task.dueDate, 'd MMM')}{task.dueTime ? ` às ${task.dueTime}` : ''}</span>}
+        {task.plannedDate && <span>planejada {fDate(task.plannedDate, 'd MMM')}{task.plannedTime ? ` às ${task.plannedTime}` : ''}</span>}
         {task.participantName && task.participantId && <Link href={`${base}/iluminados/${task.participantId}`} className="hover:text-amber">{task.participantName}</Link>}
         {(task.assignees.length ? task.assignees.map((person) => person.name).join(', ') : task.assignee) && <span>{task.assignees.length ? task.assignees.map((person) => person.name).join(', ') : task.assignee}</span>}
       </div>
@@ -537,7 +537,7 @@ export default function Quadro() {
       )}
       <StructureDialog key={editorKey} editor={editor} rooms={rooms} canCreateTeamRoom={canCreateTeamRoom} onClose={() => setEditor(null)} />
       <BoardCollaborationDialog resource={collaborating} open={!!collaborating} onOpenChange={(open) => !open && setCollaborating(null)} />
-      <TaskDetailsDialog task={detailTask} boardName={activeBoard?.name} sectionName={activeBoard?.sections.find((section) => section.id === detailTask?.sectionId)?.name} onClose={() => setDetailId(null)} onEdit={(task) => { setDetailId(null); setEditing(task); }} />
+      <TaskDetailsDialog task={detailTask} board={activeBoard} boardName={activeBoard?.name} sectionName={activeBoard?.sections.find((section) => section.id === detailTask?.sectionId)?.name} onClose={() => setDetailId(null)} onEdit={(task) => { setDetailId(null); setEditing(task); }} />
       <TaskDialog open={!!creating} onOpenChange={(open) => !open && setCreating(null)} boardId={creating?.boardId} sectionId={creating?.section?.id} initialStatus={creating?.section?.status} />
       <TaskDialog open={!!editing} onOpenChange={(open) => !open && setEditing(null)} task={editing} />
       <ArchiveConfirm open={!!archiving} onOpenChange={(open) => !open && setArchiving(null)} onConfirm={() => { if (archiving) archive(archiving); setArchiving(null); }} />

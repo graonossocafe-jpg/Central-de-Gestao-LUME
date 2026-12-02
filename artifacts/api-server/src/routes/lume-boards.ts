@@ -10,6 +10,7 @@ import {
 import * as V from "@workspace/api-zod";
 import { context, HttpError, requireRole, type Context } from "../lib/lume-context";
 import { id, type Tx } from "../lib/lume-data";
+import { ensureDefaultBoardLabels } from "../lib/lume-board-data";
 import { canManageRoom, canViewBoard, canViewRoom } from "../lib/lume-board-access";
 
 const router = Router();
@@ -52,6 +53,7 @@ async function boardDto(query: typeof db | Tx, scope: string, boardId: string) {
     roomId: board.roomId,
     name: board.name,
     fireColor: board.fireColor,
+    customFields: board.customFields ?? [],
     position: board.position,
     isDefault: board.isDefault,
     version: board.version,
@@ -137,6 +139,7 @@ router.get("/board-rooms", async (_req, res) => {
         roomId: board.roomId,
         name: board.name,
         fireColor: board.fireColor,
+        customFields: board.customFields ?? [],
         position: board.position,
         isDefault: board.isDefault,
         version: board.version,
@@ -208,8 +211,10 @@ router.post("/board-rooms/:roomId/boards", async (req, res) => {
     const newId = id();
     await tx.insert(boards).values({
       id: newId, scope: c.scope, roomId, name: data.name.trim(), fireColor: data.fireColor.toUpperCase(),
+      customFields: data.customFields ?? [],
       position: data.position ?? total,
     });
+    await ensureDefaultBoardLabels(tx, c.scope, newId);
     return newId;
   });
   res.status(201).json(V.CreateBoardResponse.parse(await boardDto(db, c.scope, boardId)));
@@ -219,6 +224,13 @@ router.patch("/boards/:id", async (req, res) => {
   const c = context(res);
   const { id: boardId } = V.UpdateBoardParams.parse(req.params);
   const { version, ...data } = V.UpdateBoardBody.parse(req.body);
+  if (data.customFields) {
+    const ids = data.customFields.map((field) => field.id);
+    const names = data.customFields.map((field) => field.name.trim().toLocaleLowerCase("pt-BR"));
+    if (new Set(ids).size !== ids.length || new Set(names).size !== names.length || names.some((name) => !name)) {
+      throw new HttpError(400, "Os campos personalizados precisam ter identificadores e nomes únicos.");
+    }
+  }
   const before = await managedBoard(c, boardId);
   if (data.roomId) await managedRoom(c, data.roomId);
   if (Object.keys(data).length === 0) throw new HttpError(400, "Informe o que deseja alterar.");

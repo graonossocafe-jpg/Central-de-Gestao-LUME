@@ -378,10 +378,12 @@ test("workspace migration creates Geral > Quadro atual and backfills existing ta
     const [board] = await db.select().from(lumeBoards).where(and(eq(lumeBoards.scope, scope), eq(lumeBoards.isDefault, true)));
     const defaultSections = await db.select().from(lumeBoardSections).where(eq(lumeBoardSections.scope, scope));
     const migrated = await db.select().from(lumeTasks).where(eq(lumeTasks.scope, scope));
-    assert.equal(settings?.boardSchemaVersion, 1);
+    assert.equal(settings?.boardSchemaVersion, 2);
     assert.equal(room?.name, "Geral");
     assert.equal(board?.name, "Quadro atual");
     assert.deepEqual(defaultSections.map((section) => section.status).sort(), ["done", "later", "not_done", "progress", "week"]);
+    const seededLabels = await db.select().from(lumeBoardLabels).where(eq(lumeBoardLabels.scope, scope));
+    assert.deepEqual(seededLabels.map((label) => label.name).sort(), ["Aguardando", "Concluído", "Em revisão", "Ideia", "Urgente"]);
     assert.equal(migrated.length, 2);
     for (const task of migrated) {
       const matchingSection = defaultSections.find((section) => section.status === task.status);
@@ -457,6 +459,8 @@ test("board API preserves task placement and enforces room, board, and section c
   assert.ok(boardAttempts.every((result) => result.status === 201 || result.status === 409), "board requests should either succeed or report the cap");
   const board = boardAttempts.find((result) => result.status === 201)!.data;
   assert.equal(board.sections.length, 0, "new boards start without sessions");
+  const newBoardLabels = await db.select().from(lumeBoardLabels).where(eq(lumeBoardLabels.boardId, board.id));
+  assert.equal(newBoardLabels.length, 5, "new boards start with five ready-to-use labels");
 
   const sectionAttempts = await Promise.all(Array.from({ length: 12 }, (_, index) =>
     api(`/lume/boards/${board.id}/sections`, "POST", {
@@ -480,8 +484,22 @@ test("board API preserves task placement and enforces room, board, and section c
     sectionId: customSection.id,
     status: "progress",
     visibility: "private",
+    dueDate: "2026-12-17",
+    dueTime: "09:45",
+    plannedDate: "2026-12-18",
+    plannedTime: "14:30",
   }), 201, "create task in custom section");
   assert.equal(customTask.sectionId, customSection.id);
+  assert.equal(customTask.dueTime, "09:45");
+  assert.equal(customTask.plannedTime, "14:30");
+  const rescheduled = expectStatus(await api(`/lume/tasks/${customTask.id}`, "PATCH", {
+    version: customTask.version,
+    dueTime: "10:15",
+    plannedTime: "15:00",
+  }), 200, "update task times");
+  assert.equal(rescheduled.dueTime, "10:15");
+  assert.equal(rescheduled.plannedTime, "15:00");
+  assert.equal((await api("/lume/tasks", "POST", { title: "Invalid orphaned time", dueTime: "09:00" })).status, 400, "a time needs a date");
 
   const finalRooms = expectStatus(await api("/lume/board-rooms"), 200, "reload all resources after concurrent creation");
   const savedRoom = finalRooms.rooms.find((room: any) => room.id === createdRoom.id);
@@ -500,8 +518,16 @@ test("board labels and task delegation stay within the authorized board", async 
   const workspace = expectStatus(await api("/lume/board-rooms"), 200, "load workspace");
   const board = workspace.rooms.find((room: any) => room.isDefault).boards.find((item: any) => item.isDefault);
   const section = board.sections[0];
+  const customFieldId = randomUUID();
+  const boardWithField = expectStatus(await api(`/lume/boards/${board.id}`, "PATCH", {
+    version: board.version,
+    customFields: [{ id: customFieldId, name: "Referência", type: "text" }],
+  }), 200, "create a reusable custom field");
+  assert.equal(boardWithField.customFields[0].id, customFieldId);
+  const presetLabels = expectStatus(await api(`/lume/boards/${board.id}/labels`), 200, "list preset labels");
+  assert.equal(presetLabels.length, 5, "default labels are available on the existing board");
   const label = expectStatus(await api(`/lume/boards/${board.id}/labels`, "POST", {
-    name: "Urgente",
+    name: "Projeto de teste",
     color: "#D1495B",
   }), 201, "create board label");
   assert.equal(label.boardId, board.id);
@@ -525,10 +551,17 @@ test("board labels and task delegation stay within the authorized board", async 
       visibility: "team",
       assigneeIds: [userId],
       labelIds: [label.id],
+      customFieldValues: { [customFieldId]: "REF-101" },
     }), 201, "create task with responsible person and label");
     assert.deepEqual(task.assigneeIds, [userId]);
     assert.equal(task.assignees[0].name, "Colaboradora");
     assert.deepEqual(task.labels.map((item: any) => item.id), [label.id]);
+    assert.equal(task.customFieldValues[customFieldId], "REF-101");
+    const customFieldUpdated = expectStatus(await api(`/lume/tasks/${task.id}`, "PATCH", {
+      version: task.version,
+      customFieldValues: { [customFieldId]: "REF-202" },
+    }), 200, "save a custom value on a card");
+    assert.equal(customFieldUpdated.customFieldValues[customFieldId], "REF-202");
     expectStatus(await api("/lume/tasks", "POST", {
       title: "Delegated private task",
       boardId: board.id,
@@ -559,7 +592,7 @@ test("board labels and task delegation stay within the authorized board", async 
     assert.ok((await listTasksFor(authorizedCollaborator)).some((item) => item.id === task.id));
 
     expectStatus(await api(`/lume/boards/${board.id}/members/${userId}`, "DELETE"), 204, "revoke board membership");
-    const rejected = await api(`/lume/tasks/${task.id}`, "PATCH", { version: task.version, assigneeIds: [userId] });
+    const rejected = await api(`/lume/tasks/${task.id}`, "PATCH", { version: customFieldUpdated.version, assigneeIds: [userId] });
     expectStatus(rejected, 400, "reject assignment after board access is removed");
     const unchanged = expectStatus(await api(`/lume/tasks?boardId=${encodeURIComponent(board.id)}`), 200, "reload task after rejected delegation")
       .find((item: any) => item.id === task.id);

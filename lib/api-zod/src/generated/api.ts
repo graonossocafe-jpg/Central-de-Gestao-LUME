@@ -948,6 +948,8 @@ export const RevokeWorkspaceAdminParams = zod.object({
 export const RevokeWorkspaceAdminResponse = zod.void()
 
 
+export const getDashboardResponsePrioritiesItemDueTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const getDashboardResponsePrioritiesItemPlannedTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const getDashboardResponsePrioritiesItemLabelsItemColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
 
 
@@ -976,7 +978,10 @@ export const GetDashboardResponse = zod.object({
   "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done']),
   "priority": zod.enum(['low', 'medium', 'high']),
   "dueDate": zod.string().nullable(),
+  "dueTime": zod.string().regex(getDashboardResponsePrioritiesItemDueTimeRegExp).nullable(),
   "plannedDate": zod.string().nullable(),
+  "plannedTime": zod.string().regex(getDashboardResponsePrioritiesItemPlannedTimeRegExp).nullable(),
+  "customFieldValues": zod.record(zod.string(), zod.union([zod.string(),zod.number(),zod.boolean()]).nullable()),
   "assignee": zod.string(),
   "assigneeIds": zod.array(zod.string()),
   "assignees": zod.array(zod.object({
@@ -1175,6 +1180,8 @@ export const GetParticipantParams = zod.object({
   "id": zod.coerce.string()
 })
 
+export const getParticipantResponseTasksItemDueTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const getParticipantResponseTasksItemPlannedTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const getParticipantResponseTasksItemLabelsItemColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
 
 
@@ -1232,7 +1239,10 @@ export const GetParticipantResponse = zod.object({
   "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done']),
   "priority": zod.enum(['low', 'medium', 'high']),
   "dueDate": zod.string().nullable(),
+  "dueTime": zod.string().regex(getParticipantResponseTasksItemDueTimeRegExp).nullable(),
   "plannedDate": zod.string().nullable(),
+  "plannedTime": zod.string().regex(getParticipantResponseTasksItemPlannedTimeRegExp).nullable(),
+  "customFieldValues": zod.record(zod.string(), zod.union([zod.string(),zod.number(),zod.boolean()]).nullable()),
   "assignee": zod.string(),
   "assigneeIds": zod.array(zod.string()),
   "assignees": zod.array(zod.object({
@@ -1390,6 +1400,8 @@ export const ListTasksQueryParams = zod.object({
   "boardId": zod.coerce.string().optional()
 })
 
+export const listTasksResponseDueTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const listTasksResponsePlannedTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const listTasksResponseLabelsItemColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
 
 
@@ -1404,7 +1416,10 @@ export const ListTasksResponseItem = zod.object({
   "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done']),
   "priority": zod.enum(['low', 'medium', 'high']),
   "dueDate": zod.string().nullable(),
+  "dueTime": zod.string().regex(listTasksResponseDueTimeRegExp).nullable(),
   "plannedDate": zod.string().nullable(),
+  "plannedTime": zod.string().regex(listTasksResponsePlannedTimeRegExp).nullable(),
+  "customFieldValues": zod.record(zod.string(), zod.union([zod.string(),zod.number(),zod.boolean()]).nullable()),
   "assignee": zod.string(),
   "assigneeIds": zod.array(zod.string()),
   "assignees": zod.array(zod.object({
@@ -1431,6 +1446,8 @@ export const createTaskBodyDescriptionMax = 5000;
 
 export const createTaskBodyStatusDefault = `week`;
 export const createTaskBodyPriorityDefault = `medium`;
+export const createTaskBodyDueTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const createTaskBodyPlannedTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const createTaskBodyAssigneeMax = 120;
 
 export const createTaskBodyAssigneeIdsMax = 20;
@@ -1447,10 +1464,13 @@ export const CreateTaskBody = zod.object({
   "boardId": zod.string().nullish(),
   "sectionId": zod.string().nullish(),
   "participantId": zod.string().nullish(),
+  "customFieldValues": zod.record(zod.string(), zod.union([zod.string(),zod.number(),zod.boolean()]).nullable()).optional(),
   "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done']).default(createTaskBodyStatusDefault),
   "priority": zod.enum(['low', 'medium', 'high']).default(createTaskBodyPriorityDefault),
   "dueDate": zod.coerce.date().nullish(),
+  "dueTime": zod.string().regex(createTaskBodyDueTimeRegExp).nullish(),
   "plannedDate": zod.coerce.date().nullish(),
+  "plannedTime": zod.string().regex(createTaskBodyPlannedTimeRegExp).nullish(),
   "assignee": zod.string().max(createTaskBodyAssigneeMax).optional(),
   "assigneeIds": zod.array(zod.string()).max(createTaskBodyAssigneeIdsMax).optional(),
   "labelIds": zod.array(zod.string()).max(createTaskBodyLabelIdsMax).optional(),
@@ -1458,6 +1478,8 @@ export const CreateTaskBody = zod.object({
   "visibility": zod.enum(['private', 'shared', 'team']).default(createTaskBodyVisibilityDefault)
 })
 
+export const createTaskResponseDueTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const createTaskResponsePlannedTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const createTaskResponseLabelsItemColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
 
 
@@ -1472,7 +1494,10 @@ export const CreateTaskResponse = zod.object({
   "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done']),
   "priority": zod.enum(['low', 'medium', 'high']),
   "dueDate": zod.string().nullable(),
+  "dueTime": zod.string().regex(createTaskResponseDueTimeRegExp).nullable(),
   "plannedDate": zod.string().nullable(),
+  "plannedTime": zod.string().regex(createTaskResponsePlannedTimeRegExp).nullable(),
+  "customFieldValues": zod.record(zod.string(), zod.union([zod.string(),zod.number(),zod.boolean()]).nullable()),
   "assignee": zod.string(),
   "assigneeIds": zod.array(zod.string()),
   "assignees": zod.array(zod.object({
@@ -1493,6 +1518,10 @@ export const CreateTaskResponse = zod.object({
 
 
 export const listBoardRoomsResponseRoomsItemBoardsItemFireColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const listBoardRoomsResponseRoomsItemBoardsItemCustomFieldsItemIdMax = 80;
+
+export const listBoardRoomsResponseRoomsItemBoardsItemCustomFieldsItemNameMax = 80;
+
 export const listBoardRoomsResponseRoomsItemBoardsItemSectionsItemColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
 
 
@@ -1511,6 +1540,11 @@ export const ListBoardRoomsResponse = zod.object({
   "roomId": zod.string(),
   "name": zod.string(),
   "fireColor": zod.string().regex(listBoardRoomsResponseRoomsItemBoardsItemFireColorRegExp),
+  "customFields": zod.array(zod.object({
+  "id": zod.string().min(1).max(listBoardRoomsResponseRoomsItemBoardsItemCustomFieldsItemIdMax),
+  "name": zod.string().min(1).max(listBoardRoomsResponseRoomsItemBoardsItemCustomFieldsItemNameMax),
+  "type": zod.enum(['text', 'number', 'date', 'checkbox'])
+})),
   "position": zod.int(),
   "isDefault": zod.boolean(),
   "version": zod.int(),
@@ -1543,6 +1577,10 @@ export const CreateBoardRoomBody = zod.object({
 })
 
 export const createBoardRoomResponseBoardsItemFireColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const createBoardRoomResponseBoardsItemCustomFieldsItemIdMax = 80;
+
+export const createBoardRoomResponseBoardsItemCustomFieldsItemNameMax = 80;
+
 export const createBoardRoomResponseBoardsItemSectionsItemColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
 
 
@@ -1559,6 +1597,11 @@ export const CreateBoardRoomResponse = zod.object({
   "roomId": zod.string(),
   "name": zod.string(),
   "fireColor": zod.string().regex(createBoardRoomResponseBoardsItemFireColorRegExp),
+  "customFields": zod.array(zod.object({
+  "id": zod.string().min(1).max(createBoardRoomResponseBoardsItemCustomFieldsItemIdMax),
+  "name": zod.string().min(1).max(createBoardRoomResponseBoardsItemCustomFieldsItemNameMax),
+  "type": zod.enum(['text', 'number', 'date', 'checkbox'])
+})),
   "position": zod.int(),
   "isDefault": zod.boolean(),
   "version": zod.int(),
@@ -1595,6 +1638,10 @@ export const UpdateBoardRoomBody = zod.object({
 })
 
 export const updateBoardRoomResponseBoardsItemFireColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateBoardRoomResponseBoardsItemCustomFieldsItemIdMax = 80;
+
+export const updateBoardRoomResponseBoardsItemCustomFieldsItemNameMax = 80;
+
 export const updateBoardRoomResponseBoardsItemSectionsItemColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
 
 
@@ -1611,6 +1658,11 @@ export const UpdateBoardRoomResponse = zod.object({
   "roomId": zod.string(),
   "name": zod.string(),
   "fireColor": zod.string().regex(updateBoardRoomResponseBoardsItemFireColorRegExp),
+  "customFields": zod.array(zod.object({
+  "id": zod.string().min(1).max(updateBoardRoomResponseBoardsItemCustomFieldsItemIdMax),
+  "name": zod.string().min(1).max(updateBoardRoomResponseBoardsItemCustomFieldsItemNameMax),
+  "type": zod.enum(['text', 'number', 'date', 'checkbox'])
+})),
   "position": zod.int(),
   "isDefault": zod.boolean(),
   "version": zod.int(),
@@ -1635,6 +1687,12 @@ export const CreateBoardParams = zod.object({
 export const createBoardBodyNameMax = 80;
 
 export const createBoardBodyFireColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const createBoardBodyCustomFieldsItemIdMax = 80;
+
+export const createBoardBodyCustomFieldsItemNameMax = 80;
+
+export const createBoardBodyCustomFieldsMax = 30;
+
 export const createBoardBodyPositionMin = 0;
 
 
@@ -1642,10 +1700,19 @@ export const createBoardBodyPositionMin = 0;
 export const CreateBoardBody = zod.object({
   "name": zod.string().min(1).max(createBoardBodyNameMax),
   "fireColor": zod.string().regex(createBoardBodyFireColorRegExp),
+  "customFields": zod.array(zod.object({
+  "id": zod.string().min(1).max(createBoardBodyCustomFieldsItemIdMax),
+  "name": zod.string().min(1).max(createBoardBodyCustomFieldsItemNameMax),
+  "type": zod.enum(['text', 'number', 'date', 'checkbox'])
+})).max(createBoardBodyCustomFieldsMax).optional(),
   "position": zod.int().min(createBoardBodyPositionMin).optional()
 })
 
 export const createBoardResponseFireColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const createBoardResponseCustomFieldsItemIdMax = 80;
+
+export const createBoardResponseCustomFieldsItemNameMax = 80;
+
 export const createBoardResponseSectionsItemColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
 
 
@@ -1654,6 +1721,11 @@ export const CreateBoardResponse = zod.object({
   "roomId": zod.string(),
   "name": zod.string(),
   "fireColor": zod.string().regex(createBoardResponseFireColorRegExp),
+  "customFields": zod.array(zod.object({
+  "id": zod.string().min(1).max(createBoardResponseCustomFieldsItemIdMax),
+  "name": zod.string().min(1).max(createBoardResponseCustomFieldsItemNameMax),
+  "type": zod.enum(['text', 'number', 'date', 'checkbox'])
+})),
   "position": zod.int(),
   "isDefault": zod.boolean(),
   "version": zod.int(),
@@ -1678,6 +1750,12 @@ export const UpdateBoardParams = zod.object({
 export const updateBoardBodyNameMax = 80;
 
 export const updateBoardBodyFireColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateBoardBodyCustomFieldsItemIdMax = 80;
+
+export const updateBoardBodyCustomFieldsItemNameMax = 80;
+
+export const updateBoardBodyCustomFieldsMax = 30;
+
 export const updateBoardBodyPositionMin = 0;
 
 
@@ -1687,10 +1765,19 @@ export const UpdateBoardBody = zod.object({
   "roomId": zod.string().optional(),
   "name": zod.string().min(1).max(updateBoardBodyNameMax).optional(),
   "fireColor": zod.string().regex(updateBoardBodyFireColorRegExp).optional(),
+  "customFields": zod.array(zod.object({
+  "id": zod.string().min(1).max(updateBoardBodyCustomFieldsItemIdMax),
+  "name": zod.string().min(1).max(updateBoardBodyCustomFieldsItemNameMax),
+  "type": zod.enum(['text', 'number', 'date', 'checkbox'])
+})).max(updateBoardBodyCustomFieldsMax).optional(),
   "position": zod.int().min(updateBoardBodyPositionMin).optional()
 })
 
 export const updateBoardResponseFireColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateBoardResponseCustomFieldsItemIdMax = 80;
+
+export const updateBoardResponseCustomFieldsItemNameMax = 80;
+
 export const updateBoardResponseSectionsItemColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
 
 
@@ -1699,6 +1786,11 @@ export const UpdateBoardResponse = zod.object({
   "roomId": zod.string(),
   "name": zod.string(),
   "fireColor": zod.string().regex(updateBoardResponseFireColorRegExp),
+  "customFields": zod.array(zod.object({
+  "id": zod.string().min(1).max(updateBoardResponseCustomFieldsItemIdMax),
+  "name": zod.string().min(1).max(updateBoardResponseCustomFieldsItemNameMax),
+  "type": zod.enum(['text', 'number', 'date', 'checkbox'])
+})),
   "position": zod.int(),
   "isDefault": zod.boolean(),
   "version": zod.int(),
@@ -2168,6 +2260,8 @@ export const updateTaskBodyTitleMax = 250;
 
 export const updateTaskBodyDescriptionMax = 5000;
 
+export const updateTaskBodyDueTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const updateTaskBodyPlannedTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const updateTaskBodyAssigneeIdsMax = 20;
 
 export const updateTaskBodyLabelIdsMax = 20;
@@ -2180,16 +2274,21 @@ export const UpdateTaskBody = zod.object({
   "sectionId": zod.string().optional(),
   "title": zod.string().min(1).max(updateTaskBodyTitleMax).optional(),
   "description": zod.string().max(updateTaskBodyDescriptionMax).optional(),
+  "customFieldValues": zod.record(zod.string(), zod.union([zod.string(),zod.number(),zod.boolean()]).nullable()).optional(),
   "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done']).optional(),
   "priority": zod.enum(['low', 'medium', 'high']).optional(),
   "visibility": zod.enum(['private', 'shared', 'team']).optional(),
   "dueDate": zod.coerce.date().nullish(),
+  "dueTime": zod.string().regex(updateTaskBodyDueTimeRegExp).nullish(),
   "plannedDate": zod.coerce.date().nullish(),
+  "plannedTime": zod.string().regex(updateTaskBodyPlannedTimeRegExp).nullish(),
   "assigneeIds": zod.array(zod.string()).max(updateTaskBodyAssigneeIdsMax).optional(),
   "labelIds": zod.array(zod.string()).max(updateTaskBodyLabelIdsMax).optional(),
   "archived": zod.boolean().optional()
 })
 
+export const updateTaskResponseDueTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const updateTaskResponsePlannedTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const updateTaskResponseLabelsItemColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
 
 
@@ -2204,7 +2303,10 @@ export const UpdateTaskResponse = zod.object({
   "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done']),
   "priority": zod.enum(['low', 'medium', 'high']),
   "dueDate": zod.string().nullable(),
+  "dueTime": zod.string().regex(updateTaskResponseDueTimeRegExp).nullable(),
   "plannedDate": zod.string().nullable(),
+  "plannedTime": zod.string().regex(updateTaskResponsePlannedTimeRegExp).nullable(),
+  "customFieldValues": zod.record(zod.string(), zod.union([zod.string(),zod.number(),zod.boolean()]).nullable()),
   "assignee": zod.string(),
   "assigneeIds": zod.array(zod.string()),
   "assignees": zod.array(zod.object({

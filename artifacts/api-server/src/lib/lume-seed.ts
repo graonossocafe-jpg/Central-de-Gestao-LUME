@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { db, lumeSettings, lumeProducts, lumeParticipants, lumeEnrollments, lumeMeetings, lumeTasks, lumeActivity, lumeContacts } from "@workspace/db";
+import { db, lumeSettings, lumeProducts, lumeParticipants, lumeEnrollments, lumeMeetings, lumeTasks, lumeActivity, lumeContacts, lumeBoards } from "@workspace/db";
 import { eq, sql } from "drizzle-orm";
 import { catalog, addCalendarMonths, businessDate } from "./lume-catalog";
-import { backfillTasksIntoDefaultBoard, ensureDefaultBoard } from "./lume-board-data";
+import { backfillTasksIntoDefaultBoard, ensureDefaultBoard, ensureDefaultBoardLabels } from "./lume-board-data";
 
 // Every sandbox gets different IDs and database-scoped records.
 // There is no demo account that can authenticate into the live workspace.
@@ -16,13 +16,18 @@ export async function ensureWorkspace(scope: string, demo: boolean) {
         await backfillTasksIntoDefaultBoard(tx, scope, defaults.board.id, defaults.sections);
         await tx.update(lumeSettings).set({ boardSchemaVersion: 1 }).where(eq(lumeSettings.scope, scope));
       }
+      if (settings.boardSchemaVersion < 2) {
+        const existingBoards = await tx.select({ id: lumeBoards.id }).from(lumeBoards).where(eq(lumeBoards.scope, scope));
+        for (const board of existingBoards) await ensureDefaultBoardLabels(tx, scope, board.id);
+        await tx.update(lumeSettings).set({ boardSchemaVersion: 2 }).where(eq(lumeSettings.scope, scope));
+      }
       return;
     }
     await tx.insert(lumeSettings).values({ scope });
     await tx.insert(lumeProducts).values(catalog.map((p) => ({ id: randomUUID(), scope, productKey: p.id, description: p.description })));
     const defaults = await ensureDefaultBoard(tx, scope);
     if (!demo) {
-      await tx.update(lumeSettings).set({ boardSchemaVersion: 1 }).where(eq(lumeSettings.scope, scope));
+      await tx.update(lumeSettings).set({ boardSchemaVersion: 2 }).where(eq(lumeSettings.scope, scope));
       return;
     }
     const day = businessDate();
@@ -86,6 +91,6 @@ export async function ensureWorkspace(scope: string, demo: boolean) {
       { id: randomUUID(), scope, ownerId, participantId: people[0]!.id, title: "Contato concluído", description: "Próximos passos do encontro alinhados.", kind: "contact", author: "Gean" },
       { id: randomUUID(), scope, ownerId, participantId: people[1]!.id, title: "Encontro registrado na central", description: "Mentoria empresarial de Rafael.", kind: "meeting", author: "Gean" },
     ]);
-    await tx.update(lumeSettings).set({ boardSchemaVersion: 1 }).where(eq(lumeSettings.scope, scope));
+    await tx.update(lumeSettings).set({ boardSchemaVersion: 2 }).where(eq(lumeSettings.scope, scope));
   });
 }

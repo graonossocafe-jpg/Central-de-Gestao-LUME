@@ -57,15 +57,14 @@ export function TaskDialog({ open, onOpenChange, task, participantId, boardId, s
   const currentBoardId = boardId ?? task?.boardId ?? '';
   const boardMembers = useListBoardMembers(currentBoardId, { query: { enabled: open && !!currentBoardId } });
   const boardLabels = useListBoardLabels(currentBoardId, { query: { enabled: open && !!currentBoardId } });
-  const { data: people } = useListParticipants(undefined, { query: { enabled: open && staff && !task, queryKey: getListParticipantsQueryKey() } });
-  const [f, setF] = useState({ title: '', description: '', status: 'week', priority: 'medium', dueDate: '', plannedDate: '', assignee: '', area: '', visibility: 'private', participantId: '', assigneeIds: [] as string[], labelIds: [] as string[] });
+  const [f, setF] = useState({ title: '', description: '', status: 'week', priority: 'medium', dueDate: '', dueTime: '', plannedDate: '', plannedTime: '', visibility: 'private', participantId: '', assigneeIds: [] as string[], labelIds: [] as string[] });
   const [assigneesChanged, setAssigneesChanged] = useState(false);
   useEffect(() => {
     if (!open) return;
     setAssigneesChanged(false);
     setF(task
-      ? { title: task.title, description: task.description, status: task.status, priority: task.priority, dueDate: dOnly(task.dueDate), plannedDate: dOnly(task.plannedDate), assignee: task.assignee, area: task.area, visibility: task.visibility, participantId: task.participantId ?? '', assigneeIds: task.assigneeIds ?? [], labelIds: task.labels?.map((label) => label.id) ?? [] }
-       : { title: '', description: '', status: initialStatus ?? 'week', priority: 'medium', dueDate: '', plannedDate: '', assignee: '', area: '', visibility: 'private', participantId: participantId ?? (!staff && me?.participantId ? me.participantId : ''), assigneeIds: [], labelIds: [] });
+      ? { title: task.title, description: task.description, status: task.status, priority: task.priority, dueDate: dOnly(task.dueDate), dueTime: task.dueTime ?? '', plannedDate: dOnly(task.plannedDate), plannedTime: task.plannedTime ?? '', visibility: task.visibility, participantId: task.participantId ?? '', assigneeIds: task.assigneeIds ?? [], labelIds: task.labels?.map((label) => label.id) ?? [] }
+       : { title: '', description: '', status: initialStatus ?? 'week', priority: 'medium', dueDate: '', dueTime: '', plannedDate: '', plannedTime: '', visibility: 'private', participantId: participantId ?? (!staff && me?.participantId ? me.participantId : ''), assigneeIds: [], labelIds: [] });
    }, [open, task, participantId, staff, me?.participantId, initialStatus]);
   const set = (k: Exclude<keyof typeof f, 'assigneeIds' | 'labelIds'>) => (v: string) => setF((s) => ({ ...s, [k]: v }));
   const canShareToBoard = staff || !!boardMembers.data?.members.some((member) => member.userId === me?.id);
@@ -90,10 +89,10 @@ export function TaskDialog({ open, onOpenChange, task, participantId, boardId, s
     if (!f.title.trim()) return;
     const close = () => onOpenChange(false);
     if (task) {
-      update.mutate({ id: task.id, data: { version: task.version, title: f.title.trim(), description: f.description, ...(f.status !== task.status ? { status: f.status as TaskInputStatus } : {}), priority: f.priority as TaskInputPriority, ...(f.visibility !== task.visibility ? { visibility: f.visibility as TaskInputVisibility } : {}), dueDate: f.dueDate || null, plannedDate: f.plannedDate || null, ...(!assigneesChanged ? {} : { assigneeIds: f.assigneeIds }), labelIds: f.labelIds } },
+      update.mutate({ id: task.id, data: { version: task.version, title: f.title.trim(), description: f.description, ...(f.status !== task.status ? { status: f.status as TaskInputStatus } : {}), priority: f.priority as TaskInputPriority, ...(f.visibility !== task.visibility ? { visibility: f.visibility as TaskInputVisibility } : {}), dueDate: f.dueDate || null, dueTime: f.dueTime || null, plannedDate: f.plannedDate || null, plannedTime: f.plannedTime || null, ...(!assigneesChanged ? {} : { assigneeIds: f.assigneeIds }), labelIds: f.labelIds } },
         { onSuccess: () => { fb.done('Tarefa atualizada'); close(); }, onError: fb.fail });
     } else {
-       create.mutate({ data: { title: f.title.trim(), description: f.description, status: f.status as TaskInputStatus, priority: f.priority as TaskInputPriority, dueDate: f.dueDate || null, plannedDate: f.plannedDate || null, assigneeIds: f.assigneeIds, labelIds: f.labelIds, assignee: f.assignee || undefined, area: f.area || undefined, visibility: f.visibility as TaskInputVisibility, participantId: f.participantId || null, ...(boardId ? { boardId } : {}), ...(sectionId ? { sectionId } : {}) } },
+       create.mutate({ data: { title: f.title.trim(), description: f.description, status: f.status as TaskInputStatus, priority: f.priority as TaskInputPriority, dueDate: f.dueDate || null, dueTime: f.dueTime || null, plannedDate: f.plannedDate || null, plannedTime: f.plannedTime || null, assigneeIds: f.assigneeIds, labelIds: f.labelIds, visibility: f.visibility as TaskInputVisibility, participantId: f.participantId || null, ...(boardId ? { boardId } : {}), ...(sectionId ? { sectionId } : {}) } },
         { onSuccess: () => { fb.done('Tarefa criada'); close(); }, onError: fb.fail });
     }
   };
@@ -103,16 +102,22 @@ export function TaskDialog({ open, onOpenChange, task, participantId, boardId, s
       footer={<><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button><Button data-testid="button-save-task" disabled={pending || !f.title.trim()} onClick={submit}>{pending ? 'Salvando…' : 'Salvar tarefa'}</Button></>}>
       <Field label="Título"><Input data-testid="input-task-title" value={f.title} onChange={(e) => set('title')(e.target.value)} maxLength={250} placeholder="Ex.: Enviar plano de 30 dias" /></Field>
       <Field label="Descrição"><Textarea data-testid="input-task-description" value={f.description} onChange={(e) => set('description')(e.target.value)} rows={3} maxLength={5000} /></Field>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {!(sectionId && !task) && <Field label="Etapa"><Sel testId="select-task-status" value={f.status} onChange={set('status')} options={TASK_STATUS} /></Field>}
         <Field label="Prioridade"><Sel testId="select-task-priority" value={f.priority} onChange={set('priority')} options={PRIORITY} /></Field>
-        <Field label="Prazo"><Input type="date" data-testid="input-task-due" value={f.dueDate} onChange={(e) => set('dueDate')(e.target.value)} /></Field>
-        <Field label="Data planejada"><Input type="date" data-testid="input-task-planned" value={f.plannedDate} onChange={(e) => set('plannedDate')(e.target.value)} /></Field>
+        <Field label="Prazo"><div className="grid grid-cols-[minmax(0,1fr)_minmax(6rem,0.45fr)] gap-2">
+          <Input type="date" data-testid="input-task-due" aria-label="Data do prazo" value={f.dueDate} onChange={(e) => setF((current) => ({ ...current, dueDate: e.target.value, dueTime: e.target.value ? current.dueTime : '' }))} />
+          <Input type="time" data-testid="input-task-due-time" aria-label="Horário do prazo" value={f.dueTime} disabled={!f.dueDate} onChange={(e) => set('dueTime')(e.target.value)} />
+        </div></Field>
+        <Field label="Data planejada"><div className="grid grid-cols-[minmax(0,1fr)_minmax(6rem,0.45fr)] gap-2">
+          <Input type="date" data-testid="input-task-planned" aria-label="Data planejada" value={f.plannedDate} onChange={(e) => setF((current) => ({ ...current, plannedDate: e.target.value, plannedTime: e.target.value ? current.plannedTime : '' }))} />
+          <Input type="time" data-testid="input-task-planned-time" aria-label="Horário planejado" value={f.plannedTime} disabled={!f.plannedDate} onChange={(e) => set('plannedTime')(e.target.value)} />
+        </div></Field>
       </div>
       {currentBoardId && <div className="grid gap-4 md:grid-cols-2">
         <fieldset className="min-w-0 space-y-2 rounded-xl border border-border p-3">
-          <legend className="px-1 text-sm font-medium">Responsáveis</legend>
-          <p className="text-xs text-muted-foreground">Selecione uma ou mais pessoas que têm acesso ao quadro.</p>
+          <legend className="px-1 text-sm font-medium">Responsáveis pela tarefa</legend>
+          <p className="text-xs text-muted-foreground">Escolha quem ficará responsável por este compromisso.</p>
           {!boardMembers.data ? <p className="text-xs text-muted-foreground">Carregando membros…</p> : boardMembers.data.members.length === 0 ? (
             <p className="text-xs text-muted-foreground">Adicione pessoas pela opção “Pessoas e etiquetas” do quadro.</p>
           ) : <div className="max-h-36 space-y-1 overflow-y-auto">
@@ -137,16 +142,8 @@ export function TaskDialog({ open, onOpenChange, task, participantId, boardId, s
         </fieldset>
       </div>}
       {!task && (
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3">
           <Field label="Visibilidade" hint={staff ? undefined : 'Tarefas pessoais começam privadas.'}><Sel testId="select-task-visibility" value={f.visibility} onChange={set('visibility')} options={visOptions} /></Field>
-          {staff && !participantId ? (
-            <Field label="Iluminado">
-              <Sel testId="select-task-participant" value={f.participantId || 'none'} onChange={(v) => set('participantId')(v === 'none' ? '' : v)}
-                options={{ none: 'Sem vínculo', ...Object.fromEntries((people ?? []).map((p) => [p.id, p.name])) }} />
-            </Field>
-          ) : <div />}
-          {staff && <Field label="Responsável"><Input data-testid="input-task-assignee" value={f.assignee} onChange={(e) => set('assignee')(e.target.value)} maxLength={120} /></Field>}
-          {staff && <Field label="Área"><Input data-testid="input-task-area" value={f.area} onChange={(e) => set('area')(e.target.value)} maxLength={120} /></Field>}
         </div>
       )}
     </Shell>

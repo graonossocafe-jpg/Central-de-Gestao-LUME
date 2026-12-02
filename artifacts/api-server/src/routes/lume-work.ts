@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { db, lumeTasks as tasks, lumeMeetings as meetings, lumeEnrollments as enrollments, lumeTaskAssignees as taskAssignees, lumeTaskLabels as taskLabels, lumeBoardLabels as boardLabels, lumeUsers as users, lumeGoogleCalendarEvents as googleEvents } from "@workspace/db";
+import { db, lumeTasks as tasks, lumeMeetings as meetings, lumeEnrollments as enrollments, lumeTaskAssignees as taskAssignees, lumeTaskLabels as taskLabels, lumeBoardLabels as boardLabels, lumeBoards as boards, lumeUsers as users, lumeGoogleCalendarEvents as googleEvents } from "@workspace/db";
 import * as V from "@workspace/api-zod";
 import { context, HttpError, requireRole } from "../lib/lume-context";
 import { id, audit, mustPerson, mustTask, listTasksFor, listMeetingsFor, meetingRowDto } from "../lib/lume-data";
@@ -11,6 +11,27 @@ import { syncCircleSessionSchedulingTasks } from "../lib/lume-scheduling-tasks";
 import { syncMeetingToGoogle } from "../lib/lume-google-calendar-sync";
 import { getBoardCollaboration, validateBoardPeople } from "../lib/lume-collaboration-access";
 const router = Router();
+
+function validateCustomFieldValues(
+  fields: Array<{ id: string; type: string }>,
+  values: Record<string, string | number | boolean | null>,
+) {
+  const definitions = new Map(fields.map((field) => [field.id, field.type]));
+  const entries = Object.entries(values);
+  if (entries.length > 30) throw new HttpError(400, "Use até 30 campos personalizados por tarefa.");
+  for (const [id, value] of entries) {
+    const type = definitions.get(id);
+    if (!type) throw new HttpError(400, "Este campo personalizado não pertence ao quadro da tarefa.");
+    if (value === null) continue;
+    const valid = type === "text" ? typeof value === "string"
+      : type === "number" ? typeof value === "number" && Number.isFinite(value)
+        : type === "date" ? typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)
+          : type === "checkbox" ? typeof value === "boolean"
+            : false;
+    if (!valid) throw new HttpError(400, "Confira o tipo do valor do campo personalizado.");
+  }
+  return values;
+}
 
 async function replaceTaskRelations(
   tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
@@ -53,10 +74,20 @@ router.get("/tasks", async (req, res) => {
 router.post("/tasks", async (req, res) => {
   const c = context(res); requireRole(c, "admin", "mentor", "professional", "operational", "participant");
   const parsed = V.CreateTaskBody.parse(req.body);
-  const { assigneeIds, labelIds, ...input } = parsed;
-  const data = { ...input, dueDate: input.dueDate?.toISOString().slice(0, 10) ?? null, plannedDate: input.plannedDate?.toISOString().slice(0, 10) ?? null };
+  const { assigneeIds, labelIds, customFieldValues, ...input } = parsed;
+  const data = {
+    ...input,
+    dueDate: input.dueDate?.toISOString().slice(0, 10) ?? null,
+    dueTime: input.dueTime ?? null,
+    plannedDate: input.plannedDate?.toISOString().slice(0, 10) ?? null,
+    plannedTime: input.plannedTime ?? null,
+  };
   if (!data.title.trim()) throw new HttpError(400, "Informe um título para a tarefa.");
+  if (data.dueTime && !data.dueDate) throw new HttpError(400, "Defina uma data para o horário do prazo.");
+  if (data.plannedTime && !data.plannedDate) throw new HttpError(400, "Defina uma data para o horário planejado.");
   const placement = await resolveTaskPlacement(c, data.boardId, data.sectionId, data.sectionId ? (data.status ?? null) : (data.status ?? "later"));
+  const [targetBoard] = await db.select({ customFields: boards.customFields }).from(boards).where(and(eq(boards.scope, c.scope), eq(boards.id, placement.boardId)));
+  const safeCustomFieldValues = validateCustomFieldValues(targetBoard?.customFields ?? [], customFieldValues ?? {});
   const collaboration = await getBoardCollaboration(c, placement.boardId);
   if (data.participantId) await mustPerson(c, data.participantId);
   if (data.visibility === "team" && !collaboration.canContribute) throw new HttpError(403, "Só membros do quadro podem criar tarefas compartilhadas com a equipe.");
@@ -76,6 +107,7 @@ router.post("/tasks", async (req, res) => {
        boardId: placement.boardId,
        sectionId: placement.sectionId,
        status: placement.status,
+        customFieldValues: safeCustomFieldValues,
        assignee: assigneeIds !== undefined ? "" : data.assignee ?? c.name,
        participantId: data.participantId ?? (c.role === "participant" ? c.participantId : null),
      });
@@ -89,7 +121,7 @@ router.patch("/tasks/:id", async (req, res) => {
   const c = context(res); requireRole(c, "admin", "mentor", "professional", "operational", "participant");
   const { id: key } = V.UpdateTaskParams.parse(req.params);
   const before = await mustTask(c, key);
-  const { version, dueDate, plannedDate, assigneeIds, labelIds, ...parsed } = V.UpdateTaskBody.parse(req.body);
+  const { version, dueDate, dueTime, plannedDate, plannedTime, assigneeIds, labelIds, customFieldValues, ...parsed } = V.UpdateTaskBody.parse(req.body);
   const sectionWasMoved = parsed.sectionId !== undefined && parsed.sectionId !== before.sectionId;
   const shouldChooseByStatus = parsed.status !== undefined || (parsed.boardId !== undefined && parsed.boardId !== before.boardId);
   const requestedSectionId = sectionWasMoved ? parsed.sectionId : shouldChooseByStatus ? null : (parsed.sectionId ?? before.sectionId);
@@ -102,6 +134,13 @@ router.patch("/tasks/:id", async (req, res) => {
     undefined,
     Boolean(before.boardId && !parsed.boardId && parsed.sectionId === undefined),
   );
+  const [targetBoard] = await db.select({ customFields: boards.customFields }).from(boards).where(and(eq(boards.scope, c.scope), eq(boards.id, placement.boardId)));
+  if (placement.boardId !== before.boardId && Object.keys(before.customFieldValues ?? {}).length && customFieldValues === undefined) {
+    throw new HttpError(400, "Revise os campos personalizados antes de mover esta tarefa para outro quadro.");
+  }
+  const safeCustomFieldValues = customFieldValues === undefined
+    ? undefined
+    : validateCustomFieldValues(targetBoard?.customFields ?? [], customFieldValues);
   const data = {
     ...parsed,
     ...(assigneeIds !== undefined ? { assignee: "" } : {}),
@@ -109,9 +148,18 @@ router.patch("/tasks/:id", async (req, res) => {
     sectionId: placement.sectionId,
     status: placement.status,
     ...(dueDate !== undefined ? { dueDate: dueDate?.toISOString().slice(0, 10) ?? null } : {}),
+    ...(dueTime !== undefined ? { dueTime } : {}),
     ...(plannedDate !== undefined ? { plannedDate: plannedDate?.toISOString().slice(0, 10) ?? null } : {}),
+    ...(plannedTime !== undefined ? { plannedTime } : {}),
+    ...(safeCustomFieldValues !== undefined ? { customFieldValues: safeCustomFieldValues } : {}),
   };
   if (data.title !== undefined && !data.title.trim()) throw new HttpError(400, "Informe um título.");
+  const nextDueDate = dueDate !== undefined ? dueDate : before.dueDate;
+  const nextDueTime = dueTime !== undefined ? dueTime : before.dueTime;
+  const nextPlannedDate = plannedDate !== undefined ? plannedDate : before.plannedDate;
+  const nextPlannedTime = plannedTime !== undefined ? plannedTime : before.plannedTime;
+  if (nextDueTime && !nextDueDate) throw new HttpError(400, "Defina uma data para o horário do prazo.");
+  if (nextPlannedTime && !nextPlannedDate) throw new HttpError(400, "Defina uma data para o horário planejado.");
   const targetVisibility = data.visibility ?? before.visibility;
   if (assigneeIds?.some((userId) => userId !== c.userId) && targetVisibility !== "team") {
     throw new HttpError(400, "Uma tarefa delegada a outra pessoa precisa estar visível à equipe do quadro.");

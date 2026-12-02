@@ -5,6 +5,7 @@
  * Serviços compartilhados da Central LUME para web e mobile.
  * OpenAPI spec version: 0.1.0
  */
+import type { TaskCustomFieldValues } from './taskCustomFieldValues';
 import type { TaskUpdatePriority } from './taskUpdatePriority';
 import type { TaskUpdateStatus } from './taskUpdateStatus';
 import type { TaskUpdateVisibility } from './taskUpdateVisibility';
@@ -20,13 +21,24 @@ export interface TaskUpdate {
   title?: string;
   /** @maxLength 5000 */
   description?: string;
+  customFieldValues?: TaskCustomFieldValues;
   status?: TaskUpdateStatus;
   priority?: TaskUpdatePriority;
   visibility?: TaskUpdateVisibility;
   /** @nullable */
   dueDate?: Date | null;
+  /**
+     * @nullable
+     * @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$
+     */
+  dueTime?: string | null;
   /** @nullable */
   plannedDate?: Date | null;
+  /**
+     * @nullable
+     * @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$
+     */
+  plannedTime?: string | null;
   /** @maxItems 20 */
   assigneeIds?: string[];
   /** @maxItems 20 */

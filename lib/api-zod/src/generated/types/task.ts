@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { TaskAssignee } from './taskAssignee';
+import type { TaskCustomFieldValues } from './taskCustomFieldValues';
 import type { TaskLabel } from './taskLabel';
 import type { TaskPriority } from './taskPriority';
 import type { TaskStatus } from './taskStatus';
@@ -26,8 +27,19 @@ export interface Task {
   priority: TaskPriority;
   /** @nullable */
   dueDate: string | null;
+  /**
+     * @nullable
+     * @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$
+     */
+  dueTime: string | null;
   /** @nullable */
   plannedDate: string | null;
+  /**
+     * @nullable
+     * @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$
+     */
+  plannedTime: string | null;
+  customFieldValues: TaskCustomFieldValues;
   assignee: string;
   assigneeIds: string[];
   assignees: TaskAssignee[];

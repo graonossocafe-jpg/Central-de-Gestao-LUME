@@ -890,6 +890,8 @@ export const TaskPriority = {
   high: 'high',
 } as const;
 
+export interface TaskCustomFieldValues {[key: string]: string | number | boolean | null}
+
 export interface TaskAssignee {
   id: string;
   name: string;
@@ -918,8 +920,19 @@ export interface Task {
   priority: TaskPriority;
   /** @nullable */
   dueDate: string | null;
+  /**
+     * @nullable
+     * @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$
+     */
+  dueTime: string | null;
   /** @nullable */
   plannedDate: string | null;
+  /**
+     * @nullable
+     * @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$
+     */
+  plannedTime: string | null;
+  customFieldValues: TaskCustomFieldValues;
   assignee: string;
   assigneeIds: string[];
   assignees: TaskAssignee[];
@@ -1032,12 +1045,23 @@ export interface TaskInput {
   sectionId?: string | null;
   /** @nullable */
   participantId?: string | null;
+  customFieldValues?: TaskCustomFieldValues;
   status?: TaskInputStatus;
   priority?: TaskInputPriority;
   /** @nullable */
   dueDate?: string | null;
+  /**
+     * @nullable
+     * @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$
+     */
+  dueTime?: string | null;
   /** @nullable */
   plannedDate?: string | null;
+  /**
+     * @nullable
+     * @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$
+     */
+  plannedTime?: string | null;
   /** @maxLength 120 */
   assignee?: string;
   /** @maxItems 20 */
@@ -1089,13 +1113,24 @@ export interface TaskUpdate {
   title?: string;
   /** @maxLength 5000 */
   description?: string;
+  customFieldValues?: TaskCustomFieldValues;
   status?: TaskUpdateStatus;
   priority?: TaskUpdatePriority;
   visibility?: TaskUpdateVisibility;
   /** @nullable */
   dueDate?: string | null;
+  /**
+     * @nullable
+     * @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$
+     */
+  dueTime?: string | null;
   /** @nullable */
   plannedDate?: string | null;
+  /**
+     * @nullable
+     * @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$
+     */
+  plannedTime?: string | null;
   /** @maxItems 20 */
   assigneeIds?: string[];
   /** @maxItems 20 */
@@ -1230,6 +1265,30 @@ export const BoardRoomVisibility = {
   team: 'team',
 } as const;
 
+export type BoardCustomFieldType = typeof BoardCustomFieldType[keyof typeof BoardCustomFieldType];
+
+
+export const BoardCustomFieldType = {
+  text: 'text',
+  number: 'number',
+  date: 'date',
+  checkbox: 'checkbox',
+} as const;
+
+export interface BoardCustomField {
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  id: string;
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  name: string;
+  type: BoardCustomFieldType;
+}
+
 export type BoardSectionStatus = typeof BoardSectionStatus[keyof typeof BoardSectionStatus];
 
 
@@ -1259,6 +1318,7 @@ export interface Board {
   name: string;
   /** @pattern ^#[0-9A-Fa-f]{6}$ */
   fireColor: string;
+  customFields: BoardCustomField[];
   position: number;
   isDefault: boolean;
   version: number;
@@ -1329,6 +1389,8 @@ export interface BoardInput {
   name: string;
   /** @pattern ^#[0-9A-Fa-f]{6}$ */
   fireColor: string;
+  /** @maxItems 30 */
+  customFields?: BoardCustomField[];
   /** @minimum 0 */
   position?: number;
 }
@@ -1344,6 +1406,8 @@ export interface BoardUpdate {
   name?: string;
   /** @pattern ^#[0-9A-Fa-f]{6}$ */
   fireColor?: string;
+  /** @maxItems 30 */
+  customFields?: BoardCustomField[];
   /** @minimum 0 */
   position?: number;
 }

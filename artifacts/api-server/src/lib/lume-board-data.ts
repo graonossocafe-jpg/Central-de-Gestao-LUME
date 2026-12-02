@@ -1,6 +1,6 @@
 import { and, asc, eq, isNull, or } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
-import { lumeBoardRooms, lumeBoards, lumeBoardSections, lumeTasks } from "@workspace/db";
+import { lumeBoardRooms, lumeBoards, lumeBoardSections, lumeBoardLabels, lumeTasks } from "@workspace/db";
 import type { Tx } from "./lume-data";
 
 export const BOARD_STATUSES = [
@@ -10,6 +10,31 @@ export const BOARD_STATUSES = [
   { key: "done", name: "Feito" },
   { key: "not_done", name: "Não feito" },
 ] as const;
+
+export const DEFAULT_BOARD_LABELS = [
+  { name: "Urgente", color: "#D1495B" },
+  { name: "Aguardando", color: "#F2C14E" },
+  { name: "Em revisão", color: "#9B5DE5" },
+  { name: "Ideia", color: "#5A67D8" },
+  { name: "Concluído", color: "#2A9D8F" },
+] as const;
+
+export async function ensureDefaultBoardLabels(tx: Tx, scope: string, boardId: string) {
+  const existing = await tx.select({ name: lumeBoardLabels.name }).from(lumeBoardLabels)
+    .where(and(eq(lumeBoardLabels.scope, scope), eq(lumeBoardLabels.boardId, boardId)));
+  const existingNames = new Set(existing.map((label) => label.name));
+  const missing = DEFAULT_BOARD_LABELS.filter((label) => !existingNames.has(label.name));
+  if (missing.length) {
+    await tx.insert(lumeBoardLabels).values(missing.map((label) => ({
+      id: randomUUID(),
+      scope,
+      boardId,
+      name: label.name,
+      color: label.color,
+      createdBy: "system",
+    }))).onConflictDoNothing();
+  }
+}
 
 export async function ensureDefaultBoard(tx: Tx, scope: string) {
   let [room] = await tx.select().from(lumeBoardRooms).where(and(eq(lumeBoardRooms.scope, scope), eq(lumeBoardRooms.isDefault, true)));
@@ -65,6 +90,7 @@ export async function ensureDefaultBoard(tx: Tx, scope: string) {
   const sections = await tx.select().from(lumeBoardSections)
     .where(and(eq(lumeBoardSections.scope, scope), eq(lumeBoardSections.boardId, board.id)))
     .orderBy(asc(lumeBoardSections.position));
+  await ensureDefaultBoardLabels(tx, scope, board.id);
   return { room, board, sections };
 }
 

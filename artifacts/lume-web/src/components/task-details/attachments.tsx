@@ -32,7 +32,6 @@ export function TaskAttachments({ taskId }: { taskId: string }) {
   const remove = useDeleteTaskAttachment();
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
-
   const onChoose = async (event: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files ?? []);
     event.target.value = "";
@@ -73,7 +72,7 @@ export function TaskAttachments({ taskId }: { taskId: string }) {
           <p className="mt-1 text-xs text-muted-foreground">Arquivos privados, visíveis somente a quem pode acessar esta tarefa.</p>
         </div>
         <label className="inline-flex">
-          <input className="sr-only" type="file" multiple accept=".png,.jpg,.jpeg,.webp,.pdf,.txt,.csv,.docx,.xlsx,.pptx,image/png,image/jpeg,image/webp,application/pdf,text/plain,text/csv,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.presentationml.presentation" disabled={uploading} onChange={onChoose} />
+          <input id={`task-attachment-input-${taskId}`} className="sr-only" type="file" multiple accept=".png,.jpg,.jpeg,.webp,.pdf,.txt,.csv,.docx,.xlsx,.pptx,image/png,image/jpeg,image/webp,application/pdf,text/plain,text/csv,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.presentationml.presentation" disabled={uploading} onChange={onChoose} />
           <span className={`inline-flex h-9 cursor-pointer items-center gap-2 rounded-md border border-input px-3 text-sm font-medium transition hover:bg-secondary ${uploading ? "pointer-events-none opacity-60" : ""}`}>
             <Upload className="h-4 w-4" />{uploading ? `Enviando ${progress}%` : "Adicionar"}
           </span>

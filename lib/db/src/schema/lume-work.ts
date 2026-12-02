@@ -2,6 +2,9 @@ import { pgTable, text, integer, timestamp, date, boolean, jsonb, uniqueIndex, i
 import { sql } from "drizzle-orm";
 import { lumeParticipants, lumeEnrollments } from "./lume-people";
 
+export type LumeBoardCustomField = { id: string; name: string; type: "text" | "number" | "date" | "checkbox" };
+export type LumeTaskCustomFieldValues = Record<string, string | number | boolean | null>;
+
 export const lumeBoardRooms = pgTable("lume_board_rooms", {
   id: text("id").primaryKey(),
   scope: text("scope").notNull(),
@@ -23,6 +26,7 @@ export const lumeBoards = pgTable("lume_boards", {
   roomId: text("room_id").notNull().references(() => lumeBoardRooms.id),
   name: text("name").notNull(),
   fireColor: text("fire_color").notNull().default("#E8641E"),
+  customFields: jsonb("custom_fields").$type<LumeBoardCustomField[]>().notNull().default([]),
   position: integer("position").notNull().default(0),
   isDefault: boolean("is_default").notNull().default(false),
   version: integer("version").notNull().default(1),
@@ -60,7 +64,10 @@ export const lumeTasks = pgTable("lume_tasks", {
   status: text("status").notNull().default("week"),
   priority: text("priority").notNull().default("medium"),
   dueDate: date("due_date", { mode: "string" }),
+  dueTime: text("due_time"),
   plannedDate: date("planned_date", { mode: "string" }),
+  plannedTime: text("planned_time"),
+  customFieldValues: jsonb("custom_field_values").$type<LumeTaskCustomFieldValues>().notNull().default({}),
   assignee: text("assignee").notNull().default(""),
   area: text("area").notNull().default("Operação"),
   visibility: text("visibility").notNull().default("team"),

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { format, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { CalendarDays, ChevronRight, Clock, ListChecks, ListPlus, Pencil, Plus, Trash2 } from 'lucide-react';
@@ -27,7 +27,7 @@ function descendants(tree: Tree, id: string): TaskChecklistItem[] {
   return out;
 }
 
-export function TaskChecklists({ taskId, items }: { taskId: string; items: TaskChecklistItem[] }) {
+export function TaskChecklists({ taskId, items, addToken = 0 }: { taskId: string; items: TaskChecklistItem[]; addToken?: number }) {
   const fb = useMutationFeedback();
   const create = useCreateTaskChecklistItem();
   const update = useUpdateTaskChecklistItem();
@@ -37,6 +37,15 @@ export function TaskChecklists({ taskId, items }: { taskId: string; items: TaskC
   const [recentCreatedId, setRecentCreatedId] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [confirm, setConfirm] = useState<{ node: TaskChecklistItem; count: number } | null>(null);
+  const lastAddToken = useRef(addToken);
+
+  useEffect(() => {
+    if (addToken > 0 && addToken !== lastAddToken.current) {
+      lastAddToken.current = addToken;
+      setAddingRoot(true);
+      requestAnimationFrame(() => document.getElementById(`section-task-checklists-${taskId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+    }
+  }, [addToken, taskId]);
 
   const tree = useMemo(() => {
     const t: Tree = new Map();
@@ -126,7 +135,7 @@ export function TaskChecklists({ taskId, items }: { taskId: string; items: TaskC
 
   const roots = tree.get(null) ?? [];
   return (
-    <section className="min-w-0 space-y-3" data-testid="section-task-checklists">
+    <section id={`section-task-checklists-${taskId}`} className="min-w-0 space-y-3" data-testid="section-task-checklists">
       <style>{`
         @keyframes tdx-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
         .tdx-in { animation: tdx-in .28s cubic-bezier(.2,.8,.2,1) both; }

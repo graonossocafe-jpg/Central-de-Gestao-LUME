@@ -1626,10 +1626,13 @@ components:
         boardId: { type: [string, "null"] }
         sectionId: { type: [string, "null"] }
         participantId: { type: [string, "null"] }
+        customFieldValues: { $ref: "#/components/schemas/TaskCustomFieldValues" }
         status: { type: string, enum: [later, week, progress, done, not_done], default: week }
         priority: { type: string, enum: [low, medium, high], default: medium }
         dueDate: { type: [string, "null"], format: date }
+        dueTime: { type: [string, "null"], pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
         plannedDate: { type: [string, "null"], format: date }
+        plannedTime: { type: [string, "null"], pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
         assignee: { type: string, maxLength: 120 }
         assigneeIds:
           type: array
@@ -1652,11 +1655,14 @@ components:
         sectionId: { type: string }
         title: { type: string, minLength: 1, maxLength: 250 }
         description: { type: string, maxLength: 5000 }
+        customFieldValues: { $ref: "#/components/schemas/TaskCustomFieldValues" }
         status: { type: string, enum: [later, week, progress, done, not_done] }
         priority: { type: string, enum: [low, medium, high] }
         visibility: { type: string, enum: [private, shared, team] }
         dueDate: { type: [string, "null"], format: date }
+        dueTime: { type: [string, "null"], pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
         plannedDate: { type: [string, "null"], format: date }
+        plannedTime: { type: [string, "null"], pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
         assigneeIds:
           type: array
           maxItems: 20
@@ -1670,7 +1676,7 @@ components:
         archived: { type: boolean }
     Task:
       type: object
-      required: [id, boardId, sectionId, title, description, participantId, participantName, status, priority, dueDate, plannedDate, assignee, assigneeIds, assignees, labels, area, visibility, origin, version, createdAt]
+      required: [id, boardId, sectionId, title, description, participantId, participantName, status, priority, dueDate, dueTime, plannedDate, plannedTime, customFieldValues, assignee, assigneeIds, assignees, labels, area, visibility, origin, version, createdAt]
       properties:
         id: { type: string }
         boardId: { type: [string, "null"] }
@@ -1682,7 +1688,10 @@ components:
         status: { type: string, enum: [later, week, progress, done, not_done] }
         priority: { type: string, enum: [low, medium, high] }
         dueDate: { type: [string, "null"] }
+        dueTime: { type: [string, "null"], pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
         plannedDate: { type: [string, "null"] }
+        plannedTime: { type: [string, "null"], pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
+        customFieldValues: { $ref: "#/components/schemas/TaskCustomFieldValues" }
         assignee: { type: string }
         assigneeIds:
           type: array
@@ -1698,6 +1707,10 @@ components:
         origin: { type: string }
         version: { type: integer }
         createdAt: { type: string }
+    TaskCustomFieldValues:
+      type: object
+      additionalProperties:
+        type: [string, number, boolean, "null"]
     TaskDetails:
       type: object
       required: [comments, checklistItems]
@@ -1802,12 +1815,15 @@ components:
         position: { type: integer, minimum: 0 }
     Board:
       type: object
-      required: [id, roomId, name, fireColor, position, isDefault, version, sections]
+      required: [id, roomId, name, fireColor, customFields, position, isDefault, version, sections]
       properties:
         id: { type: string }
         roomId: { type: string }
         name: { type: string }
         fireColor: { type: string, pattern: "^#[0-9A-Fa-f]{6}$" }
+        customFields:
+          type: array
+          items: { $ref: "#/components/schemas/BoardCustomField" }
         position: { type: integer }
         isDefault: { type: boolean }
         version: { type: integer }
@@ -1820,6 +1836,10 @@ components:
       properties:
         name: { type: string, minLength: 1, maxLength: 80 }
         fireColor: { type: string, pattern: "^#[0-9A-Fa-f]{6}$" }
+        customFields:
+          type: array
+          maxItems: 30
+          items: { $ref: "#/components/schemas/BoardCustomField" }
         position: { type: integer, minimum: 0 }
     BoardUpdate:
       type: object
@@ -1829,7 +1849,18 @@ components:
         roomId: { type: string }
         name: { type: string, minLength: 1, maxLength: 80 }
         fireColor: { type: string, pattern: "^#[0-9A-Fa-f]{6}$" }
+        customFields:
+          type: array
+          maxItems: 30
+          items: { $ref: "#/components/schemas/BoardCustomField" }
         position: { type: integer, minimum: 0 }
+    BoardCustomField:
+      type: object
+      required: [id, name, type]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 80 }
+        name: { type: string, minLength: 1, maxLength: 80 }
+        type: { type: string, enum: [text, number, date, checkbox] }
     BoardSection:
       type: object
       required: [id, boardId, name, color, status, position, isDefault, version]

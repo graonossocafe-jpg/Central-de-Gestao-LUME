@@ -1,52 +1,139 @@
-import type { Task } from '@workspace/api-client-react';
-import { Pencil } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { TaskDetailsPanel } from '@/components/task-details/details-panel';
-import { PRIORITY, TASK_STATUS, VISIBILITY, fDate } from '@/lib/lume';
+import { useState } from "react";
+import type { Board, Task } from "@workspace/api-client-react";
+import {
+  CalendarDays, CheckSquare2, MessageSquare, Paperclip, Pencil, Plus,
+  SlidersHorizontal, Tag, Users,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { TaskDetailsPanel } from "@/components/task-details/details-panel";
+import { TaskChecklists } from "@/components/task-details/checklist";
+import { TaskComments } from "@/components/task-details/comments";
+import { TaskAttachments } from "@/components/task-details/attachments";
+import { TaskCustomFields } from "@/components/task-details/custom-fields";
+import { PRIORITY, TASK_STATUS, VISIBILITY, fDate } from "@/lib/lume";
 
-export function TaskDetailsDialog({ task, boardName, sectionName, onClose, onEdit }: {
+type AddAction = "labels" | "dates" | "checklist" | "members" | "attachment" | "custom-fields";
+
+export function TaskDetailsDialog({ task, board, boardName, sectionName, onClose, onEdit }: {
   task: Task | null;
+  board?: Board | null;
   boardName?: string;
   sectionName?: string;
   onClose: () => void;
   onEdit: (task: Task) => void;
 }) {
+  const [checklistToken, setChecklistToken] = useState(0);
+  const goTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "center" });
+  const add = (action: AddAction) => {
+    if (!task) return;
+    if (action === "labels" || action === "dates" || action === "members") {
+      onEdit(task);
+    } else if (action === "checklist") {
+      setChecklistToken((token) => token + 1);
+    } else if (action === "attachment") {
+      document.getElementById(`task-attachment-input-${task.id}`)?.click();
+    } else {
+      goTo("task-custom-fields");
+    }
+  };
+
   return (
     <Dialog open={!!task} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent data-testid="dialog-task-details" className="max-h-[90dvh] overflow-y-auto border-border bg-popover sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle className="break-words pr-6 font-display text-2xl font-normal">{task?.title}</DialogTitle>
-          <DialogDescription>Detalhes do compromisso{boardName ? ` no quadro ${boardName}` : ''}.</DialogDescription>
-        </DialogHeader>
+      <DialogContent data-testid="dialog-task-details" className="flex max-h-[92dvh] w-[calc(100vw-2rem)] max-w-5xl flex-col overflow-hidden border-border bg-popover p-0 sm:max-w-5xl">
         {task && <>
-          <section className="min-w-0 space-y-2">
-            <h2 className="eyebrow">Descrição</h2>
-            <p data-testid="text-task-detail-description" className="whitespace-pre-wrap break-words text-sm leading-relaxed">{task.description || 'Nenhuma descrição informada.'}</p>
-          </section>
-          <dl className="grid min-w-0 grid-cols-1 gap-4 rounded-xl border border-border bg-background/40 p-4 text-sm sm:grid-cols-2">
-            {[
-              ['Etapa', TASK_STATUS[task.status]],
-              ['Sessão', sectionName],
-              ['Prioridade', PRIORITY[task.priority]],
-              ['Visibilidade', VISIBILITY[task.visibility] ?? task.visibility],
-              ['Prazo', task.dueDate ? fDate(task.dueDate) : 'Não informado'],
-              ['Data planejada', task.plannedDate ? fDate(task.plannedDate) : 'Não informada'],
-              ['Responsáveis', task.assignees.length ? task.assignees.map((person) => person.name).join(', ') : task.assignee],
-              ['Iluminado', task.participantName],
-              ['Área', task.area],
-              ['Criada em', fDate(task.createdAt)],
-            ].filter(([, value]) => !!value).map(([label, value]) => (
-              <div key={label} className="min-w-0"><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 break-words">{value}</dd></div>
-            ))}
-          </dl>
-          {task.labels.length > 0 && <section className="space-y-2"><h2 className="eyebrow">Etiquetas</h2><div className="flex flex-wrap gap-2">{task.labels.map((label) => <span key={label.id} className="rounded-full border px-2.5 py-1 text-xs font-medium" style={{ color: label.color, borderColor: `${label.color}70`, backgroundColor: `${label.color}12` }}>{label.name}</span>)}</div></section>}
-          <TaskDetailsPanel key={task.id} taskId={task.id} />
+          <div className="shrink-0 border-b border-border px-5 py-4">
+            <DialogHeader>
+              <div className="flex items-start gap-3">
+                <span className={`mt-2 h-3 w-3 shrink-0 rounded-full border-2 ${task.status === "done" ? "border-emerald-400 bg-emerald-400" : "border-muted-foreground/60"}`} aria-hidden="true" />
+                <div className="min-w-0 flex-1">
+                  <DialogTitle className="break-words font-display text-2xl font-normal">{task.title}</DialogTitle>
+                  <DialogDescription>Cartão{boardName ? ` · ${boardName}` : ""}{sectionName ? ` · ${sectionName}` : ""}</DialogDescription>
+                </div>
+                <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0" aria-label="Editar cartão" data-testid="button-edit-task-details" onClick={() => onEdit(task)}>
+                  <Pencil className="h-4 w-4" />
+                </Button>
+              </div>
+            </DialogHeader>
+          </div>
+
+          <TaskDetailsPanel taskId={task.id}>
+            {(details) => (
+              <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto md:grid-cols-[minmax(0,1.12fr)_minmax(300px,0.88fr)] md:overflow-hidden">
+                <main className="min-w-0 space-y-5 border-b border-border p-4 sm:p-5 md:overflow-y-auto md:border-b-0 md:border-r">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button size="sm" className="h-8" data-testid="button-add-card-action"><Plus className="mr-1.5 h-4 w-4" />Adicionar</Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="start" className="w-64">
+                        <DropdownMenuLabel className="text-center font-medium">Adicionar ao cartão</DropdownMenuLabel>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem onClick={() => add("labels")}><Tag className="mr-2 h-4 w-4" /><span className="flex-1">Etiquetas</span><span className="text-[11px] text-muted-foreground">Organizar</span></DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => add("dates")}><CalendarDays className="mr-2 h-4 w-4" /><span className="flex-1">Datas</span><span className="text-[11px] text-muted-foreground">Prazo e planejamento</span></DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => add("checklist")}><CheckSquare2 className="mr-2 h-4 w-4" /><span className="flex-1">Checklist</span><span className="text-[11px] text-muted-foreground">Subtarefas</span></DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => add("members")}><Users className="mr-2 h-4 w-4" /><span className="flex-1">Membros</span><span className="text-[11px] text-muted-foreground">Responsáveis</span></DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => add("attachment")}><Paperclip className="mr-2 h-4 w-4" /><span className="flex-1">Anexo</span><span className="text-[11px] text-muted-foreground">Arquivo ou documento</span></DropdownMenuItem>
+                        {board && <DropdownMenuItem onClick={() => add("custom-fields")}><SlidersHorizontal className="mr-2 h-4 w-4" /><span className="flex-1">Campos personalizados</span><span className="text-[11px] text-muted-foreground">Dados do cartão</span></DropdownMenuItem>}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                    <Button size="sm" variant="outline" className="h-8" onClick={() => add("labels")}><Tag className="mr-1.5 h-3.5 w-3.5" />Etiquetas</Button>
+                    <Button size="sm" variant="outline" className="h-8" onClick={() => add("dates")}><CalendarDays className="mr-1.5 h-3.5 w-3.5" />Datas</Button>
+                    <Button size="sm" variant="outline" className="h-8" onClick={() => add("checklist")}><CheckSquare2 className="mr-1.5 h-3.5 w-3.5" />Checklist</Button>
+                    <Button size="sm" variant="outline" className="h-8" onClick={() => add("members")}><Users className="mr-1.5 h-3.5 w-3.5" />Membros</Button>
+                  </div>
+
+                  {task.labels.length > 0 && <section className="space-y-2" aria-label="Etiquetas do cartão">
+                    <h2 className="eyebrow">Etiquetas</h2>
+                    <div className="flex flex-wrap gap-2">{task.labels.map((label) => <span key={label.id} className="rounded-md border px-2.5 py-1 text-xs font-medium" style={{ color: label.color, borderColor: `${label.color}70`, backgroundColor: `${label.color}12` }}>{label.name}</span>)}</div>
+                  </section>}
+
+                  <section className="space-y-2">
+                    <div className="flex items-center justify-between gap-3">
+                      <h2 className="eyebrow">Descrição</h2>
+                      <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => onEdit(task)}>Editar</Button>
+                    </div>
+                    <p data-testid="text-task-detail-description" className="min-h-16 whitespace-pre-wrap break-words rounded-md border border-border bg-background/30 p-3 text-sm leading-relaxed">{task.description || <span className="text-muted-foreground">Adicione uma descrição mais detalhada…</span>}</p>
+                  </section>
+
+                  <dl className="grid min-w-0 grid-cols-2 gap-x-4 gap-y-3 rounded-xl border border-border bg-background/30 p-3 text-sm">
+                    {[
+                      ["Etapa", TASK_STATUS[task.status]],
+                      ["Prioridade", PRIORITY[task.priority]],
+                      ["Prazo", task.dueDate ? `${fDate(task.dueDate)}${task.dueTime ? ` às ${task.dueTime}` : ""}` : "Não informado"],
+                      ["Data planejada", task.plannedDate ? `${fDate(task.plannedDate)}${task.plannedTime ? ` às ${task.plannedTime}` : ""}` : "Não informada"],
+                      ["Responsáveis", task.assignees.length ? task.assignees.map((person) => person.name).join(", ") : task.assignee],
+                      ["Visibilidade", VISIBILITY[task.visibility] ?? task.visibility],
+                    ].filter(([, value]) => !!value).map(([label, value]) => (
+                      <div key={label} className="min-w-0"><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 break-words">{value}</dd></div>
+                    ))}
+                  </dl>
+
+                  <TaskChecklists taskId={task.id} items={details.checklistItems} addToken={checklistToken} />
+                  <TaskAttachments taskId={task.id} />
+                  {board && <TaskCustomFields board={board} task={task} />}
+                </main>
+
+                <aside className="min-w-0 bg-background/20 p-4 sm:p-5 md:overflow-y-auto">
+                  <div className="mb-4 flex items-center justify-between gap-3">
+                    <h2 className="eyebrow flex items-center gap-2"><MessageSquare className="h-3.5 w-3.5" />Comentários e atividade</h2>
+                    <Button size="sm" variant="ghost" className="h-7 shrink-0 text-xs" onClick={() => onEdit(task)}>Mostrar detalhes</Button>
+                  </div>
+                  <div className="mb-4 flex items-start gap-3 rounded-lg border border-border/70 bg-card/50 p-3">
+                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-secondary text-muted-foreground"><Pencil className="h-3.5 w-3.5" /></span>
+                    <div className="min-w-0"><p className="text-sm">Cartão criado</p><time className="text-[11px] text-muted-foreground">{fDate(task.createdAt)}</time></div>
+                  </div>
+                  <TaskComments taskId={task.id} comments={details.comments} hideHeading />
+                </aside>
+              </div>
+            )}
+          </TaskDetailsPanel>
+          <DialogFooter className="shrink-0 border-t border-border px-4 py-3 sm:px-5">
+            <Button data-testid="button-close-task-details" variant="ghost" onClick={onClose}>Fechar</Button>
+            <Button data-testid="button-edit-task-details-footer" onClick={() => onEdit(task)}><Pencil className="mr-2 h-4 w-4" />Editar cartão</Button>
+          </DialogFooter>
         </>}
-        <DialogFooter className="gap-2">
-          <Button data-testid="button-close-task-details" variant="ghost" onClick={onClose}>Fechar</Button>
-          <Button data-testid="button-edit-task-details" onClick={() => { if (task) onEdit(task); }}><Pencil className="mr-2 h-4 w-4" />Editar tarefa</Button>
-        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

@@ -9,6 +9,8 @@
 export * from './activity';
 export * from './adminAccessCodeCreate';
 export * from './board';
+export * from './boardCustomField';
+export * from './boardCustomFieldType';
 export * from './boardInput';
 export * from './boardInvitation';
 export * from './boardInvitationAcceptance';
@@ -124,6 +126,7 @@ export * from './taskChecklistItemRemoval';
 export * from './taskChecklistItemUpdate';
 export * from './taskComment';
 export * from './taskCommentInput';
+export * from './taskCustomFieldValues';
 export * from './taskDetails';
 export * from './taskInput';
 export * from './taskInputPriority';

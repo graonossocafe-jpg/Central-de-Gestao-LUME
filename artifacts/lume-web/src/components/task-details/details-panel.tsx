@@ -1,12 +1,11 @@
+import type { ReactNode } from "react";
 import { useGetTaskDetails, getGetTaskDetailsQueryKey } from '@workspace/api-client-react';
+import type { TaskDetails } from '@workspace/api-client-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { errMsg } from '@/lib/lume';
-import { TaskChecklists } from './checklist';
-import { TaskComments } from './comments';
-import { TaskAttachments } from './attachments';
 
-export function TaskDetailsPanel({ taskId }: { taskId: string }) {
+export function TaskDetailsPanel({ taskId, children }: { taskId: string; children: (details: TaskDetails) => ReactNode }) {
   const q = useGetTaskDetails(taskId, { query: { enabled: !!taskId, queryKey: getGetTaskDetailsQueryKey(taskId), refetchInterval: 15000 } });
   if (q.isLoading) return (
     <div className="space-y-3" data-testid="status-task-details-loading">
@@ -20,14 +19,5 @@ export function TaskDetailsPanel({ taskId }: { taskId: string }) {
       <Button size="sm" variant="outline" className="mt-3" data-testid="button-retry-task-details" onClick={() => q.refetch()}>Tentar de novo</Button>
     </div>
   );
-  return (
-    <div className="space-y-6">
-      {q.isError && <p role="status" className="text-xs text-amber">Não foi possível atualizar agora. Seus campos foram preservados. <button type="button" className="underline" onClick={() => q.refetch()}>Tentar novamente</button></p>}
-      <TaskChecklists taskId={taskId} items={q.data.checklistItems} />
-      <div className="ember-line opacity-60" />
-      <TaskAttachments taskId={taskId} />
-      <div className="ember-line opacity-60" />
-      <TaskComments taskId={taskId} comments={q.data.comments} />
-    </div>
-  );
+  return <div className="flex min-h-0 flex-1 flex-col gap-3">{q.isError && <p role="status" className="shrink-0 px-4 pt-3 text-xs text-amber">Não foi possível atualizar agora. Seus campos foram preservados. <button type="button" className="underline" onClick={() => q.refetch()}>Tentar novamente</button></p>}{children(q.data)}</div>;
 }
