@@ -217,10 +217,58 @@ paths:
           schema: { type: string, enum: [big-five, predominance] }
       responses:
         "200":
-          description: Conclusão informada para um teste que já está configurado.
+          description: Teste concluído somente depois que a captura final foi enviada.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/WelcomeResponse" }
+  /lume/welcome/tests/{testKey}/uploads:
+    post:
+      operationId: requestWelcomeTestUpload
+      parameters:
+        - name: testKey
+          in: path
+          required: true
+          schema: { type: string, enum: [big-five, predominance] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WelcomeTestUploadInput" }
+      responses:
+        "201":
+          description: Upload privado preparado para receber uma captura de resultado.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WelcomeTestUploadResponse" }
+  /lume/welcome/tests/{testKey}/upload/complete:
+    post:
+      operationId: completeWelcomeTestUpload
+      parameters:
+        - name: testKey
+          in: path
+          required: true
+          schema: { type: string, enum: [big-five, predominance] }
+      responses:
+        "200":
+          description: Captura validada e publicada de forma privada.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WelcomeTestResult" }
+  /lume/welcome/results/{id}:
+    get:
+      operationId: downloadWelcomeTestResult
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "200":
+          description: Imagem privada acessível somente à pessoa e à administração.
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+            image/jpeg:
+              schema: { type: string, format: binary }
+            image/webp:
+              schema: { type: string, format: binary }
   /lume/welcome/submissions:
     get:
       operationId: listWelcomeSubmissions
@@ -1294,9 +1342,32 @@ components:
         instructions: { type: string }
         exampleImageUrl: { type: string }
         completedAt: { type: [string, "null"], format: date-time }
+    WelcomeTestUploadInput:
+      type: object
+      required: [name, size, contentType]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 180 }
+        size: { type: integer, minimum: 1, maximum: 10485760 }
+        contentType: { type: string, enum: [image/png, image/jpeg, image/webp] }
+    WelcomeTestUploadResponse:
+      type: object
+      required: [uploadUrl]
+      properties:
+        uploadUrl: { type: string, format: uri }
+    WelcomeTestResult:
+      type: object
+      required: [id, testKey, name, size, contentType, uploadedAt, downloadUrl]
+      properties:
+        id: { type: string }
+        testKey: { type: string, enum: [big-five, predominance] }
+        name: { type: string }
+        size: { type: integer }
+        contentType: { type: string, enum: [image/png, image/jpeg, image/webp] }
+        uploadedAt: { type: string, format: date-time }
+        downloadUrl: { type: string }
     WelcomeResponse:
       type: object
-      required: [required, profile, bigFive, predominance, mentors]
+      required: [required, profile, bigFive, predominance, bigFiveResult, predominanceResult, mentors]
       properties:
         required: { type: boolean }
         profile:
@@ -1305,6 +1376,14 @@ components:
             - { type: "null" }
         bigFive: { $ref: "#/components/schemas/WelcomeTestConfig" }
         predominance: { $ref: "#/components/schemas/WelcomeTestConfig" }
+        bigFiveResult:
+          anyOf:
+            - { $ref: "#/components/schemas/WelcomeTestResult" }
+            - { type: "null" }
+        predominanceResult:
+          anyOf:
+            - { $ref: "#/components/schemas/WelcomeTestResult" }
+            - { type: "null" }
         mentors:
           type: array
           items: { $ref: "#/components/schemas/WelcomeMentor" }
@@ -1330,12 +1409,20 @@ components:
         active: { type: boolean }
     WelcomeSubmission:
       type: object
-      required: [profile, email, accountName, suggestedParticipantId]
+      required: [profile, email, accountName, suggestedParticipantId, bigFiveResult, predominanceResult]
       properties:
         profile: { $ref: "#/components/schemas/WelcomeProfile" }
         email: { type: string }
         accountName: { type: string }
         suggestedParticipantId: { type: [string, "null"] }
+        bigFiveResult:
+          anyOf:
+            - { $ref: "#/components/schemas/WelcomeTestResult" }
+            - { type: "null" }
+        predominanceResult:
+          anyOf:
+            - { $ref: "#/components/schemas/WelcomeTestResult" }
+            - { type: "null" }
     WelcomeSubmissionLink:
       type: object
       required: [participantId]

@@ -6,7 +6,7 @@ import express, { type ErrorRequestHandler } from "express";
 import { and, eq } from "drizzle-orm";
 import {
   db, pool, lumeActivity, lumeEnrollments, lumeParticipants, lumeSettings, lumeUsers, lumeWelcomeMentors,
-  lumeWelcomeProfiles,
+  lumeWelcomeProfiles, lumeWelcomeTestResults,
 } from "@workspace/db";
 import router from "../routes/lume-welcome";
 import { HttpError, type Context } from "../lib/lume-context";
@@ -101,6 +101,8 @@ test("a participant can resume saved answers but cannot inspect another account"
   assert.equal(initial.status, 200);
   assert.equal(initial.data.required, true);
   assert.equal(initial.data.profile.name, "Participant Fixture");
+  assert.equal(initial.data.bigFive.url, "https://mindset.tkcbusiness.com.br/index.html");
+  assert.equal(initial.data.predominance.url, "https://forms.gle/jzN8pZwwVoGQh4DGA");
 
   const saved = await api("/welcome", "PATCH", {
     name: "Participant Fixture",
@@ -163,7 +165,7 @@ test("only an administrator can review submissions and explicitly link a record"
   assert.equal(enrollments.length, 0);
 });
 
-test("reported plan stays informational and external tests need configured links", async () => {
+test("welcome cannot finish before both final screenshots are submitted", async () => {
   const mentor = await api("/welcome/mentors", "POST", { name: "Mentor Fixture" }, admin);
   assert.equal(mentor.status, 201);
   mentorId = mentor.data.id;
@@ -190,10 +192,37 @@ test("reported plan stays informational and external tests need configured links
   assert.equal(saved.data.profile.reportedProductId, "circulo");
   assert.equal(saved.data.profile.invitedByMentorName, "Mentor Fixture");
 
+  const blocked = await api("/welcome/complete", "POST");
+  assert.equal(blocked.status, 400);
+  assert.match(blocked.data.error, /capturas finais/i);
+  assert.equal((await api("/welcome/tests/big-five/complete", "POST")).status, 409);
+
+  const profileId = saved.data.profile.id as string;
+  const uploadedAt = new Date();
+  await db.insert(lumeWelcomeTestResults).values([
+    {
+      id: randomUUID(), scope, profileId, userId: participant, testKey: "big-five",
+      name: "mindset.png", size: 2048, contentType: "image/png",
+      objectPath: `/private-test-results/${randomUUID()}`, ready: true, uploadedAt,
+    },
+    {
+      id: randomUUID(), scope, profileId, userId: participant, testKey: "predominance",
+      name: "proposito.png", size: 3072, contentType: "image/png",
+      objectPath: `/private-test-results/${randomUUID()}`, ready: true, uploadedAt,
+    },
+  ]);
+  await db.update(lumeWelcomeProfiles).set({ bigFiveCompletedAt: uploadedAt, predominanceCompletedAt: uploadedAt }).where(eq(lumeWelcomeProfiles.id, profileId));
   const completed = await api("/welcome/complete", "POST");
   assert.equal(completed.status, 200);
   assert.equal(completed.data.required, false);
-  assert.equal((await api("/welcome/tests/big-five/complete", "POST")).status, 409);
+  assert.ok(completed.data.bigFiveResult);
+  assert.ok(completed.data.predominanceResult);
+
+  const submissions = await api("/welcome/submissions", "GET", undefined, admin);
+  const submission = submissions.data.find((entry: { profile: { id: string } }) => entry.profile.id === profileId);
+  assert.ok(submission.bigFiveResult);
+  assert.ok(submission.predominanceResult);
+  assert.equal((await api(`/welcome/results/${submission.bigFiveResult.id}`, "GET", undefined, other)).status, 404);
 
   await db.update(lumeSettings).set({ bigFiveUrl: "http://tests.example.com/big-five" }).where(eq(lumeSettings.scope, scope));
   assert.equal((await api("/welcome/tests/big-five/complete", "POST")).status, 400);

@@ -448,6 +448,60 @@ export interface WelcomeTestConfig {
   completedAt: string | null;
 }
 
+export type WelcomeTestUploadInputContentType = typeof WelcomeTestUploadInputContentType[keyof typeof WelcomeTestUploadInputContentType];
+
+
+export const WelcomeTestUploadInputContentType = {
+  'image/png': 'image/png',
+  'image/jpeg': 'image/jpeg',
+  'image/webp': 'image/webp',
+} as const;
+
+export interface WelcomeTestUploadInput {
+  /**
+     * @minLength 1
+     * @maxLength 180
+     */
+  name: string;
+  /**
+     * @minimum 1
+     * @maximum 10485760
+     */
+  size: number;
+  contentType: WelcomeTestUploadInputContentType;
+}
+
+export interface WelcomeTestUploadResponse {
+  uploadUrl: string;
+}
+
+export type WelcomeTestResultTestKey = typeof WelcomeTestResultTestKey[keyof typeof WelcomeTestResultTestKey];
+
+
+export const WelcomeTestResultTestKey = {
+  'big-five': 'big-five',
+  predominance: 'predominance',
+} as const;
+
+export type WelcomeTestResultContentType = typeof WelcomeTestResultContentType[keyof typeof WelcomeTestResultContentType];
+
+
+export const WelcomeTestResultContentType = {
+  'image/png': 'image/png',
+  'image/jpeg': 'image/jpeg',
+  'image/webp': 'image/webp',
+} as const;
+
+export interface WelcomeTestResult {
+  id: string;
+  testKey: WelcomeTestResultTestKey;
+  name: string;
+  size: number;
+  contentType: WelcomeTestResultContentType;
+  uploadedAt: string;
+  downloadUrl: string;
+}
+
 export interface WelcomeMentor {
   id: string;
   name: string;
@@ -460,6 +514,8 @@ export interface WelcomeResponse {
   profile: WelcomeProfile | null;
   bigFive: WelcomeTestConfig;
   predominance: WelcomeTestConfig;
+  bigFiveResult: WelcomeTestResult | null;
+  predominanceResult: WelcomeTestResult | null;
   mentors: WelcomeMentor[];
 }
 
@@ -490,6 +546,8 @@ export interface WelcomeSubmission {
   accountName: string;
   /** @nullable */
   suggestedParticipantId: string | null;
+  bigFiveResult: WelcomeTestResult | null;
+  predominanceResult: WelcomeTestResult | null;
 }
 
 export interface WelcomeSubmissionLink {

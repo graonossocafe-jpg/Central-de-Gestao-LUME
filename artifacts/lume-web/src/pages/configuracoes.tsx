@@ -16,7 +16,7 @@ type Form = {
   bigFiveExampleImageUrl: string; predominanceExampleImageUrl: string; communityUrl: string; hotmartVideoUrl: string;
   externalTestInstructions: string; kitDescription: string; operationName: string;
 };
-const tests: { key: 'bigFive' | 'predominance'; label: string }[] = [{ key: 'bigFive', label: 'Big Five' }, { key: 'predominance', label: 'Predominância' }];
+const tests: { key: 'bigFive' | 'predominance'; label: string }[] = [{ key: 'bigFive', label: 'Mindset' }, { key: 'predominance', label: 'Diagnóstico de propósito' }];
 const validHttps = (url: string) => !url.trim() || /^https:\/\//i.test(url.trim());
 
 export default function Configuracoes() {

@@ -8,11 +8,14 @@
 import type { WelcomeMentor } from './welcomeMentor';
 import type { WelcomeProfile } from './welcomeProfile';
 import type { WelcomeTestConfig } from './welcomeTestConfig';
+import type { WelcomeTestResult } from './welcomeTestResult';
 
 export interface WelcomeResponse {
   required: boolean;
   profile: WelcomeProfile | null;
   bigFive: WelcomeTestConfig;
   predominance: WelcomeTestConfig;
+  bigFiveResult: WelcomeTestResult | null;
+  predominanceResult: WelcomeTestResult | null;
   mentors: WelcomeMentor[];
 }

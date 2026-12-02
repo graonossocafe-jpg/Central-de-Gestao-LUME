@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
+import { pipeline } from "node:stream/promises";
 import { Router } from "express";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import {
   db,
+  lumeWelcomeTestResults as testResults,
   lumeParticipants as participants,
   lumeSettings as settings,
   lumeUsers as users,
@@ -12,8 +14,12 @@ import {
 import * as V from "@workspace/api-zod";
 import { context, HttpError, requireRole } from "../lib/lume-context";
 import { audit } from "../lib/lume-data";
+import { WELCOME_TEST_DEFAULTS, WELCOME_TEST_IMAGE_MAX_BYTES, WELCOME_TEST_IMAGE_TYPES } from "../lib/lume-welcome-config";
+import { ObjectStorageService } from "../lib/objectStorage";
+import { matchesFileSignature } from "../lib/file-signature";
 
 const router = Router();
+const storage = new ObjectStorageService();
 
 function profileDto(row: typeof profiles.$inferSelect) {
   return {
@@ -50,6 +56,32 @@ function mentorDto(row: typeof mentors.$inferSelect) {
   return { id: row.id, name: row.name, photoUrl: row.photoUrl, active: row.active };
 }
 
+function resultDto(row: typeof testResults.$inferSelect | undefined) {
+  if (!row?.ready || !row.objectPath || !row.uploadedAt || !row.contentType || !row.name || !row.size) return null;
+  return {
+    id: row.id,
+    testKey: row.testKey,
+    name: row.name,
+    size: row.size,
+    contentType: row.contentType,
+    uploadedAt: row.uploadedAt.toISOString(),
+    downloadUrl: `/api/lume/welcome/results/${encodeURIComponent(row.id)}`,
+  };
+}
+
+async function getTestResults(scope: string, profileId: string) {
+  const rows = await db.select().from(testResults).where(and(
+    eq(testResults.scope, scope),
+    eq(testResults.profileId, profileId),
+    eq(testResults.ready, true),
+  ));
+  const byKey = new Map(rows.map((row) => [row.testKey, resultDto(row)]));
+  return {
+    bigFiveResult: byKey.get("big-five") ?? null,
+    predominanceResult: byKey.get("predominance") ?? null,
+  };
+}
+
 async function getSettings(scope: string) {
   const [row] = await db.select().from(settings).where(eq(settings.scope, scope)).limit(1);
   if (!row) throw new HttpError(500, "As configurações da jornada estão indisponíveis.");
@@ -60,27 +92,29 @@ async function welcomeResponse(
   c: ReturnType<typeof context>,
   profile: typeof profiles.$inferSelect | null,
 ) {
-  const [configuration, mentorRows] = await Promise.all([
+  const [configuration, mentorRows, results] = await Promise.all([
     getSettings(c.scope),
     db.select().from(mentors)
       .where(and(eq(mentors.scope, c.scope), ...(c.role === "admin" ? [] : [eq(mentors.active, true)])))
       .orderBy(asc(mentors.name)),
+    profile ? getTestResults(c.scope, profile.id) : Promise.resolve({ bigFiveResult: null, predominanceResult: null }),
   ]);
   return V.GetWelcomeResponse.parse({
     required: Boolean(profile && !profile.completedAt),
     profile: profile ? profileDto(profile) : null,
     bigFive: {
-      url: configuration.bigFiveUrl,
-      instructions: configuration.bigFiveInstructions || configuration.externalTestInstructions,
+      url: configuration.bigFiveUrl || WELCOME_TEST_DEFAULTS.bigFive.url,
+      instructions: configuration.bigFiveInstructions || configuration.externalTestInstructions || WELCOME_TEST_DEFAULTS.bigFive.instructions,
       exampleImageUrl: configuration.bigFiveExampleImageUrl,
       completedAt: profile?.bigFiveCompletedAt ?? null,
     },
     predominance: {
-      url: configuration.predominanceUrl,
-      instructions: configuration.predominanceInstructions || configuration.externalTestInstructions,
+      url: configuration.predominanceUrl || WELCOME_TEST_DEFAULTS.predominance.url,
+      instructions: configuration.predominanceInstructions || configuration.externalTestInstructions || WELCOME_TEST_DEFAULTS.predominance.instructions,
       exampleImageUrl: configuration.predominanceExampleImageUrl,
       completedAt: profile?.predominanceCompletedAt ?? null,
     },
+    ...results,
     mentors: mentorRows.map(mentorDto),
   });
 }
@@ -185,6 +219,11 @@ router.post("/welcome/complete", async (_req, res): Promise<void> => {
       (profile.source === "other" && !profile.sourceDetails.trim())) {
     throw new HttpError(400, "Revise os campos obrigatórios antes de finalizar.");
   }
+  const results = await getTestResults(c.scope, profile.id);
+  if (!results.bigFiveResult || !results.predominanceResult ||
+      !profile.bigFiveCompletedAt || !profile.predominanceCompletedAt) {
+    throw new HttpError(400, "Envie as capturas finais do Mindset e do Diagnóstico de propósito antes de concluir.");
+  }
   const now = new Date();
   const [saved] = await db.update(profiles).set({
     completedAt: profile.completedAt ?? now,
@@ -194,14 +233,145 @@ router.post("/welcome/complete", async (_req, res): Promise<void> => {
   res.json(await welcomeResponse(c, saved ?? profile));
 });
 
+router.post("/welcome/tests/:testKey/uploads", async (req, res): Promise<void> => {
+  const c = context(res);
+  const { testKey } = V.RequestWelcomeTestUploadParams.parse(req.params);
+  const data = V.RequestWelcomeTestUploadBody.parse(req.body);
+  const profile = await ensureWelcomeProfile(c);
+  if (!WELCOME_TEST_IMAGE_TYPES.has(data.contentType) || data.size < 1 || data.size > WELCOME_TEST_IMAGE_MAX_BYTES) {
+    throw new HttpError(400, "Envie uma imagem PNG, JPEG ou WebP de até 10 MB.");
+  }
+  const [existing] = await db.select().from(testResults).where(and(
+    eq(testResults.scope, c.scope),
+    eq(testResults.profileId, profile.id),
+    eq(testResults.testKey, testKey),
+  )).limit(1);
+  if (existing && existing.userId !== c.userId) throw new HttpError(403, "Este resultado pertence a outra conta.");
+  const uploadUrl = await storage.getObjectEntityUploadURL();
+  const pendingObjectPath = storage.normalizeObjectEntityPath(uploadUrl);
+  const name = data.name.replace(/[\r\n\0/\\]/g, "_").trim().slice(0, 180) || "resultado";
+  const now = new Date();
+  await db.insert(testResults).values({
+    id: existing?.id ?? randomUUID(),
+    scope: c.scope,
+    profileId: profile.id,
+    userId: c.userId,
+    testKey,
+    pendingName: name,
+    pendingSize: data.size,
+    pendingContentType: data.contentType,
+    pendingObjectPath,
+    updatedAt: now,
+  }).onConflictDoUpdate({
+    target: [testResults.scope, testResults.profileId, testResults.testKey],
+    set: {
+      pendingName: name,
+      pendingSize: data.size,
+      pendingContentType: data.contentType,
+      pendingObjectPath,
+      updatedAt: now,
+    },
+  });
+  if (existing?.pendingObjectPath) {
+    await storage.getObjectEntityFile(existing.pendingObjectPath)
+      .then((file) => file.delete({ ignoreNotFound: true }))
+      .catch(() => undefined);
+  }
+  res.status(201).json(V.RequestWelcomeTestUploadResponse.parse({ uploadUrl }));
+});
+
+router.post("/welcome/tests/:testKey/upload/complete", async (req, res): Promise<void> => {
+  const c = context(res);
+  const { testKey } = V.CompleteWelcomeTestUploadParams.parse(req.params);
+  const profile = await ensureWelcomeProfile(c);
+  const { saved, previousObjectPath } = await db.transaction(async (tx) => {
+    const [row] = await tx.select().from(testResults).where(and(
+      eq(testResults.scope, c.scope),
+      eq(testResults.profileId, profile.id),
+      eq(testResults.userId, c.userId),
+      eq(testResults.testKey, testKey),
+    )).for("update").limit(1);
+    if (!row || row.userId !== c.userId) throw new HttpError(404, "Envio não encontrado.");
+    if (!row.pendingObjectPath || !row.pendingSize || !row.pendingContentType || !row.pendingName) {
+      if (row.ready) return { saved: row, previousObjectPath: null };
+      throw new HttpError(409, "Envie a imagem antes de concluir o upload.");
+    }
+    const source = await storage.getObjectEntityFile(row.pendingObjectPath);
+    const [metadata] = await source.getMetadata();
+    if (Number(metadata.size) !== row.pendingSize || metadata.contentType !== row.pendingContentType) {
+      throw new HttpError(400, "O tamanho ou tipo da imagem não corresponde ao informado.");
+    }
+    const pinned = source.bucket.file(source.name, { generation: metadata.generation });
+    const [head] = await pinned.download({ start: 0, end: Math.min(row.pendingSize - 1, 511) });
+    if (!matchesFileSignature(row.pendingContentType, head)) {
+      throw new HttpError(400, "O conteúdo não corresponde a uma imagem PNG, JPEG ou WebP.");
+    }
+    const sealedName = `${source.name.slice(0, source.name.lastIndexOf("/"))}/sealed-${randomUUID()}`;
+    const [sealed] = await pinned.copy(source.bucket.file(sealedName));
+    await sealed.setMetadata({ cacheControl: "private, no-store", contentType: row.pendingContentType });
+    const objectPath = storage.normalizeObjectEntityPath(`https://storage.googleapis.com/${source.bucket.name}/${sealedName}`);
+    const now = new Date();
+    const [updated] = await tx.update(testResults).set({
+      name: row.pendingName,
+      size: row.pendingSize,
+      contentType: row.pendingContentType,
+      objectPath,
+      ready: true,
+      uploadedAt: now,
+      pendingName: null,
+      pendingSize: null,
+      pendingContentType: null,
+      pendingObjectPath: null,
+      updatedAt: now,
+    }).where(and(eq(testResults.scope, c.scope), eq(testResults.id, row.id))).returning();
+    const field = testKey === "big-five" ? "bigFiveCompletedAt" : "predominanceCompletedAt";
+    await tx.update(profiles).set({ [field]: now, updatedAt: now }).where(and(
+      eq(profiles.scope, c.scope),
+      eq(profiles.id, row.profileId),
+      eq(profiles.userId, c.userId),
+    ));
+    await source.delete({ ignoreNotFound: true }).catch(() => undefined);
+    return { saved: updated!, previousObjectPath: row.objectPath };
+  });
+  if (previousObjectPath && previousObjectPath !== saved.objectPath) {
+    await storage.getObjectEntityFile(previousObjectPath)
+      .then((file) => file.delete({ ignoreNotFound: true }))
+      .catch(() => undefined);
+  }
+  res.json(V.CompleteWelcomeTestUploadResponse.parse(resultDto(saved)));
+});
+
+router.get("/welcome/results/:id", async (req, res): Promise<void> => {
+  const c = context(res);
+  const { id } = V.DownloadWelcomeTestResultParams.parse(req.params);
+  const [row] = await db.select().from(testResults).where(and(
+    eq(testResults.scope, c.scope),
+    eq(testResults.id, id),
+    eq(testResults.ready, true),
+  )).limit(1);
+  if (!row || (c.role !== "admin" && row.userId !== c.userId)) throw new HttpError(404, "Resultado não encontrado.");
+  const object = await storage.getObjectEntityFile(row.objectPath!);
+  res.setHeader("Cache-Control", "private, no-store");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+  res.setHeader("Content-Type", row.contentType);
+  res.setHeader("Content-Length", row.size);
+  res.setHeader("Content-Disposition", `inline; filename*=UTF-8''${encodeURIComponent(row.name).replace(/'/g, "%27")}`);
+  await pipeline(object.createReadStream(), res);
+});
+
 router.post("/welcome/tests/:testKey/complete", async (req, res): Promise<void> => {
   const c = context(res);
   const { testKey } = V.CompleteWelcomeTestParams.parse(req.params);
   const profile = await ensureWelcomeProfile(c);
-  if (!profile.completedAt) throw new HttpError(409, "Finalize os dados de boas-vindas antes de marcar um teste.");
+  const results = await getTestResults(c.scope, profile.id);
+  if (!(testKey === "big-five" ? results.bigFiveResult : results.predominanceResult)) {
+    throw new HttpError(409, "Envie a captura final deste teste antes de marcá-lo como concluído.");
+  }
   const configuration = await getSettings(c.scope);
-  const url = testKey === "big-five" ? configuration.bigFiveUrl : configuration.predominanceUrl;
-  if (!url) throw new HttpError(409, "A equipe ainda não configurou o link deste teste.");
+  const url = testKey === "big-five"
+    ? configuration.bigFiveUrl || WELCOME_TEST_DEFAULTS.bigFive.url
+    : configuration.predominanceUrl || WELCOME_TEST_DEFAULTS.predominance.url;
   validateHttpsUrl(url);
   const field = testKey === "big-five" ? "bigFiveCompletedAt" : "predominanceCompletedAt";
   const [saved] = await db.update(profiles).set({
@@ -224,6 +394,18 @@ router.get("/welcome/submissions", async (_req, res): Promise<void> => {
     db.select().from(users).where(inArray(users.id, userIds)),
     db.select().from(participants).where(eq(participants.scope, c.scope)),
   ]);
+  const resultRows = await db.select().from(testResults).where(and(
+    eq(testResults.scope, c.scope),
+    inArray(testResults.profileId, rows.map((row) => row.id)),
+    eq(testResults.ready, true),
+  ));
+  const resultsByProfile = new Map<string, { bigFiveResult: ReturnType<typeof resultDto>; predominanceResult: ReturnType<typeof resultDto> }>();
+  for (const row of resultRows) {
+    const current = resultsByProfile.get(row.profileId) ?? { bigFiveResult: null, predominanceResult: null };
+    if (row.testKey === "big-five") current.bigFiveResult = resultDto(row);
+    if (row.testKey === "predominance") current.predominanceResult = resultDto(row);
+    resultsByProfile.set(row.profileId, current);
+  }
   const accountById = new Map(accounts.map((account) => [account.id, account]));
   const submissions = rows.map((row) => {
     const account = accountById.get(row.userId);
@@ -236,6 +418,7 @@ router.get("/welcome/submissions", async (_req, res): Promise<void> => {
       email,
       accountName: account?.name ?? row.name,
       suggestedParticipantId: match,
+      ...(resultsByProfile.get(row.id) ?? { bigFiveResult: null, predominanceResult: null }),
     };
   });
   res.json(V.ListWelcomeSubmissionsResponse.parse(submissions));
@@ -281,11 +464,17 @@ router.patch("/welcome/submissions/:id", async (req, res): Promise<void> => {
     return saved!;
   });
   const [account] = await db.select().from(users).where(eq(users.id, submission.userId)).limit(1);
+  const [bigFiveRow, predominanceRow] = await Promise.all([
+    db.select().from(testResults).where(and(eq(testResults.scope, c.scope), eq(testResults.profileId, submission.id), eq(testResults.testKey, "big-five"), eq(testResults.ready, true))).limit(1),
+    db.select().from(testResults).where(and(eq(testResults.scope, c.scope), eq(testResults.profileId, submission.id), eq(testResults.testKey, "predominance"), eq(testResults.ready, true))).limit(1),
+  ]);
   res.json(V.LinkWelcomeSubmissionResponse.parse({
     profile: profileDto(submission),
     email: account?.email ?? "",
     accountName: account?.name ?? submission.name,
     suggestedParticipantId: submission.participantId,
+    bigFiveResult: resultDto(bigFiveRow[0]),
+    predominanceResult: resultDto(predominanceRow[0]),
   }));
 });
 

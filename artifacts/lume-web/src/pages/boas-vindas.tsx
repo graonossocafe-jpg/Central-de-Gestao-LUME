@@ -2,13 +2,14 @@ import { useEffect, useMemo, useRef, useState, type TouchEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocation } from 'wouter';
 import { ArrowLeft, ArrowRight, Check, ChevronLeft, ChevronRight, ExternalLink, Flame, LockKeyhole, Sparkles } from 'lucide-react';
-import { getGetMeQueryKey, getGetWelcomeQueryKey, useCompleteWelcome, useCompleteWelcomeTest, useGetWelcome, useListProducts, useUpdateWelcome } from '@workspace/api-client-react';
+import { getGetMeQueryKey, getGetWelcomeQueryKey, useCompleteWelcome, useGetWelcome, useListProducts, useUpdateWelcome } from '@workspace/api-client-react';
 import type { WelcomeProfile, WelcomeResponse } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { ErrorState, ListSkeleton } from '@/components/lume-ui';
 import { WelcomeBrand, WelcomeFrame, ChoiceCard, FieldLabel } from '@/components/welcome-ui';
+import { WelcomeTestUpload } from '@/components/welcome-test-upload';
 
 const prompts = [
   ['Como podemos te chamar?', 'Informe seu nome e, se quiser, como prefere ser chamado.'],
@@ -19,7 +20,7 @@ const prompts = [
   ['Qual jornada você adquiriu?', 'Esta resposta será conferida pela equipe e não libera acessos.'],
   ['Qual mentor te convidou para a LUME?', 'Se não souber, ou se entrou diretamente, escolha essa opção.'],
   ['Como você conheceu a LUME?', 'Escolha a principal fonte.'],
-  ['Revise seus dados e conheça os testes', 'Confira as respostas antes de finalizar.'],
+  ['Conclua os testes e envie os prints', 'Para entrar na Central, envie uma captura final de cada teste.'],
 ];
 type ProfileForm = Pick<WelcomeProfile, 'name' | 'preferredName' | 'age' | 'profession' | 'identityField' | 'phone' | 'reportedProductId' | 'planUnsure' | 'invitedByType' | 'invitedByMentorId' | 'source' | 'sourceDetails' | 'referrerName'>;
 const blank: ProfileForm = { name: '', preferredName: '', age: null, profession: '', identityField: null, phone: '', reportedProductId: null, planUnsure: false, invitedByType: null, invitedByMentorId: null, source: null, sourceDetails: '', referrerName: '' };
@@ -48,10 +49,6 @@ export default function BoasVindas() {
       setLocation('/app');
     },
     onError: () => setError('Não foi possível concluir agora. Tente novamente em instantes.'),
-  } });
-  const completeTest = useCompleteWelcomeTest({ mutation: {
-    onSuccess: async (fresh) => { qc.setQueryData(getGetWelcomeQueryKey(), fresh); await qc.invalidateQueries({ queryKey: getGetWelcomeQueryKey() }); },
-    onError: () => setError('O link abriu, mas não foi possível atualizar o status do teste.'),
   } });
   const [form, setForm] = useState<ProfileForm>(blank);
   const [step, setStep] = useState(0);
@@ -141,10 +138,14 @@ export default function BoasVindas() {
     if (step === 4) return !!form.phone.trim();
     if (step === 5) return form.planUnsure || !!form.reportedProductId;
     if (step === 6) return !!form.invitedByType && (form.invitedByType !== 'mentor' || !!form.invitedByMentorId);
+    if (step === 8) return !!welcome?.bigFiveResult && !!welcome?.predominanceResult;
     return step !== 7 || (!!form.source && (form.source !== 'other' || !!form.sourceDetails.trim()));
-  }, [form, step]);
+  }, [form, step, welcome]);
   const advance = () => {
-    if (!canContinue) { setError('Preencha ou selecione uma opção para continuar.'); return; }
+    if (!canContinue) {
+      setError(step === 8 ? 'Envie os prints finais dos dois testes para entrar na Central.' : 'Preencha ou selecione uma opção para continuar.');
+      return;
+    }
     if (timer.current) clearTimeout(timer.current);
     if (step < 8) {
       const next = step + 1;
@@ -155,15 +156,6 @@ export default function BoasVindas() {
     }
   };
   const back = () => { if (step > 0) { const prev = step - 1; setStep(prev); persist(latest.current, prev); } };
-  const launchTest = (url: string) => {
-    if (!/^https:\/\//i.test(url)) return;
-    const opened = window.open(url, '_blank');
-    if (!opened) {
-      setError('O navegador bloqueou a nova janela. Permita a abertura do link e tente novamente.');
-      return;
-    }
-    opened.opener = null;
-  };
   if (welcomeQuery.isLoading) return <WelcomeFrame><WelcomeBrand /><ListSkeleton rows={5} /></WelcomeFrame>;
   if (welcomeQuery.isError || !welcome) return <WelcomeFrame><WelcomeBrand /><ErrorState onRetry={() => welcomeQuery.refetch()} message="Não foi possível abrir seu espaço de boas-vindas." /></WelcomeFrame>;
   if (!welcome.required && profile?.completedAt) return <WelcomeFrame><WelcomeBrand /><div className="panel p-7 text-center"><div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-full bg-[hsl(145_35%_20%)] text-[hsl(145_50%_72%)]"><Check /></div><h1 className="font-display text-3xl">Que bom ter você por aqui.</h1><p className="mx-auto mt-3 max-w-md text-sm text-muted-foreground">Seu perfil de chegada já está registrado. Você pode seguir para a Central.</p><Button className="mt-6" onClick={() => setLocation('/app')}>Entrar na Central</Button></div></WelcomeFrame>;
@@ -256,15 +248,24 @@ export default function BoasVindas() {
           {step === 7 && <><div className="grid gap-2 sm:grid-cols-2">{sourceOptions.map(([value, label]) => <ChoiceCard key={value} testId={`choice-source-${value}`} selected={form.source === value} onClick={() => setField('source', value)}><span className="font-medium">{label}</span></ChoiceCard>)}</div>{form.source === 'other' && <div><FieldLabel>Conte um pouco mais</FieldLabel><Input data-testid="input-welcome-source-details" maxLength={500} value={form.sourceDetails} onChange={(e) => setField('sourceDetails', e.target.value)} placeholder="Onde conheceu a LUME?" /></div>}{form.source === 'referral' && <div><FieldLabel note="Opcional">Nome de quem indicou</FieldLabel><Input data-testid="input-welcome-referrer-name" maxLength={160} value={form.referrerName} onChange={(e) => setField('referrerName', e.target.value)} placeholder="Nome" /></div>}</>}
           {step === 8 && <div className="space-y-4">
             <div className="rounded-xl border border-border bg-card/70 p-4"><p className="eyebrow">Suas respostas</p><dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm"><dt className="text-muted-foreground">Nome</dt><dd data-testid="review-welcome-name">{form.name}</dd><dt className="text-muted-foreground">Como prefere ser chamado</dt><dd>{form.preferredName || form.name.split(/\s+/)[0]}</dd><dt className="text-muted-foreground">Idade</dt><dd>{form.age ?? '—'}</dd><dt className="text-muted-foreground">Profissão</dt><dd>{form.profession || '—'}</dd><dt className="text-muted-foreground">Identificação</dt><dd>{form.identityField || '—'}</dd><dt className="text-muted-foreground">WhatsApp</dt><dd>{form.phone || '—'}</dd><dt className="text-muted-foreground">Plano informado</dt><dd>{form.planUnsure ? 'Não tenho certeza' : products.find((product) => product.id === form.reportedProductId)?.name ?? '—'}</dd><dt className="text-muted-foreground">Mentor que convidou</dt><dd>{form.invitedByType === 'mentor' ? welcome.mentors.find((mentor) => mentor.id === form.invitedByMentorId)?.name ?? '—' : form.invitedByType === 'unknown' ? 'Não sei informar' : form.invitedByType === 'direct' ? 'Entrei sem convite' : '—'}</dd><dt className="text-muted-foreground">Como conheceu</dt><dd>{sourceOptions.find(([value]) => value === form.source)?.[1] ?? '—'}</dd>{form.source === 'other' && <><dt className="text-muted-foreground">Detalhe</dt><dd>{form.sourceDetails || '—'}</dd></>}{form.source === 'referral' && <><dt className="text-muted-foreground">Quem indicou</dt><dd>{form.referrerName || 'Não informado'}</dd></>}</dl></div>
-            <p className="text-sm text-muted-foreground">Os testes abaixo são opcionais neste momento. Você pode entrar no painel mesmo quando algum link ainda não estiver configurado.</p>
-            {[{ key: 'big-five' as const, title: 'Big Five', url: bigFive, instructions: bigInstructions, image: testImage, completed: !!welcome.bigFive.completedAt }, { key: 'predominance' as const, title: 'Teste de predominância', url: predominance, instructions: predInstructions, image: predImage, completed: !!welcome.predominance.completedAt }].map((test) => <article key={test.key} className="rounded-xl border border-border bg-card/65 p-4" data-testid={`welcome-test-${test.key}`}><div className="flex items-start justify-between gap-3"><div><h2 className="font-medium">{test.title}</h2><p className="mt-1 text-xs text-muted-foreground">{test.completed ? 'Marcado como concluído' : test.url && /^https:\/\//i.test(test.url) ? 'Disponível quando você quiser' : 'Pendente · link ainda não configurado'}</p></div>{test.completed && <Check className="h-4 w-4 text-amber" />}</div>{test.instructions && <p className="mt-3 whitespace-pre-wrap text-sm text-muted-foreground">{test.instructions}</p>}{test.image && /^https:\/\//i.test(test.image) && <img src={test.image} alt={`Exemplo de ${test.title}`} className="mt-3 max-h-48 w-full rounded-lg border border-border object-contain" />}{test.url && /^https:\/\//i.test(test.url) ? <div className="mt-4 flex flex-wrap gap-2"><Button variant="outline" size="sm" disabled={completeTest.isPending} onClick={() => launchTest(test.url)} data-testid={`button-open-test-${test.key}`}>Abrir teste <ExternalLink className="ml-2 h-3.5 w-3.5" /></Button>{!test.completed && <Button size="sm" disabled={completeTest.isPending} onClick={() => completeTest.mutate({ testKey: test.key })} data-testid={`button-complete-test-${test.key}`}>{completeTest.isPending ? 'Salvando…' : 'Informar que concluí'}</Button>}</div> : <p className="mt-3 text-xs text-muted-foreground">Quando o link estiver configurado, o teste aparecerá aqui. Você pode continuar para o painel.</p>}</article>)}
-            <div className="flex gap-3 rounded-xl border border-[hsl(var(--amber)/.2)] bg-[hsl(var(--amber)/.06)] p-3 text-xs leading-relaxed text-muted-foreground"><LockKeyhole className="mt-0.5 h-4 w-4 shrink-0 text-amber" />Suas respostas pessoais ficam visíveis somente para a administração.</div>
+             <p className="text-sm leading-relaxed text-muted-foreground">Abra cada teste, responda e envie aqui a captura da tela final. Os dois envios são obrigatórios para concluir a chegada e entrar na Central.</p>
+             {[
+               { key: 'big-five' as const, title: 'Mindset', url: bigFive, instructions: bigInstructions, image: testImage, result: welcome.bigFiveResult },
+               { key: 'predominance' as const, title: 'Diagnóstico de propósito', url: predominance, instructions: predInstructions, image: predImage, result: welcome.predominanceResult },
+             ].map((test) => <article key={test.key} className="rounded-xl border border-border bg-card/65 p-4" data-testid={`welcome-test-${test.key}`}>
+               <div className="flex items-start justify-between gap-3"><div><h2 className="font-medium">{test.title}</h2><p className="mt-1 text-xs text-muted-foreground">{test.result ? 'Captura enviada' : 'Pendente · abra o link e envie o resultado final'}</p></div>{test.result && <Check className="h-4 w-4 text-amber" />}</div>
+               {test.instructions && <p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">{test.instructions}</p>}
+               {test.image && /^https:\/\//i.test(test.image) && <img src={test.image} alt={`Exemplo de ${test.title}`} className="mt-3 max-h-48 w-full rounded-lg border border-border object-contain" />}
+               {test.url && /^https:\/\//i.test(test.url) && <a href={test.url} target="_blank" rel="noopener noreferrer" data-testid={`button-open-test-${test.key}`} className="mt-4 inline-flex h-9 items-center rounded-md border border-input px-3 text-sm font-medium transition-colors hover:bg-secondary">Abrir {test.title}<ExternalLink className="ml-2 h-3.5 w-3.5" /></a>}
+               <WelcomeTestUpload testKey={test.key} title={test.title} result={test.result} />
+             </article>)}
+             <div className="flex gap-3 rounded-xl border border-[hsl(var(--amber)/.2)] bg-[hsl(var(--amber)/.06)] p-3 text-xs leading-relaxed text-muted-foreground"><LockKeyhole className="mt-0.5 h-4 w-4 shrink-0 text-amber" />Suas respostas e capturas ficam no cadastro privado, visíveis para você e para a administração.</div>
           </div>}
         </div>
         {error && <p role="alert" data-testid="status-welcome-error" className="mt-5 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive-foreground">{error}</p>}
         <div className="mt-8 flex items-center justify-between gap-3 border-t border-border/70 pt-5">
           <Button variant="ghost" onClick={back} disabled={step === 0 || update.isPending} data-testid="button-welcome-back"><ArrowLeft className="mr-2 h-4 w-4" />Voltar</Button>
-          <Button onClick={advance} disabled={(!canContinue && step < 8) || update.isPending || complete.isPending} data-testid="button-welcome-continue">{complete.isPending ? 'Concluindo…' : step === 8 ? 'Concluir e entrar' : 'Continuar'}{step < 8 && <ArrowRight className="ml-2 h-4 w-4" />}</Button>
+          <Button onClick={advance} disabled={!canContinue || update.isPending || complete.isPending} data-testid="button-welcome-continue">{complete.isPending ? 'Concluindo…' : step === 8 ? canContinue ? 'Concluir e entrar' : 'Envie os dois prints' : 'Continuar'}{step < 8 && <ArrowRight className="ml-2 h-4 w-4" />}</Button>
         </div>
       </section>
       <aside className="hidden rounded-2xl border border-border/70 bg-card/50 p-5 lg:block"><div className="mb-4 grid h-10 w-10 place-items-center rounded-xl bg-[hsl(var(--ember)/.12)] text-amber"><Sparkles className="h-5 w-5" /></div><p className="font-display text-xl">Chegue como você é.</p><p className="mt-2 text-sm leading-relaxed text-muted-foreground">Este espaço é privado. Suas respostas ficam salvas enquanto você avança, e você pode voltar para ajustar o que quiser.</p><div className="ember-line my-5" /><p className="eyebrow">Sua chegada</p><ol className="mt-3 space-y-2">{prompts.map(([, title], i) => <li key={title} className={`flex items-center gap-2 text-xs ${i === step ? 'text-amber' : i < step ? 'text-foreground' : 'text-muted-foreground/60'}`}><span className="grid h-5 w-5 place-items-center rounded-full border border-current font-mono text-[10px]">{i < step ? '✓' : i + 1}</span>{title}</li>)}</ol></aside>

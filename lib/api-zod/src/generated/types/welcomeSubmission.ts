@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { WelcomeProfile } from './welcomeProfile';
+import type { WelcomeTestResult } from './welcomeTestResult';
 
 export interface WelcomeSubmission {
   profile: WelcomeProfile;
@@ -13,4 +14,6 @@ export interface WelcomeSubmission {
   accountName: string;
   /** @nullable */
   suggestedParticipantId: string | null;
+  bigFiveResult: WelcomeTestResult | null;
+  predominanceResult: WelcomeTestResult | null;
 }

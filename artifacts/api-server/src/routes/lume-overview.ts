@@ -5,6 +5,7 @@ import * as V from "@workspace/api-zod";
 import { context, requireRole, HttpError } from "../lib/lume-context";
 import { personDtos, listTasksFor, listMeetingsFor, listActivityFor, audit } from "../lib/lume-data";
 import { dependencies, businessDate } from "../lib/lume-catalog";
+import { WELCOME_TEST_DEFAULTS } from "../lib/lume-welcome-config";
 const router = Router();
 router.get("/me", async (_req, res): Promise<void> => {
   const c = context(res);
@@ -47,7 +48,14 @@ router.get("/activity", async (_req, res) => {
 async function settingsDto(scope: string) {
   const [row] = await db.select().from(settings).where(eq(settings.scope, scope));
   if (!row) throw new HttpError(500, "Configuração indisponível.");
-  return { ...row, timezone: "America/Sao_Paulo", googleCalendarStatus: "per-mentor", luaStatus: "pending", dependencies };
+  return {
+    ...row,
+    bigFiveUrl: row.bigFiveUrl || WELCOME_TEST_DEFAULTS.bigFive.url,
+    bigFiveInstructions: row.bigFiveInstructions || row.externalTestInstructions || WELCOME_TEST_DEFAULTS.bigFive.instructions,
+    predominanceUrl: row.predominanceUrl || WELCOME_TEST_DEFAULTS.predominance.url,
+    predominanceInstructions: row.predominanceInstructions || row.externalTestInstructions || WELCOME_TEST_DEFAULTS.predominance.instructions,
+    timezone: "America/Sao_Paulo", googleCalendarStatus: "per-mentor", luaStatus: "pending", dependencies,
+  };
 }
 router.get("/settings", async (_req, res) => {
   const c = context(res); requireRole(c, "admin");

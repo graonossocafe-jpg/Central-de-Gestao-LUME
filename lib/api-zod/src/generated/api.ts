@@ -321,6 +321,24 @@ export const GetWelcomeResponse = zod.object({
   "exampleImageUrl": zod.string(),
   "completedAt": zod.coerce.date().nullable()
 }),
+  "bigFiveResult": zod.union([zod.object({
+  "id": zod.string(),
+  "testKey": zod.enum(['big-five', 'predominance']),
+  "name": zod.string(),
+  "size": zod.int(),
+  "contentType": zod.enum(['image/png', 'image/jpeg', 'image/webp']),
+  "uploadedAt": zod.coerce.date(),
+  "downloadUrl": zod.string()
+}),zod.null()]),
+  "predominanceResult": zod.union([zod.object({
+  "id": zod.string(),
+  "testKey": zod.enum(['big-five', 'predominance']),
+  "name": zod.string(),
+  "size": zod.int(),
+  "contentType": zod.enum(['image/png', 'image/jpeg', 'image/webp']),
+  "uploadedAt": zod.coerce.date(),
+  "downloadUrl": zod.string()
+}),zod.null()]),
   "mentors": zod.array(zod.object({
   "id": zod.string(),
   "name": zod.string(),
@@ -409,6 +427,24 @@ export const UpdateWelcomeResponse = zod.object({
   "exampleImageUrl": zod.string(),
   "completedAt": zod.coerce.date().nullable()
 }),
+  "bigFiveResult": zod.union([zod.object({
+  "id": zod.string(),
+  "testKey": zod.enum(['big-five', 'predominance']),
+  "name": zod.string(),
+  "size": zod.int(),
+  "contentType": zod.enum(['image/png', 'image/jpeg', 'image/webp']),
+  "uploadedAt": zod.coerce.date(),
+  "downloadUrl": zod.string()
+}),zod.null()]),
+  "predominanceResult": zod.union([zod.object({
+  "id": zod.string(),
+  "testKey": zod.enum(['big-five', 'predominance']),
+  "name": zod.string(),
+  "size": zod.int(),
+  "contentType": zod.enum(['image/png', 'image/jpeg', 'image/webp']),
+  "uploadedAt": zod.coerce.date(),
+  "downloadUrl": zod.string()
+}),zod.null()]),
   "mentors": zod.array(zod.object({
   "id": zod.string(),
   "name": zod.string(),
@@ -460,6 +496,24 @@ export const CompleteWelcomeResponse = zod.object({
   "exampleImageUrl": zod.string(),
   "completedAt": zod.coerce.date().nullable()
 }),
+  "bigFiveResult": zod.union([zod.object({
+  "id": zod.string(),
+  "testKey": zod.enum(['big-five', 'predominance']),
+  "name": zod.string(),
+  "size": zod.int(),
+  "contentType": zod.enum(['image/png', 'image/jpeg', 'image/webp']),
+  "uploadedAt": zod.coerce.date(),
+  "downloadUrl": zod.string()
+}),zod.null()]),
+  "predominanceResult": zod.union([zod.object({
+  "id": zod.string(),
+  "testKey": zod.enum(['big-five', 'predominance']),
+  "name": zod.string(),
+  "size": zod.int(),
+  "contentType": zod.enum(['image/png', 'image/jpeg', 'image/webp']),
+  "uploadedAt": zod.coerce.date(),
+  "downloadUrl": zod.string()
+}),zod.null()]),
   "mentors": zod.array(zod.object({
   "id": zod.string(),
   "name": zod.string(),
@@ -515,6 +569,24 @@ export const CompleteWelcomeTestResponse = zod.object({
   "exampleImageUrl": zod.string(),
   "completedAt": zod.coerce.date().nullable()
 }),
+  "bigFiveResult": zod.union([zod.object({
+  "id": zod.string(),
+  "testKey": zod.enum(['big-five', 'predominance']),
+  "name": zod.string(),
+  "size": zod.int(),
+  "contentType": zod.enum(['image/png', 'image/jpeg', 'image/webp']),
+  "uploadedAt": zod.coerce.date(),
+  "downloadUrl": zod.string()
+}),zod.null()]),
+  "predominanceResult": zod.union([zod.object({
+  "id": zod.string(),
+  "testKey": zod.enum(['big-five', 'predominance']),
+  "name": zod.string(),
+  "size": zod.int(),
+  "contentType": zod.enum(['image/png', 'image/jpeg', 'image/webp']),
+  "uploadedAt": zod.coerce.date(),
+  "downloadUrl": zod.string()
+}),zod.null()]),
   "mentors": zod.array(zod.object({
   "id": zod.string(),
   "name": zod.string(),
@@ -522,6 +594,49 @@ export const CompleteWelcomeTestResponse = zod.object({
   "active": zod.boolean()
 }))
 })
+
+
+export const RequestWelcomeTestUploadParams = zod.object({
+  "testKey": zod.enum(['big-five', 'predominance'])
+})
+
+export const requestWelcomeTestUploadBodyNameMax = 180;
+
+export const requestWelcomeTestUploadBodySizeMax = 10485760;
+
+
+
+export const RequestWelcomeTestUploadBody = zod.object({
+  "name": zod.string().min(1).max(requestWelcomeTestUploadBodyNameMax),
+  "size": zod.int().min(1).max(requestWelcomeTestUploadBodySizeMax),
+  "contentType": zod.enum(['image/png', 'image/jpeg', 'image/webp'])
+})
+
+export const RequestWelcomeTestUploadResponse = zod.object({
+  "uploadUrl": zod.url()
+})
+
+
+export const CompleteWelcomeTestUploadParams = zod.object({
+  "testKey": zod.enum(['big-five', 'predominance'])
+})
+
+export const CompleteWelcomeTestUploadResponse = zod.object({
+  "id": zod.string(),
+  "testKey": zod.enum(['big-five', 'predominance']),
+  "name": zod.string(),
+  "size": zod.int(),
+  "contentType": zod.enum(['image/png', 'image/jpeg', 'image/webp']),
+  "uploadedAt": zod.coerce.date(),
+  "downloadUrl": zod.string()
+})
+
+
+export const DownloadWelcomeTestResultParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const DownloadWelcomeTestResultResponse = zod.unknown()
 
 
 export const ListWelcomeSubmissionsResponseItem = zod.object({
@@ -555,7 +670,25 @@ export const ListWelcomeSubmissionsResponseItem = zod.object({
 }),
   "email": zod.string(),
   "accountName": zod.string(),
-  "suggestedParticipantId": zod.string().nullable()
+  "suggestedParticipantId": zod.string().nullable(),
+  "bigFiveResult": zod.union([zod.object({
+  "id": zod.string(),
+  "testKey": zod.enum(['big-five', 'predominance']),
+  "name": zod.string(),
+  "size": zod.int(),
+  "contentType": zod.enum(['image/png', 'image/jpeg', 'image/webp']),
+  "uploadedAt": zod.coerce.date(),
+  "downloadUrl": zod.string()
+}),zod.null()]),
+  "predominanceResult": zod.union([zod.object({
+  "id": zod.string(),
+  "testKey": zod.enum(['big-five', 'predominance']),
+  "name": zod.string(),
+  "size": zod.int(),
+  "contentType": zod.enum(['image/png', 'image/jpeg', 'image/webp']),
+  "uploadedAt": zod.coerce.date(),
+  "downloadUrl": zod.string()
+}),zod.null()])
 })
 export const ListWelcomeSubmissionsResponse = zod.array(ListWelcomeSubmissionsResponseItem)
 
@@ -602,7 +735,25 @@ export const LinkWelcomeSubmissionResponse = zod.object({
 }),
   "email": zod.string(),
   "accountName": zod.string(),
-  "suggestedParticipantId": zod.string().nullable()
+  "suggestedParticipantId": zod.string().nullable(),
+  "bigFiveResult": zod.union([zod.object({
+  "id": zod.string(),
+  "testKey": zod.enum(['big-five', 'predominance']),
+  "name": zod.string(),
+  "size": zod.int(),
+  "contentType": zod.enum(['image/png', 'image/jpeg', 'image/webp']),
+  "uploadedAt": zod.coerce.date(),
+  "downloadUrl": zod.string()
+}),zod.null()]),
+  "predominanceResult": zod.union([zod.object({
+  "id": zod.string(),
+  "testKey": zod.enum(['big-five', 'predominance']),
+  "name": zod.string(),
+  "size": zod.int(),
+  "contentType": zod.enum(['image/png', 'image/jpeg', 'image/webp']),
+  "uploadedAt": zod.coerce.date(),
+  "downloadUrl": zod.string()
+}),zod.null()])
 })
 
 

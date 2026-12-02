@@ -109,6 +109,9 @@ import type {
   WelcomeResponse,
   WelcomeSubmission,
   WelcomeSubmissionLink,
+  WelcomeTestResult,
+  WelcomeTestUploadInput,
+  WelcomeTestUploadResponse,
   WorkspaceAdmins
 } from './api.schemas';
 
@@ -1600,6 +1603,252 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getCompleteWelcomeTestMutationOptions(options), queryClient);
     }
+
+export const getRequestWelcomeTestUploadUrl = (testKey: 'big-five' | 'predominance',) => {
+
+
+
+
+  return `/api/lume/welcome/tests/${testKey}/uploads`
+}
+
+export const requestWelcomeTestUpload = async (testKey: 'big-five' | 'predominance',
+    welcomeTestUploadInput: WelcomeTestUploadInput, options?: Parameters<typeof customFetch>[1]): Promise<WelcomeTestUploadResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<WelcomeTestUploadResponse>(getRequestWelcomeTestUploadUrl(testKey),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(welcomeTestUploadInput)
+  }
+);}
+
+
+
+
+
+export const getRequestWelcomeTestUploadMutationKey = () => ['requestWelcomeTestUpload'] as const;
+
+export const getRequestWelcomeTestUploadMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestWelcomeTestUpload>>, TError,RequestWelcomeTestUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof requestWelcomeTestUpload>>, TError,RequestWelcomeTestUploadMutationVariables, TContext> => {
+
+const mutationKey = getRequestWelcomeTestUploadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof requestWelcomeTestUpload>>, RequestWelcomeTestUploadMutationVariables> = (props) => {
+          const {testKey,data} = props ?? {};
+
+          return  requestWelcomeTestUpload(testKey,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RequestWelcomeTestUploadMutationResult = NonNullable<Awaited<ReturnType<typeof requestWelcomeTestUpload>>>
+    export type RequestWelcomeTestUploadMutationBody = BodyType<WelcomeTestUploadInput>
+    export type RequestWelcomeTestUploadMutationError = ErrorType<unknown>
+    export type RequestWelcomeTestUploadMutationVariables = {testKey: 'big-five' | 'predominance';data: BodyType<WelcomeTestUploadInput>}
+
+    export const useRequestWelcomeTestUpload = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestWelcomeTestUpload>>, TError,RequestWelcomeTestUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof requestWelcomeTestUpload>>,
+        TError,
+        RequestWelcomeTestUploadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRequestWelcomeTestUploadMutationOptions(options), queryClient);
+    }
+
+export const getCompleteWelcomeTestUploadUrl = (testKey: 'big-five' | 'predominance',) => {
+
+
+
+
+  return `/api/lume/welcome/tests/${testKey}/upload/complete`
+}
+
+export const completeWelcomeTestUpload = async (testKey: 'big-five' | 'predominance', options?: Parameters<typeof customFetch>[1]): Promise<WelcomeTestResult> => {
+
+  return customFetch<WelcomeTestResult>(getCompleteWelcomeTestUploadUrl(testKey),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getCompleteWelcomeTestUploadMutationKey = () => ['completeWelcomeTestUpload'] as const;
+
+export const getCompleteWelcomeTestUploadMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeWelcomeTestUpload>>, TError,CompleteWelcomeTestUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof completeWelcomeTestUpload>>, TError,CompleteWelcomeTestUploadMutationVariables, TContext> => {
+
+const mutationKey = getCompleteWelcomeTestUploadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof completeWelcomeTestUpload>>, CompleteWelcomeTestUploadMutationVariables> = (props) => {
+          const {testKey} = props ?? {};
+
+          return  completeWelcomeTestUpload(testKey,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CompleteWelcomeTestUploadMutationResult = NonNullable<Awaited<ReturnType<typeof completeWelcomeTestUpload>>>
+
+    export type CompleteWelcomeTestUploadMutationError = ErrorType<unknown>
+    export type CompleteWelcomeTestUploadMutationVariables = {testKey: 'big-five' | 'predominance'}
+
+    export const useCompleteWelcomeTestUpload = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeWelcomeTestUpload>>, TError,CompleteWelcomeTestUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof completeWelcomeTestUpload>>,
+        TError,
+        CompleteWelcomeTestUploadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCompleteWelcomeTestUploadMutationOptions(options), queryClient);
+    }
+
+export const getDownloadWelcomeTestResultUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/welcome/results/${id}`
+}
+
+export const downloadWelcomeTestResult = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {
+
+  return customFetch<Blob>(getDownloadWelcomeTestResultUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getDownloadWelcomeTestResultQueryKey = (id: string,) => {
+    return [
+    `/api/lume/welcome/results/${id}`
+    ] as const;
+    }
+
+
+export const getDownloadWelcomeTestResultQueryOptions = <TData = Awaited<ReturnType<typeof downloadWelcomeTestResult>>, TError = ErrorType<unknown>>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadWelcomeTestResult>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getDownloadWelcomeTestResultQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof downloadWelcomeTestResult>>> = ({ signal }) => downloadWelcomeTestResult(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof downloadWelcomeTestResult>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type DownloadWelcomeTestResultQueryResult = NonNullable<Awaited<ReturnType<typeof downloadWelcomeTestResult>>>
+export type DownloadWelcomeTestResultQueryError = ErrorType<unknown>
+
+
+export function useDownloadWelcomeTestResult<TData = Awaited<ReturnType<typeof downloadWelcomeTestResult>>, TError = ErrorType<unknown>>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadWelcomeTestResult>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof downloadWelcomeTestResult>>,
+          TError,
+          Awaited<ReturnType<typeof downloadWelcomeTestResult>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useDownloadWelcomeTestResult<TData = Awaited<ReturnType<typeof downloadWelcomeTestResult>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadWelcomeTestResult>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof downloadWelcomeTestResult>>,
+          TError,
+          Awaited<ReturnType<typeof downloadWelcomeTestResult>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useDownloadWelcomeTestResult<TData = Awaited<ReturnType<typeof downloadWelcomeTestResult>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadWelcomeTestResult>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useDownloadWelcomeTestResult<TData = Awaited<ReturnType<typeof downloadWelcomeTestResult>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadWelcomeTestResult>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getDownloadWelcomeTestResultQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getListWelcomeSubmissionsUrl = () => {
 

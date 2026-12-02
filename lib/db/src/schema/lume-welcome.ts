@@ -50,3 +50,26 @@ export const lumeWelcomeMentors = pgTable("lume_welcome_mentors", {
   uniqueIndex("lume_welcome_mentor_name_unique").on(t.scope, t.name),
   index("lume_welcome_mentor_active_idx").on(t.scope, t.active),
 ]);
+
+export const lumeWelcomeTestResults = pgTable("lume_welcome_test_results", {
+  id: text("id").primaryKey(),
+  scope: text("scope").notNull(),
+  profileId: text("profile_id").notNull().references(() => lumeWelcomeProfiles.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => lumeUsers.id),
+  testKey: text("test_key").notNull(),
+  name: text("name").notNull().default(""),
+  size: integer("size").notNull().default(0),
+  contentType: text("content_type").notNull().default(""),
+  objectPath: text("object_path"),
+  ready: boolean("ready").notNull().default(false),
+  uploadedAt: timestamp("uploaded_at", { withTimezone: true }),
+  pendingName: text("pending_name"),
+  pendingSize: integer("pending_size"),
+  pendingContentType: text("pending_content_type"),
+  pendingObjectPath: text("pending_object_path"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("lume_welcome_test_result_profile_key_unique").on(t.scope, t.profileId, t.testKey),
+  index("lume_welcome_test_result_user_idx").on(t.scope, t.userId),
+]);
