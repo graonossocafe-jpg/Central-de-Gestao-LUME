@@ -112,6 +112,7 @@ function StructureDialog({ editor, rooms, canCreateTeamRoom, onClose }: { editor
   const [name, setName] = useState('');
   const [visibility, setVisibility] = useState<BoardRoomInputVisibility>('private');
   const [fireColor, setFireColor] = useState('#E8641E');
+  const [sectionColor, setSectionColor] = useState('#E8641E');
   const [roomId, setRoomId] = useState('');
   const [status, setStatus] = useState<BoardSectionInputStatus>('later');
 
@@ -126,6 +127,7 @@ function StructureDialog({ editor, rooms, canCreateTeamRoom, onClose }: { editor
       setRoomId(editor.board?.roomId ?? editor.roomId);
     } else {
       setName(editor.section?.name ?? '');
+      setSectionColor(editor.section?.color ?? '#E8641E');
       setStatus(editor.section?.status ?? 'later');
     }
   }, [editor]);
@@ -148,9 +150,9 @@ function StructureDialog({ editor, rooms, canCreateTeamRoom, onClose }: { editor
       if (editor.board) updateBoard.mutate({ id: editor.board.id, data: { version: editor.board.version, name: name.trim(), fireColor, roomId } }, { onSuccess: completed, onError: fb.fail });
       else createBoard.mutate({ roomId: editor.roomId, data: { name: name.trim(), fireColor } }, { onSuccess: completed, onError: fb.fail });
     } else if (editor.section) {
-      updateSection.mutate({ id: editor.section.id, data: { version: editor.section.version, name: name.trim() } }, { onSuccess: completed, onError: fb.fail });
+      updateSection.mutate({ id: editor.section.id, data: { version: editor.section.version, name: name.trim(), color: sectionColor } }, { onSuccess: completed, onError: fb.fail });
     } else {
-      createSection.mutate({ boardId: editor.boardId, data: { name: name.trim(), status } }, { onSuccess: completed, onError: fb.fail });
+      createSection.mutate({ boardId: editor.boardId, data: { name: name.trim(), status, color: sectionColor } }, { onSuccess: completed, onError: fb.fail });
     }
   };
 
@@ -172,6 +174,11 @@ function StructureDialog({ editor, rooms, canCreateTeamRoom, onClose }: { editor
               submit();
             }
           }} maxLength={80} autoFocus /></label>
+          {editor.kind === 'section' && <label className="flex items-center gap-3 rounded-xl border border-border bg-background/50 p-3 text-sm">
+            <span className="h-9 w-9 shrink-0 rounded-lg border border-white/10" style={{ background: `linear-gradient(135deg, ${sectionColor}, ${sectionColor}88)` }} aria-hidden="true" />
+            <span className="min-w-0 flex-1"><span className="block">Cor da sessão</span><span className="text-xs text-muted-foreground">Use uma cor para identificar esta etapa no quadro.</span></span>
+            <Input aria-label="Cor da sessão" data-testid="input-section-color" type="color" value={sectionColor} onChange={(event) => setSectionColor(event.target.value.toUpperCase())} className="h-9 w-12 cursor-pointer p-1" />
+          </label>}
           {editor.kind === 'room' && !editor.room?.isDefault && (
             <label className="block space-y-1.5 text-sm"><span>Visibilidade da sala</span>
               <select data-testid="select-room-visibility" className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm" value={visibility} onChange={(event) => setVisibility(event.target.value as BoardRoomInputVisibility)}>
@@ -390,7 +397,7 @@ export default function Quadro() {
                                   <span className="font-mono text-[10px] text-muted-foreground">{boardCount} compromissos</span>
                                 </div>
                                 <h3 className="font-medium">{board.name}</h3>
-                                <div className="mt-2 flex min-h-5 flex-wrap gap-1.5">{board.sections.slice(0, 4).map((section) => <span key={section.id} className="rounded-full border border-border px-2 py-0.5 text-[10px] text-muted-foreground">{section.name}</span>)}{board.sections.length > 4 && <span className="px-1 py-0.5 text-[10px] text-muted-foreground">+{board.sections.length - 4}</span>}</div>
+                                <div className="mt-2 flex min-h-5 flex-wrap gap-1.5">{board.sections.slice(0, 4).map((section) => <span key={section.id} className="inline-flex items-center gap-1.5 rounded-full border border-border px-2 py-0.5 text-[10px] text-muted-foreground"><span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: section.color }} aria-hidden="true" />{section.name}</span>)}{board.sections.length > 4 && <span className="px-1 py-0.5 text-[10px] text-muted-foreground">+{board.sections.length - 4}</span>}</div>
                                 <div className="mt-4 flex items-center justify-between text-[11px] text-muted-foreground"><span>{board.sections.length}/10 sessões</span><span className="text-amber">Abrir quadro ↗</span></div>
                               </button>
                               {boardManageable && <div className="flex items-center justify-end gap-1 border-t border-border/70 px-3 py-1.5">
@@ -470,7 +477,8 @@ export default function Quadro() {
                 return (
                   <section key={section.id} data-testid={`column-${section.id}`} onDragOver={(event) => { event.preventDefault(); setOver(section.id); }} onDragLeave={() => setOver(null)}
                     onDrop={() => { const task = boardTasks.find((item) => item.id === dragId); if (task) moveTaskToSection(task, section); setDragId(null); setOver(null); }}
-                      className={cn('flex h-full min-h-0 w-[82vw] max-w-[400px] shrink-0 flex-col rounded-2xl border border-border bg-card/40 p-2.5 transition-colors sm:w-[min(70vw,440px)] xl:w-[clamp(300px,22vw,520px)] 2xl:w-[clamp(340px,19vw,620px)]', over === section.id && 'border-[hsl(var(--amber)/.5)] bg-[hsl(var(--amber)/.04)]')}>
+                      className={cn('flex h-full min-h-0 w-[82vw] max-w-[400px] shrink-0 flex-col rounded-2xl border border-border bg-card/40 p-2.5 transition-colors sm:w-[min(70vw,440px)] xl:w-[clamp(300px,22vw,520px)] 2xl:w-[clamp(340px,19vw,620px)]', over === section.id && 'border-[hsl(var(--amber)/.5)] bg-[hsl(var(--amber)/.04)]')} style={{ borderColor: over === section.id ? undefined : `${section.color}70` }}>
+                    <span className="-mx-2.5 -mt-2.5 mb-2.5 h-1.5 shrink-0 rounded-t-2xl" style={{ background: `linear-gradient(90deg, ${section.color}, ${section.color}48)` }} aria-hidden="true" />
                     <header className="mb-2 flex shrink-0 items-center gap-2 px-1.5 pt-1">
                       <span className={cn('h-2 w-2 shrink-0 rounded-full', section.status === 'progress' ? 'bg-amber' : section.status === 'done' ? 'bg-[hsl(150_35%_68%)]' : section.status === 'not_done' ? 'bg-[hsl(var(--ember))]' : 'bg-muted-foreground/55')} />
                       <h2 className="min-w-0 flex-1 truncate text-xs font-semibold">{section.name}</h2>

@@ -1832,11 +1832,12 @@ components:
         position: { type: integer, minimum: 0 }
     BoardSection:
       type: object
-      required: [id, boardId, name, status, position, isDefault, version]
+      required: [id, boardId, name, color, status, position, isDefault, version]
       properties:
         id: { type: string }
         boardId: { type: string }
         name: { type: string }
+        color: { type: string, pattern: "^#[0-9A-Fa-f]{6}$" }
         status: { type: string, enum: [later, week, progress, done, not_done] }
         position: { type: integer }
         isDefault: { type: boolean }
@@ -1846,6 +1847,7 @@ components:
       required: [name, status]
       properties:
         name: { type: string, minLength: 1, maxLength: 80 }
+        color: { type: string, pattern: "^#[0-9A-Fa-f]{6}$", default: "#E8641E" }
         status: { type: string, enum: [later, week, progress, done, not_done] }
         position: { type: integer, minimum: 0 }
     BoardSectionUpdate:
@@ -1854,6 +1856,7 @@ components:
       properties:
         version: { type: integer, minimum: 1 }
         name: { type: string, minLength: 1, maxLength: 80 }
+        color: { type: string, pattern: "^#[0-9A-Fa-f]{6}$" }
         position: { type: integer, minimum: 0 }
     BoardMemberInput:
       type: object

@@ -1493,6 +1493,7 @@ export const CreateTaskResponse = zod.object({
 
 
 export const listBoardRoomsResponseRoomsItemBoardsItemFireColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const listBoardRoomsResponseRoomsItemBoardsItemSectionsItemColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
 
 
 export const ListBoardRoomsResponse = zod.object({
@@ -1517,6 +1518,7 @@ export const ListBoardRoomsResponse = zod.object({
   "id": zod.string(),
   "boardId": zod.string(),
   "name": zod.string(),
+  "color": zod.string().regex(listBoardRoomsResponseRoomsItemBoardsItemSectionsItemColorRegExp),
   "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done']),
   "position": zod.int(),
   "isDefault": zod.boolean(),
@@ -1541,6 +1543,7 @@ export const CreateBoardRoomBody = zod.object({
 })
 
 export const createBoardRoomResponseBoardsItemFireColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const createBoardRoomResponseBoardsItemSectionsItemColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
 
 
 export const CreateBoardRoomResponse = zod.object({
@@ -1563,6 +1566,7 @@ export const CreateBoardRoomResponse = zod.object({
   "id": zod.string(),
   "boardId": zod.string(),
   "name": zod.string(),
+  "color": zod.string().regex(createBoardRoomResponseBoardsItemSectionsItemColorRegExp),
   "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done']),
   "position": zod.int(),
   "isDefault": zod.boolean(),
@@ -1591,6 +1595,7 @@ export const UpdateBoardRoomBody = zod.object({
 })
 
 export const updateBoardRoomResponseBoardsItemFireColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateBoardRoomResponseBoardsItemSectionsItemColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
 
 
 export const UpdateBoardRoomResponse = zod.object({
@@ -1613,6 +1618,7 @@ export const UpdateBoardRoomResponse = zod.object({
   "id": zod.string(),
   "boardId": zod.string(),
   "name": zod.string(),
+  "color": zod.string().regex(updateBoardRoomResponseBoardsItemSectionsItemColorRegExp),
   "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done']),
   "position": zod.int(),
   "isDefault": zod.boolean(),
@@ -1640,6 +1646,7 @@ export const CreateBoardBody = zod.object({
 })
 
 export const createBoardResponseFireColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const createBoardResponseSectionsItemColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
 
 
 export const CreateBoardResponse = zod.object({
@@ -1654,6 +1661,7 @@ export const CreateBoardResponse = zod.object({
   "id": zod.string(),
   "boardId": zod.string(),
   "name": zod.string(),
+  "color": zod.string().regex(createBoardResponseSectionsItemColorRegExp),
   "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done']),
   "position": zod.int(),
   "isDefault": zod.boolean(),
@@ -1683,6 +1691,7 @@ export const UpdateBoardBody = zod.object({
 })
 
 export const updateBoardResponseFireColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateBoardResponseSectionsItemColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
 
 
 export const UpdateBoardResponse = zod.object({
@@ -1697,6 +1706,7 @@ export const UpdateBoardResponse = zod.object({
   "id": zod.string(),
   "boardId": zod.string(),
   "name": zod.string(),
+  "color": zod.string().regex(updateBoardResponseSectionsItemColorRegExp),
   "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done']),
   "position": zod.int(),
   "isDefault": zod.boolean(),
@@ -1711,20 +1721,27 @@ export const CreateBoardSectionParams = zod.object({
 
 export const createBoardSectionBodyNameMax = 80;
 
+export const createBoardSectionBodyColorDefault = `#E8641E`;
+export const createBoardSectionBodyColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
 export const createBoardSectionBodyPositionMin = 0;
 
 
 
 export const CreateBoardSectionBody = zod.object({
   "name": zod.string().min(1).max(createBoardSectionBodyNameMax),
+  "color": zod.string().regex(createBoardSectionBodyColorRegExp).default(createBoardSectionBodyColorDefault),
   "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done']),
   "position": zod.int().min(createBoardSectionBodyPositionMin).optional()
 })
+
+export const createBoardSectionResponseColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+
 
 export const CreateBoardSectionResponse = zod.object({
   "id": zod.string(),
   "boardId": zod.string(),
   "name": zod.string(),
+  "color": zod.string().regex(createBoardSectionResponseColorRegExp),
   "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done']),
   "position": zod.int(),
   "isDefault": zod.boolean(),
@@ -1739,6 +1756,7 @@ export const UpdateBoardSectionParams = zod.object({
 
 export const updateBoardSectionBodyNameMax = 80;
 
+export const updateBoardSectionBodyColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
 export const updateBoardSectionBodyPositionMin = 0;
 
 
@@ -1746,13 +1764,18 @@ export const updateBoardSectionBodyPositionMin = 0;
 export const UpdateBoardSectionBody = zod.object({
   "version": zod.int().min(1),
   "name": zod.string().min(1).max(updateBoardSectionBodyNameMax).optional(),
+  "color": zod.string().regex(updateBoardSectionBodyColorRegExp).optional(),
   "position": zod.int().min(updateBoardSectionBodyPositionMin).optional()
 })
+
+export const updateBoardSectionResponseColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+
 
 export const UpdateBoardSectionResponse = zod.object({
   "id": zod.string(),
   "boardId": zod.string(),
   "name": zod.string(),
+  "color": zod.string().regex(updateBoardSectionResponseColorRegExp),
   "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done']),
   "position": zod.int(),
   "isDefault": zod.boolean(),

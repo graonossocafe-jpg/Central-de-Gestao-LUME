@@ -11,6 +11,8 @@ export interface BoardSection {
   id: string;
   boardId: string;
   name: string;
+  /** @pattern ^#[0-9A-Fa-f]{6}$ */
+  color: string;
   status: BoardSectionStatus;
   position: number;
   isDefault: boolean;

@@ -1245,6 +1245,8 @@ export interface BoardSection {
   id: string;
   boardId: string;
   name: string;
+  /** @pattern ^#[0-9A-Fa-f]{6}$ */
+  color: string;
   status: BoardSectionStatus;
   position: number;
   isDefault: boolean;
@@ -1363,6 +1365,8 @@ export interface BoardSectionInput {
      * @maxLength 80
      */
   name: string;
+  /** @pattern ^#[0-9A-Fa-f]{6}$ */
+  color?: string;
   status: BoardSectionInputStatus;
   /** @minimum 0 */
   position?: number;
@@ -1376,6 +1380,8 @@ export interface BoardSectionUpdate {
      * @maxLength 80
      */
   name?: string;
+  /** @pattern ^#[0-9A-Fa-f]{6}$ */
+  color?: string;
   /** @minimum 0 */
   position?: number;
 }

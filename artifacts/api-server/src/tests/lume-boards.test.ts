@@ -414,6 +414,7 @@ test("board API preserves task placement and enforces room, board, and section c
   const defaultBoard = defaultRoom?.boards.find((board: any) => board.isDefault);
   assert.equal(defaultBoard?.name, "Quadro atual");
   assert.equal(defaultBoard?.sections.length, 5);
+  assert.ok(defaultBoard.sections.every((section: any) => section.color === "#E8641E"), "existing default sessions receive the default accent");
 
   const weekSection = defaultBoard.sections.find((section: any) => section.status === "week");
   const doneSection = defaultBoard.sections.find((section: any) => section.status === "done");
@@ -460,12 +461,19 @@ test("board API preserves task placement and enforces room, board, and section c
   const sectionAttempts = await Promise.all(Array.from({ length: 12 }, (_, index) =>
     api(`/lume/boards/${board.id}/sections`, "POST", {
       name: `Concurrent session ${index + 1}`,
+      color: "#478DCE",
       status: "progress",
     })));
   assert.equal(sectionAttempts.filter((result) => result.status === 201).length, 10, "only ten concurrent sessions should be created");
   assert.equal(sectionAttempts.filter((result) => result.status === 409).length, 2, "the remaining concurrent session requests should hit the cap");
   assert.ok(sectionAttempts.every((result) => result.status === 201 || result.status === 409), "session requests should either succeed or report the cap");
   const customSection = sectionAttempts.find((result) => result.status === 201)!.data;
+  assert.equal(customSection.color, "#478DCE", "a custom color is saved when the session is created");
+  const recoloredSection = expectStatus(await api(`/lume/board-sections/${customSection.id}`, "PATCH", {
+    version: customSection.version,
+    color: "#5D72E8",
+  }), 200, "customize session color");
+  assert.equal(recoloredSection.color, "#5D72E8");
   const customTask = expectStatus(await api("/lume/tasks", "POST", {
     title: "Custom section task",
     boardId: board.id,
@@ -480,6 +488,7 @@ test("board API preserves task placement and enforces room, board, and section c
   assert.ok(savedRoom);
   assert.equal(savedRoom.boards.length, 10);
   assert.equal(savedRoom.boards.find((item: any) => item.id === board.id)?.sections.length, 10);
+  assert.equal(savedRoom.boards.find((item: any) => item.id === board.id)?.sections.find((item: any) => item.id === customSection.id)?.color, "#5D72E8", "custom colors should persist in the room listing");
   assert.ok(savedRoom.boards.every((item: any) => item.sections.length <= 10), "no board should exceed ten sessions");
   assert.ok(finalRooms.rooms.every((room: any) => room.boards.length <= 10), "no room should exceed ten boards");
   assert.ok(finalRooms.rooms.every((room: any) => room.boards.every((item: any) => item.sections.length <= 10)), "no session count should exceed its board cap");

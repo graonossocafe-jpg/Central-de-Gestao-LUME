@@ -37,6 +37,7 @@ export const lumeBoardSections = pgTable("lume_board_sections", {
   scope: text("scope").notNull(),
   boardId: text("board_id").notNull().references(() => lumeBoards.id),
   name: text("name").notNull(),
+  color: text("color").notNull().default("#E8641E"),
   status: text("status").notNull(),
   position: integer("position").notNull().default(0),
   isDefault: boolean("is_default").notNull().default(false),

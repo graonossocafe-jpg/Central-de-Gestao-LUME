@@ -13,6 +13,8 @@ export interface BoardSectionInput {
      * @maxLength 80
      */
   name: string;
+  /** @pattern ^#[0-9A-Fa-f]{6}$ */
+  color?: string;
   status: BoardSectionInputStatus;
   /** @minimum 0 */
   position?: number;

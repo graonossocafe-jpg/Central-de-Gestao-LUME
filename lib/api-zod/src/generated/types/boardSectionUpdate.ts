@@ -14,6 +14,8 @@ export interface BoardSectionUpdate {
      * @maxLength 80
      */
   name?: string;
+  /** @pattern ^#[0-9A-Fa-f]{6}$ */
+  color?: string;
   /** @minimum 0 */
   position?: number;
 }

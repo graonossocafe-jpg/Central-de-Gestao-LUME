@@ -55,7 +55,7 @@ async function boardDto(query: typeof db | Tx, scope: string, boardId: string) {
     position: board.position,
     isDefault: board.isDefault,
     version: board.version,
-    sections: boardSections.map(({ id, boardId, name, status, position, isDefault, version }) => ({ id, boardId, name, status, position, isDefault, version })),
+    sections: boardSections.map(({ id, boardId, name, color, status, position, isDefault, version }) => ({ id, boardId, name, color, status, position, isDefault, version })),
   };
 }
 
@@ -140,7 +140,7 @@ router.get("/board-rooms", async (_req, res) => {
         position: board.position,
         isDefault: board.isDefault,
         version: board.version,
-        sections: allSections.filter((section) => section.boardId === board.id).map(({ id, boardId, name, status, position, isDefault, version }) => ({ id, boardId, name, status, position, isDefault, version })),
+        sections: allSections.filter((section) => section.boardId === board.id).map(({ id, boardId, name, color, status, position, isDefault, version }) => ({ id, boardId, name, color, status, position, isDefault, version })),
       })),
     })),
   };
@@ -258,12 +258,12 @@ router.post("/boards/:boardId/sections", async (req, res) => {
     const [{ total }] = await tx.select({ total: count() }).from(sections).where(and(eq(sections.scope, c.scope), eq(sections.boardId, boardId)));
     if (total >= 10) throw new HttpError(409, "Cada quadro pode ter até 10 sessões.");
     const [created] = await tx.insert(sections).values({
-      id: id(), scope: c.scope, boardId, name: data.name.trim(), status: data.status, position: data.position ?? total,
+      id: id(), scope: c.scope, boardId, name: data.name.trim(), color: (data.color ?? "#E8641E").toUpperCase(), status: data.status, position: data.position ?? total,
     }).returning();
     return created!;
   });
   res.status(201).json(V.CreateBoardSectionResponse.parse({
-    id: section.id, boardId: section.boardId, name: section.name, status: section.status,
+    id: section.id, boardId: section.boardId, name: section.name, color: section.color, status: section.status,
     position: section.position, isDefault: section.isDefault, version: section.version,
   }));
 });
@@ -281,13 +281,14 @@ router.patch("/board-sections/:id", async (req, res) => {
     const [updated] = await tx.update(sections).set({
       ...data,
       ...(data.name ? { name: data.name.trim() } : {}),
+      ...(data.color ? { color: data.color.toUpperCase() } : {}),
       version: sql`${sections.version} + 1`,
     }).where(and(eq(sections.scope, c.scope), eq(sections.id, sectionId), eq(sections.version, version))).returning();
     if (!updated) throw new HttpError(409, "Esta sessão mudou. Recarregue antes de salvar.");
   });
   const [updated] = await db.select().from(sections).where(and(eq(sections.scope, c.scope), eq(sections.id, sectionId)));
   res.json(V.UpdateBoardSectionResponse.parse({
-    id: updated!.id, boardId: updated!.boardId, name: updated!.name, status: updated!.status,
+    id: updated!.id, boardId: updated!.boardId, name: updated!.name, color: updated!.color, status: updated!.status,
     position: updated!.position, isDefault: updated!.isDefault, version: updated!.version,
   }));
 });
