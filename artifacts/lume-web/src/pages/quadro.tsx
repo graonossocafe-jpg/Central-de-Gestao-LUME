@@ -475,6 +475,14 @@ export default function Quadro() {
                       <span className={cn('h-2 w-2 shrink-0 rounded-full', section.status === 'progress' ? 'bg-amber' : section.status === 'done' ? 'bg-[hsl(150_35%_68%)]' : section.status === 'not_done' ? 'bg-[hsl(var(--ember))]' : 'bg-muted-foreground/55')} />
                       <h2 className="min-w-0 flex-1 truncate text-xs font-semibold">{section.name}</h2>
                       <span className="font-mono text-[11px] text-muted-foreground">{columnTasks.length}</span>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-7 w-7 shrink-0"
+                        aria-label={`Adicionar compromisso em ${section.name}`}
+                        data-testid={`button-add-task-top-${section.id}`}
+                        onClick={() => setCreating({ boardId: activeBoard.id, section })}
+                      ><Plus className="h-4 w-4" /></Button>
                       {canManageRoom(activeRoom) && <>
                         <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={`Mover sessão ${section.name} para cima`} onClick={() => moveSection(index, -1)} disabled={index === 0}><ArrowUp className="h-3.5 w-3.5" /></Button>
                         <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={`Mover sessão ${section.name} para baixo`} onClick={() => moveSection(index, 1)} disabled={index === activeBoard.sections.length - 1}><ArrowDown className="h-3.5 w-3.5" /></Button>
