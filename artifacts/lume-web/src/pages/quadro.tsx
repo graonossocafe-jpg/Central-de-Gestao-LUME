@@ -96,74 +96,68 @@ function DraggableTaskCard({ task, reducedMotion, isDropTarget, onDragStart, onD
   onDragEnd: (task: Task, target: TaskDropTarget | null) => void;
   children: ReactNode;
 }) {
-  const controls = useDragControls();
-  const selectionGuardRef = useRef<(() => void) | null>(null);
-  const suppressSelection = () => {
-    selectionGuardRef.current?.();
-    document.documentElement.classList.add('task-card-press');
-    const clear = () => {
-      document.documentElement.classList.remove('task-card-press', 'task-card-dragging');
-      document.removeEventListener('pointerup', clear, true);
-      document.removeEventListener('pointercancel', clear, true);
-      selectionGuardRef.current = null;
-    };
-    selectionGuardRef.current = clear;
-    document.addEventListener('pointerup', clear, true);
-    document.addEventListener('pointercancel', clear, true);
-  };
-  const startDrag = (event: React.PointerEvent<HTMLElement>) => {
-    const target = event.target as HTMLElement;
-    if (target.closest('[data-task-drag-handle]')) {
-      event.stopPropagation();
-      event.preventDefault();
-      suppressSelection();
-      controls.start(event);
-      return;
-    }
-    if (target.closest('button,a,input,textarea,select,[role="checkbox"]')) {
-      event.stopPropagation();
-      return;
-    }
-    event.stopPropagation();
-    event.preventDefault();
-    suppressSelection();
-    controls.start(event);
-  };
-
+  const [isDragging, setIsDragging] = useState(false);
+  const dragImageRef = useRef<HTMLElement | null>(null);
   useEffect(() => () => {
-    selectionGuardRef.current?.();
-    document.documentElement.classList.remove('task-card-press', 'task-card-dragging');
+    dragImageRef.current?.remove();
+    document.documentElement.classList.remove('task-card-dragging');
   }, []);
 
   return (
     <motion.article
       layout
-      layoutId={`task-card-${task.id}`}
-      drag
-      dragControls={controls}
-      dragListener={false}
-      dragMomentum={false}
-      dragElastic={0.12}
-      onPointerDown={startDrag}
-      onDragStart={() => {
+      draggable
+      onDragStart={(event) => {
+        if ((event.target as HTMLElement).closest('button,a,input,textarea,select,[role="checkbox"]')) {
+          event.preventDefault();
+          return;
+        }
+        const card = event.currentTarget;
+        const rect = card.getBoundingClientRect();
+        const image = card.cloneNode(true) as HTMLElement;
+        image.removeAttribute('data-task-card-id');
+        image.removeAttribute('data-testid');
+        Object.assign(image.style, {
+          position: 'fixed',
+          top: '-10000px',
+          left: '-10000px',
+          width: `${rect.width}px`,
+          margin: '0',
+          opacity: '0.98',
+          pointerEvents: 'none',
+          zIndex: '99999',
+          transform: 'scale(1.04) rotate(-1.4deg)',
+          transformOrigin: 'center center',
+          boxShadow: '0 22px 52px hsl(24 35% 3% / .58)',
+        });
+        document.body.appendChild(image);
+        dragImageRef.current = image;
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', task.id);
+        event.dataTransfer.setDragImage(image, event.clientX - rect.left, event.clientY - rect.top);
+        window.setTimeout(() => {
+          image.remove();
+          if (dragImageRef.current === image) dragImageRef.current = null;
+        }, 50);
+        setIsDragging(true);
         document.documentElement.classList.add('task-card-dragging');
         onDragStart(task);
       }}
-      onDrag={(event) => onDragTarget(task, taskDropTargetAtPointer(event, task.id))}
+      onDrag={(event) => onDragTarget(task, taskDropTargetAtPointer(event.nativeEvent, task.id))}
       onDragEnd={(event) => {
-        selectionGuardRef.current?.();
-        onDragEnd(task, taskDropTargetAtPointer(event, task.id));
+        setIsDragging(false);
+        document.documentElement.classList.remove('task-card-dragging');
+        dragImageRef.current?.remove();
+        dragImageRef.current = null;
+        onDragEnd(task, taskDropTargetAtPointer(event.nativeEvent, task.id));
       }}
-      whileDrag={reducedMotion
-        ? { zIndex: 100, boxShadow: '0 0 0 2px hsl(var(--amber) / .72), 0 22px 52px hsl(24 35% 3% / .55)' }
-        : { scale: 1.07, rotate: -1.4, zIndex: 100, filter: 'brightness(1.07)', boxShadow: '0 0 0 2px hsl(var(--amber) / .72), 0 22px 52px hsl(24 35% 3% / .58)' }}
       transition={reducedMotion
         ? { layout: { duration: 0 } }
         : { layout: { type: 'spring', stiffness: 420, damping: 30 } }}
       data-task-card
       data-task-card-id={task.id}
       data-testid={`card-task-${task.id}`}
-      className={cn('task-card lift group relative cursor-grab select-none touch-none rounded-xl border border-border bg-card p-2.5 active:cursor-grabbing', isDropTarget && 'ring-2 ring-[hsl(var(--amber)/.8)]')}
+      className={cn('task-card lift group relative cursor-grab select-none touch-none rounded-xl border border-border bg-card p-2.5 active:cursor-grabbing', isDragging && 'opacity-35', isDropTarget && 'ring-2 ring-[hsl(var(--amber)/.8)]')}
     >
       {children}
     </motion.article>
@@ -982,7 +976,19 @@ export default function Quadro() {
                       persistSectionOrder(sessionOrderRef.current);
                     }}
                   >
-                    {(dragControls) => <section role="group" aria-label={section.name} data-session-drop-id={section.id} data-testid={`column-${section.id}`}
+                    {(dragControls) => <section
+                      role="group"
+                      aria-label={section.name}
+                      data-session-drop-id={section.id}
+                      data-testid={`column-${section.id}`}
+                      onDragOver={(event) => {
+                        if (!dragId || dragId.startsWith('inbox:')) return;
+                        const movingTask = tasks.find((item) => item.id === dragId);
+                        if (!movingTask) return;
+                        event.preventDefault();
+                        event.dataTransfer.dropEffect = 'move';
+                        updateTaskDragTarget(movingTask, taskDropTargetAtPointer(event.nativeEvent, movingTask.id));
+                      }}
                       className={cn('relative flex h-full min-h-0 w-full flex-col rounded-2xl border border-border bg-card/40 p-2.5 transition-[background-color,border-color,box-shadow] duration-200', over === section.id && dragId && 'border-[hsl(var(--amber)/.75)] bg-[hsl(var(--amber)/.08)] shadow-[0_0_0_2px_hsl(var(--amber)/.12),0_14px_32px_hsl(24_55%_4%/.22)]')} style={{ borderColor: over === section.id && dragId ? undefined : `${section.color}70` }}>
                     <span className="-mx-2.5 -mt-2.5 mb-2.5 h-1.5 shrink-0 rounded-t-2xl" style={{ background: `linear-gradient(90deg, ${section.color}, ${section.color}48)` }} aria-hidden="true" />
                       {over === section.id && dragId && <div aria-live="polite" className="pointer-events-none absolute inset-x-3 top-12 z-30 flex items-center justify-center gap-2 rounded-lg border border-[hsl(var(--amber)/.55)] bg-[hsl(var(--amber)/.16)] px-3 py-2 text-xs font-semibold text-foreground shadow-lg backdrop-blur-sm">
