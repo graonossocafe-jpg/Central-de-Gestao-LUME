@@ -30,9 +30,10 @@ function useTaskActions() {
   };
 }
 
-function ReorderableSession({ id, reducedMotion, onDragEnd, children }: {
+function ReorderableSession({ id, reducedMotion, onDragStart, onDragEnd, children }: {
   id: string;
   reducedMotion: boolean;
+  onDragStart: () => void;
   onDragEnd: () => void;
   children: (controls: DragControls) => ReactNode;
 }) {
@@ -43,6 +44,7 @@ function ReorderableSession({ id, reducedMotion, onDragEnd, children }: {
       drag="x"
       dragListener={false}
       dragControls={controls}
+      onDragStart={onDragStart}
       onDragEnd={onDragEnd}
       layout
       transition={reducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 360, damping: 32 }}
@@ -302,6 +304,7 @@ export default function Quadro() {
   const [over, setOver] = useState<string | null>(null);
   const [sessionOrderIds, setSessionOrderIds] = useState<string[]>([]);
   const sessionOrderRef = useRef<string[]>([]);
+  const sessionDragEndedAtRef = useRef(0);
   const updateTask = useUpdateTask();
   const updateRoom = useUpdateBoardRoom();
   const updateBoard = useUpdateBoard();
@@ -551,7 +554,16 @@ export default function Quadro() {
               {orderedSections.map((section, index) => {
                 const columnTasks = boardTasks.filter((task) => task.sectionId === section.id);
                 return (
-                  <ReorderableSession key={section.id} id={section.id} reducedMotion={!!prefersReducedMotion} onDragEnd={() => persistSectionOrder(sessionOrderRef.current)}>
+                  <ReorderableSession
+                    key={section.id}
+                    id={section.id}
+                    reducedMotion={!!prefersReducedMotion}
+                    onDragStart={() => { sessionDragEndedAtRef.current = 0; }}
+                    onDragEnd={() => {
+                      sessionDragEndedAtRef.current = Date.now();
+                      persistSectionOrder(sessionOrderRef.current);
+                    }}
+                  >
                     {(dragControls) => <section role="group" aria-label={section.name} data-testid={`column-${section.id}`} onDragOver={(event) => { event.preventDefault(); setOver(section.id); }} onDragLeave={() => setOver(null)}
                       onDrop={() => { const task = boardTasks.find((item) => item.id === dragId); if (task) moveTaskToSection(task, section); setDragId(null); setOver(null); }}
                       className={cn('flex h-full min-h-0 w-full flex-col rounded-2xl border border-border bg-card/40 p-2.5 transition-colors', over === section.id && 'border-[hsl(var(--amber)/.5)] bg-[hsl(var(--amber)/.04)]')} style={{ borderColor: over === section.id ? undefined : `${section.color}70` }}>
@@ -559,29 +571,70 @@ export default function Quadro() {
                     <header className="mb-2 flex shrink-0 items-center gap-2 px-1.5 pt-1">
                       <span className={cn('h-2 w-2 shrink-0 rounded-full', section.status === 'progress' ? 'bg-amber' : section.status === 'done' ? 'bg-[hsl(150_35%_68%)]' : section.status === 'not_done' ? 'bg-[hsl(var(--ember))]' : 'bg-muted-foreground/55')} />
                       <h2 className="min-w-0 flex-1 truncate">
-                        <button type="button" disabled={!canManageRoom(activeRoom)} onClick={() => setEditor({ kind: 'section', boardId: activeBoard.id, section })}
-                          title={canManageRoom(activeRoom) ? 'Clique para editar o nome da sessão' : section.name}
-                          className="max-w-full truncate rounded-md text-left font-display text-base font-semibold tracking-wide text-foreground transition-colors hover:text-amber focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default sm:text-lg">
+                        <button type="button" disabled={!canManageRoom(activeRoom)} onClick={() => {
+                          if (Date.now() - sessionDragEndedAtRef.current < 300) {
+                            sessionDragEndedAtRef.current = 0;
+                            return;
+                          }
+                          setEditor({ kind: 'section', boardId: activeBoard.id, section });
+                        }}
+                          data-testid={`button-edit-section-name-${section.id}`}
+                          onPointerDown={(event) => {
+                            if (!canManageRoom(activeRoom)) return;
+                            event.stopPropagation();
+                            sessionDragEndedAtRef.current = 0;
+                            dragControls.start(event);
+                          }}
+                          title={canManageRoom(activeRoom) ? 'Clique para editar; segure e arraste para reorganizar' : section.name}
+                          className="max-w-full truncate rounded-md text-left font-display text-base font-semibold tracking-wide text-foreground transition-colors hover:text-amber focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default sm:text-lg enabled:cursor-grab enabled:active:cursor-grabbing">
                           {section.name}
                         </button>
                       </h2>
                       <span className="font-mono text-[11px] text-muted-foreground">{columnTasks.length}</span>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="h-7 w-7 shrink-0"
-                        aria-label={`Adicionar compromisso em ${section.name}`}
-                        data-testid={`button-add-task-top-${section.id}`}
-                        onClick={() => setCreating({ boardId: activeBoard.id, section })}
-                      ><Plus className="h-4 w-4" /></Button>
-                      {canManageRoom(activeRoom) && <>
+                      {canManageRoom(activeRoom) && (
                         <Button type="button" size="icon" variant="ghost" className="h-7 w-7 shrink-0 cursor-grab touch-none active:cursor-grabbing" aria-label={`Segurar para mover a sessão ${section.name}`} title="Segure e arraste para reorganizar" onPointerDown={(event) => { event.stopPropagation(); dragControls.start(event); }}>
                           <GripVertical className="h-4 w-4" />
                         </Button>
-                        <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={`Mover sessão ${section.name} para cima`} onClick={() => moveSection(index, -1)} disabled={index === 0}><ArrowUp className="h-3.5 w-3.5" /></Button>
-                        <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={`Mover sessão ${section.name} para baixo`} onClick={() => moveSection(index, 1)} disabled={index === orderedSections.length - 1}><ArrowDown className="h-3.5 w-3.5" /></Button>
-                        <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={`Editar sessão ${section.name}`} onClick={() => setEditor({ kind: 'section', boardId: activeBoard.id, section })}><Pencil className="h-3.5 w-3.5" /></Button>
-                      </>}
+                      )}
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="h-7 w-7 shrink-0"
+                            aria-label={`Mais opções para ${section.name}`}
+                            title="Adicionar compromisso ou ajustar sessão"
+                            data-testid={`button-session-options-${section.id}`}
+                          ><Plus className="h-4 w-4" /></Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-56">
+                          <DropdownMenuLabel>Opções da sessão</DropdownMenuLabel>
+                          <DropdownMenuItem
+                            data-testid={`menu-add-task-${section.id}`}
+                            onClick={() => setCreating({ boardId: activeBoard.id, section })}
+                          ><Plus className="mr-2 h-3.5 w-3.5" />Adicionar compromisso</DropdownMenuItem>
+                          {canManageRoom(activeRoom) && <>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem onClick={() => setEditor({ kind: 'section', boardId: activeBoard.id, section })}>
+                              <Pencil className="mr-2 h-3.5 w-3.5" />Editar sessão
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuLabel className="eyebrow">Mover sessão</DropdownMenuLabel>
+                            <DropdownMenuItem
+                              aria-label={`Mover sessão ${section.name} para cima`}
+                              data-testid={`menu-move-session-up-${section.id}`}
+                              disabled={index === 0}
+                              onClick={() => moveSection(index, -1)}
+                            ><ArrowUp className="mr-2 h-3.5 w-3.5" />Mover para cima</DropdownMenuItem>
+                            <DropdownMenuItem
+                              aria-label={`Mover sessão ${section.name} para baixo`}
+                              data-testid={`menu-move-session-down-${section.id}`}
+                              disabled={index === orderedSections.length - 1}
+                              onClick={() => moveSection(index, 1)}
+                            ><ArrowDown className="mr-2 h-3.5 w-3.5" />Mover para baixo</DropdownMenuItem>
+                          </>}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </header>
                     <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain pr-1">
                       {columnTasks.map((task) => (
