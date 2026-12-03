@@ -115,18 +115,18 @@ function DraggableTaskCard({ task, reducedMotion, isDropTarget, onDragStart, onD
       <article
         draggable
         onDragStart={(event) => {
-        if ((event.target as HTMLElement).closest('button,a,input,textarea,select,[role="checkbox"]')) {
-          event.preventDefault();
-          return;
-        }
-        const card = event.currentTarget;
-        const rect = card.getBoundingClientRect();
-        event.dataTransfer.effectAllowed = 'move';
-        event.dataTransfer.setData('text/plain', task.id);
-        event.dataTransfer.setDragImage(card, event.clientX - rect.left, event.clientY - rect.top);
-        setIsDragging(true);
-        document.documentElement.classList.add('task-card-dragging');
-        onDragStart(task);
+          if ((event.target as HTMLElement).closest('button,a,input,textarea,select,[role="checkbox"]')) {
+            event.preventDefault();
+            return;
+          }
+          const card = event.currentTarget;
+          const rect = card.getBoundingClientRect();
+          event.dataTransfer.effectAllowed = 'move';
+          event.dataTransfer.setData('text/plain', task.id);
+          event.dataTransfer.setDragImage(card, event.clientX - rect.left, event.clientY - rect.top);
+          setIsDragging(true);
+          document.documentElement.classList.add('task-card-dragging');
+          onDragStart(task);
         }}
         onDrag={(event) => onDragTarget(task, taskDropTargetAtPointer(event.nativeEvent, task.id))}
         onDragEnd={(event) => {
@@ -804,7 +804,7 @@ export default function Quadro() {
     setOver(null);
     setTaskInsertionTarget(null);
     setDraggedTaskSectionId(null);
-    // Let Framer Motion clear the pointer transform before changing card order or parent column.
+    // Let the browser finish the native drag before moving the card in the list.
     requestAnimationFrame(() => requestAnimationFrame(() => {
       const target = activeBoard?.sections.find((section) => section.id === finalDropTarget?.sectionId);
       if (finalDropTarget?.sectionId && finalDropTarget.sectionId !== task.sectionId && target) {

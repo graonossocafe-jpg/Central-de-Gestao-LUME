@@ -9,6 +9,8 @@ Reordenar cartões dentro da sessão deve aceitar movimento vertical, persistir 
 
 Ao salvar ordem, bloquear a sessão e só então buscar as versões atuais dos cartões dentro da transação; ler as versões antes do bloqueio faz duas mudanças rápidas disputarem uma fotografia antiga e rejeita a segunda.
 
-**Why:** o usuário pediu a mesma intuitividade e clareza visual para mover tarefas e sessões, com baixo esforço para localizar a ação e o destino.
+Se o cartão continua visualmente preso após soltar, não basta adiar a reordenação: evite transformar o próprio cartão durante o gesto. Prefira uma imagem nativa de arraste com o cartão original estável até o drop.
 
-**How to apply:** preservar a transferência direta entre sessões, a resposta visual do cartão e o destaque do destino. Na sessão, permitir arraste em dois eixos, salvar ordem sob bloqueio transacional e não remover alternativas acessíveis.
+**Why:** o usuário pediu a mesma intuitividade e clareza visual para mover tarefas e sessões. Na implementação com Framer Motion, reordenar depois do gesto ainda não eliminou o cartão visualmente preso no Chrome.
+
+**How to apply:** preservar a transferência direta entre sessões, a resposta visual do cartão e o destaque do destino. Use arraste nativo para os cartões e salve a posição após soltar sob bloqueio transacional; mantenha ações acessíveis para subir e descer.
