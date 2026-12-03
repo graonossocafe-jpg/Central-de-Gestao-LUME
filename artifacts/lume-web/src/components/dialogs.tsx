@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { addDays, addMonths, format, startOfMonth } from 'date-fns';
+import { useQueryClient } from '@tanstack/react-query';
 import {
-  useCreateTask, useUpdateTask, useCreateMeeting, useUpdateMeeting, useCreateParticipant, useUpdateParticipant,
+  getGetTaskDetailsQueryKey, getListTasksQueryKey, useCreateTask, useUpdateTask, useCreateMeeting, useUpdateMeeting, useCreateParticipant, useUpdateParticipant,
   useCreateEnrollment, useCreateContact, useListParticipants, useGetParticipant, useListProducts, useGetMe, getListParticipantsQueryKey,
   useListBoardMembers, useListBoardLabels,
   getGetParticipantQueryKey,
@@ -49,8 +50,9 @@ function Shell({ open, onOpenChange, title, desc, children, footer, wide }: { op
 const dOnly = (v?: string | null) => (v ? v.slice(0, 10) : '');
 
 /* ---------------- Task ---------------- */
-export function TaskDialog({ open, onOpenChange, task, participantId, boardId, sectionId, initialStatus }: { open: boolean; onOpenChange: (o: boolean) => void; task?: Task | null; participantId?: string; boardId?: string; sectionId?: string; initialStatus?: TaskInputStatus }) {
+export function TaskDialog({ open, onOpenChange, task, participantId, boardId, sectionId, initialStatus, embedded = false }: { open: boolean; onOpenChange: (o: boolean) => void; task?: Task | null; participantId?: string; boardId?: string; sectionId?: string; initialStatus?: TaskInputStatus; embedded?: boolean }) {
   const fb = useMutationFeedback();
+  const queryClient = useQueryClient();
   const { data: me } = useGetMe();
   const staff = isStaff(me);
   const create = useCreateTask();
@@ -91,16 +93,21 @@ export function TaskDialog({ open, onOpenChange, task, participantId, boardId, s
     const close = () => onOpenChange(false);
     if (task) {
       update.mutate({ id: task.id, data: { version: task.version, title: f.title.trim(), description: f.description, ...(f.status !== task.status ? { status: f.status as TaskInputStatus } : {}), priority: f.priority as TaskInputPriority, ...(f.visibility !== task.visibility ? { visibility: f.visibility as TaskInputVisibility } : {}), dueDate: f.dueDate || null, dueTime: f.dueTime || null, plannedDate: f.plannedDate || null, plannedTime: f.plannedTime || null, ...(!assigneesChanged ? {} : { assigneeIds: f.assigneeIds }), labelIds: f.labelIds } },
-        { onSuccess: () => { fb.done('Tarefa atualizada'); close(); }, onError: fb.fail });
+         { onSuccess: async () => {
+           await Promise.all([
+             queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() }),
+             queryClient.invalidateQueries({ queryKey: getGetTaskDetailsQueryKey(task.id) }),
+           ]);
+           fb.done('Tarefa atualizada');
+           close();
+         }, onError: fb.fail });
     } else {
        create.mutate({ data: { title: f.title.trim(), description: f.description, status: f.status as TaskInputStatus, priority: f.priority as TaskInputPriority, dueDate: f.dueDate || null, dueTime: f.dueTime || null, plannedDate: f.plannedDate || null, plannedTime: f.plannedTime || null, assigneeIds: f.assigneeIds, labelIds: f.labelIds, visibility: f.visibility as TaskInputVisibility, participantId: f.participantId || null, ...(boardId ? { boardId } : {}), ...(sectionId ? { sectionId } : {}) } },
         { onSuccess: () => { fb.done('Tarefa criada'); close(); }, onError: fb.fail });
     }
   };
 
-  return (
-    <Shell open={open} onOpenChange={onOpenChange} title={task ? 'Editar tarefa' : 'Nova tarefa'} desc="Prazo e data planejada são coisas diferentes: o prazo é o compromisso, a data planejada é quando você pretende agir."
-      footer={<><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button><Button data-testid="button-save-task" disabled={pending || !f.title.trim()} onClick={submit}>{pending ? 'Salvando…' : 'Salvar tarefa'}</Button></>}>
+  const formFields = <>
       <Field label="Título"><Input data-testid="input-task-title" value={f.title} onChange={(e) => set('title')(e.target.value)} maxLength={250} placeholder="Ex.: Enviar plano de 30 dias" /></Field>
       <Field label="Descrição"><Textarea data-testid="input-task-description" value={f.description} onChange={(e) => set('description')(e.target.value)} rows={3} maxLength={5000} /></Field>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -153,6 +160,25 @@ export function TaskDialog({ open, onOpenChange, task, participantId, boardId, s
           <Field label="Visibilidade" hint={staff ? undefined : 'Tarefas pessoais começam privadas.'}><Sel testId="select-task-visibility" value={f.visibility} onChange={set('visibility')} options={visOptions} /></Field>
         </div>
       )}
+    </>;
+  const footer = <><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button><Button data-testid="button-save-task" disabled={pending || !f.title.trim()} onClick={submit}>{pending ? 'Salvando…' : 'Salvar tarefa'}</Button></>;
+
+  if (embedded) {
+    if (!open) return null;
+    return (
+      <div className="space-y-4" data-testid="task-editor-inline">
+        {formFields}
+        <div className="flex justify-end gap-2 border-t border-border pt-3">
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button>
+          <Button data-testid="button-save-task-inline" disabled={pending || !f.title.trim()} onClick={submit}>{pending ? 'Salvando…' : 'Salvar alterações'}</Button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <Shell open={open} onOpenChange={onOpenChange} title={task ? 'Editar tarefa' : 'Nova tarefa'} desc="Prazo e data planejada são coisas diferentes: o prazo é o compromisso, a data planejada é quando você pretende agir." footer={footer}>
+      {formFields}
     </Shell>
   );
 }

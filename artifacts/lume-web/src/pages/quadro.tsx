@@ -291,7 +291,7 @@ export default function Quadro() {
   const [search, setSearch] = useState('');
   const [active, setActive] = useState<{ roomId: string; boardId: string } | null>(null);
   const [editor, setEditor] = useState<StructureEditor>(null);
-  const [editing, setEditing] = useState<Task | null>(null);
+  const [startTaskEditing, setStartTaskEditing] = useState(false);
   const [detailId, setDetailId] = useState<string | null>(null);
   const dragEndedAt = useRef(0);
   const boardCanvasRef = useRef<HTMLDivElement>(null);
@@ -644,12 +644,17 @@ export default function Quadro() {
                         }} onDragEnd={() => { dragEndedAt.current = Date.now(); setDragId(null); setOver(null); }} data-testid={`card-task-${task.id}`}
                           className={cn('task-card lift group relative rounded-xl border border-border bg-card p-3', task.status === 'done' && 'border-emerald-500/50 bg-emerald-950/40', dragId === task.id && 'opacity-50')}>
                           <div className="float-right -mr-1 -mt-1 ml-2">
-                            <SectionTaskMenu task={task} sections={activeBoard.sections} onEdit={() => setEditing(task)} onArchive={() => setArchiving(task)} />
+                            <SectionTaskMenu task={task} sections={activeBoard.sections} onEdit={() => { setStartTaskEditing(true); setDetailId(task.id); }} onArchive={() => setArchiving(task)} />
                           </div>
                           {task.status === 'done' && <span className="mb-2 block text-[11px] font-medium text-emerald-300">Concluída</span>}
                           <div role="button" tabIndex={0} aria-label={`Ver detalhes de ${task.title}`} data-testid={`button-task-details-${task.id}`}
                             className="cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
-                            onClick={(event) => { if (!(event.target as HTMLElement).closest('a,button') && Date.now() - dragEndedAt.current > 250) setDetailId(task.id); }}
+                            onClick={(event) => {
+                              if (!(event.target as HTMLElement).closest('a,button') && Date.now() - dragEndedAt.current > 250) {
+                                setStartTaskEditing(false);
+                                setDetailId(task.id);
+                              }
+                            }}
                             onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); setDetailId(task.id); } }}>
                             <TaskBody task={task} completion={<button type="button" role="checkbox" aria-checked={task.status === 'done'}
                               aria-label={task.status === 'done' ? `Tarefa concluída: ${task.title}` : `Concluir tarefa: ${task.title}`}
@@ -682,9 +687,15 @@ export default function Quadro() {
       )}
       <StructureDialog key={editorKey} editor={editor} rooms={rooms} canCreateTeamRoom={canCreateTeamRoom} onClose={() => setEditor(null)} />
       <BoardCollaborationDialog resource={collaborating} open={!!collaborating} onOpenChange={(open) => !open && setCollaborating(null)} />
-      <TaskDetailsDialog task={detailTask} board={activeBoard} boardName={activeBoard?.name} sectionName={activeBoard?.sections.find((section) => section.id === detailTask?.sectionId)?.name} onClose={() => setDetailId(null)} onEdit={(task) => { setDetailId(null); setEditing(task); }} />
+      <TaskDetailsDialog
+        task={detailTask}
+        board={activeBoard}
+        boardName={activeBoard?.name}
+        sectionName={activeBoard?.sections.find((section) => section.id === detailTask?.sectionId)?.name}
+        startInEdit={startTaskEditing}
+        onClose={() => { setDetailId(null); setStartTaskEditing(false); }}
+      />
       <TaskDialog open={!!creating} onOpenChange={(open) => !open && setCreating(null)} boardId={creating?.boardId} sectionId={creating?.section?.id} initialStatus={creating?.section?.status} />
-      <TaskDialog open={!!editing} onOpenChange={(open) => !open && setEditing(null)} task={editing} />
       <ArchiveConfirm open={!!archiving} onOpenChange={(open) => !open && setArchiving(null)} onConfirm={() => { if (archiving) archive(archiving); setArchiving(null); }} />
     </div>
   );

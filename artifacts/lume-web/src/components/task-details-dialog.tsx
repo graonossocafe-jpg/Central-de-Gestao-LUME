@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Board, Task } from "@workspace/api-client-react";
 import {
   CalendarDays, CheckSquare2, MessageSquare, Paperclip, Pencil, Plus,
   SlidersHorizontal, Tag, Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { TaskDialog } from "@/components/dialogs";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { TaskDetailsPanel } from "@/components/task-details/details-panel";
@@ -16,20 +17,22 @@ import { PRIORITY, TASK_STATUS, VISIBILITY, fDate } from "@/lib/lume";
 
 type AddAction = "labels" | "dates" | "checklist" | "members" | "attachment" | "custom-fields";
 
-export function TaskDetailsDialog({ task, board, boardName, sectionName, onClose, onEdit }: {
+export function TaskDetailsDialog({ task, board, boardName, sectionName, onClose, startInEdit = false }: {
   task: Task | null;
   board?: Board | null;
   boardName?: string;
   sectionName?: string;
   onClose: () => void;
-  onEdit: (task: Task) => void;
+  startInEdit?: boolean;
 }) {
   const [checklistToken, setChecklistToken] = useState(0);
+  const [editing, setEditing] = useState(false);
+  useEffect(() => setEditing(Boolean(task && startInEdit)), [task?.id, startInEdit]);
   const goTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "center" });
   const add = (action: AddAction) => {
     if (!task) return;
     if (action === "labels" || action === "dates" || action === "members") {
-      onEdit(task);
+      setEditing(true);
     } else if (action === "checklist") {
       setChecklistToken((token) => token + 1);
     } else if (action === "attachment") {
@@ -51,7 +54,7 @@ export function TaskDetailsDialog({ task, board, boardName, sectionName, onClose
                   <DialogTitle className="break-words font-display text-2xl font-normal">{task.title}</DialogTitle>
                   <DialogDescription>Cartão{boardName ? ` · ${boardName}` : ""}{sectionName ? ` · ${sectionName}` : ""}</DialogDescription>
                 </div>
-                <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0" aria-label="Editar cartão" data-testid="button-edit-task-details" onClick={() => onEdit(task)}>
+                <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0" aria-label="Editar cartão" data-testid="button-edit-task-details" onClick={() => setEditing(true)}>
                   <Pencil className="h-4 w-4" />
                 </Button>
               </div>
@@ -62,6 +65,7 @@ export function TaskDetailsDialog({ task, board, boardName, sectionName, onClose
             {(details) => (
               <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto md:grid-cols-[minmax(0,1.12fr)_minmax(300px,0.88fr)] md:overflow-hidden">
                 <main className="min-w-0 space-y-5 border-b border-border p-4 sm:p-5 md:overflow-y-auto md:border-b-0 md:border-r">
+                  {editing ? <TaskDialog open={editing} onOpenChange={setEditing} task={task} boardId={board?.id} embedded /> : <>
                   <div className="flex flex-wrap items-center gap-2">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
@@ -92,7 +96,7 @@ export function TaskDetailsDialog({ task, board, boardName, sectionName, onClose
                   <section className="space-y-2">
                     <div className="flex items-center justify-between gap-3">
                       <h2 className="eyebrow">Descrição</h2>
-                      <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => onEdit(task)}>Editar</Button>
+                      <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setEditing(true)}>Editar</Button>
                     </div>
                     <p data-testid="text-task-detail-description" className="min-h-16 whitespace-pre-wrap break-words rounded-md border border-border bg-background/30 p-3 text-sm leading-relaxed">{task.description || <span className="text-muted-foreground">Adicione uma descrição mais detalhada…</span>}</p>
                   </section>
@@ -113,12 +117,13 @@ export function TaskDetailsDialog({ task, board, boardName, sectionName, onClose
                   <TaskChecklists taskId={task.id} items={details.checklistItems} addToken={checklistToken} />
                   <TaskAttachments taskId={task.id} />
                   {board && <TaskCustomFields board={board} task={task} />}
+                  </>}
                 </main>
 
                 <aside className="min-w-0 bg-background/20 p-4 sm:p-5 md:overflow-y-auto">
                   <div className="mb-4 flex items-center justify-between gap-3">
                     <h2 className="eyebrow flex items-center gap-2"><MessageSquare className="h-3.5 w-3.5" />Comentários e atividade</h2>
-                    <Button size="sm" variant="ghost" className="h-7 shrink-0 text-xs" onClick={() => onEdit(task)}>Mostrar detalhes</Button>
+                    <Button size="sm" variant="ghost" className="h-7 shrink-0 text-xs" onClick={() => setEditing(true)}>Editar cartão</Button>
                   </div>
                   <div className="mb-4 flex items-start gap-3 rounded-lg border border-border/70 bg-card/50 p-3">
                     <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-secondary text-muted-foreground"><Pencil className="h-3.5 w-3.5" /></span>
@@ -130,8 +135,12 @@ export function TaskDetailsDialog({ task, board, boardName, sectionName, onClose
             )}
           </TaskDetailsPanel>
           <DialogFooter className="shrink-0 border-t border-border px-4 py-3 sm:px-5">
-            <Button data-testid="button-close-task-details" variant="ghost" onClick={onClose}>Fechar</Button>
-            <Button data-testid="button-edit-task-details-footer" onClick={() => onEdit(task)}><Pencil className="mr-2 h-4 w-4" />Editar cartão</Button>
+            {editing
+              ? <Button data-testid="button-close-task-details" variant="ghost" onClick={onClose}>Fechar cartão</Button>
+              : <>
+                <Button data-testid="button-close-task-details" variant="ghost" onClick={onClose}>Fechar</Button>
+                <Button data-testid="button-edit-task-details-footer" onClick={() => setEditing(true)}><Pencil className="mr-2 h-4 w-4" />Editar cartão</Button>
+              </>}
           </DialogFooter>
         </>}
       </DialogContent>
