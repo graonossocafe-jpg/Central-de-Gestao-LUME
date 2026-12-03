@@ -14,6 +14,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Field } from '@/components/lume-ui';
+import { TaskDateTimeField } from '@/components/task-date-time-field';
 import { ChannelPicker } from '@/components/follow-up/audience';
 import type { Channel } from '@/lib/follow-up';
 import {
@@ -105,14 +106,20 @@ export function TaskDialog({ open, onOpenChange, task, participantId, boardId, s
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {!(sectionId && !task) && <Field label="Etapa"><Sel testId="select-task-status" value={f.status} onChange={set('status')} options={TASK_STATUS} /></Field>}
         <Field label="Prioridade"><Sel testId="select-task-priority" value={f.priority} onChange={set('priority')} options={PRIORITY} /></Field>
-        <Field label="Prazo"><div className="grid grid-cols-[minmax(0,1fr)_minmax(6rem,0.45fr)] gap-2">
-          <Input type="date" data-testid="input-task-due" aria-label="Data do prazo" value={f.dueDate} onChange={(e) => setF((current) => ({ ...current, dueDate: e.target.value, dueTime: e.target.value ? current.dueTime : '' }))} />
-          <Input type="time" data-testid="input-task-due-time" aria-label="Horário do prazo" value={f.dueTime} disabled={!f.dueDate} onChange={(e) => set('dueTime')(e.target.value)} />
-        </div></Field>
-        <Field label="Data planejada"><div className="grid grid-cols-[minmax(0,1fr)_minmax(6rem,0.45fr)] gap-2">
-          <Input type="date" data-testid="input-task-planned" aria-label="Data planejada" value={f.plannedDate} onChange={(e) => setF((current) => ({ ...current, plannedDate: e.target.value, plannedTime: e.target.value ? current.plannedTime : '' }))} />
-          <Input type="time" data-testid="input-task-planned-time" aria-label="Horário planejado" value={f.plannedTime} disabled={!f.plannedDate} onChange={(e) => set('plannedTime')(e.target.value)} />
-        </div></Field>
+        <Field label="Prazo"><TaskDateTimeField
+          testId="task-due"
+          value={f.dueDate}
+          time={f.dueTime}
+          onChange={(value) => setF((current) => ({ ...current, dueDate: value, dueTime: value ? current.dueTime : '' }))}
+          onTimeChange={set('dueTime')}
+        /></Field>
+        <Field label="Data planejada"><TaskDateTimeField
+          testId="task-planned"
+          value={f.plannedDate}
+          time={f.plannedTime}
+          onChange={(value) => setF((current) => ({ ...current, plannedDate: value, plannedTime: value ? current.plannedTime : '' }))}
+          onTimeChange={set('plannedTime')}
+        /></Field>
       </div>
       {currentBoardId && <div className="grid gap-4 md:grid-cols-2">
         <fieldset className="min-w-0 space-y-2 rounded-xl border border-border p-3">
