@@ -459,11 +459,12 @@ function StructureDialog({ editor, rooms, canCreateTeamRoom, onClose }: { editor
   );
 }
 
-function TaskCardEditMenu({ task, sections, positionIndex, taskCount, onArchive, onMove, onMovePosition, onOpen }: {
+function TaskCardEditMenu({ task, sections, positionIndex, taskCount, isReordering, onArchive, onMove, onMovePosition, onOpen }: {
   task: Task;
   sections: BoardSection[];
   positionIndex: number;
   taskCount: number;
+  isReordering: boolean;
   onArchive: () => void;
   onMove: (task: Task, section: BoardSection) => void;
   onMovePosition: (task: Task, delta: number) => void;
@@ -500,10 +501,10 @@ function TaskCardEditMenu({ task, sections, positionIndex, taskCount, onArchive,
             <GripVertical className="mr-2 h-3.5 w-3.5" />Ordenar nesta sessão
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent className="w-52">
-            <DropdownMenuItem disabled={positionIndex === 0} onSelect={() => onMovePosition(task, -1)}>
-              <ArrowUp className="mr-2 h-3.5 w-3.5" />Subir uma posição
+            <DropdownMenuItem disabled={isReordering || positionIndex === 0} onSelect={() => onMovePosition(task, -1)}>
+              {isReordering ? <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" /> : <ArrowUp className="mr-2 h-3.5 w-3.5" />}Subir uma posição
             </DropdownMenuItem>
-            <DropdownMenuItem disabled={positionIndex >= taskCount - 1} onSelect={() => onMovePosition(task, 1)}>
+            <DropdownMenuItem disabled={isReordering || positionIndex >= taskCount - 1} onSelect={() => onMovePosition(task, 1)}>
               <ArrowDown className="mr-2 h-3.5 w-3.5" />Descer uma posição
             </DropdownMenuItem>
           </DropdownMenuSubContent>
@@ -597,11 +598,13 @@ export default function Quadro() {
     })
     : activeBoard?.sections ?? [];
   const roomSearch = search.trim().toLocaleLowerCase('pt-BR');
+  const matchesTaskSearch = (task: Task) => !roomSearch ||
+    `${task.title} ${task.description} ${task.participantName ?? ''}`.toLocaleLowerCase('pt-BR').includes(roomSearch);
   const filteredRooms = useMemo(() => rooms.map((room) => ({
     ...room,
     boards: room.boards.filter((board) => !roomSearch || `${room.name} ${board.name}`.toLocaleLowerCase('pt-BR').includes(roomSearch)),
   })).filter((room) => !roomSearch || room.name.toLocaleLowerCase('pt-BR').includes(roomSearch) || room.boards.length), [rooms, roomSearch]);
-  const boardTasks = activeBoard ? tasks.filter((task) => task.boardId === activeBoard.id && (!roomSearch || `${task.title} ${task.description} ${task.participantName ?? ''}`.toLocaleLowerCase('pt-BR').includes(roomSearch))) : [];
+  const boardTasks = activeBoard ? tasks.filter((task) => task.boardId === activeBoard.id && matchesTaskSearch(task)) : [];
   const detailTask = tasks.find((task) => task.id === detailId) ?? null;
   const { archive } = useTaskActions();
   const openTaskDetails = (task: Task, action: TaskQuickAction | 'checklist' | null = null) => {
@@ -959,8 +962,9 @@ export default function Quadro() {
             <div data-testid="board-session-strip" className="flex w-max min-h-0 min-w-full flex-1 items-stretch gap-3 px-0.5 pb-3 pt-1">
             <Reorder.Group axis="x" values={orderedSections.map((section) => section.id)} onReorder={handleSessionReorder} role="list" aria-label="Sessões do quadro" className="flex w-max min-h-0 min-w-full flex-1 items-stretch gap-3">
               {orderedSections.map((section, index) => {
-                const columnTasks = boardTasks.filter((task) => task.sectionId === section.id)
+                const sectionTasks = tasks.filter((task) => task.sectionId === section.id)
                   .sort((a, b) => a.position - b.position || a.createdAt.localeCompare(b.createdAt));
+                const columnTasks = sectionTasks.filter(matchesTaskSearch);
                 return (
                   <ReorderableSession
                     key={section.id}
@@ -1048,7 +1052,7 @@ export default function Quadro() {
                       </DropdownMenu>
                     </header>
                     <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain pr-1">
-                      {columnTasks.map((task, taskIndex) => (
+                      {columnTasks.map((task) => (
                         <DraggableTaskCard
                           key={task.id}
                           task={task}
@@ -1062,8 +1066,9 @@ export default function Quadro() {
                             <TaskCardEditMenu
                               task={task}
                               sections={activeBoard.sections}
-                              positionIndex={taskIndex}
-                              taskCount={columnTasks.length}
+                              positionIndex={sectionTasks.findIndex((sectionTask) => sectionTask.id === task.id)}
+                              taskCount={sectionTasks.length}
+                              isReordering={reorderSectionTasks.isPending}
                               onMove={moveTaskToSection}
                               onMovePosition={moveTaskWithinSection}
                               onArchive={() => setArchiving(task)}

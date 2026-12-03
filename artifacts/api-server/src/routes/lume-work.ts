@@ -237,9 +237,26 @@ router.patch("/board-sections/:id/tasks/order", async (req, res): Promise<void> 
   const visibleById = new Map(visibleTasks.map((task) => [task.id, task]));
   await db.transaction(async (tx) => {
     await tx.execute(sql`select id from lume_board_sections where scope=${c.scope} and id=${sectionId} for update`);
+    const currentRows = await tx.select({
+      id: tasks.id,
+      sectionId: tasks.sectionId,
+      position: tasks.position,
+      version: tasks.version,
+    }).from(tasks).where(and(
+      eq(tasks.scope, c.scope),
+      eq(tasks.sectionId, sectionId),
+      eq(tasks.archived, false),
+      inArray(tasks.id, taskIds),
+    ));
+    if (currentRows.length !== taskIds.length) {
+      throw new HttpError(409, "Um cartão mudou durante a reorganização. Atualize o quadro e tente novamente.");
+    }
+    const currentById = new Map(currentRows.map((task) => [task.id, task]));
     for (const [position, taskId] of taskIds.entries()) {
-      const current = visibleById.get(taskId);
-      if (!current) throw new HttpError(409, "Atualize o quadro antes de reorganizar os cartões.");
+      const current = currentById.get(taskId);
+      if (!current || current.sectionId !== sectionId) {
+        throw new HttpError(409, "Atualize o quadro antes de reorganizar os cartões.");
+      }
       if (current.position === position) continue;
       const [updated] = await tx.update(tasks).set({
         position,

@@ -608,6 +608,19 @@ test("board API preserves task placement and enforces room, board, and section c
     .filter((item: any) => item.sectionId === customSection.id)
     .sort((a: any, b: any) => a.position - b.position);
   assert.deepEqual(orderedTasks.map((item: any) => item.id), [secondCustomTask.id, customTask.id]);
+  const overlappingReorders = await Promise.all([
+    api(`/lume/board-sections/${customSection.id}/tasks/order`, "PATCH", {
+      taskIds: [customTask.id, secondCustomTask.id],
+    }),
+    api(`/lume/board-sections/${customSection.id}/tasks/order`, "PATCH", {
+      taskIds: [secondCustomTask.id, customTask.id],
+    }),
+  ]);
+  assert.deepEqual(
+    overlappingReorders.map((response) => response.status).sort(),
+    [200, 200],
+    "overlapping reorder actions should serialize instead of rejecting the later move",
+  );
   assert.equal((await api(`/lume/board-sections/${customSection.id}/tasks/order`, "PATCH", {
     taskIds: [secondCustomTask.id],
   })).status, 409, "incomplete orders are rejected without changing the board");
