@@ -352,15 +352,14 @@ function StructureDialog({ editor, rooms, canCreateTeamRoom, onClose }: { editor
   );
 }
 
-function SectionTaskMenu({ task, sections, onEdit, onArchive }: { task: Task; sections: BoardSection[]; onEdit: () => void; onArchive: () => void }) {
+function SectionTaskMenu({ task, sections, onArchive }: { task: Task; sections: BoardSection[]; onArchive: () => void }) {
   const update = useUpdateTask();
   const fb = useMutationFeedback();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild><button data-testid={`button-task-menu-${task.id}`} className="rounded-md p-1 text-muted-foreground hover:bg-secondary hover:text-foreground" aria-label={`Ações para ${task.title}`}><MoreHorizontal className="h-4 w-4" /></button></DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-52">
-        <DropdownMenuItem onClick={onEdit}><Pencil className="mr-2 h-3.5 w-3.5" />Editar tarefa</DropdownMenuItem>
-        <DropdownMenuSeparator /><DropdownMenuLabel className="eyebrow">Mover para sessão</DropdownMenuLabel>
+        <DropdownMenuLabel className="eyebrow">Mover para sessão</DropdownMenuLabel>
         {sections.filter((section) => section.id !== task.sectionId).map((section) => (
           <DropdownMenuItem key={section.id} onClick={() => update.mutate({ id: task.id, data: { version: task.version, boardId: section.boardId, sectionId: section.id } }, { onSuccess: () => fb.done(`Movida para ${section.name}`), onError: fb.fail })}>{section.name}</DropdownMenuItem>
         ))}
@@ -386,7 +385,6 @@ export default function Quadro() {
   const [search, setSearch] = useState('');
   const [active, setActive] = useState<{ roomId: string; boardId: string } | null>(null);
   const [editor, setEditor] = useState<StructureEditor>(null);
-  const [startTaskEditing, setStartTaskEditing] = useState(false);
   const [detailId, setDetailId] = useState<string | null>(null);
   const dragEndedAt = useRef(0);
   const boardCanvasRef = useRef<HTMLDivElement>(null);
@@ -740,14 +738,13 @@ export default function Quadro() {
                         }} onDragEnd={() => { dragEndedAt.current = Date.now(); setDragId(null); setOver(null); }} data-testid={`card-task-${task.id}`}
                           className={cn('task-card lift group relative rounded-xl border border-border bg-card p-2.5', task.status === 'done' && 'border-emerald-500/50 bg-emerald-950/40', dragId === task.id && 'opacity-50')}>
                           <div className="float-right -mr-1 -mt-1 ml-2">
-                            <SectionTaskMenu task={task} sections={activeBoard.sections} onEdit={() => { setStartTaskEditing(true); setDetailId(task.id); }} onArchive={() => setArchiving(task)} />
+                            <SectionTaskMenu task={task} sections={activeBoard.sections} onArchive={() => setArchiving(task)} />
                           </div>
                           {task.status === 'done' && <span className="mb-2 block text-[11px] font-medium text-emerald-300">Concluída</span>}
                           <div role="button" tabIndex={0} aria-label={`Ver detalhes de ${task.title}`} data-testid={`button-task-details-${task.id}`}
                             className="cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
                             onClick={(event) => {
                               if (!(event.target as HTMLElement).closest('a,button') && Date.now() - dragEndedAt.current > 250) {
-                                setStartTaskEditing(false);
                                 setDetailId(task.id);
                               }
                             }}
@@ -792,8 +789,7 @@ export default function Quadro() {
         board={activeBoard}
         boardName={activeBoard?.name}
         sectionName={activeBoard?.sections.find((section) => section.id === detailTask?.sectionId)?.name}
-        startInEdit={startTaskEditing}
-        onClose={() => { setDetailId(null); setStartTaskEditing(false); }}
+        onClose={() => setDetailId(null)}
       />
       <TaskDialog open={!!creating} onOpenChange={(open) => !open && setCreating(null)} boardId={creating?.boardId} sectionId={creating?.section?.id} initialStatus={creating?.section?.status} />
       <ArchiveConfirm open={!!archiving} onOpenChange={(open) => !open && setArchiving(null)} onConfirm={() => { if (archiving) archive(archiving); setArchiving(null); }} />

@@ -1,10 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Board, Task } from "@workspace/api-client-react";
+import { getGetTaskDetailsQueryKey, getListTasksQueryKey, useUpdateTask } from "@workspace/api-client-react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   CalendarDays, CheckSquare2, MessageSquare, Paperclip, Pencil, Plus,
   SlidersHorizontal, Tag, Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
 import { TaskDialog } from "@/components/dialogs";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -15,25 +18,128 @@ import { TaskAttachments } from "@/components/task-details/attachments";
 import { TaskCustomFields } from "@/components/task-details/custom-fields";
 import { TaskQuickActions, type TaskQuickAction } from "@/components/task-details/quick-actions";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
-import { PRIORITY, TASK_STATUS, VISIBILITY, fDate } from "@/lib/lume";
+import { PRIORITY, TASK_STATUS, VISIBILITY, fDate, useMutationFeedback } from "@/lib/lume";
 
 type AddAction = TaskQuickAction | "checklist" | "attachment" | "custom-fields";
 
-export function TaskDetailsDialog({ task, board, boardName, sectionName, onClose, startInEdit = false }: {
+function TaskDescriptionEditor({ task }: { task: Task }) {
+  const [editing, setEditing] = useState(false);
+  const [description, setDescription] = useState(task.description ?? "");
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState(false);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const versionRef = useRef(task.version);
+  const savedDescriptionRef = useRef(task.description ?? "");
+  const savingRef = useRef(false);
+  const updateTask = useUpdateTask();
+  const queryClient = useQueryClient();
+  const feedback = useMutationFeedback();
+
+  useEffect(() => {
+    if (task.version !== versionRef.current) {
+      versionRef.current = task.version;
+      if (!editing && !savingRef.current) {
+        savedDescriptionRef.current = task.description ?? "";
+        setDescription(task.description ?? "");
+      }
+    }
+  }, [editing, task.description, task.version]);
+
+  useEffect(() => {
+    if (editing) textareaRef.current?.focus();
+  }, [editing]);
+
+  const save = async (nextDescription = description) => {
+    if (savingRef.current) return;
+    if (nextDescription === savedDescriptionRef.current) {
+      setEditing(false);
+      setSaveError(false);
+      return;
+    }
+
+    savingRef.current = true;
+    setSaving(true);
+    setSaveError(false);
+    try {
+      const updated = await updateTask.mutateAsync({
+        id: task.id,
+        data: { version: versionRef.current, description: nextDescription },
+      });
+      versionRef.current = updated.version;
+      savedDescriptionRef.current = nextDescription;
+      setDescription(nextDescription);
+      setEditing(false);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: getGetTaskDetailsQueryKey(task.id) }),
+      ]);
+    } catch (error) {
+      setSaveError(true);
+      feedback.fail(error);
+      void queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() });
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  };
+
+  return (
+    <section className="space-y-2">
+      <h2 className="eyebrow">Descrição</h2>
+      {editing ? (
+        <div className="space-y-1.5">
+          <Textarea
+            ref={textareaRef}
+            data-testid="input-task-inline-description"
+            aria-label="Descrição do cartão"
+            value={description}
+            onChange={(event) => { setDescription(event.target.value); setSaveError(false); }}
+            onBlur={() => { void save(description); }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                void save(description);
+              }
+            }}
+            rows={3}
+            maxLength={5000}
+            className="min-h-24 resize-y bg-background/30 text-sm leading-relaxed"
+            placeholder="Escreva os detalhes do cartão…"
+          />
+          <p role="status" aria-live="polite" className="text-[11px] text-muted-foreground">
+            {saving ? "Salvando…" : saveError ? "Não foi possível salvar. Suas anotações continuam aqui; edite e tente novamente." : "Enter salva · Shift+Enter cria uma nova linha"}
+          </p>
+        </div>
+      ) : (
+        <button
+          type="button"
+          data-testid="text-task-detail-description"
+          aria-label={description ? "Editar descrição" : "Adicionar descrição"}
+          title="Clique para escrever ou editar"
+          onClick={() => setEditing(true)}
+          className="block min-h-16 w-full rounded-md border border-border bg-background/30 p-3 text-left text-sm leading-relaxed whitespace-pre-wrap break-words transition-colors hover:border-[hsl(var(--amber)/.45)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {description || <span className="text-muted-foreground">Clique aqui para adicionar uma descrição…</span>}
+        </button>
+      )}
+    </section>
+  );
+}
+
+export function TaskDetailsDialog({ task, board, boardName, sectionName, onClose }: {
   task: Task | null;
   board?: Board | null;
   boardName?: string;
   sectionName?: string;
   onClose: () => void;
-  startInEdit?: boolean;
 }) {
   const [checklistToken, setChecklistToken] = useState(0);
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(true);
   const [quickAction, setQuickAction] = useState<TaskQuickAction | null>(null);
   useEffect(() => {
-    setEditing(Boolean(task && startInEdit));
+    setEditing(true);
     setQuickAction(null);
-  }, [task?.id, startInEdit]);
+  }, [task?.id]);
   const goTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "center" });
   const add = (action: AddAction) => {
     if (!task) return;
@@ -63,12 +169,11 @@ export function TaskDetailsDialog({ task, board, boardName, sectionName, onClose
               <div className="flex items-start gap-3">
                 <span className={`mt-2 h-3 w-3 shrink-0 rounded-full border-2 ${task.status === "done" ? "border-emerald-400 bg-emerald-400" : "border-muted-foreground/60"}`} aria-hidden="true" />
                 <div className="min-w-0 flex-1">
-                  <DialogTitle className="break-words font-display text-2xl font-normal">{task.title}</DialogTitle>
+                  <DialogTitle className="break-words font-display text-2xl font-normal">
+                    {editing ? task.title : <button type="button" title="Clique para editar" aria-label={`Editar ${task.title}`} onClick={() => setEditing(true)} className="text-left hover:text-amber">{task.title}</button>}
+                  </DialogTitle>
                   <DialogDescription>Cartão{boardName ? ` · ${boardName}` : ""}{sectionName ? ` · ${sectionName}` : ""}</DialogDescription>
                 </div>
-                <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0" aria-label="Editar cartão" data-testid="button-edit-task-details" onClick={() => setEditing(true)}>
-                  <Pencil className="h-4 w-4" />
-                </Button>
               </div>
             </DialogHeader>
           </div>
@@ -116,13 +221,7 @@ export function TaskDetailsDialog({ task, board, boardName, sectionName, onClose
                     <div className="flex flex-wrap gap-2">{task.labels.map((label) => <span key={label.id} className="rounded-md border px-2.5 py-1 text-xs font-semibold shadow-sm" style={{ color: label.color, borderColor: `${label.color}A0`, backgroundColor: `${label.color}28`, boxShadow: `inset 3px 0 0 ${label.color}` }}>{label.name}</span>)}</div>
                   </section>}
 
-                  <section className="space-y-2">
-                    <div className="flex items-center justify-between gap-3">
-                      <h2 className="eyebrow">Descrição</h2>
-                      <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setEditing(true)}>Editar</Button>
-                    </div>
-                    <p data-testid="text-task-detail-description" className="min-h-16 whitespace-pre-wrap break-words rounded-md border border-border bg-background/30 p-3 text-sm leading-relaxed">{task.description || <span className="text-muted-foreground">Adicione uma descrição mais detalhada…</span>}</p>
-                  </section>
+                  <TaskDescriptionEditor task={task} />
 
                   <dl className="grid min-w-0 grid-cols-2 gap-x-4 gap-y-3 rounded-xl border border-border bg-background/30 p-3 text-sm">
                     {[
@@ -146,7 +245,6 @@ export function TaskDetailsDialog({ task, board, boardName, sectionName, onClose
                 <aside className="min-w-0 bg-background/20 p-4 sm:p-5 md:overflow-y-auto">
                   <div className="mb-4 flex items-center justify-between gap-3">
                     <h2 className="eyebrow flex items-center gap-2"><MessageSquare className="h-3.5 w-3.5" />Comentários e atividade</h2>
-                    <Button size="sm" variant="ghost" className="h-7 shrink-0 text-xs" onClick={() => setEditing(true)}>Editar cartão</Button>
                   </div>
                   <div className="mb-4 flex items-start gap-3 rounded-lg border border-border/70 bg-card/50 p-3">
                     <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-secondary text-muted-foreground"><Pencil className="h-3.5 w-3.5" /></span>
@@ -158,12 +256,7 @@ export function TaskDetailsDialog({ task, board, boardName, sectionName, onClose
             )}
           </TaskDetailsPanel>
           <DialogFooter className="shrink-0 border-t border-border px-4 py-3 sm:px-5">
-            {editing
-              ? <Button data-testid="button-close-task-details" variant="ghost" onClick={onClose}>Fechar cartão</Button>
-              : <>
-                <Button data-testid="button-close-task-details" variant="ghost" onClick={onClose}>Fechar</Button>
-                <Button data-testid="button-edit-task-details-footer" onClick={() => setEditing(true)}><Pencil className="mr-2 h-4 w-4" />Editar cartão</Button>
-              </>}
+            <Button data-testid="button-close-task-details" variant="ghost" onClick={onClose}>Fechar cartão</Button>
           </DialogFooter>
         </>}
       </DialogContent>
