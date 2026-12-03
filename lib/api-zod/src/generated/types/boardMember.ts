@@ -11,6 +11,11 @@ import type { BoardMemberSource } from './boardMemberSource';
 export interface BoardMember {
   userId: string;
   name: string;
+  /**
+     * @maxLength 40
+     * @nullable
+     */
+  nickname: string | null;
   source: BoardMemberSource;
   memberType: BoardMemberMemberType;
   isOwner: boolean;

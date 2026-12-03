@@ -25,6 +25,7 @@ export * from './boardMember';
 export * from './boardMemberCandidate';
 export * from './boardMemberInput';
 export * from './boardMemberMemberType';
+export * from './boardMemberNicknameUpdate';
 export * from './boardMembers';
 export * from './boardMemberSource';
 export * from './boardRoom';

@@ -72,6 +72,7 @@ async function membersResponse(c: Context, resource: Resource) {
   const memberList = rows.map((row) => ({
     userId: row.userId,
     name: userRows.find((user) => user.id === row.userId)?.name ?? "Colaborador",
+    nickname: userRows.find((user) => user.id === row.userId)?.nickname?.trim() || null,
     source: row.boardId ? "board" : "room",
     memberType: row.memberType,
     isOwner: row.userId === resource.room.ownerId,
@@ -81,6 +82,7 @@ async function membersResponse(c: Context, resource: Resource) {
     memberList.unshift({
       userId: resource.room.ownerId,
       name: userRows.find((user) => user.id === resource.room.ownerId)?.name ?? "Responsável pela sala",
+      nickname: userRows.find((user) => user.id === resource.room.ownerId)?.nickname?.trim() || null,
       source: "room",
       memberType: "member",
       isOwner: true,
@@ -110,7 +112,7 @@ async function membersResponse(c: Context, resource: Resource) {
       expiresAt: row.expiresAt.toISOString(),
       createdAt: row.createdAt.toISOString(),
     })),
-    availableMembers: availableUsers.filter((user) => !currentIds.has(user.id)).map(({ id: userId, name }) => ({ userId, name })),
+    availableMembers: availableUsers.filter((user) => !currentIds.has(user.id)).map(({ id: userId, name, nickname }) => ({ userId, name, nickname: nickname?.trim() || null })),
   });
 }
 
@@ -205,6 +207,25 @@ for (const kind of ["room", "board"] as const) {
       memberType: "member", addedBy: c.userId,
     });
     res.status(201).json(await membersResponse(c, resource));
+  });
+  router.patch(`${base}/members/:userId`, async (req, res) => {
+    const c = context(res);
+    if (!(c.demo && c.role === "admin") && c.workspaceRole !== "owner" && c.workspaceRole !== "admin") {
+      throw new HttpError(403, "Somente a pessoa proprietária e os administradores podem alterar acessos.");
+    }
+    const resource = await resourceFor(c, kind, req.params.id!, true);
+    const data = kind === "room"
+      ? V.UpdateRoomMemberNicknameBody.parse(req.body)
+      : V.UpdateBoardMemberNicknameBody.parse(req.body);
+    const memberState = await membersResponse(c, resource);
+    if (!memberState.members.some((member) => member.userId === req.params.userId)) {
+      throw new HttpError(404, "Pessoa sem acesso a este espaço.");
+    }
+    const nickname = data.nickname.trim();
+    const [updated] = await db.update(users).set({ nickname: nickname || null })
+      .where(eq(users.id, req.params.userId!)).returning({ id: users.id });
+    if (!updated) throw new HttpError(404, "Conta não encontrada.");
+    res.json(await membersResponse(c, resource));
   });
   router.delete(`${base}/members/:userId`, async (req, res) => {
     const c = context(res);

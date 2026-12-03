@@ -36,6 +36,7 @@ import type {
   BoardLabelInput,
   BoardLabelUpdate,
   BoardMemberInput,
+  BoardMemberNicknameUpdate,
   BoardMembers,
   BoardRoom,
   BoardRoomInput,
@@ -4737,6 +4738,91 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getAddRoomMemberMutationOptions(options), queryClient);
     }
 
+export const getUpdateRoomMemberNicknameUrl = (id: string,
+    userId: string,) => {
+
+
+
+
+  return `/api/lume/board-rooms/${id}/members/${userId}`
+}
+
+export const updateRoomMemberNickname = async (id: string,
+    userId: string,
+    boardMemberNicknameUpdate: BoardMemberNicknameUpdate, options?: Parameters<typeof customFetch>[1]): Promise<BoardMembers> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<BoardMembers>(getUpdateRoomMemberNicknameUrl(id,userId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(boardMemberNicknameUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdateRoomMemberNicknameMutationKey = () => ['updateRoomMemberNickname'] as const;
+
+export const getUpdateRoomMemberNicknameMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateRoomMemberNickname>>, TError,UpdateRoomMemberNicknameMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateRoomMemberNickname>>, TError,UpdateRoomMemberNicknameMutationVariables, TContext> => {
+
+const mutationKey = getUpdateRoomMemberNicknameMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateRoomMemberNickname>>, UpdateRoomMemberNicknameMutationVariables> = (props) => {
+          const {id,userId,data} = props ?? {};
+
+          return  updateRoomMemberNickname(id,userId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateRoomMemberNicknameMutationResult = NonNullable<Awaited<ReturnType<typeof updateRoomMemberNickname>>>
+    export type UpdateRoomMemberNicknameMutationBody = BodyType<BoardMemberNicknameUpdate>
+    export type UpdateRoomMemberNicknameMutationError = ErrorType<unknown>
+    export type UpdateRoomMemberNicknameMutationVariables = {id: string;userId: string;data: BodyType<BoardMemberNicknameUpdate>}
+
+    export const useUpdateRoomMemberNickname = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateRoomMemberNickname>>, TError,UpdateRoomMemberNicknameMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateRoomMemberNickname>>,
+        TError,
+        UpdateRoomMemberNicknameMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateRoomMemberNicknameMutationOptions(options), queryClient);
+    }
+
 export const getRemoveRoomMemberUrl = (id: string,
     userId: string,) => {
 
@@ -4983,6 +5069,91 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getAddBoardMemberMutationOptions(options), queryClient);
+    }
+
+export const getUpdateBoardMemberNicknameUrl = (id: string,
+    userId: string,) => {
+
+
+
+
+  return `/api/lume/boards/${id}/members/${userId}`
+}
+
+export const updateBoardMemberNickname = async (id: string,
+    userId: string,
+    boardMemberNicknameUpdate: BoardMemberNicknameUpdate, options?: Parameters<typeof customFetch>[1]): Promise<BoardMembers> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<BoardMembers>(getUpdateBoardMemberNicknameUrl(id,userId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(boardMemberNicknameUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdateBoardMemberNicknameMutationKey = () => ['updateBoardMemberNickname'] as const;
+
+export const getUpdateBoardMemberNicknameMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateBoardMemberNickname>>, TError,UpdateBoardMemberNicknameMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateBoardMemberNickname>>, TError,UpdateBoardMemberNicknameMutationVariables, TContext> => {
+
+const mutationKey = getUpdateBoardMemberNicknameMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateBoardMemberNickname>>, UpdateBoardMemberNicknameMutationVariables> = (props) => {
+          const {id,userId,data} = props ?? {};
+
+          return  updateBoardMemberNickname(id,userId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateBoardMemberNicknameMutationResult = NonNullable<Awaited<ReturnType<typeof updateBoardMemberNickname>>>
+    export type UpdateBoardMemberNicknameMutationBody = BodyType<BoardMemberNicknameUpdate>
+    export type UpdateBoardMemberNicknameMutationError = ErrorType<unknown>
+    export type UpdateBoardMemberNicknameMutationVariables = {id: string;userId: string;data: BodyType<BoardMemberNicknameUpdate>}
+
+    export const useUpdateBoardMemberNickname = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateBoardMemberNickname>>, TError,UpdateBoardMemberNicknameMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateBoardMemberNickname>>,
+        TError,
+        UpdateBoardMemberNicknameMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateBoardMemberNicknameMutationOptions(options), queryClient);
     }
 
 export const getRemoveBoardMemberUrl = (id: string,

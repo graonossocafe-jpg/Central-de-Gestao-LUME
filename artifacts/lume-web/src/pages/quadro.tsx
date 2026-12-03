@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import { useQueryClient } from '@tanstack/react-query';
-import { Archive, ArrowDown, ArrowLeft, ArrowUp, Check, Flame, Loader2, MoreHorizontal, Pencil, Plus, Search, Settings2, Sparkles, Users } from 'lucide-react';
+import { Reorder, useDragControls, useReducedMotion, type DragControls } from 'framer-motion';
+import { Archive, ArrowDown, ArrowLeft, ArrowUp, CalendarDays, Check, Flame, GripVertical, Loader2, MoreHorizontal, Pencil, Plus, Search, Settings2, Sparkles, Users } from 'lucide-react';
 import {
   getListBoardRoomsQueryKey, getListTasksQueryKey, useAcceptBoardInvitation, useCreateBoard, useCreateBoardRoom, useCreateBoardSection, useListBoardRooms, useListTasks,
   useUpdateBoard, useUpdateBoardRoom, useUpdateBoardSection, useUpdateTask, useGetMe,
@@ -29,6 +30,30 @@ function useTaskActions() {
   };
 }
 
+function ReorderableSession({ id, reducedMotion, onDragEnd, children }: {
+  id: string;
+  reducedMotion: boolean;
+  onDragEnd: () => void;
+  children: (controls: DragControls) => ReactNode;
+}) {
+  const controls = useDragControls();
+  return (
+    <Reorder.Item
+      value={id}
+      drag="x"
+      dragListener={false}
+      dragControls={controls}
+      onDragEnd={onDragEnd}
+      layout
+      transition={reducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 360, damping: 32 }}
+      whileDrag={reducedMotion ? undefined : { scale: 1.015, zIndex: 20, boxShadow: '0 18px 42px hsl(24 35% 3% / .42)' }}
+      className="h-full w-[82vw] max-w-[400px] shrink-0 sm:w-[min(70vw,440px)] xl:w-[clamp(300px,22vw,520px)] 2xl:w-[clamp(340px,19vw,620px)]"
+    >
+      {children(controls)}
+    </Reorder.Item>
+  );
+}
+
 function TaskMenu({ task, onEdit, onArchive }: { task: Task; onEdit: () => void; onArchive: () => void }) {
   const { move } = useTaskActions();
   return (
@@ -48,6 +73,9 @@ function TaskMenu({ task, onEdit, onArchive }: { task: Task; onEdit: () => void;
 function TaskBody({ task, completion }: { task: Task; completion?: ReactNode }) {
   const { base } = useMode();
   const overdue = isOverdue(task.dueDate, task.status);
+  const assignees = task.assignees.length
+    ? task.assignees.map((person) => ({ label: person.nickname?.trim() || person.name, name: person.name }))
+    : task.assignee ? [{ label: task.assignee, name: task.assignee }] : [];
   return (
     <>
       <div className="flex flex-wrap items-center gap-1.5">
@@ -58,12 +86,20 @@ function TaskBody({ task, completion }: { task: Task; completion?: ReactNode }) 
       </div>
       <div className="mt-1.5 flex items-start gap-2 text-sm font-medium leading-snug">{completion}<span className="min-w-0 break-words">{task.title}</span></div>
       {task.description && <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{task.description}</p>}
-      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-        {task.dueDate && <span className={overdue ? 'text-[hsl(24_95%_66%)]' : ''}>prazo {fDate(task.dueDate, 'd MMM')}{task.dueTime ? ` às ${task.dueTime}` : ''}</span>}
-        {task.plannedDate && <span>planejada {fDate(task.plannedDate, 'd MMM')}{task.plannedTime ? ` às ${task.plannedTime}` : ''}</span>}
-        {task.participantName && task.participantId && <Link href={`${base}/iluminados/${task.participantId}`} className="hover:text-amber">{task.participantName}</Link>}
-        {(task.assignees.length ? task.assignees.map((person) => person.name).join(', ') : task.assignee) && <span>{task.assignees.length ? task.assignees.map((person) => person.name).join(', ') : task.assignee}</span>}
-      </div>
+      {(task.dueDate || task.plannedDate) && <div className="mt-3 flex flex-wrap gap-1.5">
+        {task.dueDate && <span className={cn('inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] leading-tight', overdue ? 'border-[hsl(var(--ember)/.5)] bg-[hsl(var(--ember)/.11)] text-[hsl(24_95%_72%)]' : 'border-[hsl(var(--amber)/.3)] bg-[hsl(var(--amber)/.08)] text-amber')}>
+          <CalendarDays className="h-3.5 w-3.5 shrink-0" />
+          <span><span className="mr-1 font-medium">{overdue ? 'Vencido' : 'Prazo'}</span>{fDate(task.dueDate, 'd MMM')}{task.dueTime ? ` · ${task.dueTime}` : ''}</span>
+        </span>}
+        {task.plannedDate && <span className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background/60 px-2 py-1 text-[11px] leading-tight text-muted-foreground">
+          <CalendarDays className="h-3.5 w-3.5 shrink-0" />
+          <span><span className="mr-1 font-medium text-foreground/80">Planejada</span>{fDate(task.plannedDate, 'd MMM')}{task.plannedTime ? ` · ${task.plannedTime}` : ''}</span>
+        </span>}
+      </div>}
+      {(assignees.length > 0 || (task.participantName && task.participantId)) && <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        {assignees.map((person) => <span key={`${person.name}:${person.label}`} title={person.name} className="inline-flex max-w-full items-center gap-1 rounded-full border border-[hsl(var(--amber)/.3)] bg-[hsl(var(--amber)/.07)] px-2 py-0.5 text-[11px] font-medium text-foreground/90"><Users className="h-3 w-3 shrink-0 text-amber" /><span className="truncate">{person.label}</span></span>)}
+        {task.participantName && task.participantId && <Link href={`${base}/iluminados/${task.participantId}`} className="max-w-full truncate rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:text-amber">{task.participantName}</Link>}
+      </div>}
       {task.labels.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5">{task.labels.map((label) => <span key={label.id} className="rounded-full border px-2 py-0.5 text-[10px] font-medium" style={{ color: label.color, borderColor: `${label.color}70`, backgroundColor: `${label.color}12` }}>{label.name}</span>)}</div>}
     </>
   );
@@ -240,6 +276,7 @@ function SectionTaskMenu({ task, sections, onEdit, onArchive }: { task: Task; se
 
 export default function Quadro() {
   const { base } = useMode();
+  const prefersReducedMotion = useReducedMotion();
   const feedback = useMutationFeedback();
   const queryClient = useQueryClient();
   const acceptInvitation = useAcceptBoardInvitation();
@@ -263,6 +300,8 @@ export default function Quadro() {
   const [collaborating, setCollaborating] = useState<{ kind: 'room' | 'board'; id: string; name: string } | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
+  const [sessionOrderIds, setSessionOrderIds] = useState<string[]>([]);
+  const sessionOrderRef = useRef<string[]>([]);
   const updateTask = useUpdateTask();
   const updateRoom = useUpdateBoardRoom();
   const updateBoard = useUpdateBoard();
@@ -270,6 +309,14 @@ export default function Quadro() {
   const isManager = me?.role === 'admin' || me?.role === 'operational';
   const activeRoom = active ? rooms.find((room) => room.id === active.roomId) : undefined;
   const activeBoard = activeRoom?.boards.find((board) => board.id === active?.boardId);
+  const sectionsSignature = activeBoard?.sections.map((section) => `${section.id}:${section.position}:${section.version}`).join('|') ?? '';
+  const orderedSections = activeBoard && sessionOrderIds.length === activeBoard.sections.length &&
+    sessionOrderIds.every((id) => activeBoard.sections.some((section) => section.id === id))
+    ? sessionOrderIds.flatMap((id) => {
+      const section = activeBoard.sections.find((item) => item.id === id);
+      return section ? [section] : [];
+    })
+    : activeBoard?.sections ?? [];
   const roomSearch = search.trim().toLocaleLowerCase('pt-BR');
   const filteredRooms = useMemo(() => rooms.map((room) => ({
     ...room,
@@ -302,6 +349,11 @@ export default function Quadro() {
     boardPan.current = null;
     if (boardCanvasRef.current) boardCanvasRef.current.scrollLeft = 0;
   }, [activeBoard?.id]);
+  useEffect(() => {
+    const ids = activeBoard?.sections.map((section) => section.id) ?? [];
+    sessionOrderRef.current = ids;
+    setSessionOrderIds(ids);
+  }, [activeBoard?.id, sectionsSignature]);
   const editorKey = !editor ? 'closed' : editor.kind === 'room'
     ? `room-${editor.room?.id ?? 'new'}`
     : editor.kind === 'board'
@@ -328,16 +380,39 @@ export default function Quadro() {
       updateBoard.mutateAsync({ id: second.id, data: { version: second.version, position: first.position } }),
     ]).then(() => feedback.done('Ordem dos quadros atualizada')).catch(feedback.fail);
   };
-  const moveSection = (index: number, delta: number) => {
+  const persistSectionOrder = (ids: string[]) => {
     if (!activeBoard) return;
+    const sections = ids.flatMap((id) => {
+      const section = activeBoard.sections.find((item) => item.id === id);
+      return section ? [section] : [];
+    });
+    if (sections.length !== activeBoard.sections.length ||
+      sections.every((section, index) => activeBoard.sections[index]?.id === section.id)) return;
+    void Promise.all(sections.map((section, position) =>
+      section.position === position ? Promise.resolve() : updateSection.mutateAsync({
+        id: section.id,
+        data: { version: section.version, position },
+      }),
+    )).then(async () => {
+      await queryClient.invalidateQueries({ queryKey: getListBoardRoomsQueryKey() });
+      feedback.done('Ordem das sessões atualizada');
+    }).catch(async (error) => {
+      await queryClient.invalidateQueries({ queryKey: getListBoardRoomsQueryKey() });
+      feedback.fail(error);
+    });
+  };
+  const moveSection = (index: number, delta: number) => {
     const to = index + delta;
-    const first = activeBoard.sections[index];
-    const second = activeBoard.sections[to];
-    if (!first || !second) return;
-    Promise.all([
-      updateSection.mutateAsync({ id: first.id, data: { version: first.version, position: second.position } }),
-      updateSection.mutateAsync({ id: second.id, data: { version: second.version, position: first.position } }),
-    ]).then(() => feedback.done('Ordem das sessões atualizada')).catch(feedback.fail);
+    if (!orderedSections[index] || !orderedSections[to]) return;
+    const next = [...orderedSections.map((section) => section.id)];
+    [next[index], next[to]] = [next[to]!, next[index]!];
+    sessionOrderRef.current = next;
+    setSessionOrderIds(next);
+    persistSectionOrder(next);
+  };
+  const handleSessionReorder = (ids: string[]) => {
+    sessionOrderRef.current = ids;
+    setSessionOrderIds(ids);
   };
   const moveTaskToSection = (task: Task, section: BoardSection) => updateTask.mutate(
     { id: task.id, data: { version: task.version, boardId: section.boardId, sectionId: section.id } },
@@ -472,16 +547,24 @@ export default function Quadro() {
             <EmptyState title="Este quadro ainda não tem sessões" action={canManageRoom(activeRoom) ? <Button data-testid="button-create-first-session" onClick={() => setEditor({ kind: 'section', boardId: activeBoard.id })}><Plus className="mr-1.5 h-4 w-4" />Nova sessão</Button> : undefined}>Crie a primeira sessão para organizar os próximos passos.</EmptyState>
           ) : (
             <div data-testid="board-session-strip" className="flex w-max min-h-0 min-w-full flex-1 items-stretch gap-3 px-0.5 pb-3 pt-1">
-              {activeBoard.sections.map((section, index) => {
+            <Reorder.Group axis="x" values={orderedSections.map((section) => section.id)} onReorder={handleSessionReorder} role="list" aria-label="Sessões do quadro" className="flex w-max min-h-0 min-w-full flex-1 items-stretch gap-3">
+              {orderedSections.map((section, index) => {
                 const columnTasks = boardTasks.filter((task) => task.sectionId === section.id);
                 return (
-                  <section key={section.id} data-testid={`column-${section.id}`} onDragOver={(event) => { event.preventDefault(); setOver(section.id); }} onDragLeave={() => setOver(null)}
-                    onDrop={() => { const task = boardTasks.find((item) => item.id === dragId); if (task) moveTaskToSection(task, section); setDragId(null); setOver(null); }}
-                      className={cn('flex h-full min-h-0 w-[82vw] max-w-[400px] shrink-0 flex-col rounded-2xl border border-border bg-card/40 p-2.5 transition-colors sm:w-[min(70vw,440px)] xl:w-[clamp(300px,22vw,520px)] 2xl:w-[clamp(340px,19vw,620px)]', over === section.id && 'border-[hsl(var(--amber)/.5)] bg-[hsl(var(--amber)/.04)]')} style={{ borderColor: over === section.id ? undefined : `${section.color}70` }}>
+                  <ReorderableSession key={section.id} id={section.id} reducedMotion={!!prefersReducedMotion} onDragEnd={() => persistSectionOrder(sessionOrderRef.current)}>
+                    {(dragControls) => <section role="group" aria-label={section.name} data-testid={`column-${section.id}`} onDragOver={(event) => { event.preventDefault(); setOver(section.id); }} onDragLeave={() => setOver(null)}
+                      onDrop={() => { const task = boardTasks.find((item) => item.id === dragId); if (task) moveTaskToSection(task, section); setDragId(null); setOver(null); }}
+                      className={cn('flex h-full min-h-0 w-full flex-col rounded-2xl border border-border bg-card/40 p-2.5 transition-colors', over === section.id && 'border-[hsl(var(--amber)/.5)] bg-[hsl(var(--amber)/.04)]')} style={{ borderColor: over === section.id ? undefined : `${section.color}70` }}>
                     <span className="-mx-2.5 -mt-2.5 mb-2.5 h-1.5 shrink-0 rounded-t-2xl" style={{ background: `linear-gradient(90deg, ${section.color}, ${section.color}48)` }} aria-hidden="true" />
                     <header className="mb-2 flex shrink-0 items-center gap-2 px-1.5 pt-1">
                       <span className={cn('h-2 w-2 shrink-0 rounded-full', section.status === 'progress' ? 'bg-amber' : section.status === 'done' ? 'bg-[hsl(150_35%_68%)]' : section.status === 'not_done' ? 'bg-[hsl(var(--ember))]' : 'bg-muted-foreground/55')} />
-                      <h2 className="min-w-0 flex-1 truncate text-xs font-semibold">{section.name}</h2>
+                      <h2 className="min-w-0 flex-1 truncate">
+                        <button type="button" disabled={!canManageRoom(activeRoom)} onClick={() => setEditor({ kind: 'section', boardId: activeBoard.id, section })}
+                          title={canManageRoom(activeRoom) ? 'Clique para editar o nome da sessão' : section.name}
+                          className="max-w-full truncate rounded-md text-left font-display text-base font-semibold tracking-wide text-foreground transition-colors hover:text-amber focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default sm:text-lg">
+                          {section.name}
+                        </button>
+                      </h2>
                       <span className="font-mono text-[11px] text-muted-foreground">{columnTasks.length}</span>
                       <Button
                         size="icon"
@@ -492,8 +575,11 @@ export default function Quadro() {
                         onClick={() => setCreating({ boardId: activeBoard.id, section })}
                       ><Plus className="h-4 w-4" /></Button>
                       {canManageRoom(activeRoom) && <>
+                        <Button type="button" size="icon" variant="ghost" className="h-7 w-7 shrink-0 cursor-grab touch-none active:cursor-grabbing" aria-label={`Segurar para mover a sessão ${section.name}`} title="Segure e arraste para reorganizar" onPointerDown={(event) => { event.stopPropagation(); dragControls.start(event); }}>
+                          <GripVertical className="h-4 w-4" />
+                        </Button>
                         <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={`Mover sessão ${section.name} para cima`} onClick={() => moveSection(index, -1)} disabled={index === 0}><ArrowUp className="h-3.5 w-3.5" /></Button>
-                        <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={`Mover sessão ${section.name} para baixo`} onClick={() => moveSection(index, 1)} disabled={index === activeBoard.sections.length - 1}><ArrowDown className="h-3.5 w-3.5" /></Button>
+                        <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={`Mover sessão ${section.name} para baixo`} onClick={() => moveSection(index, 1)} disabled={index === orderedSections.length - 1}><ArrowDown className="h-3.5 w-3.5" /></Button>
                         <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={`Editar sessão ${section.name}`} onClick={() => setEditor({ kind: 'section', boardId: activeBoard.id, section })}><Pencil className="h-3.5 w-3.5" /></Button>
                       </>}
                     </header>
@@ -524,12 +610,18 @@ export default function Quadro() {
                         </article>
                       ))}
                       {!columnTasks.length && <div className="rounded-xl border border-dashed border-border/80 px-3 py-5 text-center text-[11px] text-muted-foreground">Sem compromissos nesta sessão.</div>}
+                      <button type="button" data-testid={`button-add-task-${section.id}`} onClick={() => setCreating({ boardId: activeBoard.id, section })}
+                        className="group/add flex w-full shrink-0 items-center gap-3 rounded-xl border border-dashed border-[hsl(var(--amber)/.35)] bg-[hsl(var(--amber)/.035)] px-3 py-3 text-left transition duration-200 hover:-translate-y-0.5 hover:border-[hsl(var(--amber)/.7)] hover:bg-[hsl(var(--amber)/.08)] hover:shadow-[0_8px_24px_hsl(24_35%_3%/.16)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber">
+                        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[hsl(var(--amber)/.12)] text-amber transition group-hover/add:bg-[hsl(var(--ember)/.18)] group-hover/add:text-[hsl(var(--ember))]"><Plus className="h-4 w-4" /></span>
+                        <span><span className="block text-sm font-semibold text-foreground/90">Adicionar compromisso</span><span className="mt-0.5 block text-[11px] text-muted-foreground">Criar tarefa em {section.name}</span></span>
+                      </button>
                     </div>
-                    <Button data-testid={`button-add-task-${section.id}`} variant="ghost" size="sm" className="mt-2 w-full shrink-0 justify-start text-muted-foreground" onClick={() => setCreating({ boardId: activeBoard.id, section })}><Plus className="mr-1.5 h-4 w-4" />Adicionar compromisso</Button>
-                  </section>
+                    </section>}
+                  </ReorderableSession>
                 );
               })}
-              {canManageRoom(activeRoom) && activeBoard.sections.length < 10 && <button data-testid="button-add-section" onClick={() => setEditor({ kind: 'section', boardId: activeBoard.id })} className="flex h-full min-h-36 w-[82vw] max-w-[400px] shrink-0 items-center justify-center gap-2 rounded-2xl border border-dashed border-border text-sm text-muted-foreground transition hover:border-[hsl(var(--ember)/.45)] hover:text-foreground sm:w-[min(70vw,440px)] xl:w-[clamp(300px,22vw,520px)] 2xl:w-[clamp(340px,19vw,620px)]"><Plus className="h-4 w-4" />Nova sessão</button>}
+            </Reorder.Group>
+            {canManageRoom(activeRoom) && activeBoard.sections.length < 10 && <button data-testid="button-add-section" onClick={() => setEditor({ kind: 'section', boardId: activeBoard.id })} className="flex h-full min-h-36 w-[82vw] max-w-[400px] shrink-0 items-center justify-center gap-2 rounded-2xl border border-dashed border-border text-sm text-muted-foreground transition hover:border-[hsl(var(--ember)/.45)] hover:text-foreground sm:w-[min(70vw,440px)] xl:w-[clamp(300px,22vw,520px)] 2xl:w-[clamp(340px,19vw,620px)]"><Plus className="h-4 w-4" />Nova sessão</button>}
             </div>
           )}
           </div>

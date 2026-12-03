@@ -3,9 +3,11 @@ import {
   useAddBoardMember, useAddRoomMember, useCreateBoardLabel, useDeleteBoardLabel,
   useRemoveBoardMember, useRemoveRoomMember, useListBoardLabels, useListBoardMembers,
   useListRoomMembers, useRevokeBoardInvitation, useUpdateBoardLabel,
+  useUpdateBoardMemberNickname, useUpdateRoomMemberNickname,
   useCreateBoardAccessCode, useCreateRoomAccessCode, useListInvitationCodes, useRevokeInvitationCode,
+  type BoardMember,
 } from "@workspace/api-client-react";
-import { Copy, Plus, Tag, Trash2, Users } from "lucide-react";
+import { Check, Copy, Plus, Tag, Trash2, Users } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,6 +24,32 @@ const LABEL_COLORS = [
 ] as const;
 
 type Resource = { kind: "room" | "board"; id: string; name: string };
+
+function MemberNicknameEditor({ member, canEdit, disabled, onSave }: {
+  member: BoardMember;
+  canEdit: boolean;
+  disabled: boolean;
+  onSave: (nickname: string) => void;
+}) {
+  const [nickname, setNickname] = useState(member.nickname ?? "");
+  useEffect(() => setNickname(member.nickname ?? ""), [member.nickname]);
+  const changed = nickname.trim() !== (member.nickname ?? "");
+  return (
+    <div className="min-w-0 flex-1">
+      <p className="truncate text-sm font-medium">{member.name}{member.isOwner ? " · responsável" : ""}</p>
+      {canEdit ? (
+        <form className="mt-1.5 flex max-w-sm gap-2" onSubmit={(event) => { event.preventDefault(); onSave(nickname.trim()); }}>
+          <Input maxLength={40} value={nickname} onChange={(event) => setNickname(event.target.value)} placeholder="Apelido no cartão" aria-label={`Apelido de ${member.name}`} className="h-8 text-xs" />
+          <Button type="submit" size="icon" variant="outline" className="h-8 w-8 shrink-0" aria-label={`Salvar apelido de ${member.name}`} disabled={disabled || !changed}>
+            <Check className="h-3.5 w-3.5" />
+          </Button>
+        </form>
+      ) : (
+        <p className="text-xs text-muted-foreground">{member.nickname ? `Cartões: ${member.nickname}` : "Sem apelido personalizado"}</p>
+      )}
+    </div>
+  );
+}
 
 export function BoardCollaborationDialog({ resource, open, onOpenChange }: {
   resource: Resource | null;
@@ -47,6 +75,8 @@ export function BoardCollaborationDialog({ resource, open, onOpenChange }: {
   const addBoardMember = useAddBoardMember();
   const removeRoomMember = useRemoveRoomMember();
   const removeBoardMember = useRemoveBoardMember();
+  const updateRoomNickname = useUpdateRoomMemberNickname();
+  const updateBoardNickname = useUpdateBoardMemberNickname();
   const revokeInvite = useRevokeBoardInvitation();
   const createRoomCode = useCreateRoomAccessCode();
   const createBoardCode = useCreateBoardAccessCode();
@@ -57,6 +87,7 @@ export function BoardCollaborationDialog({ resource, open, onOpenChange }: {
   const deleteLabel = useDeleteBoardLabel();
   const labels = labelsQuery.data ?? [];
   const busy = addRoomMember.isPending || addBoardMember.isPending || removeRoomMember.isPending ||
+    updateRoomNickname.isPending || updateBoardNickname.isPending ||
     removeBoardMember.isPending || revokeInvite.isPending || createRoomCode.isPending || createBoardCode.isPending ||
     revokeCode.isPending || createLabel.isPending || updateLabel.isPending || deleteLabel.isPending;
   const resourceCodes = (accessCodesQuery.data?.codes ?? []).filter((code) =>
@@ -101,6 +132,13 @@ export function BoardCollaborationDialog({ resource, open, onOpenChange }: {
     void run(() => resource.kind === "room"
       ? removeRoomMember.mutateAsync({ id: resource.id, userId })
       : removeBoardMember.mutateAsync({ id: resource.id, userId }), "Acesso removido.");
+  };
+
+  const saveNickname = (userId: string, nickname: string) => {
+    if (!resource) return;
+    void run(() => resource.kind === "room"
+      ? updateRoomNickname.mutateAsync({ id: resource.id, userId, data: { nickname } })
+      : updateBoardNickname.mutateAsync({ id: resource.id, userId, data: { nickname } }), "Apelido atualizado nos cartões.");
   };
 
   const createAccessCode = async () => {
@@ -219,14 +257,13 @@ export function BoardCollaborationDialog({ resource, open, onOpenChange }: {
                     const inherited = resource?.kind === "board" && member.source === "room";
                     return (
                       <li key={`${member.source}:${member.userId}`} className="flex items-center justify-between gap-3 px-3 py-2.5">
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-medium">{member.name}{member.isOwner ? " · responsável" : ""}</p>
-                          <p className="text-xs text-muted-foreground">
-                            {inherited ? "Acesso herdado da sala" : "Acesso direto"}
-                            {member.memberType === "guest" ? " · convidado" : ""}
+                        <div className="min-w-0 flex-1">
+                          <MemberNicknameEditor member={member} canEdit={membership.canManageMembers} disabled={busy} onSave={(nickname) => saveNickname(member.userId, nickname)} />
+                          <p className="mt-1 text-[11px] text-muted-foreground">
+                            {inherited ? "Acesso herdado da sala" : "Acesso direto"} · {member.memberType === "guest" ? "convidado" : "membro"}
                           </p>
                         </div>
-                      {membership.canManageMembers && !member.isOwner && !inherited && (
+                        {membership.canManageMembers && !member.isOwner && !inherited && (
                           <Button type="button" size="icon" variant="ghost" aria-label={`Remover ${member.name}`} disabled={busy} onClick={() => removeMember(member.userId)}><Trash2 className="h-4 w-4" /></Button>
                         )}
                       </li>

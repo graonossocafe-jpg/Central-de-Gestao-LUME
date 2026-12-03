@@ -950,6 +950,8 @@ export const RevokeWorkspaceAdminResponse = zod.void()
 
 export const getDashboardResponsePrioritiesItemDueTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const getDashboardResponsePrioritiesItemPlannedTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const getDashboardResponsePrioritiesItemAssigneesItemNicknameMax = 40;
+
 export const getDashboardResponsePrioritiesItemLabelsItemColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
 
 
@@ -986,7 +988,8 @@ export const GetDashboardResponse = zod.object({
   "assigneeIds": zod.array(zod.string()),
   "assignees": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "nickname": zod.string().max(getDashboardResponsePrioritiesItemAssigneesItemNicknameMax).nullable()
 })),
   "labels": zod.array(zod.object({
   "id": zod.string(),
@@ -1182,6 +1185,8 @@ export const GetParticipantParams = zod.object({
 
 export const getParticipantResponseTasksItemDueTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const getParticipantResponseTasksItemPlannedTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const getParticipantResponseTasksItemAssigneesItemNicknameMax = 40;
+
 export const getParticipantResponseTasksItemLabelsItemColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
 
 
@@ -1247,7 +1252,8 @@ export const GetParticipantResponse = zod.object({
   "assigneeIds": zod.array(zod.string()),
   "assignees": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "nickname": zod.string().max(getParticipantResponseTasksItemAssigneesItemNicknameMax).nullable()
 })),
   "labels": zod.array(zod.object({
   "id": zod.string(),
@@ -1402,6 +1408,8 @@ export const ListTasksQueryParams = zod.object({
 
 export const listTasksResponseDueTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const listTasksResponsePlannedTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const listTasksResponseAssigneesItemNicknameMax = 40;
+
 export const listTasksResponseLabelsItemColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
 
 
@@ -1424,7 +1432,8 @@ export const ListTasksResponseItem = zod.object({
   "assigneeIds": zod.array(zod.string()),
   "assignees": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "nickname": zod.string().max(listTasksResponseAssigneesItemNicknameMax).nullable()
 })),
   "labels": zod.array(zod.object({
   "id": zod.string(),
@@ -1480,6 +1489,8 @@ export const CreateTaskBody = zod.object({
 
 export const createTaskResponseDueTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const createTaskResponsePlannedTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const createTaskResponseAssigneesItemNicknameMax = 40;
+
 export const createTaskResponseLabelsItemColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
 
 
@@ -1502,7 +1513,8 @@ export const CreateTaskResponse = zod.object({
   "assigneeIds": zod.array(zod.string()),
   "assignees": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "nickname": zod.string().max(createTaskResponseAssigneesItemNicknameMax).nullable()
 })),
   "labels": zod.array(zod.object({
   "id": zod.string(),
@@ -1879,6 +1891,12 @@ export const ListRoomMembersParams = zod.object({
   "id": zod.coerce.string()
 })
 
+export const listRoomMembersResponseMembersItemNicknameMax = 40;
+
+export const listRoomMembersResponseAvailableMembersItemNicknameMax = 40;
+
+
+
 export const ListRoomMembersResponse = zod.object({
   "resourceId": zod.string(),
   "canManage": zod.boolean(),
@@ -1887,6 +1905,7 @@ export const ListRoomMembersResponse = zod.object({
   "members": zod.array(zod.object({
   "userId": zod.string(),
   "name": zod.string(),
+  "nickname": zod.string().max(listRoomMembersResponseMembersItemNicknameMax).nullable(),
   "source": zod.enum(['room', 'board']),
   "memberType": zod.enum(['member', 'guest']),
   "isOwner": zod.boolean(),
@@ -1901,7 +1920,8 @@ export const ListRoomMembersResponse = zod.object({
 })),
   "availableMembers": zod.array(zod.object({
   "userId": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "nickname": zod.string().max(listRoomMembersResponseAvailableMembersItemNicknameMax).nullable()
 }))
 })
 
@@ -1917,6 +1937,12 @@ export const AddRoomMemberBody = zod.object({
   "userId": zod.string().min(1)
 })
 
+export const addRoomMemberResponseMembersItemNicknameMax = 40;
+
+export const addRoomMemberResponseAvailableMembersItemNicknameMax = 40;
+
+
+
 export const AddRoomMemberResponse = zod.object({
   "resourceId": zod.string(),
   "canManage": zod.boolean(),
@@ -1925,6 +1951,7 @@ export const AddRoomMemberResponse = zod.object({
   "members": zod.array(zod.object({
   "userId": zod.string(),
   "name": zod.string(),
+  "nickname": zod.string().max(addRoomMemberResponseMembersItemNicknameMax).nullable(),
   "source": zod.enum(['room', 'board']),
   "memberType": zod.enum(['member', 'guest']),
   "isOwner": zod.boolean(),
@@ -1939,7 +1966,56 @@ export const AddRoomMemberResponse = zod.object({
 })),
   "availableMembers": zod.array(zod.object({
   "userId": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "nickname": zod.string().max(addRoomMemberResponseAvailableMembersItemNicknameMax).nullable()
+}))
+})
+
+
+export const UpdateRoomMemberNicknameParams = zod.object({
+  "id": zod.coerce.string(),
+  "userId": zod.coerce.string()
+})
+
+export const updateRoomMemberNicknameBodyNicknameMax = 40;
+
+
+
+export const UpdateRoomMemberNicknameBody = zod.object({
+  "nickname": zod.string().max(updateRoomMemberNicknameBodyNicknameMax)
+})
+
+export const updateRoomMemberNicknameResponseMembersItemNicknameMax = 40;
+
+export const updateRoomMemberNicknameResponseAvailableMembersItemNicknameMax = 40;
+
+
+
+export const UpdateRoomMemberNicknameResponse = zod.object({
+  "resourceId": zod.string(),
+  "canManage": zod.boolean(),
+  "canManageMembers": zod.boolean(),
+  "canCreateInviteCodes": zod.boolean(),
+  "members": zod.array(zod.object({
+  "userId": zod.string(),
+  "name": zod.string(),
+  "nickname": zod.string().max(updateRoomMemberNicknameResponseMembersItemNicknameMax).nullable(),
+  "source": zod.enum(['room', 'board']),
+  "memberType": zod.enum(['member', 'guest']),
+  "isOwner": zod.boolean(),
+  "addedAt": zod.coerce.date()
+})),
+  "invitations": zod.array(zod.object({
+  "id": zod.string(),
+  "email": zod.email(),
+  "status": zod.enum(['pending', 'accepted', 'expired', 'revoked']),
+  "expiresAt": zod.coerce.date(),
+  "createdAt": zod.coerce.date()
+})),
+  "availableMembers": zod.array(zod.object({
+  "userId": zod.string(),
+  "name": zod.string(),
+  "nickname": zod.string().max(updateRoomMemberNicknameResponseAvailableMembersItemNicknameMax).nullable()
 }))
 })
 
@@ -1956,6 +2032,12 @@ export const ListBoardMembersParams = zod.object({
   "id": zod.coerce.string()
 })
 
+export const listBoardMembersResponseMembersItemNicknameMax = 40;
+
+export const listBoardMembersResponseAvailableMembersItemNicknameMax = 40;
+
+
+
 export const ListBoardMembersResponse = zod.object({
   "resourceId": zod.string(),
   "canManage": zod.boolean(),
@@ -1964,6 +2046,7 @@ export const ListBoardMembersResponse = zod.object({
   "members": zod.array(zod.object({
   "userId": zod.string(),
   "name": zod.string(),
+  "nickname": zod.string().max(listBoardMembersResponseMembersItemNicknameMax).nullable(),
   "source": zod.enum(['room', 'board']),
   "memberType": zod.enum(['member', 'guest']),
   "isOwner": zod.boolean(),
@@ -1978,7 +2061,8 @@ export const ListBoardMembersResponse = zod.object({
 })),
   "availableMembers": zod.array(zod.object({
   "userId": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "nickname": zod.string().max(listBoardMembersResponseAvailableMembersItemNicknameMax).nullable()
 }))
 })
 
@@ -1994,6 +2078,12 @@ export const AddBoardMemberBody = zod.object({
   "userId": zod.string().min(1)
 })
 
+export const addBoardMemberResponseMembersItemNicknameMax = 40;
+
+export const addBoardMemberResponseAvailableMembersItemNicknameMax = 40;
+
+
+
 export const AddBoardMemberResponse = zod.object({
   "resourceId": zod.string(),
   "canManage": zod.boolean(),
@@ -2002,6 +2092,7 @@ export const AddBoardMemberResponse = zod.object({
   "members": zod.array(zod.object({
   "userId": zod.string(),
   "name": zod.string(),
+  "nickname": zod.string().max(addBoardMemberResponseMembersItemNicknameMax).nullable(),
   "source": zod.enum(['room', 'board']),
   "memberType": zod.enum(['member', 'guest']),
   "isOwner": zod.boolean(),
@@ -2016,7 +2107,56 @@ export const AddBoardMemberResponse = zod.object({
 })),
   "availableMembers": zod.array(zod.object({
   "userId": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "nickname": zod.string().max(addBoardMemberResponseAvailableMembersItemNicknameMax).nullable()
+}))
+})
+
+
+export const UpdateBoardMemberNicknameParams = zod.object({
+  "id": zod.coerce.string(),
+  "userId": zod.coerce.string()
+})
+
+export const updateBoardMemberNicknameBodyNicknameMax = 40;
+
+
+
+export const UpdateBoardMemberNicknameBody = zod.object({
+  "nickname": zod.string().max(updateBoardMemberNicknameBodyNicknameMax)
+})
+
+export const updateBoardMemberNicknameResponseMembersItemNicknameMax = 40;
+
+export const updateBoardMemberNicknameResponseAvailableMembersItemNicknameMax = 40;
+
+
+
+export const UpdateBoardMemberNicknameResponse = zod.object({
+  "resourceId": zod.string(),
+  "canManage": zod.boolean(),
+  "canManageMembers": zod.boolean(),
+  "canCreateInviteCodes": zod.boolean(),
+  "members": zod.array(zod.object({
+  "userId": zod.string(),
+  "name": zod.string(),
+  "nickname": zod.string().max(updateBoardMemberNicknameResponseMembersItemNicknameMax).nullable(),
+  "source": zod.enum(['room', 'board']),
+  "memberType": zod.enum(['member', 'guest']),
+  "isOwner": zod.boolean(),
+  "addedAt": zod.coerce.date()
+})),
+  "invitations": zod.array(zod.object({
+  "id": zod.string(),
+  "email": zod.email(),
+  "status": zod.enum(['pending', 'accepted', 'expired', 'revoked']),
+  "expiresAt": zod.coerce.date(),
+  "createdAt": zod.coerce.date()
+})),
+  "availableMembers": zod.array(zod.object({
+  "userId": zod.string(),
+  "name": zod.string(),
+  "nickname": zod.string().max(updateBoardMemberNicknameResponseAvailableMembersItemNicknameMax).nullable()
 }))
 })
 
@@ -2289,6 +2429,8 @@ export const UpdateTaskBody = zod.object({
 
 export const updateTaskResponseDueTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const updateTaskResponsePlannedTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const updateTaskResponseAssigneesItemNicknameMax = 40;
+
 export const updateTaskResponseLabelsItemColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
 
 
@@ -2311,7 +2453,8 @@ export const UpdateTaskResponse = zod.object({
   "assigneeIds": zod.array(zod.string()),
   "assignees": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "nickname": zod.string().max(updateTaskResponseAssigneesItemNicknameMax).nullable()
 })),
   "labels": zod.array(zod.object({
   "id": zod.string(),

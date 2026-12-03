@@ -9,4 +9,9 @@
 export interface BoardMemberCandidate {
   userId: string;
   name: string;
+  /**
+     * @maxLength 40
+     * @nullable
+     */
+  nickname: string | null;
 }

@@ -200,7 +200,7 @@ router.patch("/tasks/:id", async (req, res) => {
       assigneeIds: assignmentRows.map((item) => item.userId),
       assignees: assignmentRows.flatMap((item) => {
         const user = assignedUsers.find((candidate) => candidate.id === item.userId);
-        return user ? [{ id: user.id, name: user.name }] : [];
+        return user ? [{ id: user.id, name: user.name, nickname: user.nickname?.trim() || null }] : [];
       }),
       labels: labelRows,
       createdAt: row.createdAt.toISOString(),

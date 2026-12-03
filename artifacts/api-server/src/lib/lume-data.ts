@@ -129,7 +129,7 @@ export async function listTasksFor(c: Context) {
       assigneeIds: taskAssignees.map((row) => row.userId),
       assignees: taskAssignees.flatMap((row) => {
         const user = assignedUsers.find((candidate) => candidate.id === row.userId);
-        return user ? [{ id: user.id, name: user.name }] : [];
+        return user ? [{ id: user.id, name: user.name, nickname: user.nickname?.trim() || null }] : [];
       }),
       labels: labeled.filter((label) => label.taskId === t.id).map(({ id, name, color }) => ({ id, name, color })),
       createdAt: t.createdAt.toISOString(),

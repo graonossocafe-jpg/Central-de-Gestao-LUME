@@ -478,6 +478,11 @@ test("board API preserves task placement and enforces room, board, and section c
     color: "#5D72E8",
   }), 200, "customize session color");
   assert.equal(recoloredSection.color, "#5D72E8");
+  const repositionedSection = expectStatus(await api(`/lume/board-sections/${customSection.id}`, "PATCH", {
+    version: recoloredSection.version,
+    position: 0,
+  }), 200, "save session order");
+  assert.equal(repositionedSection.position, 0, "session positions can be persisted by the existing versioned update route");
   const customTask = expectStatus(await api("/lume/tasks", "POST", {
     title: "Custom section task",
     boardId: board.id,
@@ -542,6 +547,8 @@ test("board labels and task delegation stay within the authorized board", async 
     });
     const members = expectStatus(await api(`/lume/boards/${board.id}/members`), 200, "list board members");
     assert.ok(members.members.some((member: any) => member.userId === userId && member.source === "board"));
+    const nicknamed = expectStatus(await api(`/lume/boards/${board.id}/members/${userId}`, "PATCH", { nickname: "  Vitorzinho  " }), 200, "save member nickname");
+    assert.equal(nicknamed.members.find((member: any) => member.userId === userId)?.nickname, "Vitorzinho");
 
     const task = expectStatus(await api("/lume/tasks", "POST", {
       title: "Delegated task",
@@ -555,6 +562,7 @@ test("board labels and task delegation stay within the authorized board", async 
     }), 201, "create task with responsible person and label");
     assert.deepEqual(task.assigneeIds, [userId]);
     assert.equal(task.assignees[0].name, "Colaboradora");
+    assert.equal(task.assignees[0].nickname, "Vitorzinho");
     assert.deepEqual(task.labels.map((item: any) => item.id), [label.id]);
     assert.equal(task.customFieldValues[customFieldId], "REF-101");
     const customFieldUpdated = expectStatus(await api(`/lume/tasks/${task.id}`, "PATCH", {

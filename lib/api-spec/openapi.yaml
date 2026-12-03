@@ -706,6 +706,22 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/BoardMembers" }
   /lume/board-rooms/{id}/members/{userId}:
+    patch:
+      operationId: updateRoomMemberNickname
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - { $ref: "#/components/parameters/UserId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BoardMemberNicknameUpdate" }
+      responses:
+        "200":
+          description: Apelido atualizado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BoardMembers" }
     delete:
       operationId: removeRoomMember
       parameters:
@@ -740,6 +756,22 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/BoardMembers" }
   /lume/boards/{id}/members/{userId}:
+    patch:
+      operationId: updateBoardMemberNickname
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - { $ref: "#/components/parameters/UserId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BoardMemberNicknameUpdate" }
+      responses:
+        "200":
+          description: Apelido atualizado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BoardMembers" }
     delete:
       operationId: removeBoardMember
       parameters:
@@ -1896,10 +1928,11 @@ components:
         userId: { type: string, minLength: 1 }
     BoardMember:
       type: object
-      required: [userId, name, source, memberType, isOwner, addedAt]
+      required: [userId, name, nickname, source, memberType, isOwner, addedAt]
       properties:
         userId: { type: string }
         name: { type: string }
+        nickname: { type: [string, "null"], maxLength: 40 }
         source: { type: string, enum: [room, board] }
         memberType: { type: string, enum: [member, guest] }
         isOwner: { type: boolean }
@@ -1937,10 +1970,16 @@ components:
           items: { $ref: "#/components/schemas/BoardMemberCandidate" }
     BoardMemberCandidate:
       type: object
-      required: [userId, name]
+      required: [userId, name, nickname]
       properties:
         userId: { type: string }
         name: { type: string }
+        nickname: { type: [string, "null"], maxLength: 40 }
+    BoardMemberNicknameUpdate:
+      type: object
+      required: [nickname]
+      properties:
+        nickname: { type: string, maxLength: 40 }
     BoardInvitationAcceptance:
       type: object
       required: [accepted, resourceName]
@@ -1949,10 +1988,11 @@ components:
         resourceName: { type: string }
     TaskAssignee:
       type: object
-      required: [id, name]
+      required: [id, name, nickname]
       properties:
         id: { type: string }
         name: { type: string }
+        nickname: { type: [string, "null"], maxLength: 40 }
     BoardLabel:
       type: object
       required: [id, boardId, name, color, version, createdAt]

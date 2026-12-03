@@ -895,6 +895,11 @@ export interface TaskCustomFieldValues {[key: string]: string | number | boolean
 export interface TaskAssignee {
   id: string;
   name: string;
+  /**
+     * @maxLength 40
+     * @nullable
+     */
+  nickname: string | null;
 }
 
 export interface TaskLabel {
@@ -1474,6 +1479,11 @@ export const BoardMemberMemberType = {
 export interface BoardMember {
   userId: string;
   name: string;
+  /**
+     * @maxLength 40
+     * @nullable
+     */
+  nickname: string | null;
   source: BoardMemberSource;
   memberType: BoardMemberMemberType;
   isOwner: boolean;
@@ -1506,6 +1516,11 @@ export interface BoardInvitation {
 export interface BoardMemberCandidate {
   userId: string;
   name: string;
+  /**
+     * @maxLength 40
+     * @nullable
+     */
+  nickname: string | null;
 }
 
 export interface BoardMembers {
@@ -1516,6 +1531,11 @@ export interface BoardMembers {
   members: BoardMember[];
   invitations: BoardInvitation[];
   availableMembers: BoardMemberCandidate[];
+}
+
+export interface BoardMemberNicknameUpdate {
+  /** @maxLength 40 */
+  nickname: string;
 }
 
 export interface BoardInvitationAcceptance {
