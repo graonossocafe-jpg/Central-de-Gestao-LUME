@@ -577,6 +577,68 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Task" }
+  /lume/inbox:
+    get:
+      operationId: listInboxItems
+      responses:
+        "200":
+          description: Cartões privados da conta autenticada
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/InboxItem" }
+    post:
+      operationId: createInboxItem
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InboxItemInput" }
+      responses:
+        "201":
+          description: Cartão privado criado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InboxItem" }
+  /lume/inbox/{id}:
+    patch:
+      operationId: updateInboxItem
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InboxItemUpdate" }
+      responses:
+        "200":
+          description: Cartão privado atualizado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InboxItem" }
+    delete:
+      operationId: deleteInboxItem
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "204": { description: Cartão removido da caixa de entrada }
+  /lume/inbox/{id}/move:
+    post:
+      operationId: moveInboxItemToBoard
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InboxItemMoveInput" }
+      responses:
+        "201":
+          description: Cartão convertido em tarefa compartilhada no quadro escolhido
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Task" }
   /lume/board-rooms:
     get:
       operationId: listBoardRooms
@@ -1706,6 +1768,32 @@ components:
           uniqueItems: true
           items: { type: string }
         archived: { type: boolean }
+    InboxItem:
+      type: object
+      required: [id, title, version, createdAt]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        version: { type: integer }
+        createdAt: { type: string }
+    InboxItemInput:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 250 }
+    InboxItemUpdate:
+      type: object
+      required: [version]
+      properties:
+        version: { type: integer }
+        title: { type: string, minLength: 1, maxLength: 250 }
+    InboxItemMoveInput:
+      type: object
+      required: [version, boardId, sectionId]
+      properties:
+        version: { type: integer }
+        boardId: { type: string }
+        sectionId: { type: string }
     Task:
       type: object
       required: [id, boardId, sectionId, title, description, participantId, participantName, status, priority, dueDate, dueTime, plannedDate, plannedTime, customFieldValues, assignee, assigneeIds, assignees, labels, area, visibility, origin, version, createdAt]

@@ -201,6 +201,7 @@ function Pages({ base }: { base: '/demo' | '/app' }) {
       <Route path={base} component={Dashboard} />
       <Route path={`${base}/iluminados`} component={Participants} />
       <Route path={`${base}/iluminados/:id`} component={ParticipantDetail} />
+      {base === '/app' && <Route path="/app/caixa-de-entrada"><Redirect to="/app/quadro" replace /></Route>}
       <Route path={`${base}/quadro`} component={Quadro} />
       {base === '/app' && <Route path="/app/convite" component={RedeemInvitation} />}
       {base === '/app' && <Route path="/app/cadastros-boas-vindas" component={BoasVindasAdmin} />}

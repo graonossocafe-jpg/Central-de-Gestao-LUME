@@ -58,6 +58,10 @@ import type {
   GoogleCalendarStatus,
   GoogleCalendarSyncResult,
   HealthStatus,
+  InboxItem,
+  InboxItemInput,
+  InboxItemMoveInput,
+  InboxItemUpdate,
   InvitationCodePrepare,
   InvitationCodeRedemption,
   InvitationCodes,
@@ -3966,6 +3970,417 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getCreateTaskMutationOptions(options), queryClient);
+    }
+
+export const getListInboxItemsUrl = () => {
+
+
+
+
+  return `/api/lume/inbox`
+}
+
+export const listInboxItems = async ( options?: Parameters<typeof customFetch>[1]): Promise<InboxItem[]> => {
+
+  return customFetch<InboxItem[]>(getListInboxItemsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListInboxItemsQueryKey = () => {
+    return [
+    `/api/lume/inbox`
+    ] as const;
+    }
+
+
+export const getListInboxItemsQueryOptions = <TData = Awaited<ReturnType<typeof listInboxItems>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listInboxItems>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListInboxItemsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listInboxItems>>> = ({ signal }) => listInboxItems({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listInboxItems>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListInboxItemsQueryResult = NonNullable<Awaited<ReturnType<typeof listInboxItems>>>
+export type ListInboxItemsQueryError = ErrorType<unknown>
+
+
+export function useListInboxItems<TData = Awaited<ReturnType<typeof listInboxItems>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listInboxItems>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listInboxItems>>,
+          TError,
+          Awaited<ReturnType<typeof listInboxItems>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListInboxItems<TData = Awaited<ReturnType<typeof listInboxItems>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listInboxItems>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listInboxItems>>,
+          TError,
+          Awaited<ReturnType<typeof listInboxItems>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListInboxItems<TData = Awaited<ReturnType<typeof listInboxItems>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listInboxItems>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListInboxItems<TData = Awaited<ReturnType<typeof listInboxItems>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listInboxItems>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListInboxItemsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateInboxItemUrl = () => {
+
+
+
+
+  return `/api/lume/inbox`
+}
+
+export const createInboxItem = async (inboxItemInput: InboxItemInput, options?: Parameters<typeof customFetch>[1]): Promise<InboxItem> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<InboxItem>(getCreateInboxItemUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(inboxItemInput)
+  }
+);}
+
+
+
+
+
+export const getCreateInboxItemMutationKey = () => ['createInboxItem'] as const;
+
+export const getCreateInboxItemMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createInboxItem>>, TError,CreateInboxItemMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createInboxItem>>, TError,CreateInboxItemMutationVariables, TContext> => {
+
+const mutationKey = getCreateInboxItemMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createInboxItem>>, CreateInboxItemMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createInboxItem(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateInboxItemMutationResult = NonNullable<Awaited<ReturnType<typeof createInboxItem>>>
+    export type CreateInboxItemMutationBody = BodyType<InboxItemInput>
+    export type CreateInboxItemMutationError = ErrorType<unknown>
+    export type CreateInboxItemMutationVariables = {data: BodyType<InboxItemInput>}
+
+    export const useCreateInboxItem = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createInboxItem>>, TError,CreateInboxItemMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createInboxItem>>,
+        TError,
+        CreateInboxItemMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateInboxItemMutationOptions(options), queryClient);
+    }
+
+export const getUpdateInboxItemUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/inbox/${id}`
+}
+
+export const updateInboxItem = async (id: string,
+    inboxItemUpdate: InboxItemUpdate, options?: Parameters<typeof customFetch>[1]): Promise<InboxItem> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<InboxItem>(getUpdateInboxItemUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(inboxItemUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdateInboxItemMutationKey = () => ['updateInboxItem'] as const;
+
+export const getUpdateInboxItemMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateInboxItem>>, TError,UpdateInboxItemMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateInboxItem>>, TError,UpdateInboxItemMutationVariables, TContext> => {
+
+const mutationKey = getUpdateInboxItemMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateInboxItem>>, UpdateInboxItemMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateInboxItem(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateInboxItemMutationResult = NonNullable<Awaited<ReturnType<typeof updateInboxItem>>>
+    export type UpdateInboxItemMutationBody = BodyType<InboxItemUpdate>
+    export type UpdateInboxItemMutationError = ErrorType<unknown>
+    export type UpdateInboxItemMutationVariables = {id: string;data: BodyType<InboxItemUpdate>}
+
+    export const useUpdateInboxItem = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateInboxItem>>, TError,UpdateInboxItemMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateInboxItem>>,
+        TError,
+        UpdateInboxItemMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateInboxItemMutationOptions(options), queryClient);
+    }
+
+export const getDeleteInboxItemUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/inbox/${id}`
+}
+
+export const deleteInboxItem = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getDeleteInboxItemUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteInboxItemMutationKey = () => ['deleteInboxItem'] as const;
+
+export const getDeleteInboxItemMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteInboxItem>>, TError,DeleteInboxItemMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteInboxItem>>, TError,DeleteInboxItemMutationVariables, TContext> => {
+
+const mutationKey = getDeleteInboxItemMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteInboxItem>>, DeleteInboxItemMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteInboxItem(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteInboxItemMutationResult = NonNullable<Awaited<ReturnType<typeof deleteInboxItem>>>
+
+    export type DeleteInboxItemMutationError = ErrorType<unknown>
+    export type DeleteInboxItemMutationVariables = {id: string}
+
+    export const useDeleteInboxItem = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteInboxItem>>, TError,DeleteInboxItemMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteInboxItem>>,
+        TError,
+        DeleteInboxItemMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteInboxItemMutationOptions(options), queryClient);
+    }
+
+export const getMoveInboxItemToBoardUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/inbox/${id}/move`
+}
+
+export const moveInboxItemToBoard = async (id: string,
+    inboxItemMoveInput: InboxItemMoveInput, options?: Parameters<typeof customFetch>[1]): Promise<Task> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<Task>(getMoveInboxItemToBoardUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(inboxItemMoveInput)
+  }
+);}
+
+
+
+
+
+export const getMoveInboxItemToBoardMutationKey = () => ['moveInboxItemToBoard'] as const;
+
+export const getMoveInboxItemToBoardMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof moveInboxItemToBoard>>, TError,MoveInboxItemToBoardMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof moveInboxItemToBoard>>, TError,MoveInboxItemToBoardMutationVariables, TContext> => {
+
+const mutationKey = getMoveInboxItemToBoardMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof moveInboxItemToBoard>>, MoveInboxItemToBoardMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  moveInboxItemToBoard(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type MoveInboxItemToBoardMutationResult = NonNullable<Awaited<ReturnType<typeof moveInboxItemToBoard>>>
+    export type MoveInboxItemToBoardMutationBody = BodyType<InboxItemMoveInput>
+    export type MoveInboxItemToBoardMutationError = ErrorType<unknown>
+    export type MoveInboxItemToBoardMutationVariables = {id: string;data: BodyType<InboxItemMoveInput>}
+
+    export const useMoveInboxItemToBoard = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof moveInboxItemToBoard>>, TError,MoveInboxItemToBoardMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof moveInboxItemToBoard>>,
+        TError,
+        MoveInboxItemToBoardMutationVariables,
+        TContext
+      > => {
+      return useMutation(getMoveInboxItemToBoardMutationOptions(options), queryClient);
     }
 
 export const getListBoardRoomsUrl = () => {

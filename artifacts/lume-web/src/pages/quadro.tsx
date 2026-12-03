@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { motion, Reorder, useDragControls, useReducedMotion, type DragControls } from 'framer-motion';
-import { Archive, ArrowDown, ArrowLeft, ArrowUp, CalendarDays, Check, Flame, GripVertical, Loader2, MoreHorizontal, Pencil, Plus, Search, Settings2, Sparkles, Users, X } from 'lucide-react';
+import { Archive, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CalendarDays, Check, Flame, GripVertical, Loader2, MoreHorizontal, Pencil, Plus, Search, Settings2, Sparkles, Tag, Users, X } from 'lucide-react';
 import {
   getListBoardRoomsQueryKey, getListTasksQueryKey, useAcceptBoardInvitation, useCreateBoard, useCreateBoardRoom, useCreateBoardSection, useCreateTask, useListBoardRooms, useListTasks,
   useUpdateBoard, useUpdateBoardRoom, useUpdateBoardSection, useUpdateTask, useGetMe,
@@ -10,12 +10,13 @@ import {
 } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { EmptyState, ErrorState, ListSkeleton, PageHeader, Pill } from '@/components/lume-ui';
 import { TaskDialog } from '@/components/dialogs';
 import { TaskDetailsDialog } from '@/components/task-details-dialog';
+import type { TaskQuickAction } from '@/components/task-details/quick-actions';
 import { BoardCollaborationDialog } from '@/components/board-collaboration-dialog';
 import { useMode, TASK_STATUS, TASK_ORDER, fDate, isOverdue, useMutationFeedback } from '@/lib/lume';
 import { cn } from '@/lib/utils';
@@ -417,22 +418,59 @@ function StructureDialog({ editor, rooms, canCreateTeamRoom, onClose }: { editor
   );
 }
 
-function SectionTaskMenu({ task, sections, onArchive, onMove }: {
+function TaskCardEditMenu({ task, sections, onArchive, onMove, onOpen }: {
   task: Task;
   sections: BoardSection[];
   onArchive: () => void;
   onMove: (task: Task, section: BoardSection) => void;
+  onOpen: (task: Task, action?: TaskQuickAction | 'checklist' | null) => void;
 }) {
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild><button data-testid={`button-task-menu-${task.id}`} className="rounded-md p-1 text-muted-foreground hover:bg-secondary hover:text-foreground" aria-label={`Ações para ${task.title}`}><MoreHorizontal className="h-4 w-4" /></button></DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-52">
-        <DropdownMenuLabel className="eyebrow">Mover para sessão</DropdownMenuLabel>
-        {sections.filter((section) => section.id !== task.sectionId).map((section) => (
-          <DropdownMenuItem key={section.id} onClick={() => onMove(task, section)}>{section.name}</DropdownMenuItem>
-        ))}
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          data-testid={`button-edit-menu-task-${task.id}`}
+          className="task-card-edit-trigger grid h-7 w-7 shrink-0 place-items-center rounded-md text-muted-foreground transition hover:bg-secondary hover:text-amber"
+          aria-label={`Editar cartão: ${task.title}`}
+          title="Editar cartão"
+        ><Pencil className="h-3.5 w-3.5" /></button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-56">
+        <DropdownMenuLabel className="eyebrow">Editar cartão</DropdownMenuLabel>
+        <DropdownMenuItem data-testid={`menu-open-task-${task.id}`} onSelect={() => onOpen(task)}>
+          <ArrowRight className="mr-2 h-3.5 w-3.5" />Abrir cartão
+        </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={onArchive}><Archive className="mr-2 h-3.5 w-3.5" />Arquivar</DropdownMenuItem>
+        <DropdownMenuItem data-testid={`menu-edit-labels-${task.id}`} onSelect={() => onOpen(task, 'labels')}>
+          <Tag className="mr-2 h-3.5 w-3.5" />Editar etiquetas
+        </DropdownMenuItem>
+        <DropdownMenuItem data-testid={`menu-edit-members-${task.id}`} onSelect={() => onOpen(task, 'members')}>
+          <Users className="mr-2 h-3.5 w-3.5" />Alterar membros
+        </DropdownMenuItem>
+        <DropdownMenuItem data-testid={`menu-edit-dates-${task.id}`} onSelect={() => onOpen(task, 'dates')}>
+          <CalendarDays className="mr-2 h-3.5 w-3.5" />Editar datas
+        </DropdownMenuItem>
+        <DropdownMenuItem data-testid={`menu-add-checklist-${task.id}`} onSelect={() => onOpen(task, 'checklist')}>
+          <Check className="mr-2 h-3.5 w-3.5" />Criar checklist
+        </DropdownMenuItem>
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger data-testid={`menu-move-task-${task.id}`}>
+            <ArrowRight className="mr-2 h-3.5 w-3.5" />Mover
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent className="w-52">
+            <DropdownMenuLabel className="eyebrow">Mover para sessão</DropdownMenuLabel>
+            {sections.filter((section) => section.id !== task.sectionId).length === 0
+              ? <DropdownMenuItem disabled>Não há outra sessão</DropdownMenuItem>
+              : sections.filter((section) => section.id !== task.sectionId).map((section) => (
+                <DropdownMenuItem key={section.id} data-testid={`menu-move-task-to-${section.id}-${task.id}`} onSelect={() => onMove(task, section)}>{section.name}</DropdownMenuItem>
+              ))}
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem data-testid={`menu-archive-task-${task.id}`} onSelect={onArchive}>
+          <Archive className="mr-2 h-3.5 w-3.5" />Arquivar
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -454,6 +492,7 @@ export default function Quadro() {
   const [active, setActive] = useState<{ roomId: string; boardId: string } | null>(null);
   const [editor, setEditor] = useState<StructureEditor>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
+  const [detailQuickAction, setDetailQuickAction] = useState<TaskQuickAction | 'checklist' | null>(null);
   const dragEndedAt = useRef(0);
   const boardCanvasRef = useRef<HTMLDivElement>(null);
   const boardPan = useRef<{ pointerId: number; startX: number; startScrollLeft: number } | null>(null);
@@ -464,6 +503,20 @@ export default function Quadro() {
   const [collaborating, setCollaborating] = useState<{ kind: 'room' | 'board'; id: string; name: string } | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
+  useEffect(() => {
+    const handleInboxDragTarget = (event: Event) => {
+      const detail = (event as CustomEvent<{ itemId: string; sectionId: string | null }>).detail;
+      setDragId(`inbox:${detail.itemId}`);
+      setOver(detail.sectionId);
+    };
+    const clearInboxDrag = () => { setDragId(null); setOver(null); };
+    window.addEventListener('lume:inbox-drag-target', handleInboxDragTarget);
+    window.addEventListener('lume:inbox-drag-end', clearInboxDrag);
+    return () => {
+      window.removeEventListener('lume:inbox-drag-target', handleInboxDragTarget);
+      window.removeEventListener('lume:inbox-drag-end', clearInboxDrag);
+    };
+  }, []);
   const [sessionOrderIds, setSessionOrderIds] = useState<string[]>([]);
   const sessionOrderRef = useRef<string[]>([]);
   const sessionDragEndedAtRef = useRef(0);
@@ -490,6 +543,10 @@ export default function Quadro() {
   const boardTasks = activeBoard ? tasks.filter((task) => task.boardId === activeBoard.id && (!roomSearch || `${task.title} ${task.description} ${task.participantName ?? ''}`.toLocaleLowerCase('pt-BR').includes(roomSearch))) : [];
   const detailTask = tasks.find((task) => task.id === detailId) ?? null;
   const { archive } = useTaskActions();
+  const openTaskDetails = (task: Task, action: TaskQuickAction | 'checklist' | null = null) => {
+    setDetailQuickAction(action);
+    setDetailId(task.id);
+  };
   const canCreateTeamRoom = isManager;
   useEffect(() => {
     const invitationId = new URLSearchParams(window.location.search).get('convite');
@@ -509,6 +566,15 @@ export default function Quadro() {
       onError: feedback.fail,
     });
   }, [acceptInvitation, feedback, queryClient]);
+  useEffect(() => {
+    const openPicker = () => {
+      setActive(null);
+      setQuickAddSectionId(null);
+      setSearch('');
+    };
+    window.addEventListener('lume:open-board-picker', openPicker);
+    return () => window.removeEventListener('lume:open-board-picker', openPicker);
+  }, []);
   useEffect(() => {
     if (!activeBoard) return;
     boardPan.current = null;
@@ -623,8 +689,8 @@ export default function Quadro() {
 
   return (
     <div className={fullScreenBoardOpen
-      ? 'flex h-full min-h-0 flex-col px-4 pt-4 pb-[calc(4.25rem+env(safe-area-inset-bottom))] md:px-6 md:pb-0 md:pt-5'
-      : 'min-h-full px-4 py-5 md:px-8 md:py-8'}>
+      ? 'flex h-full min-h-0 flex-col px-4 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))] md:px-6 md:pb-24 md:pt-5'
+      : 'min-h-full px-4 py-5 pb-[calc(6rem+env(safe-area-inset-bottom))] md:px-8 md:py-8 md:pb-28'}>
       {!activeBoard || !activeRoom ? (
         <>
           <PageHeader eyebrow="Intenção em movimento" title="Quadros" lead="Organize seus compromissos em salas e abra cada quadro para acompanhar os próximos passos.">
@@ -847,17 +913,17 @@ export default function Quadro() {
                         >
                           <div className="float-right -mr-1 -mt-1 ml-2 flex items-center gap-0.5">
                             <span data-task-drag-handle title="Segure e arraste para outra sessão" aria-hidden="true" className="grid h-6 w-6 shrink-0 cursor-grab touch-none place-items-center rounded-md text-muted-foreground/70 transition hover:bg-secondary hover:text-amber active:cursor-grabbing"><GripVertical className="h-4 w-4" /></span>
-                            <SectionTaskMenu task={task} sections={activeBoard.sections} onMove={moveTaskToSection} onArchive={() => setArchiving(task)} />
+                            <TaskCardEditMenu task={task} sections={activeBoard.sections} onMove={moveTaskToSection} onArchive={() => setArchiving(task)} onOpen={openTaskDetails} />
                           </div>
                           {task.status === 'done' && <span className="mb-2 block text-[11px] font-medium text-emerald-300">Concluída</span>}
                           <div role="button" tabIndex={0} aria-label={`Ver detalhes de ${task.title}`} data-testid={`button-task-details-${task.id}`}
                             className="cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
                             onClick={(event) => {
                               if (!(event.target as HTMLElement).closest('a,button') && Date.now() - dragEndedAt.current > 250) {
-                                setDetailId(task.id);
+                                 openTaskDetails(task);
                               }
                             }}
-                            onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); setDetailId(task.id); } }}>
+                             onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); openTaskDetails(task); } }}>
                             <TaskBody task={task} completion={<button type="button" role="checkbox" aria-checked={task.status === 'done'}
                               aria-label={task.status === 'done' ? `Tarefa concluída: ${task.title}` : `Concluir tarefa: ${task.title}`}
                               data-testid={`button-complete-task-${task.id}`}
@@ -895,10 +961,11 @@ export default function Quadro() {
       <BoardCollaborationDialog resource={collaborating} open={!!collaborating} onOpenChange={(open) => !open && setCollaborating(null)} />
       <TaskDetailsDialog
         task={detailTask}
+        initialAction={detailQuickAction}
         board={activeBoard}
         boardName={activeBoard?.name}
         sectionName={activeBoard?.sections.find((section) => section.id === detailTask?.sectionId)?.name}
-        onClose={() => setDetailId(null)}
+        onClose={() => { setDetailId(null); setDetailQuickAction(null); }}
       />
       <TaskDialog open={!!creating} onOpenChange={(open) => !open && setCreating(null)} boardId={creating?.boardId} sectionId={creating?.section?.id} initialStatus={creating?.section?.status} />
       <ArchiveConfirm open={!!archiving} onOpenChange={(open) => !open && setArchiving(null)} onConfirm={() => { if (archiving) archive(archiving); setArchiving(null); }} />

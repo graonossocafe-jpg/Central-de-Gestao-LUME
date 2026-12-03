@@ -291,18 +291,24 @@ function TaskInlineSelect({ task, field, label, options }: {
   );
 }
 
-export function TaskDetailsDialog({ task, board, boardName, sectionName, onClose }: {
+export function TaskDetailsDialog({ task, board, boardName, sectionName, initialAction = null, onClose }: {
   task: Task | null;
   board?: Board | null;
   boardName?: string;
   sectionName?: string;
+  initialAction?: TaskQuickAction | "checklist" | null;
   onClose: () => void;
 }) {
   const [checklistToken, setChecklistToken] = useState(0);
   const [quickAction, setQuickAction] = useState<TaskQuickAction | null>(null);
   useEffect(() => {
-    setQuickAction(null);
-  }, [task?.id]);
+    if (initialAction === "checklist") {
+      setQuickAction(null);
+      setChecklistToken((token) => token + 1);
+    } else {
+      setQuickAction(initialAction);
+    }
+  }, [task?.id, initialAction]);
   const goTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "center" });
   const add = (action: AddAction) => {
     if (!task) return;

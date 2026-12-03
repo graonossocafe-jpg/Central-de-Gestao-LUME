@@ -497,7 +497,20 @@ body::after { content:''; position: fixed; inset: 0; pointer-events: none; z-ind
   gap: 0;
   transition: gap 160ms ease;
 }
+.task-card .task-card-edit-trigger {
+  opacity: 1;
+  transition: opacity 140ms ease, background-color 140ms ease, color 140ms ease;
+}
 @media (hover: hover) and (pointer: fine) {
+  .task-card .task-card-edit-trigger {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .task-card:hover .task-card-edit-trigger,
+  .task-card:focus-within .task-card-edit-trigger {
+    opacity: 1;
+    pointer-events: auto;
+  }
   .task-card:hover .task-completion-control,
   .task-card:focus-within .task-completion-control {
     width: 1.5rem;

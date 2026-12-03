@@ -3,7 +3,7 @@ import { Link, useLocation } from 'wouter';
 import { useClerk } from '@clerk/react';
 import {
   Home, Users, UserRound, UserRoundPlus, KanbanSquare, CalendarDays, Gem, Activity, Trophy, Layers, Settings2,
-  PanelLeftClose, PanelLeftOpen, MoreHorizontal, LogOut, LogIn,
+  PanelLeftClose, PanelLeftOpen, MoreHorizontal, LogOut, LogIn, Inbox, LayoutGrid,
 } from 'lucide-react';
 import { useGetMe } from '@workspace/api-client-react';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
@@ -12,6 +12,7 @@ import { Flame, Initials, Wordmark } from '@/components/lume-ui';
 import { useMode, isAdmin, isStaff, ROLE_LABEL } from '@/lib/lume';
 import { cn } from '@/lib/utils';
 import { NotificationInbox } from '@/components/notification-inbox';
+import InboxPage from '@/pages/inbox';
 
 type Item = { href: string; label: string; icon: typeof Home; exact?: boolean };
 
@@ -58,16 +59,17 @@ function SignOutButton({ collapsed }: { collapsed: boolean }) {
 }
 
 export function Shell({ children }: { children: ReactNode }) {
-  const { demo, publicHome } = useMode();
+  const { base, demo, publicHome } = useMode();
+  const [location, setLocation] = useLocation();
   const nav = useNav();
   const active = useActive();
   const { data: me } = useGetMe();
   const fullScreenBoards = nav.some((item) => item.label === 'Quadros' && active(item));
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('lume-sidebar') === '1');
+  const [inboxOpen, setInboxOpen] = useState(() => base === '/app' && location === '/app/caixa-de-entrada');
   const [more, setMore] = useState(false);
   const toggle = () => { setCollapsed((c) => { localStorage.setItem('lume-sidebar', c ? '0' : '1'); return !c; }); };
 
-  const primary = nav.slice(0, 4);
   const rest = nav.slice(4);
 
   return (
@@ -118,7 +120,11 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
       </aside>
 
-      <div className={cn('flex min-w-0 flex-1 flex-col', fullScreenBoards && 'min-h-0 overflow-hidden')}>
+      <div className={cn(
+        'flex min-w-0 flex-1 flex-col transition-[margin] duration-300',
+        fullScreenBoards && 'min-h-0 overflow-hidden',
+        inboxOpen && 'lg:ml-[320px]',
+      )}>
         {demo && (
           <div className="sticky top-0 z-30 border-b border-[hsl(var(--amber)/.25)] bg-[hsl(30_30%_8%/.92)] backdrop-blur" data-testid="banner-demo">
             <div className="mx-auto flex max-w-[1280px] flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 md:px-8">
@@ -133,10 +139,10 @@ export function Shell({ children }: { children: ReactNode }) {
         )}
         <header className="flex items-center justify-between px-4 pt-4 md:hidden">
           <Link href={nav[0].href}><Wordmark /></Link>
-          <div className="flex items-center gap-1"><NotificationInbox compact />{me && <Initials name={me.name} size={32} color="hsl(38 60% 62%)" />}</div>
+          <div className="flex items-center gap-1"><NotificationInbox compact /><button type="button" aria-label="Abrir mais opções" data-testid="button-mobile-more" onClick={() => setMore(true)} className="grid h-9 w-9 place-items-center rounded-lg text-muted-foreground hover:bg-secondary/70"><MoreHorizontal className="h-5 w-5" /></button>{me && <Initials name={me.name} size={32} color="hsl(38 60% 62%)" />}</div>
         </header>
         <main className={cn(
-          'mx-auto w-full max-w-[1280px] flex-1 px-4 pb-28 pt-5 md:px-8 md:pb-12 md:pt-8',
+          'mx-auto w-full max-w-[1280px] flex-1 px-4 pb-32 pt-5 md:px-8 md:pb-32 md:pt-8',
           fullScreenBoards && 'mx-0 min-h-0 max-w-none overflow-y-auto px-0 pb-0 pt-0 md:px-0 md:pb-0 md:pt-0',
         )}>
           {publicHome && (
@@ -154,21 +160,54 @@ export function Shell({ children }: { children: ReactNode }) {
         </main>
       </div>
 
-      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-border/90 bg-[hsl(24_10%_9%/.97)] pb-[env(safe-area-inset-bottom)] shadow-[0_-12px_34px_-28px_hsl(24_50%_2%/.9)] backdrop-blur md:hidden">
-        <div className="grid grid-cols-5">
-          {primary.map((it) => {
-            const on = active(it);
-            return (
-              <Link key={it.href} href={it.href} data-testid={`tab-${it.label}`} className={cn('flex min-h-14 flex-col items-center justify-center gap-1 py-2.5 text-[10.5px] font-medium', on ? 'text-amber' : 'text-sidebar-foreground/80')}>
-                <it.icon className="h-5 w-5" />{it.label}
-              </Link>
-            );
-          })}
-          <button onClick={() => setMore(true)} data-testid="tab-mais" className="flex min-h-14 flex-col items-center justify-center gap-1 py-2.5 text-[10.5px] font-medium text-sidebar-foreground/80">
-            <MoreHorizontal className="h-5 w-5" />Mais
-          </button>
-        </div>
-      </nav>
+      {!demo && !publicHome && inboxOpen && (
+        <aside
+          aria-label="Caixa de entrada pessoal"
+          data-testid="drawer-inbox"
+          className={cn(
+            'fixed left-2 top-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-50 w-[min(360px,calc(100vw-1rem))] overflow-hidden rounded-2xl border border-border/90 bg-[hsl(24_10%_10%/.98)] shadow-[0_18px_54px_-20px_hsl(24_50%_2%/.9)] backdrop-blur-xl md:bottom-[5.5rem] md:w-[320px]',
+            collapsed ? 'md:left-[76px]' : 'md:left-[248px]',
+          )}
+        >
+          <InboxPage onClose={() => setInboxOpen(false)} />
+        </aside>
+      )}
+
+      {!demo && !publicHome && (
+        <nav aria-label="Navegação principal" data-testid="global-bottom-dock" className="fixed inset-x-0 bottom-[max(10px,env(safe-area-inset-bottom))] z-40 mx-auto w-[calc(100%-20px)] max-w-[620px] rounded-2xl border border-border/90 bg-[hsl(24_10%_10%/.97)] p-1.5 shadow-[0_14px_42px_-18px_hsl(24_50%_2%/.85),inset_0_1px_hsl(36_30%_92%/.06)] backdrop-blur-xl md:bottom-5 md:p-2">
+          <div className="grid grid-cols-4 gap-1">
+            <button
+              type="button"
+              data-testid="dock-Caixa-de-entrada"
+              aria-pressed={inboxOpen}
+              aria-expanded={inboxOpen}
+              onClick={() => setInboxOpen((open) => !open)}
+              className={cn('flex min-h-12 items-center justify-center gap-2 rounded-xl px-2 text-center text-[10px] font-semibold leading-tight transition-[background-color,color,transform] duration-200 hover:bg-secondary/70 sm:min-h-11 sm:text-xs',
+                inboxOpen ? 'bg-[hsl(var(--amber)/.11)] text-amber' : 'text-sidebar-foreground/85 hover:text-foreground')}
+            >
+              <Inbox className="h-[17px] w-[17px] shrink-0" /><span>Caixa de entrada</span>
+            </button>
+            {[
+              { href: `${base}/agenda`, label: 'Planejador', icon: CalendarDays },
+              { href: `${base}/quadro`, label: 'Quadro', icon: KanbanSquare },
+            ].map((item) => {
+              const on = location === item.href || location.startsWith(item.href + '/');
+              return <Link key={item.href} href={item.href} data-testid={`dock-${item.label}`} aria-current={on ? 'page' : undefined} className={cn('flex min-h-12 items-center justify-center gap-2 rounded-xl px-2 text-center text-[10px] font-semibold leading-tight transition-[background-color,color,transform] duration-200 hover:bg-secondary/70 sm:min-h-11 sm:text-xs', on ? 'bg-[hsl(var(--amber)/.11)] text-amber' : 'text-sidebar-foreground/85 hover:text-foreground')}>
+                <item.icon className="h-[17px] w-[17px] shrink-0" /><span>{item.label}</span>
+              </Link>;
+            })}
+            <button type="button" data-testid="dock-Mudar-de-quadros" onClick={() => {
+              if (location === `${base}/quadro` || location.startsWith(`${base}/quadro/`)) {
+                window.dispatchEvent(new CustomEvent('lume:open-board-picker'));
+              } else {
+                setLocation(`${base}/quadro`);
+              }
+            }} className="flex min-h-12 items-center justify-center gap-2 rounded-xl px-2 text-center text-[10px] font-semibold leading-tight text-sidebar-foreground/85 transition-[background-color,color,transform] duration-200 hover:bg-secondary/70 hover:text-foreground sm:min-h-11 sm:text-xs">
+              <LayoutGrid className="h-[17px] w-[17px] shrink-0" /><span>Mudar de quadros</span>
+            </button>
+          </div>
+        </nav>
+      )}
       <Sheet open={more} onOpenChange={setMore}>
         <SheetContent side="bottom" className="rounded-t-3xl border-border bg-popover">
           <SheetTitle className="font-display text-xl">Mais da Central</SheetTitle>

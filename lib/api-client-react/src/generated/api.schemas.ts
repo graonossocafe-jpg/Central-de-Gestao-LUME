@@ -1143,6 +1143,36 @@ export interface TaskUpdate {
   archived?: boolean;
 }
 
+export interface InboxItem {
+  id: string;
+  title: string;
+  version: number;
+  createdAt: string;
+}
+
+export interface InboxItemInput {
+  /**
+     * @minLength 1
+     * @maxLength 250
+     */
+  title: string;
+}
+
+export interface InboxItemUpdate {
+  version: number;
+  /**
+     * @minLength 1
+     * @maxLength 250
+     */
+  title?: string;
+}
+
+export interface InboxItemMoveInput {
+  version: number;
+  boardId: string;
+  sectionId: string;
+}
+
 export interface TaskComment {
   id: string;
   taskId: string;

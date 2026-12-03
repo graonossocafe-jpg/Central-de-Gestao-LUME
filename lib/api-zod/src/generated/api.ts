@@ -1529,6 +1529,111 @@ export const CreateTaskResponse = zod.object({
 })
 
 
+export const ListInboxItemsResponseItem = zod.object({
+  "id": zod.string(),
+  "title": zod.string(),
+  "version": zod.int(),
+  "createdAt": zod.string()
+})
+export const ListInboxItemsResponse = zod.array(ListInboxItemsResponseItem)
+
+
+export const createInboxItemBodyTitleMax = 250;
+
+
+
+export const CreateInboxItemBody = zod.object({
+  "title": zod.string().min(1).max(createInboxItemBodyTitleMax)
+})
+
+export const CreateInboxItemResponse = zod.object({
+  "id": zod.string(),
+  "title": zod.string(),
+  "version": zod.int(),
+  "createdAt": zod.string()
+})
+
+
+export const UpdateInboxItemParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const updateInboxItemBodyTitleMax = 250;
+
+
+
+export const UpdateInboxItemBody = zod.object({
+  "version": zod.int(),
+  "title": zod.string().min(1).max(updateInboxItemBodyTitleMax).optional()
+})
+
+export const UpdateInboxItemResponse = zod.object({
+  "id": zod.string(),
+  "title": zod.string(),
+  "version": zod.int(),
+  "createdAt": zod.string()
+})
+
+
+export const DeleteInboxItemParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const DeleteInboxItemResponse = zod.void()
+
+
+export const MoveInboxItemToBoardParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const MoveInboxItemToBoardBody = zod.object({
+  "version": zod.int(),
+  "boardId": zod.string(),
+  "sectionId": zod.string()
+})
+
+export const moveInboxItemToBoardResponseDueTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const moveInboxItemToBoardResponsePlannedTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const moveInboxItemToBoardResponseAssigneesItemNicknameMax = 40;
+
+export const moveInboxItemToBoardResponseLabelsItemColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+
+
+export const MoveInboxItemToBoardResponse = zod.object({
+  "id": zod.string(),
+  "boardId": zod.string().nullable(),
+  "sectionId": zod.string().nullable(),
+  "title": zod.string(),
+  "description": zod.string(),
+  "participantId": zod.string().nullable(),
+  "participantName": zod.string().nullable(),
+  "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done']),
+  "priority": zod.enum(['low', 'medium', 'high']),
+  "dueDate": zod.string().nullable(),
+  "dueTime": zod.string().regex(moveInboxItemToBoardResponseDueTimeRegExp).nullable(),
+  "plannedDate": zod.string().nullable(),
+  "plannedTime": zod.string().regex(moveInboxItemToBoardResponsePlannedTimeRegExp).nullable(),
+  "customFieldValues": zod.record(zod.string(), zod.union([zod.string(),zod.number(),zod.boolean()]).nullable()),
+  "assignee": zod.string(),
+  "assigneeIds": zod.array(zod.string()),
+  "assignees": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "nickname": zod.string().max(moveInboxItemToBoardResponseAssigneesItemNicknameMax).nullable()
+})),
+  "labels": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "color": zod.string().regex(moveInboxItemToBoardResponseLabelsItemColorRegExp)
+})),
+  "area": zod.string(),
+  "visibility": zod.string(),
+  "origin": zod.string(),
+  "version": zod.int(),
+  "createdAt": zod.string()
+})
+
+
 export const listBoardRoomsResponseRoomsItemBoardsItemFireColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
 export const listBoardRoomsResponseRoomsItemBoardsItemCustomFieldsItemIdMax = 80;
 

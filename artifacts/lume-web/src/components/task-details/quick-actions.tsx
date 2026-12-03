@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   getGetTaskDetailsQueryKey,
+  getListBoardMembersQueryKey,
   getListBoardLabelsQueryKey,
   getListTasksQueryKey,
   useCreateBoardLabel,
@@ -31,8 +32,8 @@ export function TaskQuickActions({ action, task, boardId }: {
   const { data: me } = useGetMe();
   const update = useUpdateTask();
   const createLabel = useCreateBoardLabel();
-  const labelsQuery = useListBoardLabels(boardId, { query: { enabled: action === "labels" && !!boardId } });
-  const membersQuery = useListBoardMembers(boardId, { query: { enabled: action === "members" && !!boardId } });
+  const labelsQuery = useListBoardLabels(boardId, { query: { enabled: action === "labels" && !!boardId, queryKey: getListBoardLabelsQueryKey(boardId) } });
+  const membersQuery = useListBoardMembers(boardId, { query: { enabled: action === "members" && !!boardId, queryKey: getListBoardMembersQueryKey(boardId) } });
 
   const [labelIds, setLabelIds] = useState<string[]>([]);
   const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
