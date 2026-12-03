@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Reorder, useDragControls, useReducedMotion, type DragControls } from 'framer-motion';
+import { motion, Reorder, useDragControls, useReducedMotion, type DragControls } from 'framer-motion';
 import { Archive, ArrowDown, ArrowLeft, ArrowUp, CalendarDays, Check, Flame, GripVertical, Loader2, MoreHorizontal, Pencil, Plus, Search, Settings2, Sparkles, Users, X } from 'lucide-react';
 import {
   getListBoardRoomsQueryKey, getListTasksQueryKey, useAcceptBoardInvitation, useCreateBoard, useCreateBoardRoom, useCreateBoardSection, useCreateTask, useListBoardRooms, useListTasks,
@@ -52,6 +52,71 @@ function ReorderableSession({ id, reducedMotion, onDragStart, onDragEnd, childre
     >
       {children(controls)}
     </Reorder.Item>
+  );
+}
+
+function taskDropTargetAtPointer(event: MouseEvent | TouchEvent | PointerEvent, taskId: string) {
+  const pointer = event as PointerEvent;
+  const touch = (event as TouchEvent).touches?.[0] ?? (event as TouchEvent).changedTouches?.[0];
+  const x = typeof pointer.clientX === 'number' ? pointer.clientX : touch?.clientX;
+  const y = typeof pointer.clientY === 'number' ? pointer.clientY : touch?.clientY;
+  if (x === undefined || y === undefined) return null;
+
+  const draggedCardSelector = `[data-task-card-id="${taskId}"]`;
+  const target = document.elementsFromPoint(x, y).find((element) => !element.closest(draggedCardSelector));
+  return target?.closest<HTMLElement>('[data-session-drop-id]')?.dataset.sessionDropId ?? null;
+}
+
+function DraggableTaskCard({ task, reducedMotion, onDragStart, onDragTarget, onDragEnd, children }: {
+  task: Task;
+  reducedMotion: boolean;
+  onDragStart: (task: Task) => void;
+  onDragTarget: (task: Task, sectionId: string | null) => void;
+  onDragEnd: (task: Task, sectionId: string | null) => void;
+  children: ReactNode;
+}) {
+  const controls = useDragControls();
+  const startDrag = (event: React.PointerEvent<HTMLElement>) => {
+    const target = event.target as HTMLElement;
+    if (target.closest('[data-task-drag-handle]')) {
+      event.stopPropagation();
+      controls.start(event);
+      return;
+    }
+    if (target.closest('button,a,input,textarea,select,[role="checkbox"]')) {
+      event.stopPropagation();
+      return;
+    }
+    event.stopPropagation();
+    controls.start(event);
+  };
+
+  return (
+    <motion.article
+      layout
+      layoutId={`task-card-${task.id}`}
+      drag="x"
+      dragControls={controls}
+      dragListener={false}
+      dragMomentum={false}
+      dragElastic={0.12}
+      onPointerDown={startDrag}
+      onDragStart={() => onDragStart(task)}
+      onDrag={(event) => onDragTarget(task, taskDropTargetAtPointer(event, task.id))}
+      onDragEnd={(event) => onDragEnd(task, taskDropTargetAtPointer(event, task.id))}
+      whileDrag={reducedMotion
+        ? { zIndex: 40, boxShadow: '0 18px 42px hsl(24 35% 3% / .42)' }
+        : { scale: 1.035, rotate: -0.8, zIndex: 40, boxShadow: '0 18px 42px hsl(24 35% 3% / .48)' }}
+      transition={reducedMotion
+        ? { layout: { duration: 0 } }
+        : { layout: { type: 'spring', stiffness: 360, damping: 32 } }}
+      data-task-card
+      data-task-card-id={task.id}
+      data-testid={`card-task-${task.id}`}
+      className="task-card lift group relative cursor-grab rounded-xl border border-border bg-card p-2.5 active:cursor-grabbing"
+    >
+      {children}
+    </motion.article>
   );
 }
 
@@ -352,16 +417,19 @@ function StructureDialog({ editor, rooms, canCreateTeamRoom, onClose }: { editor
   );
 }
 
-function SectionTaskMenu({ task, sections, onArchive }: { task: Task; sections: BoardSection[]; onArchive: () => void }) {
-  const update = useUpdateTask();
-  const fb = useMutationFeedback();
+function SectionTaskMenu({ task, sections, onArchive, onMove }: {
+  task: Task;
+  sections: BoardSection[];
+  onArchive: () => void;
+  onMove: (task: Task, section: BoardSection) => void;
+}) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild><button data-testid={`button-task-menu-${task.id}`} className="rounded-md p-1 text-muted-foreground hover:bg-secondary hover:text-foreground" aria-label={`Ações para ${task.title}`}><MoreHorizontal className="h-4 w-4" /></button></DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-52">
         <DropdownMenuLabel className="eyebrow">Mover para sessão</DropdownMenuLabel>
         {sections.filter((section) => section.id !== task.sectionId).map((section) => (
-          <DropdownMenuItem key={section.id} onClick={() => update.mutate({ id: task.id, data: { version: task.version, boardId: section.boardId, sectionId: section.id } }, { onSuccess: () => fb.done(`Movida para ${section.name}`), onError: fb.fail })}>{section.name}</DropdownMenuItem>
+          <DropdownMenuItem key={section.id} onClick={() => onMove(task, section)}>{section.name}</DropdownMenuItem>
         ))}
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={onArchive}><Archive className="mr-2 h-3.5 w-3.5" />Arquivar</DropdownMenuItem>
@@ -511,10 +579,45 @@ export default function Quadro() {
     sessionOrderRef.current = ids;
     setSessionOrderIds(ids);
   };
-  const moveTaskToSection = (task: Task, section: BoardSection) => updateTask.mutate(
-    { id: task.id, data: { version: task.version, boardId: section.boardId, sectionId: section.id } },
-    { onSuccess: () => feedback.done(`Movida para ${section.name}`), onError: feedback.fail },
-  );
+  const moveTaskToSection = (task: Task, section: BoardSection) => {
+    if (task.sectionId === section.id) return;
+    const tasksKey = getListTasksQueryKey();
+    const previousTask = queryClient.getQueryData<Task[]>(tasksKey)?.find((item) => item.id === task.id);
+    queryClient.setQueryData<Task[]>(tasksKey, (current) => current?.map((item) => item.id === task.id
+      ? { ...item, boardId: section.boardId, sectionId: section.id, status: section.status }
+      : item));
+
+    void updateTask.mutateAsync({
+      id: task.id,
+      data: { version: task.version, boardId: section.boardId, sectionId: section.id },
+    }).then(async (updated) => {
+      queryClient.setQueryData<Task[]>(tasksKey, (current) => current?.map((item) => item.id === updated.id ? updated : item));
+      await queryClient.invalidateQueries({ queryKey: tasksKey });
+      feedback.done(`Movida para ${section.name}`);
+    }).catch(async (error: unknown) => {
+      if (previousTask) {
+        queryClient.setQueryData<Task[]>(tasksKey, (current) => current?.map((item) => item.id === previousTask.id ? previousTask : item));
+      }
+      await queryClient.invalidateQueries({ queryKey: tasksKey });
+      feedback.fail(error);
+    });
+  };
+  const startTaskDrag = (task: Task) => {
+    dragEndedAt.current = 0;
+    setDragId(task.id);
+    setOver(null);
+  };
+  const updateTaskDragTarget = (task: Task, targetSectionId: string | null) => {
+    const next = targetSectionId && targetSectionId !== task.sectionId ? targetSectionId : null;
+    setOver((current) => current === next ? current : next);
+  };
+  const finishTaskDrag = (task: Task, targetSectionId: string | null) => {
+    const target = activeBoard?.sections.find((section) => section.id === targetSectionId);
+    dragEndedAt.current = Date.now();
+    setDragId(null);
+    setOver(null);
+    if (target) moveTaskToSection(task, target);
+  };
   const canManageRoom = (room: BoardRoom) => room.canManage;
   const fullScreenBoardOpen = Boolean(activeBoard && activeRoom);
 
@@ -600,7 +703,7 @@ export default function Quadro() {
           tabIndex={0}
           onPointerDown={(event) => {
             if (event.pointerType !== 'mouse' || event.button !== 0) return;
-            if ((event.target as HTMLElement).closest('article[draggable],button,a,input,textarea,select,[role="button"]')) return;
+            if ((event.target as HTMLElement).closest('[data-task-card],button,a,input,textarea,select,[role="button"]')) return;
             event.preventDefault();
             boardPan.current = { pointerId: event.pointerId, startX: event.clientX, startScrollLeft: event.currentTarget.scrollLeft };
             setIsBoardPanning(true);
@@ -638,7 +741,7 @@ export default function Quadro() {
                 {canManageRoom(activeRoom) && <Button size="sm" variant="outline" onClick={() => setEditor({ kind: 'board', roomId: activeRoom.id, board: activeBoard })}><Settings2 className="mr-1.5 h-4 w-4" />Personalizar</Button>}
               </div>
             </div>
-            <p className="mt-2 text-xs text-muted-foreground">{activeBoard.sections.length} sessões · {boardTasks.length} compromissos · arraste uma área vazia para navegar ou um cartão para movê-lo entre sessões.</p>
+            <p className="mt-2 text-xs text-muted-foreground">{activeBoard.sections.length} sessões · {boardTasks.length} compromissos · segure uma área vazia para navegar; segure um cartão e solte na sessão desejada.</p>
           </div>
           {tasksLoading ? <ListSkeleton rows={5} /> : activeBoard.sections.length === 0 ? (
             <EmptyState title="Este quadro ainda não tem sessões" action={canManageRoom(activeRoom) ? <Button data-testid="button-create-first-session" onClick={() => setEditor({ kind: 'section', boardId: activeBoard.id })}><Plus className="mr-1.5 h-4 w-4" />Nova sessão</Button> : undefined}>Crie a primeira sessão para organizar os próximos passos.</EmptyState>
@@ -658,10 +761,12 @@ export default function Quadro() {
                       persistSectionOrder(sessionOrderRef.current);
                     }}
                   >
-                    {(dragControls) => <section role="group" aria-label={section.name} data-testid={`column-${section.id}`} onDragOver={(event) => { event.preventDefault(); setOver(section.id); }} onDragLeave={() => setOver(null)}
-                      onDrop={() => { const task = boardTasks.find((item) => item.id === dragId); if (task) moveTaskToSection(task, section); setDragId(null); setOver(null); }}
-                      className={cn('flex h-full min-h-0 w-full flex-col rounded-2xl border border-border bg-card/40 p-2.5 transition-colors', over === section.id && 'border-[hsl(var(--amber)/.5)] bg-[hsl(var(--amber)/.04)]')} style={{ borderColor: over === section.id ? undefined : `${section.color}70` }}>
+                    {(dragControls) => <section role="group" aria-label={section.name} data-session-drop-id={section.id} data-testid={`column-${section.id}`}
+                      className={cn('relative flex h-full min-h-0 w-full flex-col rounded-2xl border border-border bg-card/40 p-2.5 transition-[background-color,border-color,box-shadow] duration-200', over === section.id && dragId && 'border-[hsl(var(--amber)/.75)] bg-[hsl(var(--amber)/.08)] shadow-[0_0_0_2px_hsl(var(--amber)/.12),0_14px_32px_hsl(24_55%_4%/.22)]')} style={{ borderColor: over === section.id && dragId ? undefined : `${section.color}70` }}>
                     <span className="-mx-2.5 -mt-2.5 mb-2.5 h-1.5 shrink-0 rounded-t-2xl" style={{ background: `linear-gradient(90deg, ${section.color}, ${section.color}48)` }} aria-hidden="true" />
+                     {over === section.id && dragId && <div aria-live="polite" className="pointer-events-none absolute inset-x-3 top-12 z-30 flex items-center justify-center gap-2 rounded-lg border border-[hsl(var(--amber)/.55)] bg-[hsl(var(--amber)/.16)] px-3 py-2 text-xs font-semibold text-foreground shadow-lg backdrop-blur-sm">
+                       <GripVertical className="h-3.5 w-3.5 rotate-90 text-amber" />Solte aqui para mover para “{section.name}”
+                     </div>}
                     <header className="mb-2 flex shrink-0 items-center gap-2 px-1.5 pt-1">
                       <span className={cn('h-2 w-2 shrink-0 rounded-full', section.status === 'progress' ? 'bg-amber' : section.status === 'done' ? 'bg-[hsl(150_35%_68%)]' : section.status === 'not_done' ? 'bg-[hsl(var(--ember))]' : 'bg-muted-foreground/55')} />
                       <h2 className="min-w-0 flex-1 truncate">
@@ -732,13 +837,17 @@ export default function Quadro() {
                     </header>
                     <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain pr-1">
                       {columnTasks.map((task) => (
-                        <article key={task.id} draggable onDragStart={(event) => {
-                          if ((event.target as HTMLElement).closest('button,a')) { event.preventDefault(); return; }
-                          setDragId(task.id);
-                        }} onDragEnd={() => { dragEndedAt.current = Date.now(); setDragId(null); setOver(null); }} data-testid={`card-task-${task.id}`}
-                          className={cn('task-card lift group relative rounded-xl border border-border bg-card p-2.5', task.status === 'done' && 'border-emerald-500/50 bg-emerald-950/40', dragId === task.id && 'opacity-50')}>
-                          <div className="float-right -mr-1 -mt-1 ml-2">
-                            <SectionTaskMenu task={task} sections={activeBoard.sections} onArchive={() => setArchiving(task)} />
+                        <DraggableTaskCard
+                          key={task.id}
+                          task={task}
+                          reducedMotion={!!prefersReducedMotion}
+                          onDragStart={startTaskDrag}
+                          onDragTarget={updateTaskDragTarget}
+                          onDragEnd={finishTaskDrag}
+                        >
+                          <div className="float-right -mr-1 -mt-1 ml-2 flex items-center gap-0.5">
+                            <span data-task-drag-handle title="Segure e arraste para outra sessão" aria-hidden="true" className="grid h-6 w-6 shrink-0 cursor-grab touch-none place-items-center rounded-md text-muted-foreground/70 transition hover:bg-secondary hover:text-amber active:cursor-grabbing"><GripVertical className="h-4 w-4" /></span>
+                            <SectionTaskMenu task={task} sections={activeBoard.sections} onMove={moveTaskToSection} onArchive={() => setArchiving(task)} />
                           </div>
                           {task.status === 'done' && <span className="mb-2 block text-[11px] font-medium text-emerald-300">Concluída</span>}
                           <div role="button" tabIndex={0} aria-label={`Ver detalhes de ${task.title}`} data-testid={`button-task-details-${task.id}`}
@@ -758,7 +867,7 @@ export default function Quadro() {
                               {updateTask.isPending && updateTask.variables?.id === task.id ? <Loader2 className="h-4 w-4 animate-spin" /> : task.status === 'done' ? <Check className="h-4 w-4" /> : null}
                             </button>} />
                           </div>
-                        </article>
+                        </DraggableTaskCard>
                       ))}
                       {!columnTasks.length && <div className="rounded-xl border border-dashed border-border/80 px-3 py-5 text-center text-[11px] text-muted-foreground">Sem compromissos nesta sessão.</div>}
                       {quickAddSectionId === section.id ? (

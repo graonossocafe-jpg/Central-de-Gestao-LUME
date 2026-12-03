@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { Board, Task } from "@workspace/api-client-react";
+import type { Board, Task, TaskUpdatePriority, TaskUpdateStatus } from "@workspace/api-client-react";
 import { getGetTaskDetailsQueryKey, getListTasksQueryKey, useUpdateTask } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -7,8 +7,8 @@ import {
   SlidersHorizontal, Tag, Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { TaskDialog } from "@/components/dialogs";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { TaskDetailsPanel } from "@/components/task-details/details-panel";
@@ -126,6 +126,171 @@ function TaskDescriptionEditor({ task }: { task: Task }) {
   );
 }
 
+function TaskTitleEditor({ task }: { task: Task }) {
+  const [editing, setEditing] = useState(false);
+  const [title, setTitle] = useState(task.title);
+  const [saving, setSaving] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const versionRef = useRef(task.version);
+  const savedTitleRef = useRef(task.title);
+  const savingRef = useRef(false);
+  const updateTask = useUpdateTask();
+  const queryClient = useQueryClient();
+  const feedback = useMutationFeedback();
+
+  useEffect(() => {
+    if (task.version !== versionRef.current) {
+      if (task.title !== savedTitleRef.current && editing) return;
+      versionRef.current = task.version;
+      if (!editing && !savingRef.current) {
+        savedTitleRef.current = task.title;
+        setTitle(task.title);
+      }
+    }
+  }, [editing, task.title, task.version]);
+
+  useEffect(() => {
+    if (editing) inputRef.current?.focus();
+  }, [editing]);
+
+  const save = async (nextTitle = title) => {
+    if (savingRef.current) return;
+    const cleanTitle = nextTitle.trim();
+    if (!cleanTitle) {
+      setTitle(savedTitleRef.current);
+      setEditing(false);
+      return;
+    }
+    if (cleanTitle === savedTitleRef.current) {
+      setEditing(false);
+      return;
+    }
+
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      const updated = await updateTask.mutateAsync({
+        id: task.id,
+        data: { version: versionRef.current, title: cleanTitle },
+      });
+      versionRef.current = updated.version;
+      savedTitleRef.current = cleanTitle;
+      setTitle(cleanTitle);
+      setEditing(false);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: getGetTaskDetailsQueryKey(task.id) }),
+      ]);
+    } catch (error) {
+      feedback.fail(error);
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="min-w-0 flex-1">
+      {editing ? (
+        <div className="space-y-1">
+          <Input
+            ref={inputRef}
+            data-testid="input-task-inline-title"
+            aria-label="Título do cartão"
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            onBlur={() => { void save(title); }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                void save(title);
+              }
+            }}
+            maxLength={250}
+            className="h-auto min-h-10 border-transparent bg-transparent px-1 py-1 font-display text-2xl font-normal shadow-none focus-visible:border-border focus-visible:bg-background/40"
+          />
+          <p role="status" aria-live="polite" className="px-1 text-[11px] text-muted-foreground">{saving ? "Salvando…" : "Enter salva · clique fora também salva"}</p>
+        </div>
+      ) : (
+        <button
+          type="button"
+          data-testid="button-edit-task-title"
+          aria-label="Editar título do cartão"
+          title="Clique para editar o título"
+          onClick={() => setEditing(true)}
+          className="block max-w-full rounded-sm text-left font-display text-2xl font-normal transition-colors hover:text-amber focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {title}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function TaskInlineSelect({ task, field, label, options }: {
+  task: Task;
+  field: "status" | "priority";
+  label: string;
+  options: Record<string, string>;
+}) {
+  const [value, setValue] = useState<string>(task[field]);
+  const [saving, setSaving] = useState(false);
+  const versionRef = useRef(task.version);
+  const savedValueRef = useRef<string>(task[field]);
+  const updateTask = useUpdateTask();
+  const queryClient = useQueryClient();
+  const feedback = useMutationFeedback();
+
+  useEffect(() => {
+    if (task.version === versionRef.current) return;
+    versionRef.current = task.version;
+    savedValueRef.current = task[field];
+    setValue(task[field]);
+  }, [field, task]);
+
+  const change = async (nextValue: string) => {
+    if (saving) return;
+    setValue(nextValue);
+    setSaving(true);
+    try {
+      const patch = field === "status"
+        ? { status: nextValue as TaskUpdateStatus }
+        : { priority: nextValue as TaskUpdatePriority };
+      const updated = await updateTask.mutateAsync({
+        id: task.id,
+        data: { version: versionRef.current, ...patch },
+      });
+      versionRef.current = updated.version;
+      savedValueRef.current = nextValue as Task["status"] | Task["priority"];
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: getGetTaskDetailsQueryKey(task.id) }),
+      ]);
+    } catch (error) {
+      setValue(savedValueRef.current);
+      feedback.fail(error);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="min-w-0">
+      <select
+        aria-label={label}
+        data-testid={`select-task-inline-${field}`}
+        value={value}
+        onChange={(event) => { void change(event.target.value); }}
+        disabled={saving}
+        className="block min-h-8 w-full rounded-md border border-border bg-background/50 px-2 py-1 text-sm text-foreground transition-colors hover:border-[hsl(var(--amber)/.45)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-70"
+      >
+        {Object.entries(options).map(([optionValue, optionLabel]) => <option key={optionValue} value={optionValue}>{optionLabel}</option>)}
+      </select>
+      {saving && <span role="status" aria-live="polite" className="mt-1 block text-[10px] text-muted-foreground">Salvando…</span>}
+    </div>
+  );
+}
+
 export function TaskDetailsDialog({ task, board, boardName, sectionName, onClose }: {
   task: Task | null;
   board?: Board | null;
@@ -134,10 +299,8 @@ export function TaskDetailsDialog({ task, board, boardName, sectionName, onClose
   onClose: () => void;
 }) {
   const [checklistToken, setChecklistToken] = useState(0);
-  const [editing, setEditing] = useState(true);
   const [quickAction, setQuickAction] = useState<TaskQuickAction | null>(null);
   useEffect(() => {
-    setEditing(true);
     setQuickAction(null);
   }, [task?.id]);
   const goTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -169,8 +332,8 @@ export function TaskDetailsDialog({ task, board, boardName, sectionName, onClose
               <div className="flex items-start gap-3">
                 <span className={`mt-2 h-3 w-3 shrink-0 rounded-full border-2 ${task.status === "done" ? "border-emerald-400 bg-emerald-400" : "border-muted-foreground/60"}`} aria-hidden="true" />
                 <div className="min-w-0 flex-1">
-                  <DialogTitle className="break-words font-display text-2xl font-normal">
-                    {editing ? task.title : <button type="button" title="Clique para editar" aria-label={`Editar ${task.title}`} onClick={() => setEditing(true)} className="text-left hover:text-amber">{task.title}</button>}
+                  <DialogTitle className="min-w-0 break-words font-display text-2xl font-normal">
+                    <TaskTitleEditor task={task} />
                   </DialogTitle>
                   <DialogDescription>Cartão{boardName ? ` · ${boardName}` : ""}{sectionName ? ` · ${sectionName}` : ""}</DialogDescription>
                 </div>
@@ -182,7 +345,6 @@ export function TaskDetailsDialog({ task, board, boardName, sectionName, onClose
             {(details) => (
               <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto md:grid-cols-[minmax(0,1.12fr)_minmax(300px,0.88fr)] md:overflow-hidden">
                 <main className="min-w-0 space-y-5 border-b border-border p-4 sm:p-5 md:overflow-y-auto md:border-b-0 md:border-r">
-                  {editing ? <TaskDialog open={editing} onOpenChange={setEditing} task={task} boardId={board?.id} embedded /> : <>
                   <Popover open={!!quickAction} onOpenChange={(open) => !open && setQuickAction(null)}>
                     <PopoverAnchor asChild>
                       <div className="flex flex-wrap items-center gap-2">
@@ -224,22 +386,47 @@ export function TaskDetailsDialog({ task, board, boardName, sectionName, onClose
                   <TaskDescriptionEditor task={task} />
 
                   <dl className="grid min-w-0 grid-cols-2 gap-x-4 gap-y-3 rounded-xl border border-border bg-background/30 p-3 text-sm">
-                    {[
-                      ["Etapa", TASK_STATUS[task.status]],
-                      ["Prioridade", PRIORITY[task.priority]],
-                      ["Prazo", task.dueDate ? `${fDate(task.dueDate)}${task.dueTime ? ` às ${task.dueTime}` : ""}` : "Não informado"],
-                      ["Data planejada", task.plannedDate ? `${fDate(task.plannedDate)}${task.plannedTime ? ` às ${task.plannedTime}` : ""}` : "Não informada"],
-                      ["Responsáveis", task.assignees.length ? task.assignees.map((person) => person.name).join(", ") : task.assignee],
-                      ["Visibilidade", VISIBILITY[task.visibility] ?? task.visibility],
-                    ].filter(([, value]) => !!value).map(([label, value]) => (
-                      <div key={label} className="min-w-0"><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 break-words">{value}</dd></div>
-                    ))}
+                    <div className="min-w-0">
+                      <dt className="mb-1 text-xs text-muted-foreground">Etapa</dt>
+                      <dd><TaskInlineSelect task={task} field="status" label="Etapa" options={TASK_STATUS} /></dd>
+                    </div>
+                    <div className="min-w-0">
+                      <dt className="mb-1 text-xs text-muted-foreground">Prioridade</dt>
+                      <dd><TaskInlineSelect task={task} field="priority" label="Prioridade" options={PRIORITY} /></dd>
+                    </div>
+                    <div className="min-w-0">
+                      <dt className="text-xs text-muted-foreground">Prazo</dt>
+                      <dd className="mt-1">
+                        <button type="button" data-testid="button-edit-task-due-date" onClick={() => setQuickAction("dates")} className="break-words text-left hover:text-amber">
+                          {task.dueDate ? `${fDate(task.dueDate)}${task.dueTime ? ` às ${task.dueTime}` : ""}` : <span className="text-muted-foreground">Adicionar prazo</span>}
+                        </button>
+                      </dd>
+                    </div>
+                    <div className="min-w-0">
+                      <dt className="text-xs text-muted-foreground">Data planejada</dt>
+                      <dd className="mt-1">
+                        <button type="button" data-testid="button-edit-task-planned-date" onClick={() => setQuickAction("dates")} className="break-words text-left hover:text-amber">
+                          {task.plannedDate ? `${fDate(task.plannedDate)}${task.plannedTime ? ` às ${task.plannedTime}` : ""}` : <span className="text-muted-foreground">Adicionar data</span>}
+                        </button>
+                      </dd>
+                    </div>
+                    <div className="min-w-0">
+                      <dt className="text-xs text-muted-foreground">Responsáveis</dt>
+                      <dd className="mt-1">
+                        <button type="button" data-testid="button-edit-task-assignees" onClick={() => setQuickAction("members")} className="break-words text-left hover:text-amber">
+                          {task.assignees.length ? task.assignees.map((person) => person.nickname?.trim() || person.name).join(", ") : <span className="text-muted-foreground">Adicionar membros</span>}
+                        </button>
+                      </dd>
+                    </div>
+                    <div className="min-w-0">
+                      <dt className="text-xs text-muted-foreground">Visibilidade</dt>
+                      <dd className="mt-1 break-words">{VISIBILITY[task.visibility] ?? task.visibility}</dd>
+                    </div>
                   </dl>
 
                   <TaskChecklists taskId={task.id} items={details.checklistItems} addToken={checklistToken} />
                   <TaskAttachments taskId={task.id} />
                   {board && <TaskCustomFields board={board} task={task} />}
-                  </>}
                 </main>
 
                 <aside className="min-w-0 bg-background/20 p-4 sm:p-5 md:overflow-y-auto">
