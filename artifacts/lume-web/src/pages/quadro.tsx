@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Reorder, useDragControls, useReducedMotion, type DragControls } from 'framer-motion';
-import { Archive, ArrowDown, ArrowLeft, ArrowUp, CalendarDays, Check, Flame, GripVertical, Loader2, MoreHorizontal, Pencil, Plus, Search, Settings2, Sparkles, Users } from 'lucide-react';
+import { Archive, ArrowDown, ArrowLeft, ArrowUp, CalendarDays, Check, Flame, GripVertical, Loader2, MoreHorizontal, Pencil, Plus, Search, Settings2, Sparkles, Users, X } from 'lucide-react';
 import {
-  getListBoardRoomsQueryKey, getListTasksQueryKey, useAcceptBoardInvitation, useCreateBoard, useCreateBoardRoom, useCreateBoardSection, useListBoardRooms, useListTasks,
+  getListBoardRoomsQueryKey, getListTasksQueryKey, useAcceptBoardInvitation, useCreateBoard, useCreateBoardRoom, useCreateBoardSection, useCreateTask, useListBoardRooms, useListTasks,
   useUpdateBoard, useUpdateBoardRoom, useUpdateBoardSection, useUpdateTask, useGetMe,
-  type Board, type BoardRoom, type BoardSection, type BoardSectionInputStatus,
+  type Board, type BoardRoom, type BoardSection, type BoardSectionInputStatus, type TaskInputStatus,
   type BoardRoomInputVisibility, type Task, type TaskUpdateStatus,
 } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
@@ -98,6 +98,88 @@ function TaskBody({ task, completion }: { task: Task; completion?: ReactNode }) 
         {assignees.map((person) => <span key={person.id} title={person.nickname} aria-label={`Vulgo ${person.nickname}`} className="inline-flex max-w-full items-center rounded-full border border-[hsl(var(--amber)/.35)] bg-[hsl(var(--amber)/.10)] px-2.5 py-1 text-[11px] font-semibold text-foreground/90"><span className="truncate">{person.nickname}</span></span>)}
       </div>}
     </>
+  );
+}
+
+function QuickTaskComposer({ boardId, section, onClose }: {
+  boardId: string;
+  section: BoardSection;
+  onClose: () => void;
+}) {
+  const [title, setTitle] = useState('');
+  const [confirmation, setConfirmation] = useState('');
+  const inputRef = useRef<HTMLInputElement>(null);
+  const createTask = useCreateTask();
+  const queryClient = useQueryClient();
+  const feedback = useMutationFeedback();
+
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const cleanTitle = title.trim();
+    if (!cleanTitle || createTask.isPending) return;
+    try {
+      await createTask.mutateAsync({ data: {
+        title: cleanTitle,
+        description: '',
+        status: section.status as TaskInputStatus,
+        priority: 'medium',
+        dueDate: null,
+        dueTime: null,
+        plannedDate: null,
+        plannedTime: null,
+        visibility: 'team',
+        participantId: null,
+        assigneeIds: [],
+        labelIds: [],
+        boardId,
+        sectionId: section.id,
+      } });
+      setTitle('');
+      setConfirmation('Cartão criado. Digite o próximo título ou clique no cartão para adicionar detalhes.');
+      void queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() });
+      requestAnimationFrame(() => inputRef.current?.focus());
+    } catch (error) {
+      feedback.fail(error);
+      requestAnimationFrame(() => inputRef.current?.focus());
+    }
+  };
+
+  return (
+    <form
+      aria-label={`Adicionar compromisso à sessão ${section.name}`}
+      data-testid={`quick-add-task-form-${section.id}`}
+      onSubmit={(event) => void submit(event)}
+      className="shrink-0 space-y-2 rounded-xl border border-[hsl(var(--amber)/.4)] bg-card p-2.5 shadow-[0_8px_24px_hsl(24_35%_3%/.18)]"
+    >
+      <Input
+        ref={inputRef}
+        autoFocus
+        data-testid={`input-quick-task-title-${section.id}`}
+        aria-label="Título do novo cartão"
+        placeholder="Insira um título ou cole um link"
+        value={title}
+        onChange={(event) => { setTitle(event.target.value); setConfirmation(''); }}
+        onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); onClose(); } }}
+        disabled={createTask.isPending}
+        maxLength={250}
+        className="min-h-16 rounded-lg bg-background/60"
+      />
+      <div className="flex items-center gap-2">
+        <Button type="submit" size="sm" data-testid={`button-quick-add-task-${section.id}`} disabled={!title.trim() || createTask.isPending}>
+          {createTask.isPending ? 'Adicionando…' : 'Adicionar cartão'}
+        </Button>
+        <Button type="button" size="icon" variant="ghost" className="h-8 w-8" aria-label="Cancelar criação rápida" title="Cancelar" onClick={onClose}>
+          <X className="h-4 w-4" />
+        </Button>
+      </div>
+      <p role="status" aria-live="polite" className="text-[11px] text-muted-foreground">
+        {createTask.isPending ? 'Salvando cartão…' : confirmation || 'Enter cria o cartão; clique nele depois para completar os dados.'}
+      </p>
+    </form>
   );
 }
 
@@ -292,6 +374,7 @@ export default function Quadro() {
   const boardPan = useRef<{ pointerId: number; startX: number; startScrollLeft: number } | null>(null);
   const [isBoardPanning, setIsBoardPanning] = useState(false);
   const [creating, setCreating] = useState<{ boardId?: string; section?: BoardSection } | null>(null);
+  const [quickAddSectionId, setQuickAddSectionId] = useState<string | null>(null);
   const [archiving, setArchiving] = useState<Task | null>(null);
   const [collaborating, setCollaborating] = useState<{ kind: 'room' | 'board'; id: string; name: string } | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
@@ -463,7 +546,7 @@ export default function Quadro() {
                           const boardManageable = manageable;
                           return (
                             <article key={board.id} data-testid={`board-tile-${board.id}`} className="group relative overflow-hidden rounded-xl border border-border bg-card/70 transition hover:-translate-y-0.5 hover:border-[hsl(var(--ember)/.35)]">
-                              <button onClick={() => { setActive({ roomId: room.id, boardId: board.id }); setSearch(''); }} className="block w-full p-4 text-left" aria-label={`Abrir ${board.name}`}>
+                              <button onClick={() => { setQuickAddSectionId(null); setActive({ roomId: room.id, boardId: board.id }); setSearch(''); }} className="block w-full p-4 text-left" aria-label={`Abrir ${board.name}`}>
                                 <div className="mb-3 flex items-center justify-between">
                                   <span className="grid h-8 w-8 place-items-center rounded-lg" style={{ backgroundColor: `${board.fireColor}1f`, color: board.fireColor }}><Flame className="h-4 w-4" /></span>
                                   <span className="font-mono text-[10px] text-muted-foreground">{boardCount} compromissos</span>
@@ -526,7 +609,7 @@ export default function Quadro() {
         >
           <div className="flex min-h-0 w-max min-w-full flex-1 flex-col">
           <div className="mb-4 shrink-0 md:mb-5">
-            <button data-testid="button-back-to-boards" onClick={() => { setActive(null); setSearch(''); }} className="mb-4 inline-flex items-center gap-2 text-xs text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" />Todos os quadros</button>
+            <button data-testid="button-back-to-boards" onClick={() => { setQuickAddSectionId(null); setActive(null); setSearch(''); }} className="mb-4 inline-flex items-center gap-2 text-xs text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" />Todos os quadros</button>
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div className="flex items-center gap-3">
                 <span className="grid h-11 w-11 place-items-center rounded-xl" style={{ backgroundColor: `${activeBoard.fireColor}22`, color: activeBoard.fireColor }}><Flame className="h-5 w-5" /></span>
@@ -605,7 +688,7 @@ export default function Quadro() {
                           <DropdownMenuLabel>Opções da sessão</DropdownMenuLabel>
                           <DropdownMenuItem
                             data-testid={`menu-add-task-${section.id}`}
-                            onClick={() => setCreating({ boardId: activeBoard.id, section })}
+                            onClick={() => setQuickAddSectionId(section.id)}
                           ><Plus className="mr-2 h-3.5 w-3.5" />Adicionar compromisso</DropdownMenuItem>
                           {canManageRoom(activeRoom) && <>
                             <DropdownMenuSeparator />
@@ -662,11 +745,15 @@ export default function Quadro() {
                         </article>
                       ))}
                       {!columnTasks.length && <div className="rounded-xl border border-dashed border-border/80 px-3 py-5 text-center text-[11px] text-muted-foreground">Sem compromissos nesta sessão.</div>}
-                      <button type="button" data-testid={`button-add-task-${section.id}`} onClick={() => setCreating({ boardId: activeBoard.id, section })}
-                        className="group/add flex w-full shrink-0 items-center gap-3 rounded-xl border border-dashed border-[hsl(var(--amber)/.35)] bg-[hsl(var(--amber)/.035)] px-3 py-3 text-left transition duration-200 hover:-translate-y-0.5 hover:border-[hsl(var(--amber)/.7)] hover:bg-[hsl(var(--amber)/.08)] hover:shadow-[0_8px_24px_hsl(24_35%_3%/.16)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber">
-                        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[hsl(var(--amber)/.12)] text-amber transition group-hover/add:bg-[hsl(var(--ember)/.18)] group-hover/add:text-[hsl(var(--ember))]"><Plus className="h-4 w-4" /></span>
-                        <span><span className="block text-sm font-semibold text-foreground/90">Adicionar compromisso</span><span className="mt-0.5 block text-[11px] text-muted-foreground">Criar tarefa em {section.name}</span></span>
-                      </button>
+                      {quickAddSectionId === section.id ? (
+                        <QuickTaskComposer boardId={activeBoard.id} section={section} onClose={() => setQuickAddSectionId(null)} />
+                      ) : (
+                        <button type="button" data-testid={`button-add-task-${section.id}`} onClick={() => setQuickAddSectionId(section.id)}
+                          className="group/add flex w-full shrink-0 items-center gap-3 rounded-xl border border-dashed border-[hsl(var(--amber)/.35)] bg-[hsl(var(--amber)/.035)] px-3 py-3 text-left transition duration-200 hover:-translate-y-0.5 hover:border-[hsl(var(--amber)/.7)] hover:bg-[hsl(var(--amber)/.08)] hover:shadow-[0_8px_24px_hsl(24_35%_3%/.16)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber">
+                          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[hsl(var(--amber)/.12)] text-amber transition group-hover/add:bg-[hsl(var(--ember)/.18)] group-hover/add:text-[hsl(var(--ember))]"><Plus className="h-4 w-4" /></span>
+                          <span><span className="block text-sm font-semibold text-foreground/90">Adicionar compromisso</span><span className="mt-0.5 block text-[11px] text-muted-foreground">Digite o título e pressione Enter</span></span>
+                        </button>
+                      )}
                     </div>
                     </section>}
                   </ReorderableSession>
