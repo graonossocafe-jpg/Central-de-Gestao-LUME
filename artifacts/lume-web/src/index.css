@@ -479,18 +479,51 @@ body::after { content:''; position: fixed; inset: 0; pointer-events: none; z-ind
 }
 
 .task-card .task-completion-control {
+  width: 0;
+  min-width: 0;
+  height: 0;
+  min-height: 0;
+  flex: 0 0 auto;
+  padding: 0;
+  border-width: 0;
   opacity: 0;
   visibility: hidden;
   transform: translateX(-3px);
   pointer-events: none;
-  transition: opacity 160ms ease, transform 160ms ease, background-color 160ms ease, visibility 0s linear 160ms;
+  overflow: hidden;
+  transition: width 160ms ease, height 160ms ease, opacity 160ms ease, transform 160ms ease, border-width 160ms ease, background-color 160ms ease, visibility 0s linear 160ms;
+}
+.task-card .task-title-row {
+  gap: 0;
+  transition: gap 160ms ease;
 }
 @media (hover: hover) and (pointer: fine) {
-  .task-card:hover .task-completion-control {
+  .task-card:hover .task-completion-control,
+  .task-card:focus-within .task-completion-control {
+    width: 1.5rem;
+    height: 1.5rem;
+    border-width: 1px;
     opacity: 1;
     visibility: visible;
     transform: translateX(0);
     pointer-events: auto;
     transition-delay: 0s;
   }
+  .task-card:hover .task-title-row,
+  .task-card:focus-within .task-title-row {
+    gap: .25rem;
+  }
+}
+@media (hover: none), (pointer: coarse) {
+  .task-card .task-completion-control {
+    width: 1.5rem;
+    height: 1.5rem;
+    border-width: 1px;
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    pointer-events: auto;
+    transition: none;
+  }
+  .task-card .task-title-row { gap: .25rem; }
 }

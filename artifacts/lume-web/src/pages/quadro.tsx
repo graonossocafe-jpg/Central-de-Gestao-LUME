@@ -17,7 +17,7 @@ import { EmptyState, ErrorState, ListSkeleton, PageHeader, Pill } from '@/compon
 import { TaskDialog } from '@/components/dialogs';
 import { TaskDetailsDialog } from '@/components/task-details-dialog';
 import { BoardCollaborationDialog } from '@/components/board-collaboration-dialog';
-import { useMode, TASK_STATUS, TASK_ORDER, PRIORITY, fDate, isOverdue, useMutationFeedback } from '@/lib/lume';
+import { useMode, TASK_STATUS, TASK_ORDER, fDate, isOverdue, useMutationFeedback } from '@/lib/lume';
 import { cn } from '@/lib/utils';
 
 function useTaskActions() {
@@ -79,23 +79,18 @@ function TaskBody({ task, completion }: { task: Task; completion?: ReactNode }) 
   });
   return (
     <>
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className={cn('h-1.5 w-1.5 rounded-full', task.priority === 'high' ? 'bg-[hsl(var(--ember))]' : task.priority === 'medium' ? 'bg-[hsl(var(--amber))]' : 'bg-muted-foreground/50')} />
-        <span className="text-[10.5px] text-muted-foreground">{PRIORITY[task.priority]}</span>
-        {overdue && <Pill tone="ember" className="ml-auto">prazo vencido</Pill>}
-      </div>
-      {task.labels.length > 0 && <div className="mb-2 flex flex-wrap gap-1.5" aria-label={`Etiquetas da tarefa: ${task.labels.map((label) => label.name).join(', ')}`}>
-        {task.labels.map((label) => <span key={label.id} role="img" aria-label={label.name} title={label.name} className="h-2 w-10 rounded-full shadow-sm" style={{ backgroundColor: label.color }} />)}
+      {task.labels.length > 0 && <div className="mb-1.5 flex flex-wrap gap-1.5" aria-label={`Etiquetas da tarefa: ${task.labels.map((label) => label.name).join(', ')}`}>
+        {task.labels.map((label) => <span key={label.id} role="img" aria-label={label.name} title={label.name} className="h-1.5 w-8 rounded-full shadow-sm" style={{ backgroundColor: label.color }} />)}
       </div>}
-      <div className="flex items-start gap-2 text-sm font-semibold leading-snug">{completion}<span className="min-w-0 break-words">{task.title}</span></div>
-      {task.dueDate && <div className="mt-2.5">
-        <span className={cn('inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium leading-tight', overdue ? 'border-[hsl(var(--ember)/.5)] bg-[hsl(var(--ember)/.11)] text-[hsl(24_95%_72%)]' : 'border-[hsl(var(--amber)/.35)] bg-[hsl(var(--amber)/.10)] text-amber')}>
-          <CalendarDays className="h-4 w-4 shrink-0" />
+      <div className="task-title-row flex items-start gap-0 text-[13px] font-semibold leading-snug">{completion}<span className="min-w-0 break-words">{task.title}</span></div>
+      {task.dueDate && <div className="mt-2">
+        <span className={cn('inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium leading-tight', overdue ? 'border-[hsl(var(--ember)/.5)] bg-[hsl(var(--ember)/.11)] text-[hsl(24_95%_72%)]' : 'border-[hsl(var(--amber)/.35)] bg-[hsl(var(--amber)/.10)] text-amber')}>
+          <CalendarDays className="h-3.5 w-3.5 shrink-0" />
           <span>{overdue ? 'Vencido' : 'Prazo'} · {fDate(task.dueDate, 'd MMM')}{task.dueTime ? ` · ${task.dueTime}` : ''}</span>
         </span>
       </div>}
-      {assignees.length > 0 && <div className="mt-3 flex flex-wrap justify-end gap-1.5" aria-label="Membros responsáveis">
-        {assignees.map((person) => <span key={person.id} title={person.nickname} aria-label={`Vulgo ${person.nickname}`} className="inline-flex max-w-full items-center rounded-full border border-[hsl(var(--amber)/.35)] bg-[hsl(var(--amber)/.10)] px-2.5 py-1 text-[11px] font-semibold text-foreground/90"><span className="truncate">{person.nickname}</span></span>)}
+      {assignees.length > 0 && <div className="mt-2 flex flex-wrap justify-end gap-1" aria-label="Membros responsáveis">
+        {assignees.map((person) => <span key={person.id} title={person.nickname} aria-label={`Vulgo ${person.nickname}`} className="inline-flex max-w-full items-center rounded-full border border-[hsl(var(--amber)/.35)] bg-[hsl(var(--amber)/.10)] px-2 py-0.5 text-[10px] font-semibold text-foreground/90"><span className="truncate">{person.nickname}</span></span>)}
       </div>}
     </>
   );
@@ -109,18 +104,25 @@ function QuickTaskComposer({ boardId, section, onClose }: {
   const [title, setTitle] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const createTask = useCreateTask();
   const queryClient = useQueryClient();
   const feedback = useMutationFeedback();
+  const currentTitle = useRef(title);
+  const pending = useRef(createTask.isPending);
+  const closeRef = useRef(onClose);
+  const saveRef = useRef<(value: string, keepOpen: boolean) => void>(() => undefined);
+  currentTitle.current = title;
+  pending.current = createTask.isPending;
+  closeRef.current = onClose;
 
   useEffect(() => {
     inputRef.current?.focus();
   }, []);
 
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const cleanTitle = title.trim();
-    if (!cleanTitle || createTask.isPending) return;
+  const saveTitle = async (cleanTitle: string, keepOpen: boolean) => {
+    if (!cleanTitle || pending.current) return;
+    pending.current = true;
     try {
       await createTask.mutateAsync({ data: {
         title: cleanTitle,
@@ -138,21 +140,38 @@ function QuickTaskComposer({ boardId, section, onClose }: {
         boardId,
         sectionId: section.id,
       } });
-      setTitle('');
-      setConfirmation('Cartão criado. Digite o próximo título ou clique no cartão para adicionar detalhes.');
       void queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() });
-      requestAnimationFrame(() => inputRef.current?.focus());
+      if (keepOpen) {
+        setTitle('');
+        setConfirmation('Cartão criado. Digite o próximo título ou clique no cartão para adicionar detalhes.');
+        requestAnimationFrame(() => inputRef.current?.focus());
+      }
     } catch (error) {
       feedback.fail(error);
-      requestAnimationFrame(() => inputRef.current?.focus());
+      if (keepOpen) requestAnimationFrame(() => inputRef.current?.focus());
+    } finally {
+      pending.current = false;
     }
   };
+  saveRef.current = (value, keepOpen) => { void saveTitle(value, keepOpen); };
+
+  useEffect(() => {
+    const closeOnOutsideClick = (event: PointerEvent) => {
+      if (formRef.current?.contains(event.target as Node)) return;
+      const cleanTitle = currentTitle.current.trim();
+      if (cleanTitle && !pending.current) saveRef.current(cleanTitle, false);
+      closeRef.current();
+    };
+    document.addEventListener('pointerdown', closeOnOutsideClick, true);
+    return () => document.removeEventListener('pointerdown', closeOnOutsideClick, true);
+  }, []);
 
   return (
     <form
+      ref={formRef}
       aria-label={`Adicionar compromisso à sessão ${section.name}`}
       data-testid={`quick-add-task-form-${section.id}`}
-      onSubmit={(event) => void submit(event)}
+      onSubmit={(event) => { event.preventDefault(); void saveTitle(title.trim(), true); }}
       className="shrink-0 space-y-2 rounded-xl border border-[hsl(var(--amber)/.4)] bg-card p-2.5 shadow-[0_8px_24px_hsl(24_35%_3%/.18)]"
     >
       <Input
@@ -177,7 +196,7 @@ function QuickTaskComposer({ boardId, section, onClose }: {
         </Button>
       </div>
       <p role="status" aria-live="polite" className="text-[11px] text-muted-foreground">
-        {createTask.isPending ? 'Salvando cartão…' : confirmation || 'Enter cria o cartão; clique nele depois para completar os dados.'}
+        {createTask.isPending ? 'Salvando cartão…' : confirmation || 'Enter cria outro; clique fora salva e fecha.'}
       </p>
     </form>
   );
@@ -713,13 +732,13 @@ export default function Quadro() {
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </header>
-                    <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain pr-1">
+                    <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain pr-1">
                       {columnTasks.map((task) => (
                         <article key={task.id} draggable onDragStart={(event) => {
                           if ((event.target as HTMLElement).closest('button,a')) { event.preventDefault(); return; }
                           setDragId(task.id);
                         }} onDragEnd={() => { dragEndedAt.current = Date.now(); setDragId(null); setOver(null); }} data-testid={`card-task-${task.id}`}
-                          className={cn('task-card lift group relative rounded-xl border border-border bg-card p-3', task.status === 'done' && 'border-emerald-500/50 bg-emerald-950/40', dragId === task.id && 'opacity-50')}>
+                          className={cn('task-card lift group relative rounded-xl border border-border bg-card p-2.5', task.status === 'done' && 'border-emerald-500/50 bg-emerald-950/40', dragId === task.id && 'opacity-50')}>
                           <div className="float-right -mr-1 -mt-1 ml-2">
                             <SectionTaskMenu task={task} sections={activeBoard.sections} onEdit={() => { setStartTaskEditing(true); setDetailId(task.id); }} onArchive={() => setArchiving(task)} />
                           </div>
@@ -738,7 +757,7 @@ export default function Quadro() {
                               data-testid={`button-complete-task-${task.id}`}
                               disabled={task.status === 'done' || updateTask.isPending}
                               onClick={(event) => { event.stopPropagation(); updateTask.mutate({ id: task.id, data: { version: task.version, status: 'done' } }, { onSuccess: () => feedback.done('Tarefa concluída', 'Movida para a sessão Feito deste quadro.'), onError: feedback.fail }); }}
-                              className={cn('task-completion-control -mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full border border-amber/70 text-amber hover:border-emerald-400 hover:bg-emerald-500/20 hover:text-emerald-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-default', task.status === 'done' && 'border-emerald-400 bg-emerald-500/20 text-emerald-300')}>
+                               className={cn('task-completion-control grid h-6 w-6 shrink-0 place-items-center rounded-full border border-amber/70 text-amber hover:border-emerald-400 hover:bg-emerald-500/20 hover:text-emerald-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-default', task.status === 'done' && 'border-emerald-400 bg-emerald-500/20 text-emerald-300')}>
                               {updateTask.isPending && updateTask.variables?.id === task.id ? <Loader2 className="h-4 w-4 animate-spin" /> : task.status === 'done' ? <Check className="h-4 w-4" /> : null}
                             </button>} />
                           </div>
