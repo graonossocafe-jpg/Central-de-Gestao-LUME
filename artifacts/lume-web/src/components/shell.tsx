@@ -50,7 +50,7 @@ function SignOutButton({ collapsed }: { collapsed: boolean }) {
     <button
       data-testid="button-sign-out"
       onClick={() => signOut({ redirectUrl: basePath || '/' })}
-      className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+      className="flex min-h-10 w-full items-center gap-3 rounded-xl px-3 py-2 text-sm text-sidebar-foreground/85 transition-colors hover:bg-sidebar-accent hover:text-foreground"
     >
       <LogOut className="h-4 w-4 shrink-0" /> {!collapsed && 'Sair'}
     </button>
@@ -72,8 +72,8 @@ export function Shell({ children }: { children: ReactNode }) {
 
   return (
     <div className={cn('flex min-h-[100dvh]', fullScreenBoards && 'h-[100dvh] min-h-0 overflow-hidden')}>
-      <aside className={cn('sticky top-0 hidden h-[100dvh] shrink-0 flex-col border-r border-sidebar-border bg-sidebar/90 backdrop-blur md:flex transition-[width] duration-300', collapsed ? 'w-[76px]' : 'w-[248px]')}>
-        <div className={cn('flex items-center px-4 pb-4 pt-5', collapsed ? 'justify-center' : 'justify-between')}>
+      <aside className={cn('sticky top-0 hidden h-[100dvh] shrink-0 flex-col border-r border-sidebar-border bg-sidebar/95 shadow-[12px_0_40px_-36px_hsl(24_55%_2%/.9)] backdrop-blur md:flex transition-[width] duration-300', collapsed ? 'w-[76px]' : 'w-[248px]')}>
+        <div className={cn('flex items-center border-b border-sidebar-border/80 px-4 pb-4 pt-5', collapsed ? 'justify-center' : 'justify-between')}>
           <Link href={nav[0].href} data-testid="link-logo"><Wordmark compact={collapsed} /></Link>
         </div>
         <nav className="flex-1 space-y-0.5 overflow-y-auto px-3">
@@ -84,8 +84,8 @@ export function Shell({ children }: { children: ReactNode }) {
                 key={it.href}
                 href={it.href}
                 data-testid={`nav-${it.label}`}
-                className={cn('group relative flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition-colors',
-                  on ? 'bg-sidebar-accent text-foreground' : 'text-sidebar-foreground/75 hover:bg-sidebar-accent/60 hover:text-foreground',
+                className={cn('group relative flex min-h-10 items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors',
+                  on ? 'bg-sidebar-accent text-foreground shadow-[inset_0_0_0_1px_hsl(var(--amber)/.11)]' : 'text-sidebar-foreground/90 hover:bg-sidebar-accent/75 hover:text-foreground',
                   collapsed && 'justify-center px-0')}
               >
                 {on && <span className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-full bg-[hsl(var(--ember))]" />}
@@ -98,9 +98,9 @@ export function Shell({ children }: { children: ReactNode }) {
             ) : link;
           })}
         </nav>
-        <div className="space-y-2 border-t border-sidebar-border p-3">
+        <div className="space-y-2 border-t border-sidebar-border/90 p-3">
           {me && (
-            <div className={cn('flex items-center gap-2.5 rounded-xl px-2 py-1.5', collapsed && 'justify-center')}>
+            <div className={cn('flex items-center gap-2.5 rounded-xl border border-sidebar-border/70 bg-sidebar-accent/45 px-2 py-2', collapsed && 'justify-center')}>
               <Initials name={me.name} size={30} color="hsl(38 60% 62%)" />
               {!collapsed && (
                 <div className="min-w-0">
@@ -112,7 +112,7 @@ export function Shell({ children }: { children: ReactNode }) {
           )}
           <NotificationInbox compact={collapsed} />
           {!demo && <SignOutButton collapsed={collapsed} />}
-          <button onClick={toggle} data-testid="button-toggle-sidebar" className={cn('flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm text-muted-foreground hover:bg-sidebar-accent hover:text-foreground', collapsed && 'justify-center px-0')}>
+          <button onClick={toggle} data-testid="button-toggle-sidebar" className={cn('flex min-h-10 w-full items-center gap-3 rounded-xl px-3 py-2 text-sm text-sidebar-foreground/80 transition-colors hover:bg-sidebar-accent hover:text-foreground', collapsed && 'justify-center px-0')}>
             {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <><PanelLeftClose className="h-4 w-4" /> Recolher menu</>}
           </button>
         </div>
@@ -154,17 +154,17 @@ export function Shell({ children }: { children: ReactNode }) {
         </main>
       </div>
 
-      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-[hsl(24_8%_7%/.94)] pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-border/90 bg-[hsl(24_10%_9%/.97)] pb-[env(safe-area-inset-bottom)] shadow-[0_-12px_34px_-28px_hsl(24_50%_2%/.9)] backdrop-blur md:hidden">
         <div className="grid grid-cols-5">
           {primary.map((it) => {
             const on = active(it);
             return (
-              <Link key={it.href} href={it.href} data-testid={`tab-${it.label}`} className={cn('flex flex-col items-center gap-1 py-2.5 text-[10.5px]', on ? 'text-amber' : 'text-muted-foreground')}>
+              <Link key={it.href} href={it.href} data-testid={`tab-${it.label}`} className={cn('flex min-h-14 flex-col items-center justify-center gap-1 py-2.5 text-[10.5px] font-medium', on ? 'text-amber' : 'text-sidebar-foreground/80')}>
                 <it.icon className="h-5 w-5" />{it.label}
               </Link>
             );
           })}
-          <button onClick={() => setMore(true)} data-testid="tab-mais" className="flex flex-col items-center gap-1 py-2.5 text-[10.5px] text-muted-foreground">
+          <button onClick={() => setMore(true)} data-testid="tab-mais" className="flex min-h-14 flex-col items-center justify-center gap-1 py-2.5 text-[10.5px] font-medium text-sidebar-foreground/80">
             <MoreHorizontal className="h-5 w-5" />Mais
           </button>
         </div>

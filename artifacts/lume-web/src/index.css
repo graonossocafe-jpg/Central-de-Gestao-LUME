@@ -70,72 +70,72 @@
 
 /* LIGHT MODE */
 :root {
-  --button-outline: rgba(0, 0, 0, 0.1);
-  --badge-outline: rgba(0, 0, 0, 0.05);
+  --button-outline: hsl(30 12% 34% / .72);
+  --badge-outline: hsl(30 12% 34% / .55);
 
   /* Automatic computation of border around primary / danger buttons */
   --opaque-button-border-intensity: -8; /* In terms of percentages */
 
   /* Backgrounds applied on top of other backgrounds when hovered/active */
-  --elevate-1: rgba(0, 0, 0, 0.03);
-  --elevate-2: rgba(0, 0, 0, 0.08);
+  --elevate-1: hsl(36 24% 90% / .045);
+  --elevate-2: hsl(36 24% 90% / .085);
 
-  --background: 24 8% 7%;
+  --background: 24 9% 8%;
 
-  --foreground: 36 22% 90%;
+  --foreground: 36 25% 92%;
 
-  --border: 24 6% 17%;
+  --border: 24 8% 23%;
 
-  --card: 24 7% 10%;
+  --card: 24 8% 12%;
 
-  --card-foreground: 36 22% 90%;
+  --card-foreground: 36 25% 92%;
 
-  --card-border: 24 6% 16%;
+  --card-border: 24 8% 23%;
 
-  --sidebar: 24 8% 8%;
+  --sidebar: 24 10% 9%;
 
-  --sidebar-foreground: 36 16% 80%;
+  --sidebar-foreground: 36 19% 84%;
 
-  --sidebar-border: 24 6% 14%;
+  --sidebar-border: 24 8% 20%;
 
-  --sidebar-primary: 22 88% 54%;
+  --sidebar-primary: 22 88% 58%;
 
   --sidebar-primary-foreground: 24 10% 8%;
 
-  --sidebar-accent: 24 7% 13%;
+  --sidebar-accent: 24 9% 16%;
 
-  --sidebar-accent-foreground: 36 22% 92%;
+  --sidebar-accent-foreground: 36 25% 94%;
 
   --sidebar-ring: 30 90% 55%;
 
-  --popover: 24 7% 11%;
+  --popover: 24 9% 13%;
 
-  --popover-foreground: 36 22% 90%;
+  --popover-foreground: 36 25% 92%;
 
-  --popover-border: 24 6% 19%;
+  --popover-border: 24 8% 26%;
 
-  --primary: 24 90% 54%;
+  --primary: 24 88% 58%;
 
-  --primary-foreground: 24 20% 7%;
+  --primary-foreground: 24 24% 8%;
 
-  --secondary: 24 6% 15%;
+  --secondary: 24 8% 18%;
 
-  --secondary-foreground: 36 20% 88%;
+  --secondary-foreground: 36 23% 91%;
 
-  --muted: 24 6% 13%;
+  --muted: 24 8% 16%;
 
-  --muted-foreground: 30 8% 58%;
+  --muted-foreground: 30 12% 70%;
 
-  --accent: 38 70% 18%;
+  --accent: 38 45% 22%;
 
-  --accent-foreground: 40 90% 72%;
+  --accent-foreground: 40 88% 78%;
 
   --destructive: 4 70% 52%;
 
   --destructive-foreground: 36 30% 96%;
 
-  --input: 24 6% 20%;
-  --ring: 32 92% 56%;
+  --input: 24 8% 28%;
+  --ring: 34 94% 62%;
   --chart-1: 24 90% 54%;
   --chart-2: 40 85% 58%;
   --chart-3: 45 50% 62%;
@@ -220,72 +220,72 @@
 }
 
 .dark {
-  --button-outline: rgba(255, 255, 255, 0.1);
-  --badge-outline: rgba(255, 255, 255, 0.05);
+  --button-outline: hsl(30 12% 34% / .72);
+  --badge-outline: hsl(30 12% 34% / .55);
 
   --opaque-button-border-intensity: 9; /* In terms of percentages */
 
   /* Backgrounds applied on top of other backgrounds when hovered/active */
-  --elevate-1: rgba(255, 255, 255, 0.04);
-  --elevate-2: rgba(255, 255, 255, 0.09);
+  --elevate-1: hsl(36 24% 90% / .045);
+  --elevate-2: hsl(36 24% 90% / .085);
 
-  --background: 24 8% 7%;
+  --background: 24 9% 8%;
 
-  --foreground: 36 22% 90%;
+  --foreground: 36 25% 92%;
 
-  --border: 24 6% 17%;
+  --border: 24 8% 23%;
 
-  --card: 24 7% 10%;
+  --card: 24 8% 12%;
 
-  --card-foreground: 36 22% 90%;
+  --card-foreground: 36 25% 92%;
 
-  --card-border: 24 6% 16%;
+  --card-border: 24 8% 23%;
 
-  --sidebar: 24 8% 8%;
+  --sidebar: 24 10% 9%;
 
-  --sidebar-foreground: 36 16% 80%;
+  --sidebar-foreground: 36 19% 84%;
 
-  --sidebar-border: 24 6% 14%;
+  --sidebar-border: 24 8% 20%;
 
-  --sidebar-primary: 22 88% 54%;
+  --sidebar-primary: 22 88% 58%;
 
   --sidebar-primary-foreground: 24 10% 8%;
 
-  --sidebar-accent: 24 7% 13%;
+  --sidebar-accent: 24 9% 16%;
 
-  --sidebar-accent-foreground: 36 22% 92%;
+  --sidebar-accent-foreground: 36 25% 94%;
 
   --sidebar-ring: 30 90% 55%;
 
-  --popover: 24 7% 11%;
+  --popover: 24 9% 13%;
 
-  --popover-foreground: 36 22% 90%;
+  --popover-foreground: 36 25% 92%;
 
-  --popover-border: 24 6% 19%;
+  --popover-border: 24 8% 26%;
 
-  --primary: 24 90% 54%;
+  --primary: 24 88% 58%;
 
-  --primary-foreground: 24 20% 7%;
+  --primary-foreground: 24 24% 8%;
 
-  --secondary: 24 6% 15%;
+  --secondary: 24 8% 18%;
 
-  --secondary-foreground: 36 20% 88%;
+  --secondary-foreground: 36 23% 91%;
 
-  --muted: 24 6% 13%;
+  --muted: 24 8% 16%;
 
-  --muted-foreground: 30 8% 58%;
+  --muted-foreground: 30 12% 70%;
 
-  --accent: 38 70% 18%;
+  --accent: 38 45% 22%;
 
-  --accent-foreground: 40 90% 72%;
+  --accent-foreground: 40 88% 78%;
 
   --destructive: 4 70% 52%;
 
   --destructive-foreground: 36 30% 96%;
 
   /* Used as the border around inputs. Dark mode: Should be a border that is light enough to have high contrast when rendered on a --card background. More contrast than standard --border */
-  --input: 24 6% 20%;
-  --ring: 32 92% 56%;
+  --input: 24 8% 28%;
+  --ring: 34 94% 62%;
   --chart-1: 24 90% 54%;
   --chart-2: 40 85% 58%;
   --chart-3: 45 50% 62%;
@@ -443,11 +443,11 @@
   }
 }
 
-:root { color-scheme: dark; --ember: 24 90% 54%; --amber: 38 92% 58%; --gold: 43 62% 60%; --silver: 220 8% 74%; }
+:root { color-scheme: dark; --ember: 24 88% 58%; --amber: 39 91% 64%; --gold: 43 62% 68%; --silver: 220 10% 78%; }
 html { background: hsl(var(--background)); }
 body { min-height: 100dvh; background:
-  radial-gradient(1200px 600px at 85% -10%, hsl(24 80% 30% / .10), transparent 60%),
-  radial-gradient(900px 500px at -10% 110%, hsl(38 80% 40% / .06), transparent 60%),
+  radial-gradient(1200px 600px at 85% -10%, hsl(24 80% 38% / .13), transparent 60%),
+  radial-gradient(900px 500px at -10% 110%, hsl(38 80% 40% / .075), transparent 60%),
   hsl(var(--background)); }
 body::after { content:''; position: fixed; inset: 0; pointer-events: none; z-index: 100; opacity: .035;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
@@ -455,9 +455,9 @@ body::after { content:''; position: fixed; inset: 0; pointer-events: none; z-ind
 .font-mono { font-family: var(--app-font-mono); }
 .text-ember { color: hsl(var(--ember)); } .text-amber { color: hsl(var(--amber)); } .text-gold { color: hsl(var(--gold)); } .text-silver { color: hsl(var(--silver)); }
 .eyebrow { font-family: var(--app-font-mono); font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; color: hsl(var(--muted-foreground)); }
-.panel { background: linear-gradient(180deg, hsl(24 7% 11%), hsl(24 7% 9.5%)); border: 1px solid hsl(var(--card-border)); border-radius: 16px; }
+.panel { background: linear-gradient(155deg, hsl(24 9% 13%), hsl(24 8% 11%) 62%, hsl(24 9% 10%)); border: 1px solid hsl(var(--card-border)); border-radius: 18px; box-shadow: 0 12px 32px -26px hsl(24 55% 2% / .9), inset 0 1px hsl(36 30% 92% / .035); }
 .ember-line { height: 1px; background: linear-gradient(90deg, transparent, hsl(var(--ember) / .7), hsl(var(--amber) / .5), transparent); }
-.lift { transition: transform .25s cubic-bezier(.2,.8,.2,1), border-color .25s; } .lift:hover { transform: translateY(-2px); border-color: hsl(var(--ember) / .35); }
+.lift { transition: transform .22s cubic-bezier(.2,.8,.2,1), border-color .22s, box-shadow .22s; } .lift:hover { transform: translateY(-2px); border-color: hsl(var(--ember) / .48); box-shadow: 0 16px 36px -28px hsl(var(--ember) / .55); }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .rise { animation: rise .55s cubic-bezier(.2,.8,.2,1) both; }
 @keyframes flicker { 0%,100% { transform: scaleY(1) translateY(0); opacity: 1; } 40% { transform: scaleY(1.04) translateY(-1px); opacity: .92; } 70% { transform: scaleY(.97); opacity: 1; } }
@@ -465,6 +465,18 @@ body::after { content:''; position: fixed; inset: 0; pointer-events: none; z-ind
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 .cl-formFieldInput::placeholder { color: hsl(30 8% 50%); opacity: 1; }
 .cl-formButtonPrimary:hover { filter: brightness(1.08); }
+
+/* Shared, low-friction interaction language across the authenticated Central. */
+:where(button, a, input, textarea, select, [role="button"], [tabindex]):focus-visible {
+  outline: 2px solid hsl(var(--ring) / .9);
+  outline-offset: 3px;
+}
+:where(a) { text-decoration-thickness: .08em; text-underline-offset: .2em; }
+:where(input, textarea, select) { color-scheme: dark; }
+::selection { color: hsl(24 22% 8%); background: hsl(var(--amber) / .82); }
+@media (max-width: 767px) {
+  .panel { border-radius: 16px; }
+}
 
 .task-completion-control { transition: opacity 160ms ease, transform 160ms ease, background-color 160ms ease; }
 @media (hover: hover) and (pointer: fine) {

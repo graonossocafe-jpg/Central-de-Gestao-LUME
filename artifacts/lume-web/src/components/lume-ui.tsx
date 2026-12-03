@@ -73,13 +73,13 @@ export function Pill({ children, tone = 'muted', className }: { children: ReactN
 
 export function PageHeader({ eyebrow, title, children, lead }: { eyebrow: string; title: ReactNode; lead?: ReactNode; children?: ReactNode }) {
   return (
-    <header className="rise mb-6 flex flex-col gap-4 md:mb-8 md:flex-row md:items-end md:justify-between">
+    <header className="rise mb-6 flex flex-col gap-4 border-b border-border/80 pb-5 md:mb-8 md:flex-row md:items-end md:justify-between md:pb-6">
       <div className="min-w-0">
-        <div className="eyebrow">{eyebrow}</div>
-        <h1 className="font-display mt-1.5 text-3xl leading-[1.05] md:text-[40px]">{title}</h1>
-        {lead && <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{lead}</p>}
+        <div className="eyebrow flex items-center gap-2 before:h-px before:w-5 before:bg-[hsl(var(--ember)/.75)]">{eyebrow}</div>
+        <h1 className="font-display mt-2 text-[32px] leading-[1.05] tracking-[-.025em] md:text-[42px]">{title}</h1>
+        {lead && <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted-foreground">{lead}</p>}
       </div>
-      {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
+      {children && <div className="flex flex-wrap items-center gap-2 [&>button]:shadow-[0_4px_16px_-10px_hsl(var(--ember)/.45)]">{children}</div>}
     </header>
   );
 }
@@ -91,7 +91,7 @@ export function ErrorState({ onRetry, message }: { onRetry?: () => void; message
       <div className="font-display text-xl">A chama oscilou</div>
       <p className="max-w-sm text-sm text-muted-foreground">{message || 'Não conseguimos carregar estes dados agora.'}</p>
       {onRetry && (
-        <button onClick={onRetry} data-testid="button-retry" className="mt-1 inline-flex items-center gap-2 rounded-full border border-border px-4 py-1.5 text-sm hover:border-[hsl(var(--ember)/.5)]">
+        <button onClick={onRetry} data-testid="button-retry" className="mt-1 inline-flex min-h-10 items-center gap-2 rounded-full border border-border bg-secondary/60 px-4 py-1.5 text-sm text-foreground transition-colors hover:border-[hsl(var(--ember)/.55)] hover:bg-secondary">
           <RotateCw className="h-3.5 w-3.5" /> Tentar de novo
         </button>
       )}
@@ -101,7 +101,7 @@ export function ErrorState({ onRetry, message }: { onRetry?: () => void; message
 
 export function EmptyState({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
   return (
-    <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-border px-6 py-10 text-center" data-testid="state-empty">
+    <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-border/90 bg-card/35 px-6 py-10 text-center" data-testid="state-empty">
       <Flame className="h-7 w-7 opacity-40" lit={false} />
       <div className="font-display text-lg">{title}</div>
       {children && <p className="max-w-sm text-sm text-muted-foreground">{children}</p>}
@@ -122,10 +122,11 @@ export function ListSkeleton({ rows = 4 }: { rows?: number }) {
 
 export function Stat({ label, value, hint, tone }: { label: string; value: ReactNode; hint?: ReactNode; tone?: 'ember' | 'gold' }) {
   return (
-    <div className="panel lift p-4">
-      <div className="eyebrow">{label}</div>
-      <div className={cn('font-display mt-2 text-[34px] leading-none tabular-nums', tone === 'ember' && 'text-[hsl(24_95%_62%)]', tone === 'gold' && 'text-gold')}>{value}</div>
-      {hint && <div className="mt-2 text-xs text-muted-foreground">{hint}</div>}
+    <div className="panel lift relative overflow-hidden p-4 md:p-[18px]">
+      <span className={cn('absolute right-0 top-0 h-16 w-16 rounded-bl-[48px] border-b border-l opacity-50', tone === 'ember' ? 'border-[hsl(var(--ember)/.32)] bg-[hsl(var(--ember)/.055)]' : tone === 'gold' ? 'border-[hsl(var(--gold)/.25)] bg-[hsl(var(--gold)/.045)]' : 'border-border/70 bg-secondary/30')} aria-hidden="true" />
+      <div className="eyebrow relative">{label}</div>
+      <div className={cn('font-display relative mt-3 text-[36px] leading-none tabular-nums md:text-[40px]', tone === 'ember' && 'text-[hsl(24_95%_67%)]', tone === 'gold' && 'text-gold')}>{value}</div>
+      {hint && <div className="relative mt-2.5 text-xs leading-relaxed text-muted-foreground">{hint}</div>}
     </div>
   );
 }
@@ -133,8 +134,8 @@ export function Stat({ label, value, hint, tone }: { label: string; value: React
 export function Section({ title, aside, children, className }: { title: string; aside?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <section className={cn('panel p-4 md:p-5', className)}>
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <h2 className="font-display text-lg">{title}</h2>
+      <div className="mb-4 flex items-center justify-between gap-3 border-b border-border/75 pb-3">
+        <h2 className="font-display text-[19px] leading-tight md:text-xl">{title}</h2>
         {aside}
       </div>
       {children}
@@ -145,9 +146,9 @@ export function Section({ title, aside, children, className }: { title: string; 
 export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
   return (
     <label className="block space-y-1.5">
-      <span className="text-xs font-semibold text-foreground/80">{label}</span>
+      <span className="text-xs font-semibold tracking-wide text-foreground/90">{label}</span>
       {children}
-      {hint && <span className="block text-[11px] text-muted-foreground">{hint}</span>}
+      {hint && <span className="block text-xs leading-relaxed text-muted-foreground">{hint}</span>}
     </label>
   );
 }
