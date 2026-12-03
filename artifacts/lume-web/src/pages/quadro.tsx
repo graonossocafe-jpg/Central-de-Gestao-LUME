@@ -87,9 +87,10 @@ function taskDropTargetAtPointer(event: MouseEvent | TouchEvent | PointerEvent, 
   return { sectionId: section.dataset.sessionDropId, beforeTaskId };
 }
 
-function DraggableTaskCard({ task, reducedMotion, onDragStart, onDragTarget, onDragEnd, children }: {
+function DraggableTaskCard({ task, reducedMotion, isDropTarget, onDragStart, onDragTarget, onDragEnd, children }: {
   task: Task;
   reducedMotion: boolean;
+  isDropTarget: boolean;
   onDragStart: (task: Task) => void;
   onDragTarget: (task: Task, target: TaskDropTarget | null) => void;
   onDragEnd: (task: Task, target: TaskDropTarget | null) => void;
@@ -162,7 +163,7 @@ function DraggableTaskCard({ task, reducedMotion, onDragStart, onDragTarget, onD
       data-task-card
       data-task-card-id={task.id}
       data-testid={`card-task-${task.id}`}
-      className="task-card lift group relative cursor-grab select-none touch-none rounded-xl border border-border bg-card p-2.5 active:cursor-grabbing"
+      className={cn('task-card lift group relative cursor-grab select-none touch-none rounded-xl border border-border bg-card p-2.5 active:cursor-grabbing', isDropTarget && 'ring-2 ring-[hsl(var(--amber)/.8)]')}
     >
       {children}
     </motion.article>
@@ -210,10 +211,11 @@ function TaskBody({ task, completion }: { task: Task; completion?: ReactNode }) 
   );
 }
 
-function QuickTaskComposer({ boardId, section, onClose }: {
+function QuickTaskComposer({ boardId, section, onClose, isDropTarget = false }: {
   boardId: string;
   section: BoardSection;
   onClose: () => void;
+  isDropTarget?: boolean;
 }) {
   const [title, setTitle] = useState('');
   const [confirmation, setConfirmation] = useState('');
@@ -286,7 +288,7 @@ function QuickTaskComposer({ boardId, section, onClose }: {
       aria-label={`Adicionar compromisso à sessão ${section.name}`}
       data-testid={`quick-add-task-form-${section.id}`}
       onSubmit={(event) => { event.preventDefault(); void saveTitle(title.trim(), true); }}
-      className="shrink-0 space-y-2 rounded-xl border border-[hsl(var(--amber)/.4)] bg-card p-2.5 shadow-[0_8px_24px_hsl(24_35%_3%/.18)]"
+      className={cn('shrink-0 space-y-2 rounded-xl border border-[hsl(var(--amber)/.4)] bg-card p-2.5 shadow-[0_8px_24px_hsl(24_35%_3%/.18)]', isDropTarget && 'ring-2 ring-[hsl(var(--amber)/.8)]')}
     >
       <Input
         ref={inputRef}
@@ -983,9 +985,10 @@ export default function Quadro() {
                     {(dragControls) => <section role="group" aria-label={section.name} data-session-drop-id={section.id} data-testid={`column-${section.id}`}
                       className={cn('relative flex h-full min-h-0 w-full flex-col rounded-2xl border border-border bg-card/40 p-2.5 transition-[background-color,border-color,box-shadow] duration-200', over === section.id && dragId && 'border-[hsl(var(--amber)/.75)] bg-[hsl(var(--amber)/.08)] shadow-[0_0_0_2px_hsl(var(--amber)/.12),0_14px_32px_hsl(24_55%_4%/.22)]')} style={{ borderColor: over === section.id && dragId ? undefined : `${section.color}70` }}>
                     <span className="-mx-2.5 -mt-2.5 mb-2.5 h-1.5 shrink-0 rounded-t-2xl" style={{ background: `linear-gradient(90deg, ${section.color}, ${section.color}48)` }} aria-hidden="true" />
-                     {over === section.id && dragId && <div aria-live="polite" className="pointer-events-none absolute inset-x-3 top-12 z-30 flex items-center justify-center gap-2 rounded-lg border border-[hsl(var(--amber)/.55)] bg-[hsl(var(--amber)/.16)] px-3 py-2 text-xs font-semibold text-foreground shadow-lg backdrop-blur-sm">
-                       <GripVertical className="h-3.5 w-3.5 rotate-90 text-amber" />Solte aqui para mover para “{section.name}”
-                     </div>}
+                      {over === section.id && dragId && <div aria-live="polite" className="pointer-events-none absolute inset-x-3 top-12 z-30 flex items-center justify-center gap-2 rounded-lg border border-[hsl(var(--amber)/.55)] bg-[hsl(var(--amber)/.16)] px-3 py-2 text-xs font-semibold text-foreground shadow-lg backdrop-blur-sm">
+                        <GripVertical className="h-3.5 w-3.5 rotate-90 text-amber" />
+                        {draggedTaskSectionId === section.id ? 'Solte para reorganizar nesta sessão' : `Solte aqui para mover para “${section.name}”`}
+                      </div>}
                     <header className="mb-2 flex shrink-0 items-center gap-2 px-1.5 pt-1">
                       <span className={cn('h-2 w-2 shrink-0 rounded-full', section.status === 'progress' ? 'bg-amber' : section.status === 'done' ? 'bg-[hsl(150_35%_68%)]' : section.status === 'not_done' ? 'bg-[hsl(var(--ember))]' : 'bg-muted-foreground/55')} />
                       <h2 className="min-w-0 flex-1 truncate">
@@ -1060,6 +1063,7 @@ export default function Quadro() {
                           key={task.id}
                           task={task}
                           reducedMotion={!!prefersReducedMotion}
+                          isDropTarget={taskInsertionTarget?.sectionId === section.id && taskInsertionTarget.beforeTaskId === task.id}
                           onDragStart={startTaskDrag}
                           onDragTarget={updateTaskDragTarget}
                           onDragEnd={finishTaskDrag}
@@ -1100,10 +1104,15 @@ export default function Quadro() {
                       ))}
                       {!columnTasks.length && <div className="rounded-xl border border-dashed border-border/80 px-3 py-5 text-center text-[11px] text-muted-foreground">Sem compromissos nesta sessão.</div>}
                       {quickAddSectionId === section.id ? (
-                        <QuickTaskComposer boardId={activeBoard.id} section={section} onClose={() => setQuickAddSectionId(null)} />
+                        <QuickTaskComposer
+                          boardId={activeBoard.id}
+                          section={section}
+                          onClose={() => setQuickAddSectionId(null)}
+                          isDropTarget={taskInsertionTarget?.sectionId === section.id && taskInsertionTarget.beforeTaskId === null}
+                        />
                       ) : (
                         <button type="button" data-testid={`button-add-task-${section.id}`} onClick={() => setQuickAddSectionId(section.id)}
-                          className="group/add flex w-full shrink-0 items-center gap-3 rounded-xl border border-dashed border-[hsl(var(--amber)/.35)] bg-[hsl(var(--amber)/.035)] px-3 py-3 text-left transition duration-200 hover:-translate-y-0.5 hover:border-[hsl(var(--amber)/.7)] hover:bg-[hsl(var(--amber)/.08)] hover:shadow-[0_8px_24px_hsl(24_35%_3%/.16)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber">
+                          className={cn('group/add flex w-full shrink-0 items-center gap-3 rounded-xl border border-dashed border-[hsl(var(--amber)/.35)] bg-[hsl(var(--amber)/.035)] px-3 py-3 text-left transition duration-200 hover:-translate-y-0.5 hover:border-[hsl(var(--amber)/.7)] hover:bg-[hsl(var(--amber)/.08)] hover:shadow-[0_8px_24px_hsl(24_35%_3%/.16)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber', taskInsertionTarget?.sectionId === section.id && taskInsertionTarget.beforeTaskId === null && 'ring-2 ring-[hsl(var(--amber)/.8)]')}>
                           <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[hsl(var(--amber)/.12)] text-amber transition group-hover/add:bg-[hsl(var(--ember)/.18)] group-hover/add:text-[hsl(var(--ember))]"><Plus className="h-4 w-4" /></span>
                           <span><span className="block text-sm font-semibold text-foreground/90">Adicionar compromisso</span><span className="mt-0.5 block text-[11px] text-muted-foreground">Digite o título e pressione Enter</span></span>
                         </button>
