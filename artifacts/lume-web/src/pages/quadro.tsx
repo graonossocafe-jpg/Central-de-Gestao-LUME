@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { motion, Reorder, useDragControls, useReducedMotion, type DragControls } from 'framer-motion';
 import { Archive, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CalendarDays, Check, Flame, GripVertical, Loader2, MoreHorizontal, Pencil, Plus, Search, Settings2, Sparkles, Tag, Users, X } from 'lucide-react';
@@ -59,6 +59,13 @@ function ReorderableSession({ id, reducedMotion, taskBeingDragged, onDragStart, 
 }
 
 type TaskDropTarget = { sectionId: string; beforeTaskId: string | null };
+
+function taskIdsWithCardBefore(taskIds: string[], taskId: string, beforeTaskId: string | null) {
+  const remaining = taskIds.filter((id) => id !== taskId);
+  const requestedIndex = beforeTaskId ? remaining.indexOf(beforeTaskId) : -1;
+  remaining.splice(requestedIndex < 0 ? remaining.length : requestedIndex, 0, taskId);
+  return remaining;
+}
 
 function taskDropTargetAtPointer(event: MouseEvent | TouchEvent | PointerEvent, taskId: string): TaskDropTarget | null {
   const pointer = event as PointerEvent;
@@ -561,6 +568,7 @@ export default function Quadro() {
   const [collaborating, setCollaborating] = useState<{ kind: 'room' | 'board'; id: string; name: string } | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
+  const [taskInsertionTarget, setTaskInsertionTarget] = useState<TaskDropTarget | null>(null);
   const [draggedTaskSectionId, setDraggedTaskSectionId] = useState<string | null>(null);
   const draggedTaskOrderRef = useRef<{ sectionId: string; taskIds: string[] } | null>(null);
   useEffect(() => {
@@ -568,9 +576,10 @@ export default function Quadro() {
       const detail = (event as CustomEvent<{ itemId: string; sectionId: string | null }>).detail;
       setDragId(`inbox:${detail.itemId}`);
       setOver(detail.sectionId);
+      setTaskInsertionTarget(null);
       setDraggedTaskSectionId(null);
     };
-    const clearInboxDrag = () => { setDragId(null); setOver(null); setDraggedTaskSectionId(null); };
+    const clearInboxDrag = () => { setDragId(null); setOver(null); setTaskInsertionTarget(null); setDraggedTaskSectionId(null); };
     window.addEventListener('lume:inbox-drag-target', handleInboxDragTarget);
     window.addEventListener('lume:inbox-drag-end', clearInboxDrag);
     return () => {
@@ -709,11 +718,12 @@ export default function Quadro() {
     sessionOrderRef.current = ids;
     setSessionOrderIds(ids);
   };
-  const moveTaskToSection = (task: Task, section: BoardSection) => {
+  const moveTaskToSection = (task: Task, section: BoardSection, beforeTaskId: string | null = null) => {
     if (task.sectionId === section.id) return;
     const tasksKey = getListTasksQueryKey();
     const cachedTasks = queryClient.getQueryData<Task[]>(tasksKey) ?? [];
     const previousTask = cachedTasks.find((item) => item.id === task.id);
+    const destinationIds = getSectionTaskIds(section.id, cachedTasks);
     const position = Math.max(-1, ...cachedTasks.filter((item) => item.sectionId === section.id).map((item) => item.position)) + 1;
     queryClient.setQueryData<Task[]>(tasksKey, (current) => current?.map((item) => item.id === task.id
       ? { ...item, boardId: section.boardId, sectionId: section.id, status: section.status, position }
@@ -724,6 +734,19 @@ export default function Quadro() {
       data: { version: task.version, boardId: section.boardId, sectionId: section.id },
     }).then(async (updated) => {
       queryClient.setQueryData<Task[]>(tasksKey, (current) => current?.map((item) => item.id === updated.id ? updated : item));
+      if (beforeTaskId && destinationIds.includes(beforeTaskId)) {
+        const appendedIds = [...destinationIds, updated.id];
+        const nextIds = taskIdsWithCardBefore(appendedIds, updated.id, beforeTaskId);
+        applyTaskOrder(section.id, nextIds);
+        try {
+          await reorderSectionTasks.mutateAsync({ id: section.id, data: { taskIds: nextIds } });
+        } catch (error) {
+          applyTaskOrder(section.id, appendedIds);
+          await queryClient.invalidateQueries({ queryKey: tasksKey });
+          feedback.fail(error);
+          return;
+        }
+      }
       await queryClient.invalidateQueries({ queryKey: tasksKey });
       feedback.done(`Movida para ${section.name}`);
     }).catch(async (error: unknown) => {
@@ -760,21 +783,6 @@ export default function Quadro() {
       },
     });
   };
-  const previewTaskOrder = (task: Task, beforeTaskId: string | null) => {
-    if (!task.sectionId) return;
-    const current = queryClient.getQueryData<Task[]>(getListTasksQueryKey()) ?? tasks;
-    const sectionTasks = current.filter((item) => item.sectionId === task.sectionId)
-      .sort((a, b) => a.position - b.position || a.createdAt.localeCompare(b.createdAt));
-    const moving = sectionTasks.find((item) => item.id === task.id);
-    if (!moving) return;
-    const remaining = sectionTasks.filter((item) => item.id !== task.id);
-    const insertAt = beforeTaskId ? remaining.findIndex((item) => item.id === beforeTaskId) : remaining.length;
-    const next = [...remaining];
-    next.splice(insertAt < 0 ? next.length : insertAt, 0, moving);
-    const nextIds = next.map((item) => item.id);
-    if (nextIds.every((id, index) => id === sectionTasks[index]?.id)) return;
-    applyTaskOrder(task.sectionId, nextIds);
-  };
   const moveTaskWithinSection = (task: Task, delta: number) => {
     if (!task.sectionId) return;
     const previousIds = getSectionTaskIds(task.sectionId);
@@ -790,46 +798,41 @@ export default function Quadro() {
     dragEndedAt.current = 0;
     setDragId(task.id);
     setOver(null);
+    setTaskInsertionTarget(null);
     setDraggedTaskSectionId(task.sectionId);
     draggedTaskOrderRef.current = task.sectionId
       ? { sectionId: task.sectionId, taskIds: getSectionTaskIds(task.sectionId) }
       : null;
   };
-  const restoreDraggedTaskOrder = () => {
-    const original = draggedTaskOrderRef.current;
-    if (original) applyTaskOrder(original.sectionId, original.taskIds);
-  };
   const updateTaskDragTarget = (task: Task, target: TaskDropTarget | null) => {
     const targetSectionId = target?.sectionId ?? null;
-    const next = targetSectionId && targetSectionId !== task.sectionId ? targetSectionId : null;
-    setOver((current) => current === next ? current : next);
-    if (targetSectionId === task.sectionId && target) {
-      previewTaskOrder(task, target.beforeTaskId);
-    } else {
-      restoreDraggedTaskOrder();
-    }
+    setOver((current) => current === targetSectionId ? current : targetSectionId);
+    setTaskInsertionTarget((current) => current?.sectionId === target?.sectionId &&
+      current?.beforeTaskId === target?.beforeTaskId ? current : target);
   };
   const finishTaskDrag = (task: Task, dropTarget: TaskDropTarget | null) => {
     const original = draggedTaskOrderRef.current;
     draggedTaskOrderRef.current = null;
-    const target = activeBoard?.sections.find((section) => section.id === dropTarget?.sectionId);
     dragEndedAt.current = Date.now();
     setDragId(null);
     setOver(null);
+    setTaskInsertionTarget(null);
     setDraggedTaskSectionId(null);
-    if (dropTarget?.sectionId && dropTarget.sectionId !== task.sectionId && target) {
-      if (original) applyTaskOrder(original.sectionId, original.taskIds);
-      moveTaskToSection(task, target);
-      return;
-    }
-    if (dropTarget?.sectionId === task.sectionId && original) {
-      const nextIds = getSectionTaskIds(original.sectionId);
-      if (nextIds.some((id, index) => id !== original.taskIds[index])) {
-        persistTaskOrder(original.sectionId, nextIds, original.taskIds);
+    // Let Framer Motion clear the pointer transform before changing card order or parent column.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const target = activeBoard?.sections.find((section) => section.id === dropTarget?.sectionId);
+      if (dropTarget?.sectionId && dropTarget.sectionId !== task.sectionId && target) {
+        moveTaskToSection(task, target, dropTarget.beforeTaskId);
         return;
       }
-    }
-    if (original) applyTaskOrder(original.sectionId, original.taskIds);
+      if (dropTarget?.sectionId === task.sectionId && original) {
+        const nextIds = taskIdsWithCardBefore(original.taskIds, task.id, dropTarget.beforeTaskId);
+        if (nextIds.some((id, index) => id !== original.taskIds[index])) {
+          applyTaskOrder(original.sectionId, nextIds);
+          persistTaskOrder(original.sectionId, nextIds, original.taskIds);
+        }
+      }
+    }));
   };
   const canManageRoom = (room: BoardRoom) => room.canManage;
   const fullScreenBoardOpen = Boolean(activeBoard && activeRoom);
