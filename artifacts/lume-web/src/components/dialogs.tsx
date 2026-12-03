@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { addDays, addMonths, format, startOfMonth } from 'date-fns';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -48,6 +48,34 @@ function Shell({ open, onOpenChange, title, desc, children, footer, wide }: { op
 }
 
 const dOnly = (v?: string | null) => (v ? v.slice(0, 10) : '');
+type TaskDraft = {
+  title: string;
+  description: string;
+  status: string;
+  priority: string;
+  dueDate: string;
+  dueTime: string;
+  plannedDate: string;
+  plannedTime: string;
+  visibility: string;
+  participantId: string;
+  assigneeIds: string[];
+  labelIds: string[];
+};
+const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((id, index) => id === b[index]);
+const hasTaskDraftChanges = (draft: TaskDraft, saved: TaskDraft) =>
+  (!!draft.title.trim() && draft.title.trim() !== saved.title) ||
+  draft.description !== saved.description ||
+  draft.status !== saved.status ||
+  draft.priority !== saved.priority ||
+  draft.dueDate !== saved.dueDate ||
+  draft.dueTime !== saved.dueTime ||
+  draft.plannedDate !== saved.plannedDate ||
+  draft.plannedTime !== saved.plannedTime ||
+  draft.visibility !== saved.visibility ||
+  draft.participantId !== saved.participantId ||
+  !sameIds(draft.assigneeIds, saved.assigneeIds) ||
+  !sameIds(draft.labelIds, saved.labelIds);
 
 /* ---------------- Task ---------------- */
 export function TaskDialog({ open, onOpenChange, task, participantId, boardId, sectionId, initialStatus, embedded = false }: { open: boolean; onOpenChange: (o: boolean) => void; task?: Task | null; participantId?: string; boardId?: string; sectionId?: string; initialStatus?: TaskInputStatus; embedded?: boolean }) {
@@ -60,31 +88,46 @@ export function TaskDialog({ open, onOpenChange, task, participantId, boardId, s
   const currentBoardId = boardId ?? task?.boardId ?? '';
   const boardMembers = useListBoardMembers(currentBoardId, { query: { enabled: open && !!currentBoardId } });
   const boardLabels = useListBoardLabels(currentBoardId, { query: { enabled: open && !!currentBoardId } });
-  const [f, setF] = useState({ title: '', description: '', status: 'week', priority: 'medium', dueDate: '', dueTime: '', plannedDate: '', plannedTime: '', visibility: 'private', participantId: '', assigneeIds: [] as string[], labelIds: [] as string[] });
+  const [f, setF] = useState<TaskDraft>({ title: '', description: '', status: 'week', priority: 'medium', dueDate: '', dueTime: '', plannedDate: '', plannedTime: '', visibility: 'private', participantId: '', assigneeIds: [], labelIds: [] });
   const [assigneesChanged, setAssigneesChanged] = useState(false);
+  const [saveState, setSaveState] = useState<'saved' | 'pending' | 'saving' | 'error'>('saved');
+  const draftRef = useRef<TaskDraft>(f);
+  const savedDraftRef = useRef<TaskDraft>(f);
+  const versionRef = useRef(task?.version);
+  const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const saveDraftRef = useRef<() => Promise<boolean>>(async () => true);
   useEffect(() => {
     if (!open) return;
-    setAssigneesChanged(false);
-    setF(task
+    const initial: TaskDraft = task
       ? { title: task.title, description: task.description, status: task.status, priority: task.priority, dueDate: dOnly(task.dueDate), dueTime: task.dueTime ?? '', plannedDate: dOnly(task.plannedDate), plannedTime: task.plannedTime ?? '', visibility: task.visibility, participantId: task.participantId ?? '', assigneeIds: task.assigneeIds ?? [], labelIds: task.labels?.map((label) => label.id) ?? [] }
-       : { title: '', description: '', status: initialStatus ?? 'week', priority: 'medium', dueDate: '', dueTime: '', plannedDate: '', plannedTime: '', visibility: 'private', participantId: participantId ?? (!staff && me?.participantId ? me.participantId : ''), assigneeIds: [], labelIds: [] });
-   }, [open, task, participantId, staff, me?.participantId, initialStatus]);
-  const set = (k: Exclude<keyof typeof f, 'assigneeIds' | 'labelIds'>) => (v: string) => setF((s) => ({ ...s, [k]: v }));
+      : { title: '', description: '', status: initialStatus ?? 'week', priority: 'medium', dueDate: '', dueTime: '', plannedDate: '', plannedTime: '', visibility: 'private', participantId: participantId ?? (!staff && me?.participantId ? me.participantId : ''), assigneeIds: [], labelIds: [] };
+    setAssigneesChanged(false);
+    draftRef.current = initial;
+    savedDraftRef.current = initial;
+    versionRef.current = task?.version;
+    setSaveState('saved');
+    setF(initial);
+  }, [open, task?.id, participantId, staff, me?.participantId, initialStatus]);
+  const applyDraft = (next: TaskDraft) => {
+    draftRef.current = next;
+    setF(next);
+    if (embedded && task) setSaveState('pending');
+  };
+  const set = (k: Exclude<keyof TaskDraft, 'assigneeIds' | 'labelIds'>) => (v: string) => applyDraft({ ...draftRef.current, [k]: v });
   const canShareToBoard = staff || !!boardMembers.data?.members.some((member) => member.userId === me?.id);
   const visOptions = canShareToBoard
     ? me?.participantId ? VISIBILITY : { private: VISIBILITY.private, team: VISIBILITY.team }
     : me?.participantId ? { private: VISIBILITY.private, shared: VISIBILITY.shared } : { private: VISIBILITY.private };
   const toggleId = (key: 'assigneeIds' | 'labelIds', id: string) => {
     if (key === 'assigneeIds') setAssigneesChanged(true);
-    setF((current) => {
+    const current = draftRef.current;
       const next = current[key].includes(id) ? current[key].filter((value) => value !== id) : [...current[key], id];
       const needsTeamVisibility = key === 'assigneeIds' && next.some((userId) => userId !== me?.id);
-      return {
+      applyDraft({
         ...current,
         [key]: next,
         ...(needsTeamVisibility && current.visibility !== 'team' ? { visibility: 'team' } : {}),
-      };
-    });
+      });
   };
   const pending = create.isPending || update.isPending;
 
@@ -106,6 +149,65 @@ export function TaskDialog({ open, onOpenChange, task, participantId, boardId, s
         { onSuccess: () => { fb.done('Tarefa criada'); close(); }, onError: fb.fail });
     }
   };
+  const saveDraft = useCallback((): Promise<boolean> => {
+    if (!embedded || !task) return Promise.resolve(true);
+    const operation = saveQueueRef.current.then(async () => {
+      const draft = draftRef.current;
+      const saved = savedDraftRef.current;
+      if (!hasTaskDraftChanges(draft, saved)) {
+        setSaveState('saved');
+        return true;
+      }
+      const data = {
+        version: versionRef.current ?? task.version,
+        ...(draft.title.trim() && draft.title.trim() !== saved.title ? { title: draft.title.trim() } : {}),
+        ...(draft.description !== saved.description ? { description: draft.description } : {}),
+        ...(draft.status !== saved.status ? { status: draft.status as TaskInputStatus } : {}),
+        ...(draft.priority !== saved.priority ? { priority: draft.priority as TaskInputPriority } : {}),
+        ...(draft.visibility !== saved.visibility ? { visibility: draft.visibility as TaskInputVisibility } : {}),
+        ...(draft.dueDate !== saved.dueDate || draft.dueTime !== saved.dueTime ? { dueDate: draft.dueDate || null, dueTime: draft.dueTime || null } : {}),
+        ...(draft.plannedDate !== saved.plannedDate || draft.plannedTime !== saved.plannedTime ? { plannedDate: draft.plannedDate || null, plannedTime: draft.plannedTime || null } : {}),
+        ...(!sameIds(draft.assigneeIds, saved.assigneeIds) ? { assigneeIds: draft.assigneeIds } : {}),
+        ...(!sameIds(draft.labelIds, saved.labelIds) ? { labelIds: draft.labelIds } : {}),
+      };
+      if (Object.keys(data).length === 1) {
+        setSaveState('saved');
+        return true;
+      }
+      setSaveState('saving');
+      try {
+        const updated = await update.mutateAsync({ id: task.id, data });
+        versionRef.current = updated.version;
+        const nextSaved = { ...draft, title: draft.title.trim() || saved.title };
+        savedDraftRef.current = nextSaved;
+        void Promise.all([
+          queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() }),
+          queryClient.invalidateQueries({ queryKey: getGetTaskDetailsQueryKey(task.id) }),
+        ]).catch(() => undefined);
+        setSaveState(hasTaskDraftChanges(draftRef.current, nextSaved) ? 'pending' : 'saved');
+        return true;
+      } catch {
+        setSaveState('error');
+        return false;
+      }
+    });
+    saveQueueRef.current = operation.then(() => undefined, () => undefined);
+    return operation;
+  }, [embedded, queryClient, task, update.mutateAsync]);
+  saveDraftRef.current = saveDraft;
+  useEffect(() => {
+    if (!embedded || !open || !task) return;
+    if (!hasTaskDraftChanges(f, savedDraftRef.current)) {
+      setSaveState('saved');
+      return;
+    }
+    const timer = setTimeout(() => { void saveDraft(); }, 600);
+    return () => clearTimeout(timer);
+  }, [embedded, f, open, saveDraft, task]);
+  useEffect(() => {
+    if (!embedded || !open || !task) return;
+    return () => { void saveDraftRef.current(); };
+  }, [embedded, open, task?.id]);
 
   const formFields = <>
       <Field label="Título"><Input data-testid="input-task-title" value={f.title} onChange={(e) => set('title')(e.target.value)} maxLength={250} placeholder="Ex.: Enviar plano de 30 dias" /></Field>
@@ -117,14 +219,14 @@ export function TaskDialog({ open, onOpenChange, task, participantId, boardId, s
           testId="task-due"
           value={f.dueDate}
           time={f.dueTime}
-          onChange={(value) => setF((current) => ({ ...current, dueDate: value, dueTime: value ? current.dueTime : '' }))}
+          onChange={(value) => applyDraft({ ...draftRef.current, dueDate: value, dueTime: value ? draftRef.current.dueTime : '' })}
           onTimeChange={set('dueTime')}
         /></Field>
         <Field label="Data planejada"><TaskDateTimeField
           testId="task-planned"
           value={f.plannedDate}
           time={f.plannedTime}
-          onChange={(value) => setF((current) => ({ ...current, plannedDate: value, plannedTime: value ? current.plannedTime : '' }))}
+          onChange={(value) => applyDraft({ ...draftRef.current, plannedDate: value, plannedTime: value ? draftRef.current.plannedTime : '' })}
           onTimeChange={set('plannedTime')}
         /></Field>
       </div>
@@ -165,12 +267,27 @@ export function TaskDialog({ open, onOpenChange, task, participantId, boardId, s
 
   if (embedded) {
     if (!open) return null;
+    const statusText = !f.title.trim() && savedDraftRef.current.title
+      ? 'O título não pode ficar vazio; o anterior será mantido.'
+      : {
+      saved: 'Todas as alterações estão salvas',
+      pending: 'Salvando automaticamente…',
+      saving: 'Salvando…',
+      error: 'Não foi possível salvar. Tente novamente.',
+      }[saveState];
     return (
-      <div className="space-y-4" data-testid="task-editor-inline">
+      <div
+        className="space-y-4"
+        data-testid="task-editor-inline"
+        onBlurCapture={(event) => {
+          const nextFocus = event.relatedTarget;
+          if (!(nextFocus instanceof Node) || !event.currentTarget.contains(nextFocus)) void saveDraft();
+        }}
+      >
         {formFields}
-        <div className="flex justify-end gap-2 border-t border-border pt-3">
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button>
-          <Button data-testid="button-save-task-inline" disabled={pending || !f.title.trim()} onClick={submit}>{pending ? 'Salvando…' : 'Salvar alterações'}</Button>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+          <span role="status" aria-live="polite" data-testid="task-autosave-status" className={`text-xs ${saveState === 'error' ? 'text-destructive' : 'text-muted-foreground'}`}>{statusText}</span>
+          <Button variant="ghost" onClick={() => { void saveDraft().then((saved) => { if (saved) onOpenChange(false); }); }}>Voltar ao cartão</Button>
         </div>
       </div>
     );

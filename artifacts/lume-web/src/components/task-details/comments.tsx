@@ -1,11 +1,12 @@
 import { useRef } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { format, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { MessageSquare } from 'lucide-react';
-import { useCreateTaskComment, type TaskComment } from '@workspace/api-client-react';
+import { getGetTaskDetailsQueryKey, useCreateTaskComment, type TaskComment } from '@workspace/api-client-react';
 import { Form, FormControl, FormField, FormItem, FormMessage } from '@/components/ui/form';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
@@ -17,6 +18,7 @@ const when = (v: string) => { try { return format(parseISO(v), "d 'de' MMM yyyy 
 
 export function TaskComments({ taskId, comments, hideHeading = false }: { taskId: string; comments: TaskComment[]; hideHeading?: boolean }) {
   const fb = useMutationFeedback();
+  const queryClient = useQueryClient();
   const create = useCreateTaskComment();
   const submission = useRef({ requestId: uuid(), body: '' });
   const form = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { body: '' } });
@@ -25,7 +27,12 @@ export function TaskComments({ taskId, comments, hideHeading = false }: { taskId
     if (create.isPending) return;
     if (submission.current.body !== body.trim()) submission.current = { requestId: uuid(), body: body.trim() };
     create.mutate({ id: taskId, data: { body: body.trim(), requestId: submission.current.requestId } }, {
-      onSuccess: () => { submission.current = { requestId: uuid(), body: '' }; form.reset({ body: '' }); fb.done('Comentário registrado'); },
+      onSuccess: async () => {
+        submission.current = { requestId: uuid(), body: '' };
+        form.reset({ body: '' });
+        await queryClient.invalidateQueries({ queryKey: getGetTaskDetailsQueryKey(taskId) });
+        fb.done('Comentário registrado');
+      },
       onError: fb.fail,
     });
   });
@@ -36,10 +43,10 @@ export function TaskComments({ taskId, comments, hideHeading = false }: { taskId
         <form onSubmit={submit} className="space-y-2">
           <FormField control={form.control} name="body" render={({ field }) => (
             <FormItem><FormControl><Textarea data-testid="input-task-comment" aria-label="Comentário na tarefa" disabled={create.isPending} rows={2} maxLength={5000} placeholder="Escreva um comentário…" className="bg-background/60"
-              onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void submit(); } }} {...field} /></FormControl><FormMessage /></FormItem>
+               onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void submit(); } }} {...field} /></FormControl><FormMessage /></FormItem>
           )} />
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] text-muted-foreground">Ctrl + Enter para enviar</span>
+             <span className="text-[11px] text-muted-foreground">Enter envia · Shift + Enter quebra linha</span>
             <Button type="submit" size="sm" data-testid="button-send-task-comment" disabled={create.isPending}>{create.isPending ? 'Enviando…' : 'Comentar'}</Button>
           </div>
         </form>
