@@ -138,6 +138,8 @@ export * from './taskInputPriority';
 export * from './taskInputStatus';
 export * from './taskInputVisibility';
 export * from './taskLabel';
+export * from './taskOrder';
+export * from './taskOrderInput';
 export * from './taskPriority';
 export * from './taskStatus';
 export * from './taskUpdate';

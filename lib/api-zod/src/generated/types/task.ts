@@ -19,6 +19,7 @@ export interface Task {
   sectionId: string | null;
   title: string;
   description: string;
+  position: number;
   /** @nullable */
   participantId: string | null;
   /** @nullable */

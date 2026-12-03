@@ -917,6 +917,7 @@ export interface Task {
   sectionId: string | null;
   title: string;
   description: string;
+  position: number;
   /** @nullable */
   participantId: string | null;
   /** @nullable */
@@ -1171,6 +1172,16 @@ export interface InboxItemMoveInput {
   version: number;
   boardId: string;
   sectionId: string;
+}
+
+export interface TaskOrderInput {
+  /** @maxItems 1000 */
+  taskIds: string[];
+}
+
+export interface TaskOrder {
+  sectionId: string;
+  taskIds: string[];
 }
 
 export interface TaskComment {

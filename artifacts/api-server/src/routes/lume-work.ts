@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { db, lumeTasks as tasks, lumeMeetings as meetings, lumeEnrollments as enrollments, lumeTaskAssignees as taskAssignees, lumeTaskLabels as taskLabels, lumeBoardLabels as boardLabels, lumeBoards as boards, lumeUsers as users, lumeGoogleCalendarEvents as googleEvents } from "@workspace/db";
+import { db, lumeTasks as tasks, lumeMeetings as meetings, lumeEnrollments as enrollments, lumeTaskAssignees as taskAssignees, lumeTaskLabels as taskLabels, lumeBoardLabels as boardLabels, lumeBoards as boards, lumeBoardSections as sections, lumeUsers as users, lumeGoogleCalendarEvents as googleEvents } from "@workspace/db";
 import * as V from "@workspace/api-zod";
 import { context, HttpError, requireRole } from "../lib/lume-context";
 import { id, audit, mustPerson, mustTask, listTasksFor, listMeetingsFor, meetingRowDto } from "../lib/lume-data";
@@ -98,9 +98,14 @@ router.post("/tasks", async (req, res) => {
   if (c.role === "participant" && data.participantId && data.participantId !== c.participantId) throw new HttpError(403, "Não é possível vincular outra pessoa.");
   const rowId = await db.transaction(async (tx) => {
     const taskId = id();
+    const [lastTask] = placement.sectionId
+      ? await tx.select({ position: sql<number>`coalesce(max(${tasks.position}), -1)::int` }).from(tasks)
+        .where(and(eq(tasks.scope, c.scope), eq(tasks.sectionId, placement.sectionId), eq(tasks.archived, false)))
+      : [{ position: -1 }];
      await tx.insert(tasks).values({
        ...data,
        title: data.title.trim(),
+        position: lastTask.position + 1,
        id: taskId,
        scope: c.scope,
        ownerId: c.userId,
@@ -141,12 +146,12 @@ router.patch("/tasks/:id", async (req, res) => {
   const safeCustomFieldValues = customFieldValues === undefined
     ? undefined
     : validateCustomFieldValues(targetBoard?.customFields ?? [], customFieldValues);
-  const data = {
+  const data: typeof parsed & Record<string, unknown> = {
     ...parsed,
     ...(assigneeIds !== undefined ? { assignee: "" } : {}),
     boardId: placement.boardId,
     sectionId: placement.sectionId,
-    status: placement.status,
+    status: placement.status as "later" | "week" | "progress" | "done" | "not_done",
     ...(dueDate !== undefined ? { dueDate: dueDate?.toISOString().slice(0, 10) ?? null } : {}),
     ...(dueTime !== undefined ? { dueTime } : {}),
     ...(plannedDate !== undefined ? { plannedDate: plannedDate?.toISOString().slice(0, 10) ?? null } : {}),
@@ -178,7 +183,13 @@ router.patch("/tasks/:id", async (req, res) => {
       if ((currentAssignees?.total ?? 0) > 0 && assigneeIds === undefined) throw new HttpError(400, "Revise os responsáveis antes de mover esta tarefa para outro quadro.");
       if ((currentLabels?.total ?? 0) > 0 && labelIds === undefined) throw new HttpError(400, "Revise as etiquetas antes de mover esta tarefa para outro quadro.");
     }
-    const [r] = await tx.update(tasks).set({ ...data, version: sql`${tasks.version} + 1` }).where(and(eq(tasks.scope, c.scope), eq(tasks.id, key), eq(tasks.version, version))).returning();
+    let position = before.position;
+    if (placement.sectionId !== before.sectionId && placement.sectionId) {
+      const [lastTask] = await tx.select({ position: sql<number>`coalesce(max(${tasks.position}), -1)::int` }).from(tasks)
+        .where(and(eq(tasks.scope, c.scope), eq(tasks.sectionId, placement.sectionId), eq(tasks.archived, false)));
+      position = lastTask.position + 1;
+    }
+    const [r] = await tx.update(tasks).set({ ...data, position, version: sql`${tasks.version} + 1` }).where(and(eq(tasks.scope, c.scope), eq(tasks.id, key), eq(tasks.version, version))).returning();
     if (!r) throw new HttpError(409, "Esta tarefa mudou. Recarregue antes de salvar.");
     await replaceTaskRelations(tx, c, key, placement.boardId, assigneeIds, labelIds);
     await audit(tx, c, { title: data.archived ? "Tarefa arquivada" : data.status === "done" ? "Tarefa concluída" : "Tarefa atualizada", kind: "task", description: r.title, participantId: r.participantId, visibility: r.visibility, previous: before });
@@ -207,6 +218,43 @@ router.patch("/tasks/:id", async (req, res) => {
     };
   }
   res.json(V.UpdateTaskResponse.parse(updated));
+});
+router.patch("/board-sections/:id/tasks/order", async (req, res): Promise<void> => {
+  const c = context(res);
+  requireRole(c, "admin", "mentor", "professional", "operational", "participant");
+  const { id: sectionId } = V.ReorderBoardSectionTasksParams.parse(req.params);
+  const { taskIds } = V.ReorderBoardSectionTasksBody.parse(req.body);
+  const [section] = await db.select().from(sections).where(and(eq(sections.scope, c.scope), eq(sections.id, sectionId)));
+  if (!section) throw new HttpError(404, "Sessão não encontrada ou sem acesso.");
+  const collaboration = await getBoardCollaboration(c, section.boardId);
+  if (!collaboration.canContribute) throw new HttpError(403, "Você não tem permissão para reorganizar os cartões desta sessão.");
+
+  const visibleTasks = (await listTasksFor(c)).filter((task) => task.sectionId === sectionId);
+  const currentIds = new Set(visibleTasks.map((task) => task.id));
+  if (taskIds.length !== currentIds.size || taskIds.some((taskId) => !currentIds.has(taskId))) {
+    throw new HttpError(409, "Os cartões desta sessão mudaram. Atualize o quadro antes de reorganizar.");
+  }
+  const visibleById = new Map(visibleTasks.map((task) => [task.id, task]));
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`select id from lume_board_sections where scope=${c.scope} and id=${sectionId} for update`);
+    for (const [position, taskId] of taskIds.entries()) {
+      const current = visibleById.get(taskId);
+      if (!current) throw new HttpError(409, "Atualize o quadro antes de reorganizar os cartões.");
+      if (current.position === position) continue;
+      const [updated] = await tx.update(tasks).set({
+        position,
+        version: sql`${tasks.version} + 1`,
+      }).where(and(
+        eq(tasks.scope, c.scope),
+        eq(tasks.id, taskId),
+        eq(tasks.sectionId, sectionId),
+        eq(tasks.version, current.version),
+        eq(tasks.archived, false),
+      )).returning({ id: tasks.id });
+      if (!updated) throw new HttpError(409, "Um cartão mudou durante a reorganização. Atualize o quadro e tente novamente.");
+    }
+  });
+  res.json(V.ReorderBoardSectionTasksResponse.parse({ sectionId, taskIds }));
 });
 router.get("/meetings", async (_req, res) => {
   res.json(V.ListMeetingsResponse.parse(await listMeetingsFor(context(res))));

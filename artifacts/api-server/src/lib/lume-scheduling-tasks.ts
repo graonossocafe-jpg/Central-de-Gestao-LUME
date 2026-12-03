@@ -83,7 +83,11 @@ export async function syncCircleSessionSchedulingTasks(tx: Tx, c: Context, parti
     if (completed >= active.sessionsTotal) {
       if (current && !current.archived && current.status !== "done") {
         const placement = await resolveTaskPlacement(c, current.boardId, null, "done", tx);
-        await tx.update(tasks).set({ status: placement.status, sectionId: placement.sectionId, version: sql`${tasks.version} + 1` })
+        const [lastTask] = placement.sectionId && placement.sectionId !== current.sectionId
+          ? await tx.select({ position: sql<number>`coalesce(max(${tasks.position}), -1)::int` }).from(tasks)
+            .where(and(eq(tasks.scope, c.scope), eq(tasks.sectionId, placement.sectionId), eq(tasks.archived, false)))
+          : [{ position: current.position }];
+        await tx.update(tasks).set({ status: placement.status, sectionId: placement.sectionId, position: lastTask.position + (placement.sectionId === current.sectionId ? 0 : 1), version: sql`${tasks.version} + 1` })
           .where(and(eq(tasks.scope, c.scope), eq(tasks.id, current.id), eq(tasks.version, current.version)));
       }
       continue;
@@ -92,16 +96,23 @@ export async function syncCircleSessionSchedulingTasks(tx: Tx, c: Context, parti
     if (current) {
       if (current.status !== "later" || current.archived) {
         const placement = await resolveTaskPlacement(c, current.boardId, null, "later", tx);
-        await tx.update(tasks).set({ status: placement.status, sectionId: placement.sectionId, archived: false, version: sql`${tasks.version} + 1` })
+        const [lastTask] = placement.sectionId && placement.sectionId !== current.sectionId
+          ? await tx.select({ position: sql<number>`coalesce(max(${tasks.position}), -1)::int` }).from(tasks)
+            .where(and(eq(tasks.scope, c.scope), eq(tasks.sectionId, placement.sectionId), eq(tasks.archived, false)))
+          : [{ position: current.position }];
+        await tx.update(tasks).set({ status: placement.status, sectionId: placement.sectionId, position: lastTask.position + (placement.sectionId === current.sectionId ? 0 : 1), archived: false, version: sql`${tasks.version} + 1` })
           .where(and(eq(tasks.scope, c.scope), eq(tasks.id, current.id), eq(tasks.version, current.version)));
       }
       continue;
     }
 
     const placement = await resolveTaskPlacement(c, null, null, "later", tx);
+    const [lastTask] = await tx.select({ position: sql<number>`coalesce(max(${tasks.position}), -1)::int` }).from(tasks)
+      .where(and(eq(tasks.scope, c.scope), eq(tasks.sectionId, placement.sectionId), eq(tasks.archived, false)));
     const [created] = await tx.insert(tasks).values({
       id: id(), scope: c.scope, ownerId: c.userId, participantId: person.id,
       boardId: placement.boardId, sectionId: placement.sectionId, status: placement.status,
+      position: lastTask.position + 1,
       title: `Agendar próximo encontro individual · ${person.name}`,
       description: `Agende a sessão ${completed + 1} de ${active.sessionsTotal} do Círculo dos Iluminados.`,
       priority: "medium", assignee: c.name, area: "Operação das mentorias", visibility: "team",

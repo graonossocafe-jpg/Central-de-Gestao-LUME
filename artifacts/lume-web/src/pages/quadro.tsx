@@ -5,6 +5,7 @@ import { Archive, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CalendarDays, Check
 import {
   getListBoardRoomsQueryKey, getListTasksQueryKey, useAcceptBoardInvitation, useCreateBoard, useCreateBoardRoom, useCreateBoardSection, useCreateTask, useListBoardRooms, useListTasks,
   useUpdateBoard, useUpdateBoardRoom, useUpdateBoardSection, useUpdateTask, useGetMe,
+  useReorderBoardSectionTasks,
   type Board, type BoardRoom, type BoardSection, type BoardSectionInputStatus, type TaskInputStatus,
   type BoardRoomInputVisibility, type Task, type TaskUpdateStatus,
 } from '@workspace/api-client-react';
@@ -57,7 +58,9 @@ function ReorderableSession({ id, reducedMotion, taskBeingDragged, onDragStart, 
   );
 }
 
-function taskDropTargetAtPointer(event: MouseEvent | TouchEvent | PointerEvent, taskId: string) {
+type TaskDropTarget = { sectionId: string; beforeTaskId: string | null };
+
+function taskDropTargetAtPointer(event: MouseEvent | TouchEvent | PointerEvent, taskId: string): TaskDropTarget | null {
   const pointer = event as PointerEvent;
   const touch = (event as TouchEvent).touches?.[0] ?? (event as TouchEvent).changedTouches?.[0];
   const x = typeof pointer.clientX === 'number' ? pointer.clientX : touch?.clientX;
@@ -66,23 +69,46 @@ function taskDropTargetAtPointer(event: MouseEvent | TouchEvent | PointerEvent, 
 
   const draggedCardSelector = `[data-task-card-id="${taskId}"]`;
   const target = document.elementsFromPoint(x, y).find((element) => !element.closest(draggedCardSelector));
-  return target?.closest<HTMLElement>('[data-session-drop-id]')?.dataset.sessionDropId ?? null;
+  const section = target?.closest<HTMLElement>('[data-session-drop-id]');
+  if (!section?.dataset.sessionDropId) return null;
+  const cards = Array.from(section.querySelectorAll<HTMLElement>('[data-task-card-id]'))
+    .filter((card) => card.dataset.taskCardId !== taskId);
+  const beforeTaskId = cards.find((card) => {
+    const rect = card.getBoundingClientRect();
+    return y < rect.top + rect.height / 2;
+  })?.dataset.taskCardId ?? null;
+  return { sectionId: section.dataset.sessionDropId, beforeTaskId };
 }
 
 function DraggableTaskCard({ task, reducedMotion, onDragStart, onDragTarget, onDragEnd, children }: {
   task: Task;
   reducedMotion: boolean;
   onDragStart: (task: Task) => void;
-  onDragTarget: (task: Task, sectionId: string | null) => void;
-  onDragEnd: (task: Task, sectionId: string | null) => void;
+  onDragTarget: (task: Task, target: TaskDropTarget | null) => void;
+  onDragEnd: (task: Task, target: TaskDropTarget | null) => void;
   children: ReactNode;
 }) {
   const controls = useDragControls();
+  const selectionGuardRef = useRef<(() => void) | null>(null);
+  const suppressSelection = () => {
+    selectionGuardRef.current?.();
+    document.documentElement.classList.add('task-card-press');
+    const clear = () => {
+      document.documentElement.classList.remove('task-card-press', 'task-card-dragging');
+      document.removeEventListener('pointerup', clear, true);
+      document.removeEventListener('pointercancel', clear, true);
+      selectionGuardRef.current = null;
+    };
+    selectionGuardRef.current = clear;
+    document.addEventListener('pointerup', clear, true);
+    document.addEventListener('pointercancel', clear, true);
+  };
   const startDrag = (event: React.PointerEvent<HTMLElement>) => {
     const target = event.target as HTMLElement;
     if (target.closest('[data-task-drag-handle]')) {
       event.stopPropagation();
       event.preventDefault();
+      suppressSelection();
       controls.start(event);
       return;
     }
@@ -92,18 +118,20 @@ function DraggableTaskCard({ task, reducedMotion, onDragStart, onDragTarget, onD
     }
     event.stopPropagation();
     event.preventDefault();
+    suppressSelection();
     controls.start(event);
   };
 
   useEffect(() => () => {
-    document.documentElement.classList.remove('task-card-dragging');
+    selectionGuardRef.current?.();
+    document.documentElement.classList.remove('task-card-press', 'task-card-dragging');
   }, []);
 
   return (
     <motion.article
       layout
       layoutId={`task-card-${task.id}`}
-      drag="x"
+      drag
       dragControls={controls}
       dragListener={false}
       dragMomentum={false}
@@ -115,7 +143,7 @@ function DraggableTaskCard({ task, reducedMotion, onDragStart, onDragTarget, onD
       }}
       onDrag={(event) => onDragTarget(task, taskDropTargetAtPointer(event, task.id))}
       onDragEnd={(event) => {
-        document.documentElement.classList.remove('task-card-dragging');
+        selectionGuardRef.current?.();
         onDragEnd(task, taskDropTargetAtPointer(event, task.id));
       }}
       whileDrag={reducedMotion
@@ -127,7 +155,7 @@ function DraggableTaskCard({ task, reducedMotion, onDragStart, onDragTarget, onD
       data-task-card
       data-task-card-id={task.id}
       data-testid={`card-task-${task.id}`}
-      className="task-card lift group relative cursor-grab rounded-xl border border-border bg-card p-2.5 active:cursor-grabbing"
+      className="task-card lift group relative cursor-grab select-none touch-none rounded-xl border border-border bg-card p-2.5 active:cursor-grabbing"
     >
       {children}
     </motion.article>
@@ -431,11 +459,14 @@ function StructureDialog({ editor, rooms, canCreateTeamRoom, onClose }: { editor
   );
 }
 
-function TaskCardEditMenu({ task, sections, onArchive, onMove, onOpen }: {
+function TaskCardEditMenu({ task, sections, positionIndex, taskCount, onArchive, onMove, onMovePosition, onOpen }: {
   task: Task;
   sections: BoardSection[];
+  positionIndex: number;
+  taskCount: number;
   onArchive: () => void;
   onMove: (task: Task, section: BoardSection) => void;
+  onMovePosition: (task: Task, delta: number) => void;
   onOpen: (task: Task, action?: TaskQuickAction | 'checklist' | null) => void;
 }) {
   return (
@@ -464,6 +495,19 @@ function TaskCardEditMenu({ task, sections, onArchive, onMove, onOpen }: {
         <DropdownMenuItem data-testid={`menu-edit-dates-${task.id}`} onSelect={() => onOpen(task, 'dates')}>
           <CalendarDays className="mr-2 h-3.5 w-3.5" />Editar datas
         </DropdownMenuItem>
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger data-testid={`menu-reorder-task-${task.id}`}>
+            <GripVertical className="mr-2 h-3.5 w-3.5" />Ordenar nesta sessão
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent className="w-52">
+            <DropdownMenuItem disabled={positionIndex === 0} onSelect={() => onMovePosition(task, -1)}>
+              <ArrowUp className="mr-2 h-3.5 w-3.5" />Subir uma posição
+            </DropdownMenuItem>
+            <DropdownMenuItem disabled={positionIndex >= taskCount - 1} onSelect={() => onMovePosition(task, 1)}>
+              <ArrowDown className="mr-2 h-3.5 w-3.5" />Descer uma posição
+            </DropdownMenuItem>
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
         <DropdownMenuItem data-testid={`menu-add-checklist-${task.id}`} onSelect={() => onOpen(task, 'checklist')}>
           <Check className="mr-2 h-3.5 w-3.5" />Criar checklist
         </DropdownMenuItem>
@@ -517,6 +561,7 @@ export default function Quadro() {
   const [dragId, setDragId] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const [draggedTaskSectionId, setDraggedTaskSectionId] = useState<string | null>(null);
+  const draggedTaskOrderRef = useRef<{ sectionId: string; taskIds: string[] } | null>(null);
   useEffect(() => {
     const handleInboxDragTarget = (event: Event) => {
       const detail = (event as CustomEvent<{ itemId: string; sectionId: string | null }>).detail;
@@ -536,6 +581,7 @@ export default function Quadro() {
   const sessionOrderRef = useRef<string[]>([]);
   const sessionDragEndedAtRef = useRef(0);
   const updateTask = useUpdateTask();
+  const reorderSectionTasks = useReorderBoardSectionTasks();
   const updateRoom = useUpdateBoardRoom();
   const updateBoard = useUpdateBoard();
   const updateSection = useUpdateBoardSection();
@@ -663,9 +709,11 @@ export default function Quadro() {
   const moveTaskToSection = (task: Task, section: BoardSection) => {
     if (task.sectionId === section.id) return;
     const tasksKey = getListTasksQueryKey();
-    const previousTask = queryClient.getQueryData<Task[]>(tasksKey)?.find((item) => item.id === task.id);
+    const cachedTasks = queryClient.getQueryData<Task[]>(tasksKey) ?? [];
+    const previousTask = cachedTasks.find((item) => item.id === task.id);
+    const position = Math.max(-1, ...cachedTasks.filter((item) => item.sectionId === section.id).map((item) => item.position)) + 1;
     queryClient.setQueryData<Task[]>(tasksKey, (current) => current?.map((item) => item.id === task.id
-      ? { ...item, boardId: section.boardId, sectionId: section.id, status: section.status }
+      ? { ...item, boardId: section.boardId, sectionId: section.id, status: section.status, position }
       : item));
 
     void updateTask.mutateAsync({
@@ -683,23 +731,102 @@ export default function Quadro() {
       feedback.fail(error);
     });
   };
+  const getSectionTaskIds = (sectionId: string, current = queryClient.getQueryData<Task[]>(getListTasksQueryKey()) ?? tasks) =>
+    current.filter((item) => item.sectionId === sectionId)
+      .sort((a, b) => a.position - b.position || a.createdAt.localeCompare(b.createdAt))
+      .map((item) => item.id);
+  const applyTaskOrder = (sectionId: string, taskIds: string[]) => {
+    const positions = new Map(taskIds.map((taskId, position) => [taskId, position]));
+    queryClient.setQueryData<Task[]>(getListTasksQueryKey(), (current) => current?.map((item) => {
+      const position = positions.get(item.id);
+      return item.sectionId === sectionId && position !== undefined && item.position !== position
+        ? { ...item, position }
+        : item;
+    }));
+  };
+  const persistTaskOrder = (sectionId: string, taskIds: string[], rollbackIds: string[]) => {
+    reorderSectionTasks.mutate({ id: sectionId, data: { taskIds } }, {
+      onSuccess: async () => {
+        await queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() });
+        feedback.done('Ordem dos cartões atualizada');
+      },
+      onError: async (error) => {
+        applyTaskOrder(sectionId, rollbackIds);
+        await queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() });
+        feedback.fail(error);
+      },
+    });
+  };
+  const previewTaskOrder = (task: Task, beforeTaskId: string | null) => {
+    if (!task.sectionId) return;
+    const current = queryClient.getQueryData<Task[]>(getListTasksQueryKey()) ?? tasks;
+    const sectionTasks = current.filter((item) => item.sectionId === task.sectionId)
+      .sort((a, b) => a.position - b.position || a.createdAt.localeCompare(b.createdAt));
+    const moving = sectionTasks.find((item) => item.id === task.id);
+    if (!moving) return;
+    const remaining = sectionTasks.filter((item) => item.id !== task.id);
+    const insertAt = beforeTaskId ? remaining.findIndex((item) => item.id === beforeTaskId) : remaining.length;
+    const next = [...remaining];
+    next.splice(insertAt < 0 ? next.length : insertAt, 0, moving);
+    const nextIds = next.map((item) => item.id);
+    if (nextIds.every((id, index) => id === sectionTasks[index]?.id)) return;
+    applyTaskOrder(task.sectionId, nextIds);
+  };
+  const moveTaskWithinSection = (task: Task, delta: number) => {
+    if (!task.sectionId) return;
+    const previousIds = getSectionTaskIds(task.sectionId);
+    const from = previousIds.indexOf(task.id);
+    const to = from + delta;
+    if (from < 0 || to < 0 || to >= previousIds.length) return;
+    const nextIds = [...previousIds];
+    [nextIds[from], nextIds[to]] = [nextIds[to]!, nextIds[from]!];
+    applyTaskOrder(task.sectionId, nextIds);
+    persistTaskOrder(task.sectionId, nextIds, previousIds);
+  };
   const startTaskDrag = (task: Task) => {
     dragEndedAt.current = 0;
     setDragId(task.id);
     setOver(null);
     setDraggedTaskSectionId(task.sectionId);
+    draggedTaskOrderRef.current = task.sectionId
+      ? { sectionId: task.sectionId, taskIds: getSectionTaskIds(task.sectionId) }
+      : null;
   };
-  const updateTaskDragTarget = (task: Task, targetSectionId: string | null) => {
+  const restoreDraggedTaskOrder = () => {
+    const original = draggedTaskOrderRef.current;
+    if (original) applyTaskOrder(original.sectionId, original.taskIds);
+  };
+  const updateTaskDragTarget = (task: Task, target: TaskDropTarget | null) => {
+    const targetSectionId = target?.sectionId ?? null;
     const next = targetSectionId && targetSectionId !== task.sectionId ? targetSectionId : null;
     setOver((current) => current === next ? current : next);
+    if (targetSectionId === task.sectionId && target) {
+      previewTaskOrder(task, target.beforeTaskId);
+    } else {
+      restoreDraggedTaskOrder();
+    }
   };
-  const finishTaskDrag = (task: Task, targetSectionId: string | null) => {
-    const target = activeBoard?.sections.find((section) => section.id === targetSectionId);
+  const finishTaskDrag = (task: Task, dropTarget: TaskDropTarget | null) => {
+    const original = draggedTaskOrderRef.current;
+    draggedTaskOrderRef.current = null;
+    const target = activeBoard?.sections.find((section) => section.id === dropTarget?.sectionId);
     dragEndedAt.current = Date.now();
     setDragId(null);
     setOver(null);
     setDraggedTaskSectionId(null);
-    if (target) moveTaskToSection(task, target);
+    if (dropTarget?.sectionId && dropTarget.sectionId !== task.sectionId && target) {
+      if (original) applyTaskOrder(original.sectionId, original.taskIds);
+      moveTaskToSection(task, target);
+      return;
+    }
+    if (dropTarget?.sectionId === task.sectionId && original) {
+      const nextIds = getSectionTaskIds(original.sectionId);
+      if (nextIds.some((id, index) => id !== original.taskIds[index])) {
+        persistTaskOrder(original.sectionId, nextIds, original.taskIds);
+        return;
+      }
+    }
+    if (original) applyTaskOrder(original.sectionId, original.taskIds);
   };
   const canManageRoom = (room: BoardRoom) => room.canManage;
   const fullScreenBoardOpen = Boolean(activeBoard && activeRoom);
@@ -824,7 +951,7 @@ export default function Quadro() {
                 {canManageRoom(activeRoom) && <Button size="sm" variant="outline" onClick={() => setEditor({ kind: 'board', roomId: activeRoom.id, board: activeBoard })}><Settings2 className="mr-1.5 h-4 w-4" />Personalizar</Button>}
               </div>
             </div>
-            <p className="mt-2 text-xs text-muted-foreground">{activeBoard.sections.length} sessões · {boardTasks.length} compromissos · segure uma área vazia para navegar; segure um cartão e solte na sessão desejada.</p>
+            <p className="mt-2 text-xs text-muted-foreground">{activeBoard.sections.length} sessões · {boardTasks.length} compromissos · arraste cartões entre sessões ou para reordená-los.</p>
           </div>
           {tasksLoading ? <ListSkeleton rows={5} /> : activeBoard.sections.length === 0 ? (
             <EmptyState title="Este quadro ainda não tem sessões" action={canManageRoom(activeRoom) ? <Button data-testid="button-create-first-session" onClick={() => setEditor({ kind: 'section', boardId: activeBoard.id })}><Plus className="mr-1.5 h-4 w-4" />Nova sessão</Button> : undefined}>Crie a primeira sessão para organizar os próximos passos.</EmptyState>
@@ -832,7 +959,8 @@ export default function Quadro() {
             <div data-testid="board-session-strip" className="flex w-max min-h-0 min-w-full flex-1 items-stretch gap-3 px-0.5 pb-3 pt-1">
             <Reorder.Group axis="x" values={orderedSections.map((section) => section.id)} onReorder={handleSessionReorder} role="list" aria-label="Sessões do quadro" className="flex w-max min-h-0 min-w-full flex-1 items-stretch gap-3">
               {orderedSections.map((section, index) => {
-                const columnTasks = boardTasks.filter((task) => task.sectionId === section.id);
+                const columnTasks = boardTasks.filter((task) => task.sectionId === section.id)
+                  .sort((a, b) => a.position - b.position || a.createdAt.localeCompare(b.createdAt));
                 return (
                   <ReorderableSession
                     key={section.id}
@@ -920,7 +1048,7 @@ export default function Quadro() {
                       </DropdownMenu>
                     </header>
                     <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain pr-1">
-                      {columnTasks.map((task) => (
+                      {columnTasks.map((task, taskIndex) => (
                         <DraggableTaskCard
                           key={task.id}
                           task={task}
@@ -931,7 +1059,16 @@ export default function Quadro() {
                         >
                           <div className="float-right -mr-1 -mt-1 ml-2 flex items-center gap-0.5">
                             <span data-task-drag-handle title="Segure e arraste para outra sessão" aria-hidden="true" className="grid h-6 w-6 shrink-0 cursor-grab touch-none place-items-center rounded-md text-muted-foreground/70 transition hover:bg-secondary hover:text-amber active:cursor-grabbing"><GripVertical className="h-4 w-4" /></span>
-                            <TaskCardEditMenu task={task} sections={activeBoard.sections} onMove={moveTaskToSection} onArchive={() => setArchiving(task)} onOpen={openTaskDetails} />
+                            <TaskCardEditMenu
+                              task={task}
+                              sections={activeBoard.sections}
+                              positionIndex={taskIndex}
+                              taskCount={columnTasks.length}
+                              onMove={moveTaskToSection}
+                              onMovePosition={moveTaskWithinSection}
+                              onArchive={() => setArchiving(task)}
+                              onOpen={openTaskDetails}
+                            />
                           </div>
                           {task.status === 'done' && <span className="mb-2 block text-[11px] font-medium text-emerald-300">Concluída</span>}
                           <div role="button" tabIndex={0} aria-label={`Ver detalhes de ${task.title}`} data-testid={`button-task-details-${task.id}`}

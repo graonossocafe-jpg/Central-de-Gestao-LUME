@@ -975,6 +975,7 @@ export const GetDashboardResponse = zod.object({
   "sectionId": zod.string().nullable(),
   "title": zod.string(),
   "description": zod.string(),
+  "position": zod.int(),
   "participantId": zod.string().nullable(),
   "participantName": zod.string().nullable(),
   "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done']),
@@ -1239,6 +1240,7 @@ export const GetParticipantResponse = zod.object({
   "sectionId": zod.string().nullable(),
   "title": zod.string(),
   "description": zod.string(),
+  "position": zod.int(),
   "participantId": zod.string().nullable(),
   "participantName": zod.string().nullable(),
   "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done']),
@@ -1419,6 +1421,7 @@ export const ListTasksResponseItem = zod.object({
   "sectionId": zod.string().nullable(),
   "title": zod.string(),
   "description": zod.string(),
+  "position": zod.int(),
   "participantId": zod.string().nullable(),
   "participantName": zod.string().nullable(),
   "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done']),
@@ -1500,6 +1503,7 @@ export const CreateTaskResponse = zod.object({
   "sectionId": zod.string().nullable(),
   "title": zod.string(),
   "description": zod.string(),
+  "position": zod.int(),
   "participantId": zod.string().nullable(),
   "participantName": zod.string().nullable(),
   "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done']),
@@ -1605,6 +1609,7 @@ export const MoveInboxItemToBoardResponse = zod.object({
   "sectionId": zod.string().nullable(),
   "title": zod.string(),
   "description": zod.string(),
+  "position": zod.int(),
   "participantId": zod.string().nullable(),
   "participantName": zod.string().nullable(),
   "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done']),
@@ -2545,6 +2550,7 @@ export const UpdateTaskResponse = zod.object({
   "sectionId": zod.string().nullable(),
   "title": zod.string(),
   "description": zod.string(),
+  "position": zod.int(),
   "participantId": zod.string().nullable(),
   "participantName": zod.string().nullable(),
   "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done']),
@@ -2571,6 +2577,24 @@ export const UpdateTaskResponse = zod.object({
   "origin": zod.string(),
   "version": zod.int(),
   "createdAt": zod.string()
+})
+
+
+export const ReorderBoardSectionTasksParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const reorderBoardSectionTasksBodyTaskIdsMax = 1000;
+
+
+
+export const ReorderBoardSectionTasksBody = zod.object({
+  "taskIds": zod.array(zod.string()).max(reorderBoardSectionTasksBodyTaskIdsMax)
+})
+
+export const ReorderBoardSectionTasksResponse = zod.object({
+  "sectionId": zod.string(),
+  "taskIds": zod.array(zod.string())
 })
 
 

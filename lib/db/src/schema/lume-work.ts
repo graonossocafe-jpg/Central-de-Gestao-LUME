@@ -61,6 +61,7 @@ export const lumeTasks = pgTable("lume_tasks", {
   participantId: text("participant_id").references(() => lumeParticipants.id),
   title: text("title").notNull(),
   description: text("description").notNull().default(""),
+  position: integer("position").notNull().default(0),
   status: text("status").notNull().default("week"),
   priority: text("priority").notNull().default("medium"),
   dueDate: date("due_date", { mode: "string" }),

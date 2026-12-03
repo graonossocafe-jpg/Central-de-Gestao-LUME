@@ -101,9 +101,12 @@ router.post("/participants/:id/enrollments", async (req, res) => {
     // A new program gets one scheduling task. Not a completed session, no credit consumed.
     if (product.extraOnboarding) {
       const placement = await resolveTaskPlacement(c, null, null, "later", tx);
+      const [lastTask] = await tx.select({ position: sql<number>`coalesce(max(${tasks.position}), -1)::int` }).from(tasks)
+        .where(and(eq(tasks.scope, c.scope), eq(tasks.sectionId, placement.sectionId), eq(tasks.archived, false)));
       await tx.insert(tasks).values({
         id: id(), scope: c.scope, ownerId: c.userId, participantId: key,
         boardId: placement.boardId, sectionId: placement.sectionId, status: placement.status,
+        position: lastTask.position + 1,
         title: `Agendar onboarding extra · ${product.name}`,
         description: "Com Vitor, separado dos 12 encontros individuais.",
         visibility: "team", origin: "enrollment", triggerKey: `onboarding:${row!.id}`,

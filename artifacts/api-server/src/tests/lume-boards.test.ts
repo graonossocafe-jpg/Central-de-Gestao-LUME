@@ -592,6 +592,25 @@ test("board API preserves task placement and enforces room, board, and section c
   }), 200, "update task times");
   assert.equal(rescheduled.dueTime, "10:15");
   assert.equal(rescheduled.plannedTime, "15:00");
+  const secondCustomTask = expectStatus(await api("/lume/tasks", "POST", {
+    title: "Second card in custom session",
+    boardId: board.id,
+    sectionId: customSection.id,
+    status: "progress",
+    visibility: "private",
+  }), 201, "create second task in custom section");
+  assert.ok(secondCustomTask.position > customTask.position, "new cards are added after the existing cards");
+  const reordered = expectStatus(await api(`/lume/board-sections/${customSection.id}/tasks/order`, "PATCH", {
+    taskIds: [secondCustomTask.id, customTask.id],
+  }), 200, "save card order in session");
+  assert.deepEqual(reordered.taskIds, [secondCustomTask.id, customTask.id]);
+  const orderedTasks = expectStatus(await api(`/lume/tasks?boardId=${encodeURIComponent(board.id)}`), 200, "reload ordered tasks")
+    .filter((item: any) => item.sectionId === customSection.id)
+    .sort((a: any, b: any) => a.position - b.position);
+  assert.deepEqual(orderedTasks.map((item: any) => item.id), [secondCustomTask.id, customTask.id]);
+  assert.equal((await api(`/lume/board-sections/${customSection.id}/tasks/order`, "PATCH", {
+    taskIds: [secondCustomTask.id],
+  })).status, 409, "incomplete orders are rejected without changing the board");
   assert.equal((await api("/lume/tasks", "POST", { title: "Invalid orphaned time", dueTime: "09:00" })).status, 400, "a time needs a date");
 
   const finalRooms = expectStatus(await api("/lume/board-rooms"), 200, "reload all resources after concurrent creation");

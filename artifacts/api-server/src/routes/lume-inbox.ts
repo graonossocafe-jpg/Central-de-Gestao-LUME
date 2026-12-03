@@ -113,6 +113,8 @@ router.post("/inbox/:id/move", async (req, res): Promise<void> => {
     if (!removed) throw new HttpError(409, "Este cartão já foi alterado. Atualize a caixa de entrada.");
 
     const createdTaskId = id();
+    const [lastTask] = await tx.select({ position: sql<number>`coalesce(max(${tasks.position}), -1)::int` }).from(tasks)
+      .where(and(eq(tasks.scope, c.scope), eq(tasks.sectionId, placement.sectionId), eq(tasks.archived, false)));
     await tx.insert(tasks).values({
       id: createdTaskId,
       scope: c.scope,
@@ -121,6 +123,7 @@ router.post("/inbox/:id/move", async (req, res): Promise<void> => {
       sectionId: placement.sectionId,
       title: item.title,
       description: "",
+      position: lastTask.position + 1,
       status: placement.status,
       priority: "medium",
       visibility: "team",

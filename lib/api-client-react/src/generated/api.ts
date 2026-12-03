@@ -103,6 +103,8 @@ import type {
   TaskCommentInput,
   TaskDetails,
   TaskInput,
+  TaskOrder,
+  TaskOrderInput,
   TaskUpdate,
   Viewer,
   WelcomeMentor,
@@ -6842,6 +6844,89 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getUpdateTaskMutationOptions(options), queryClient);
+    }
+
+export const getReorderBoardSectionTasksUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/board-sections/${id}/tasks/order`
+}
+
+export const reorderBoardSectionTasks = async (id: string,
+    taskOrderInput: TaskOrderInput, options?: Parameters<typeof customFetch>[1]): Promise<TaskOrder> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<TaskOrder>(getReorderBoardSectionTasksUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(taskOrderInput)
+  }
+);}
+
+
+
+
+
+export const getReorderBoardSectionTasksMutationKey = () => ['reorderBoardSectionTasks'] as const;
+
+export const getReorderBoardSectionTasksMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reorderBoardSectionTasks>>, TError,ReorderBoardSectionTasksMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof reorderBoardSectionTasks>>, TError,ReorderBoardSectionTasksMutationVariables, TContext> => {
+
+const mutationKey = getReorderBoardSectionTasksMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reorderBoardSectionTasks>>, ReorderBoardSectionTasksMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  reorderBoardSectionTasks(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReorderBoardSectionTasksMutationResult = NonNullable<Awaited<ReturnType<typeof reorderBoardSectionTasks>>>
+    export type ReorderBoardSectionTasksMutationBody = BodyType<TaskOrderInput>
+    export type ReorderBoardSectionTasksMutationError = ErrorType<unknown>
+    export type ReorderBoardSectionTasksMutationVariables = {id: string;data: BodyType<TaskOrderInput>}
+
+    export const useReorderBoardSectionTasks = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reorderBoardSectionTasks>>, TError,ReorderBoardSectionTasksMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof reorderBoardSectionTasks>>,
+        TError,
+        ReorderBoardSectionTasksMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReorderBoardSectionTasksMutationOptions(options), queryClient);
     }
 
 export const getGetTaskDetailsUrl = (id: string,) => {

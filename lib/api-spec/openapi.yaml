@@ -1027,6 +1027,22 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Task" }
+  /lume/board-sections/{id}/tasks/order:
+    patch:
+      operationId: reorderBoardSectionTasks
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TaskOrderInput" }
+      responses:
+        "200":
+          description: Nova ordem dos cartões salva
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TaskOrder" }
   /lume/tasks/{id}/details:
     get:
       operationId: getTaskDetails
@@ -1796,13 +1812,14 @@ components:
         sectionId: { type: string }
     Task:
       type: object
-      required: [id, boardId, sectionId, title, description, participantId, participantName, status, priority, dueDate, dueTime, plannedDate, plannedTime, customFieldValues, assignee, assigneeIds, assignees, labels, area, visibility, origin, version, createdAt]
+      required: [id, boardId, sectionId, title, description, position, participantId, participantName, status, priority, dueDate, dueTime, plannedDate, plannedTime, customFieldValues, assignee, assigneeIds, assignees, labels, area, visibility, origin, version, createdAt]
       properties:
         id: { type: string }
         boardId: { type: [string, "null"] }
         sectionId: { type: [string, "null"] }
         title: { type: string }
         description: { type: string }
+        position: { type: integer }
         participantId: { type: [string, "null"] }
         participantName: { type: [string, "null"] }
         status: { type: string, enum: [later, week, progress, done, not_done] }
@@ -1827,6 +1844,23 @@ components:
         origin: { type: string }
         version: { type: integer }
         createdAt: { type: string }
+    TaskOrderInput:
+      type: object
+      required: [taskIds]
+      properties:
+        taskIds:
+          type: array
+          maxItems: 1000
+          uniqueItems: true
+          items: { type: string }
+    TaskOrder:
+      type: object
+      required: [sectionId, taskIds]
+      properties:
+        sectionId: { type: string }
+        taskIds:
+          type: array
+          items: { type: string }
     TaskCustomFieldValues:
       type: object
       additionalProperties:

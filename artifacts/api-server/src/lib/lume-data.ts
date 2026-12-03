@@ -106,7 +106,7 @@ export async function listTasksFor(c: Context) {
   const collaborativeBoardIds = boardAccess.filter(({ id: boardId, room }) => canCollaborateOnBoard(c, room, boardId)).map(({ id }) => id);
   const rows = await db.select({ task: tasks, participantName: people.name }).from(tasks)
     .leftJoin(people, eq(tasks.participantId, people.id))
-    .where(and(sharedFilter(c, ids, tasks), eq(tasks.archived, false))).orderBy(asc(tasks.createdAt));
+    .where(and(sharedFilter(c, ids, tasks), eq(tasks.archived, false))).orderBy(asc(tasks.position), asc(tasks.createdAt));
   const collaborativeRows = collaborativeBoardIds.length ? await db.select({ task: tasks, participantName: people.name }).from(tasks)
     .leftJoin(people, eq(tasks.participantId, people.id))
     .where(and(eq(tasks.scope, c.scope), eq(tasks.archived, false), eq(tasks.visibility, "team"), inArray(tasks.boardId, collaborativeBoardIds))) : [];
