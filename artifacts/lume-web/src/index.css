@@ -478,6 +478,13 @@ body::after { content:''; position: fixed; inset: 0; pointer-events: none; z-ind
   .panel { border-radius: 16px; }
 }
 
+html.task-card-dragging,
+html.task-card-dragging * {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+  cursor: grabbing !important;
+}
+
 .task-card .task-completion-control {
   width: 0;
   min-width: 0;

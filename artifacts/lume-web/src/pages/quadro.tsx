@@ -30,9 +30,10 @@ function useTaskActions() {
   };
 }
 
-function ReorderableSession({ id, reducedMotion, onDragStart, onDragEnd, children }: {
+function ReorderableSession({ id, reducedMotion, taskBeingDragged, onDragStart, onDragEnd, children }: {
   id: string;
   reducedMotion: boolean;
+  taskBeingDragged: boolean;
   onDragStart: () => void;
   onDragEnd: () => void;
   children: (controls: DragControls) => ReactNode;
@@ -49,7 +50,7 @@ function ReorderableSession({ id, reducedMotion, onDragStart, onDragEnd, childre
       layout
       transition={reducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 360, damping: 32 }}
       whileDrag={reducedMotion ? undefined : { scale: 1.015, zIndex: 20, boxShadow: '0 18px 42px hsl(24 35% 3% / .42)' }}
-      className="h-full w-[82vw] max-w-[400px] shrink-0 sm:w-[min(70vw,440px)] xl:w-[clamp(300px,22vw,520px)] 2xl:w-[clamp(340px,19vw,620px)]"
+      className={cn('relative h-full w-[82vw] max-w-[400px] shrink-0 sm:w-[min(70vw,440px)] xl:w-[clamp(300px,22vw,520px)] 2xl:w-[clamp(340px,19vw,620px)]', taskBeingDragged && 'z-30')}
     >
       {children(controls)}
     </Reorder.Item>
@@ -81,6 +82,7 @@ function DraggableTaskCard({ task, reducedMotion, onDragStart, onDragTarget, onD
     const target = event.target as HTMLElement;
     if (target.closest('[data-task-drag-handle]')) {
       event.stopPropagation();
+      event.preventDefault();
       controls.start(event);
       return;
     }
@@ -89,8 +91,13 @@ function DraggableTaskCard({ task, reducedMotion, onDragStart, onDragTarget, onD
       return;
     }
     event.stopPropagation();
+    event.preventDefault();
     controls.start(event);
   };
+
+  useEffect(() => () => {
+    document.documentElement.classList.remove('task-card-dragging');
+  }, []);
 
   return (
     <motion.article
@@ -102,15 +109,21 @@ function DraggableTaskCard({ task, reducedMotion, onDragStart, onDragTarget, onD
       dragMomentum={false}
       dragElastic={0.12}
       onPointerDown={startDrag}
-      onDragStart={() => onDragStart(task)}
+      onDragStart={() => {
+        document.documentElement.classList.add('task-card-dragging');
+        onDragStart(task);
+      }}
       onDrag={(event) => onDragTarget(task, taskDropTargetAtPointer(event, task.id))}
-      onDragEnd={(event) => onDragEnd(task, taskDropTargetAtPointer(event, task.id))}
+      onDragEnd={(event) => {
+        document.documentElement.classList.remove('task-card-dragging');
+        onDragEnd(task, taskDropTargetAtPointer(event, task.id));
+      }}
       whileDrag={reducedMotion
-        ? { zIndex: 40, boxShadow: '0 18px 42px hsl(24 35% 3% / .42)' }
-        : { scale: 1.035, rotate: -0.8, zIndex: 40, boxShadow: '0 18px 42px hsl(24 35% 3% / .48)' }}
+        ? { zIndex: 100, boxShadow: '0 0 0 2px hsl(var(--amber) / .72), 0 22px 52px hsl(24 35% 3% / .55)' }
+        : { scale: 1.07, rotate: -1.4, zIndex: 100, filter: 'brightness(1.07)', boxShadow: '0 0 0 2px hsl(var(--amber) / .72), 0 22px 52px hsl(24 35% 3% / .58)' }}
       transition={reducedMotion
         ? { layout: { duration: 0 } }
-        : { layout: { type: 'spring', stiffness: 360, damping: 32 } }}
+        : { layout: { type: 'spring', stiffness: 420, damping: 30 } }}
       data-task-card
       data-task-card-id={task.id}
       data-testid={`card-task-${task.id}`}
@@ -503,13 +516,15 @@ export default function Quadro() {
   const [collaborating, setCollaborating] = useState<{ kind: 'room' | 'board'; id: string; name: string } | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
+  const [draggedTaskSectionId, setDraggedTaskSectionId] = useState<string | null>(null);
   useEffect(() => {
     const handleInboxDragTarget = (event: Event) => {
       const detail = (event as CustomEvent<{ itemId: string; sectionId: string | null }>).detail;
       setDragId(`inbox:${detail.itemId}`);
       setOver(detail.sectionId);
+      setDraggedTaskSectionId(null);
     };
-    const clearInboxDrag = () => { setDragId(null); setOver(null); };
+    const clearInboxDrag = () => { setDragId(null); setOver(null); setDraggedTaskSectionId(null); };
     window.addEventListener('lume:inbox-drag-target', handleInboxDragTarget);
     window.addEventListener('lume:inbox-drag-end', clearInboxDrag);
     return () => {
@@ -672,6 +687,7 @@ export default function Quadro() {
     dragEndedAt.current = 0;
     setDragId(task.id);
     setOver(null);
+    setDraggedTaskSectionId(task.sectionId);
   };
   const updateTaskDragTarget = (task: Task, targetSectionId: string | null) => {
     const next = targetSectionId && targetSectionId !== task.sectionId ? targetSectionId : null;
@@ -682,6 +698,7 @@ export default function Quadro() {
     dragEndedAt.current = Date.now();
     setDragId(null);
     setOver(null);
+    setDraggedTaskSectionId(null);
     if (target) moveTaskToSection(task, target);
   };
   const canManageRoom = (room: BoardRoom) => room.canManage;
@@ -821,6 +838,7 @@ export default function Quadro() {
                     key={section.id}
                     id={section.id}
                     reducedMotion={!!prefersReducedMotion}
+                    taskBeingDragged={draggedTaskSectionId === section.id}
                     onDragStart={() => { sessionDragEndedAtRef.current = 0; }}
                     onDragEnd={() => {
                       sessionDragEndedAtRef.current = Date.now();
