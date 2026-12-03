@@ -273,13 +273,18 @@ export function TaskQuickActions({ action, task, boardId }: {
           <p role="alert" className="text-sm text-destructive">Não foi possível carregar os membros. Feche e abra o painel para tentar novamente.</p>
         ) : (
           <div className="max-h-60 space-y-1 overflow-y-auto">
-            {roomMembers.map((member) => (
-              <label key={member.userId} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-secondary/70">
-                <input type="checkbox" checked={assigneeIds.includes(member.userId)} onChange={() => toggleMember(member.userId)} />
-                <span className="min-w-0 flex-1 truncate">{member.name}{member.isOwner ? " · responsável pela sala" : ""}</span>
-                {assigneeIds.includes(member.userId) && <Check className="h-4 w-4 text-primary" aria-hidden="true" />}
-              </label>
-            ))}
+            {roomMembers.map((member) => {
+              const displayName = member.nickname?.trim() || member.name;
+              const displayNameIsOwnerFallback = displayName.trim().toLocaleLowerCase("pt-BR") === "responsável pela sala";
+              return (
+                <label key={member.userId} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-secondary/70">
+                  <input type="checkbox" checked={assigneeIds.includes(member.userId)} onChange={() => toggleMember(member.userId)} />
+                  <span className="min-w-0 flex-1 truncate">{displayName}</span>
+                  {member.isOwner && !displayNameIsOwnerFallback && <span className="shrink-0 text-[10px] text-muted-foreground">Responsável</span>}
+                  {assigneeIds.includes(member.userId) && <Check className="h-4 w-4 text-primary" aria-hidden="true" />}
+                </label>
+              );
+            })}
             {previousAssigneesOutsideRoom.map((member) => (
               <label key={member.id} className="flex cursor-pointer items-center gap-2 rounded-md border border-amber/30 bg-amber/5 px-2 py-2 text-sm">
                 <input type="checkbox" checked onChange={() => toggleMember(member.id)} />
