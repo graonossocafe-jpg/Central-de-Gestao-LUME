@@ -16,12 +16,15 @@ export async function getBoardCollaboration(c: Context, boardId: string, query: 
     or(eq(memberships.roomId, found.board.roomId), eq(memberships.boardId, found.board.id)),
   ));
   const userIds = new Set(members.map((member) => member.userId));
+  const roomUserIds = new Set(members.filter((member) => member.roomId === found.board.roomId).map((member) => member.userId));
   userIds.add(found.room.ownerId);
+  roomUserIds.add(found.room.ownerId);
   if (c.role === "admin" || c.role === "operational") userIds.add(c.userId);
   return {
     ...found,
     members,
     userIds,
+    roomUserIds,
     canContribute: canCollaborateOnBoard(c, found.room, found.board.id) || found.room.ownerId === c.userId,
   };
 }
@@ -32,7 +35,7 @@ export async function validateBoardPeople(c: Context, boardId: string, userIds: 
     throw new HttpError(400, "Escolha até 20 responsáveis, sem repetir pessoas.");
   }
   const board = await getBoardCollaboration(c, boardId, query);
-  const invalid = uniqueIds.filter((userId) => !board.userIds.has(userId));
-  if (invalid.length) throw new HttpError(400, "Só é possível atribuir a tarefa a pessoas que têm acesso ao quadro.");
+  const invalid = uniqueIds.filter((userId) => !board.roomUserIds.has(userId));
+  if (invalid.length) throw new HttpError(400, "Só é possível atribuir tarefas a pessoas cadastradas nesta sala.");
   return uniqueIds;
 }

@@ -21,13 +21,18 @@ export async function ensureWorkspace(scope: string, demo: boolean) {
         for (const board of existingBoards) await ensureDefaultBoardLabels(tx, scope, board.id);
         await tx.update(lumeSettings).set({ boardSchemaVersion: 2 }).where(eq(lumeSettings.scope, scope));
       }
+      if (settings.boardSchemaVersion < 3) {
+        const existingBoards = await tx.select({ id: lumeBoards.id }).from(lumeBoards).where(eq(lumeBoards.scope, scope));
+        for (const board of existingBoards) await ensureDefaultBoardLabels(tx, scope, board.id);
+        await tx.update(lumeSettings).set({ boardSchemaVersion: 3 }).where(eq(lumeSettings.scope, scope));
+      }
       return;
     }
     await tx.insert(lumeSettings).values({ scope });
     await tx.insert(lumeProducts).values(catalog.map((p) => ({ id: randomUUID(), scope, productKey: p.id, description: p.description })));
     const defaults = await ensureDefaultBoard(tx, scope);
     if (!demo) {
-      await tx.update(lumeSettings).set({ boardSchemaVersion: 2 }).where(eq(lumeSettings.scope, scope));
+      await tx.update(lumeSettings).set({ boardSchemaVersion: 3 }).where(eq(lumeSettings.scope, scope));
       return;
     }
     const day = businessDate();
@@ -91,6 +96,6 @@ export async function ensureWorkspace(scope: string, demo: boolean) {
       { id: randomUUID(), scope, ownerId, participantId: people[0]!.id, title: "Contato concluído", description: "Próximos passos do encontro alinhados.", kind: "contact", author: "Gean" },
       { id: randomUUID(), scope, ownerId, participantId: people[1]!.id, title: "Encontro registrado na central", description: "Mentoria empresarial de Rafael.", kind: "meeting", author: "Gean" },
     ]);
-    await tx.update(lumeSettings).set({ boardSchemaVersion: 2 }).where(eq(lumeSettings.scope, scope));
+    await tx.update(lumeSettings).set({ boardSchemaVersion: 3 }).where(eq(lumeSettings.scope, scope));
   });
 }

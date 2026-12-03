@@ -13,15 +13,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useMutationFeedback } from "@/lib/lume";
+import { LABEL_COLORS } from "@/lib/board-label-colors";
 import {
   getListBoardLabelsQueryKey, getListBoardMembersQueryKey, getListBoardRoomsQueryKey,
   getListRoomMembersQueryKey, getListTasksQueryKey, getListInvitationCodesQueryKey,
 } from "@workspace/api-client-react";
-
-const LABEL_COLORS = [
-  "#E8641E", "#F4A261", "#F2C14E", "#E76F51", "#D1495B",
-  "#9B5DE5", "#5A67D8", "#2A9D8F", "#4D908E", "#6B7280",
-] as const;
 
 type Resource = { kind: "room" | "board"; id: string; name: string };
 

@@ -13,10 +13,8 @@ export const BOARD_STATUSES = [
 
 export const DEFAULT_BOARD_LABELS = [
   { name: "Urgente", color: "#D1495B" },
-  { name: "Aguardando", color: "#F2C14E" },
-  { name: "Em revisão", color: "#9B5DE5" },
-  { name: "Ideia", color: "#5A67D8" },
-  { name: "Concluído", color: "#2A9D8F" },
+  { name: "Importante", color: "#F2C14E" },
+  { name: "Não importante", color: "#6B7280" },
 ] as const;
 
 export async function ensureDefaultBoardLabels(tx: Tx, scope: string, boardId: string) {

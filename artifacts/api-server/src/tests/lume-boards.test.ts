@@ -22,6 +22,7 @@ import {
   lumeTaskChecklistItems,
   lumeBoardMemberships,
   lumeBoardLabels,
+  lumeTaskLabels,
   lumeUsers,
 } from "@workspace/db";
 import type { Context, Role } from "../lib/lume-context";
@@ -378,12 +379,16 @@ test("workspace migration creates Geral > Quadro atual and backfills existing ta
     const [board] = await db.select().from(lumeBoards).where(and(eq(lumeBoards.scope, scope), eq(lumeBoards.isDefault, true)));
     const defaultSections = await db.select().from(lumeBoardSections).where(eq(lumeBoardSections.scope, scope));
     const migrated = await db.select().from(lumeTasks).where(eq(lumeTasks.scope, scope));
-    assert.equal(settings?.boardSchemaVersion, 2);
+    assert.equal(settings?.boardSchemaVersion, 3);
     assert.equal(room?.name, "Geral");
     assert.equal(board?.name, "Quadro atual");
     assert.deepEqual(defaultSections.map((section) => section.status).sort(), ["done", "later", "not_done", "progress", "week"]);
     const seededLabels = await db.select().from(lumeBoardLabels).where(eq(lumeBoardLabels.scope, scope));
-    assert.deepEqual(seededLabels.map((label) => label.name).sort(), ["Aguardando", "Concluído", "Em revisão", "Ideia", "Urgente"]);
+    assert.deepEqual(seededLabels.map(({ name, color }) => ({ name, color })).sort((a, b) => a.name.localeCompare(b.name)), [
+      { name: "Importante", color: "#F2C14E" },
+      { name: "Não importante", color: "#6B7280" },
+      { name: "Urgente", color: "#D1495B" },
+    ]);
     assert.equal(migrated.length, 2);
     for (const task of migrated) {
       const matchingSection = defaultSections.find((section) => section.status === task.status);
@@ -403,6 +408,85 @@ test("workspace migration creates Geral > Quadro atual and backfills existing ta
       await tx.delete(lumeBoards).where(eq(lumeBoards.scope, scope));
       await tx.delete(lumeBoardRooms).where(eq(lumeBoardRooms.scope, scope));
       await tx.delete(lumeProducts).where(eq(lumeProducts.scope, scope));
+      await tx.delete(lumeSettings).where(eq(lumeSettings.scope, scope));
+    });
+  }
+});
+
+test("label migration adds priority labels to existing boards without removing custom labels", async () => {
+  const scope = `test:boards:labels-v3:${randomUUID()}`;
+  const roomId = randomUUID();
+  const boardId = randomUUID();
+  const sectionId = randomUUID();
+  const taskId = randomUUID();
+  const existingUrgentId = randomUUID();
+  const customLabelId = randomUUID();
+  const oldSystemLabelId = randomUUID();
+  try {
+    await db.insert(lumeSettings).values({ scope, boardSchemaVersion: 2 });
+    await db.insert(lumeBoardRooms).values({
+      id: roomId, scope, ownerId: "test-owner", name: "Trabalho",
+      visibility: "private", position: 0, isDefault: false,
+    });
+    await db.insert(lumeBoards).values({
+      id: boardId, scope, roomId, name: "Quadro legado",
+      fireColor: "#E8641E", position: 0, isDefault: false,
+    });
+    await db.insert(lumeBoardSections).values({
+      id: sectionId, scope, boardId, name: "Esta semana", color: "#E8641E",
+      status: "week", position: 0, isDefault: true,
+    });
+    await db.insert(lumeBoardLabels).values([
+      { id: existingUrgentId, scope, boardId, name: "Urgente", color: "#D1495B", createdBy: "system" },
+      { id: customLabelId, scope, boardId, name: "Projeto prioritário", color: "#C4A36B", createdBy: "test-user" },
+      { id: oldSystemLabelId, scope, boardId, name: "Aguardando", color: "#7C9ABF", createdBy: "system" },
+    ]);
+    await db.insert(lumeTasks).values({
+      id: taskId, scope, ownerId: "test-owner", boardId, sectionId,
+      title: "Tarefa com etiquetas anteriores", status: "week",
+    });
+    await db.insert(lumeTaskLabels).values([
+      { id: randomUUID(), scope, taskId, labelId: customLabelId },
+      { id: randomUUID(), scope, taskId, labelId: oldSystemLabelId },
+    ]);
+
+    await ensureWorkspace(scope, false);
+
+    const [settings] = await db.select().from(lumeSettings).where(eq(lumeSettings.scope, scope));
+    assert.equal(settings?.boardSchemaVersion, 3);
+    const labelsAfterMigration = await db.select().from(lumeBoardLabels)
+      .where(and(eq(lumeBoardLabels.scope, scope), eq(lumeBoardLabels.boardId, boardId)));
+    const byName = new Map(labelsAfterMigration.map((label) => [label.name, label]));
+    assert.deepEqual(
+      ["Urgente", "Importante", "Não importante"].map((name) => ({
+        name,
+        color: byName.get(name)?.color,
+      })),
+      [
+        { name: "Urgente", color: "#D1495B" },
+        { name: "Importante", color: "#F2C14E" },
+        { name: "Não importante", color: "#6B7280" },
+      ],
+    );
+    assert.equal(byName.get("Projeto prioritário")?.id, customLabelId, "custom label identity is preserved");
+    assert.equal(byName.get("Aguardando")?.id, oldSystemLabelId, "older system labels are not deleted");
+
+    const taskLabelsAfterMigration = await db.select().from(lumeTaskLabels)
+      .where(and(eq(lumeTaskLabels.scope, scope), eq(lumeTaskLabels.taskId, taskId)));
+    assert.deepEqual(new Set(taskLabelsAfterMigration.map((item) => item.labelId)), new Set([customLabelId, oldSystemLabelId]));
+
+    await ensureWorkspace(scope, false);
+    const labelsAfterSecondRun = await db.select().from(lumeBoardLabels)
+      .where(and(eq(lumeBoardLabels.scope, scope), eq(lumeBoardLabels.boardId, boardId)));
+    assert.equal(labelsAfterSecondRun.length, 5, "rerunning the migration must not create duplicate labels");
+  } finally {
+    await db.transaction(async (tx) => {
+      await tx.delete(lumeTaskLabels).where(eq(lumeTaskLabels.scope, scope));
+      await tx.delete(lumeTasks).where(eq(lumeTasks.scope, scope));
+      await tx.delete(lumeBoardSections).where(eq(lumeBoardSections.scope, scope));
+      await tx.delete(lumeBoardLabels).where(eq(lumeBoardLabels.scope, scope));
+      await tx.delete(lumeBoards).where(eq(lumeBoards.scope, scope));
+      await tx.delete(lumeBoardRooms).where(eq(lumeBoardRooms.scope, scope));
       await tx.delete(lumeSettings).where(eq(lumeSettings.scope, scope));
     });
   }
@@ -460,7 +544,11 @@ test("board API preserves task placement and enforces room, board, and section c
   const board = boardAttempts.find((result) => result.status === 201)!.data;
   assert.equal(board.sections.length, 0, "new boards start without sessions");
   const newBoardLabels = await db.select().from(lumeBoardLabels).where(eq(lumeBoardLabels.boardId, board.id));
-  assert.equal(newBoardLabels.length, 5, "new boards start with five ready-to-use labels");
+  assert.deepEqual(newBoardLabels.map(({ name, color }) => ({ name, color })).sort((a, b) => a.name.localeCompare(b.name)), [
+    { name: "Importante", color: "#F2C14E" },
+    { name: "Não importante", color: "#6B7280" },
+    { name: "Urgente", color: "#D1495B" },
+  ], "new boards start with three colored priority labels");
 
   const sectionAttempts = await Promise.all(Array.from({ length: 12 }, (_, index) =>
     api(`/lume/boards/${board.id}/sections`, "POST", {
@@ -519,7 +607,7 @@ test("board API preserves task placement and enforces room, board, and section c
   assert.equal(savedRoom.visibility, "private");
 });
 
-test("board labels and task delegation stay within the authorized board", async () => {
+test("task labels stay on their board and responsibilities stay within the room", async () => {
   const workspace = expectStatus(await api("/lume/board-rooms"), 200, "load workspace");
   const board = workspace.rooms.find((room: any) => room.isDefault).boards.find((item: any) => item.isDefault);
   const section = board.sections[0];
@@ -530,7 +618,7 @@ test("board labels and task delegation stay within the authorized board", async 
   }), 200, "create a reusable custom field");
   assert.equal(boardWithField.customFields[0].id, customFieldId);
   const presetLabels = expectStatus(await api(`/lume/boards/${board.id}/labels`), 200, "list preset labels");
-  assert.equal(presetLabels.length, 5, "default labels are available on the existing board");
+  assert.ok(["Urgente", "Importante", "Não importante"].every((name) => presetLabels.some((item: any) => item.name === name)), "the three priority labels are available on the existing board");
   const label = expectStatus(await api(`/lume/boards/${board.id}/labels`, "POST", {
     name: "Projeto de teste",
     color: "#D1495B",
@@ -538,15 +626,39 @@ test("board labels and task delegation stay within the authorized board", async 
   assert.equal(label.boardId, board.id);
   assert.equal((await api(`/lume/boards/${board.id}/labels`, "POST", { name: "Inválida", color: "#123456" })).status, 400);
 
-  const userId = `collaborator-${randomUUID()}`;
+  const userId = `room-collaborator-${randomUUID()}`;
+  const boardOnlyUserId = `board-only-collaborator-${randomUUID()}`;
+  const otherRoomUserId = `other-room-collaborator-${randomUUID()}`;
+  const otherRoomId = randomUUID();
   await db.insert(lumeUsers).values({ id: userId, name: "Colaboradora" });
+  await db.insert(lumeUsers).values({ id: boardOnlyUserId, name: "Pessoa de outro quadro" });
+  await db.insert(lumeUsers).values({ id: otherRoomUserId, name: "Pessoa de outra sala" });
   try {
+    await db.insert(lumeBoardRooms).values({
+      id: otherRoomId,
+      scope: demoScope!,
+      ownerId: "test-manager",
+      name: "Outra sala",
+      visibility: "private",
+      position: 99,
+      isDefault: false,
+    });
     await db.insert(lumeBoardMemberships).values({
-      id: randomUUID(), scope: demoScope!, userId, roomId: null, boardId: board.id,
+      id: randomUUID(), scope: demoScope!, userId, roomId: board.roomId, boardId: null,
+      memberType: "member", addedBy: "test-manager",
+    });
+    await db.insert(lumeBoardMemberships).values({
+      id: randomUUID(), scope: demoScope!, userId: boardOnlyUserId, roomId: null, boardId: board.id,
+      memberType: "member", addedBy: "test-manager",
+    });
+    await db.insert(lumeBoardMemberships).values({
+      id: randomUUID(), scope: demoScope!, userId: otherRoomUserId, roomId: otherRoomId, boardId: null,
       memberType: "member", addedBy: "test-manager",
     });
     const members = expectStatus(await api(`/lume/boards/${board.id}/members`), 200, "list board members");
-    assert.ok(members.members.some((member: any) => member.userId === userId && member.source === "board"));
+    assert.ok(members.members.some((member: any) => member.userId === userId && member.source === "room"));
+    assert.ok(members.members.some((member: any) => member.userId === boardOnlyUserId && member.source === "board"));
+    assert.equal(members.members.some((member: any) => member.userId === otherRoomUserId), false, "members of another room are not offered as board responsibilities");
     const nicknamed = expectStatus(await api(`/lume/boards/${board.id}/members/${userId}`, "PATCH", { nickname: "  Vitorzinho  " }), 200, "save member nickname");
     assert.equal(nicknamed.members.find((member: any) => member.userId === userId)?.nickname, "Vitorzinho");
 
@@ -565,6 +677,22 @@ test("board labels and task delegation stay within the authorized board", async 
     assert.equal(task.assignees[0].nickname, "Vitorzinho");
     assert.deepEqual(task.labels.map((item: any) => item.id), [label.id]);
     assert.equal(task.customFieldValues[customFieldId], "REF-101");
+    expectStatus(await api("/lume/tasks", "POST", {
+      title: "Reject assignee from outside room",
+      boardId: board.id,
+      sectionId: section.id,
+      status: section.status,
+      visibility: "team",
+      assigneeIds: [boardOnlyUserId],
+    }), 400, "reject a board-only member as responsible");
+    expectStatus(await api("/lume/tasks", "POST", {
+      title: "Reject assignee from another room",
+      boardId: board.id,
+      sectionId: section.id,
+      status: section.status,
+      visibility: "team",
+      assigneeIds: [otherRoomUserId],
+    }), 400, "reject a member from another room as responsible");
     const customFieldUpdated = expectStatus(await api(`/lume/tasks/${task.id}`, "PATCH", {
       version: task.version,
       customFieldValues: { [customFieldId]: "REF-202" },
@@ -585,6 +713,15 @@ test("board labels and task delegation stay within the authorized board", async 
       status: section.status,
       visibility: "private",
     }), 201, "create private task before delegation");
+    expectStatus(await api(`/lume/tasks/${privateTask.id}`, "PATCH", {
+      version: privateTask.version,
+      visibility: "team",
+      assigneeIds: [otherRoomUserId],
+    }), 400, "reject assigning a member from another room while editing");
+    const unchangedAfterCrossRoomAttempt = expectStatus(await api(`/lume/tasks?boardId=${encodeURIComponent(board.id)}`), 200, "reload task after rejected cross-room edit")
+      .find((item: any) => item.id === privateTask.id);
+    assert.equal(unchangedAfterCrossRoomAttempt.visibility, "private");
+    assert.deepEqual(unchangedAfterCrossRoomAttempt.assigneeIds, []);
     const delegatedTask = expectStatus(await api(`/lume/tasks/${privateTask.id}`, "PATCH", {
       version: privateTask.version,
       visibility: "team",
@@ -599,7 +736,7 @@ test("board labels and task delegation stay within the authorized board", async 
     const authorizedCollaborator = { ...outsideCollaborator, boardIds: [board.id] };
     assert.ok((await listTasksFor(authorizedCollaborator)).some((item) => item.id === task.id));
 
-    expectStatus(await api(`/lume/boards/${board.id}/members/${userId}`, "DELETE"), 204, "revoke board membership");
+    expectStatus(await api(`/lume/board-rooms/${board.roomId}/members/${userId}`, "DELETE"), 204, "revoke room membership");
     const rejected = await api(`/lume/tasks/${task.id}`, "PATCH", { version: customFieldUpdated.version, assigneeIds: [userId] });
     expectStatus(rejected, 400, "reject assignment after board access is removed");
     const unchanged = expectStatus(await api(`/lume/tasks?boardId=${encodeURIComponent(board.id)}`), 200, "reload task after rejected delegation")
@@ -612,7 +749,12 @@ test("board labels and task delegation stay within the authorized board", async 
     assert.deepEqual(afterDelete.labels, []);
   } finally {
     await db.delete(lumeBoardMemberships).where(eq(lumeBoardMemberships.userId, userId));
+    await db.delete(lumeBoardMemberships).where(eq(lumeBoardMemberships.userId, boardOnlyUserId));
+    await db.delete(lumeBoardMemberships).where(eq(lumeBoardMemberships.userId, otherRoomUserId));
+    await db.delete(lumeBoardRooms).where(eq(lumeBoardRooms.id, otherRoomId));
     await db.delete(lumeUsers).where(eq(lumeUsers.id, userId));
+    await db.delete(lumeUsers).where(eq(lumeUsers.id, boardOnlyUserId));
+    await db.delete(lumeUsers).where(eq(lumeUsers.id, otherRoomUserId));
   }
 });
 

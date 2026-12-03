@@ -13,6 +13,7 @@ type Props = {
   time: string;
   testId: string;
   disabled?: boolean;
+  inlineCalendar?: boolean;
   onChange: (value: string) => void;
   onTimeChange: (value: string) => void;
 };
@@ -30,7 +31,7 @@ function dateToValue(date: Date) {
   return format(date, "yyyy-MM-dd");
 }
 
-export function TaskDateTimeField({ value, time, testId, disabled = false, onChange, onTimeChange }: Props) {
+export function TaskDateTimeField({ value, time, testId, disabled = false, inlineCalendar = false, onChange, onTimeChange }: Props) {
   const selectedDate = dateFromValue(value);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [timeOptionsOpen, setTimeOptionsOpen] = useState(false);
@@ -55,37 +56,13 @@ export function TaskDateTimeField({ value, time, testId, disabled = false, onCha
 
   return (
     <div className="space-y-2">
-      <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
-        <PopoverTrigger asChild>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={disabled}
-            aria-label={selectedDate ? `Data selecionada: ${format(selectedDate, "EEEE, d 'de' MMMM 'de' yyyy", { locale: ptBR })}` : "Escolher data"}
-            data-testid={`button-${testId}-date`}
-            className="h-10 w-full justify-between gap-2 border-border bg-background/60 px-3 text-left font-normal"
-          >
-            <span className="flex min-w-0 items-center gap-2">
-              <CalendarDays className="h-4 w-4 shrink-0 text-amber" />
-              <span className={cn("truncate", !selectedDate && "text-muted-foreground")}>
-                {selectedDate ? format(selectedDate, "EEE, dd/MM/yyyy", { locale: ptBR }) : "Escolher data"}
-              </span>
-            </span>
-            <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent align="start" className="w-[min(20rem,calc(100vw-2rem))] overflow-hidden p-0" data-testid={`popover-${testId}-calendar`}>
-          <div className="space-y-3 border-b border-border p-3">
-            <div>
-              <p className="text-sm font-medium">Escolha uma data</p>
-              <p className="mt-0.5 text-xs text-muted-foreground">Use uma sugestão ou escolha no calendário.</p>
-            </div>
-            <div className="grid grid-cols-4 gap-1.5">
-              <Button type="button" variant="outline" size="sm" className="h-8 px-1.5 text-xs" data-testid={`button-${testId}-today`} onClick={() => shortcut(0)}>Hoje</Button>
-              <Button type="button" variant="outline" size="sm" className="h-8 px-1.5 text-xs" data-testid={`button-${testId}-tomorrow`} onClick={() => shortcut(1)}>Amanhã</Button>
-              <Button type="button" variant="outline" size="sm" className="h-8 px-1.5 text-xs" data-testid={`button-${testId}-in-seven-days`} onClick={() => shortcut(7)}>Em 7 dias</Button>
-              <Button type="button" variant="ghost" size="sm" className="h-8 px-1.5 text-xs text-muted-foreground" disabled={!value} data-testid={`button-${testId}-clear-date`} onClick={() => chooseDate(undefined)}><X className="mr-1 h-3 w-3" />Limpar</Button>
-            </div>
+      {inlineCalendar ? (
+        <div className="space-y-2 rounded-lg border border-border bg-background/30 p-2">
+          <div className="grid grid-cols-4 gap-1">
+            <Button type="button" variant="outline" size="sm" className="h-8 px-1 text-xs" data-testid={`button-${testId}-today`} onClick={() => shortcut(0)}>Hoje</Button>
+            <Button type="button" variant="outline" size="sm" className="h-8 px-1 text-xs" data-testid={`button-${testId}-tomorrow`} onClick={() => shortcut(1)}>Amanhã</Button>
+            <Button type="button" variant="outline" size="sm" className="h-8 px-1 text-xs" data-testid={`button-${testId}-in-seven-days`} onClick={() => shortcut(7)}>Em 7 dias</Button>
+            <Button type="button" variant="ghost" size="sm" className="h-8 px-1 text-xs text-muted-foreground" disabled={!value} data-testid={`button-${testId}-clear-date`} onClick={() => chooseDate(undefined)}><X className="mr-1 h-3 w-3" />Limpar</Button>
           </div>
           <Calendar
             mode="single"
@@ -98,8 +75,54 @@ export function TaskDateTimeField({ value, time, testId, disabled = false, onCha
             data-testid={`calendar-${testId}`}
             className="mx-auto"
           />
-        </PopoverContent>
-      </Popover>
+        </div>
+      ) : (
+        <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
+          <PopoverTrigger asChild>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={disabled}
+              aria-label={selectedDate ? `Data selecionada: ${format(selectedDate, "EEEE, d 'de' MMMM 'de' yyyy", { locale: ptBR })}` : "Escolher data"}
+              data-testid={`button-${testId}-date`}
+              className="h-10 w-full justify-between gap-2 border-border bg-background/60 px-3 text-left font-normal"
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <CalendarDays className="h-4 w-4 shrink-0 text-amber" />
+                <span className={cn("truncate", !selectedDate && "text-muted-foreground")}>
+                  {selectedDate ? format(selectedDate, "EEE, dd/MM/yyyy", { locale: ptBR }) : "Escolher data"}
+                </span>
+              </span>
+              <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="start" className="w-[min(20rem,calc(100vw-2rem))] overflow-hidden p-0" data-testid={`popover-${testId}-calendar`}>
+            <div className="space-y-3 border-b border-border p-3">
+              <div>
+                <p className="text-sm font-medium">Escolha uma data</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">Use uma sugestão ou escolha no calendário.</p>
+              </div>
+              <div className="grid grid-cols-4 gap-1.5">
+                <Button type="button" variant="outline" size="sm" className="h-8 px-1.5 text-xs" data-testid={`button-${testId}-today`} onClick={() => shortcut(0)}>Hoje</Button>
+                <Button type="button" variant="outline" size="sm" className="h-8 px-1.5 text-xs" data-testid={`button-${testId}-tomorrow`} onClick={() => shortcut(1)}>Amanhã</Button>
+                <Button type="button" variant="outline" size="sm" className="h-8 px-1.5 text-xs" data-testid={`button-${testId}-in-seven-days`} onClick={() => shortcut(7)}>Em 7 dias</Button>
+                <Button type="button" variant="ghost" size="sm" className="h-8 px-1.5 text-xs text-muted-foreground" disabled={!value} data-testid={`button-${testId}-clear-date`} onClick={() => chooseDate(undefined)}><X className="mr-1 h-3 w-3" />Limpar</Button>
+              </div>
+            </div>
+            <Calendar
+              mode="single"
+              selected={selectedDate}
+              month={month}
+              onMonthChange={setMonth}
+              onSelect={chooseDate}
+              locale={ptBR}
+              weekStartsOn={1}
+              data-testid={`calendar-${testId}`}
+              className="mx-auto"
+            />
+          </PopoverContent>
+        </Popover>
+      )}
 
       <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
         <Input

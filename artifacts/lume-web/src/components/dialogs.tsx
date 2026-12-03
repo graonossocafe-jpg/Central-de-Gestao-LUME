@@ -115,6 +115,11 @@ export function TaskDialog({ open, onOpenChange, task, participantId, boardId, s
   };
   const set = (k: Exclude<keyof TaskDraft, 'assigneeIds' | 'labelIds'>) => (v: string) => applyDraft({ ...draftRef.current, [k]: v });
   const canShareToBoard = staff || !!boardMembers.data?.members.some((member) => member.userId === me?.id);
+  const roomMembers = boardMembers.data?.members.filter((member) => member.source === 'room' || member.isOwner) ?? [];
+  const roomMemberIds = new Set(roomMembers.map((member) => member.userId));
+  const previousAssigneesOutsideRoom = (task?.assignees ?? []).filter((member) =>
+    f.assigneeIds.includes(member.id) && !roomMemberIds.has(member.id),
+  );
   const visOptions = canShareToBoard
     ? me?.participantId ? VISIBILITY : { private: VISIBILITY.private, team: VISIBILITY.team }
     : me?.participantId ? { private: VISIBILITY.private, shared: VISIBILITY.shared } : { private: VISIBILITY.private };
@@ -146,7 +151,7 @@ export function TaskDialog({ open, onOpenChange, task, participantId, boardId, s
          }, onError: fb.fail });
     } else {
        create.mutate({ data: { title: f.title.trim(), description: f.description, status: f.status as TaskInputStatus, priority: f.priority as TaskInputPriority, dueDate: f.dueDate || null, dueTime: f.dueTime || null, plannedDate: f.plannedDate || null, plannedTime: f.plannedTime || null, assigneeIds: f.assigneeIds, labelIds: f.labelIds, visibility: f.visibility as TaskInputVisibility, participantId: f.participantId || null, ...(boardId ? { boardId } : {}), ...(sectionId ? { sectionId } : {}) } },
-        { onSuccess: () => { fb.done('Tarefa criada'); close(); }, onError: fb.fail });
+         { onSuccess: () => { void queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() }); fb.done('Tarefa criada'); close(); }, onError: fb.fail });
     }
   };
   const saveDraft = useCallback((): Promise<boolean> => {
@@ -233,14 +238,19 @@ export function TaskDialog({ open, onOpenChange, task, participantId, boardId, s
       {currentBoardId && <div className="grid gap-4 md:grid-cols-2">
         <fieldset className="min-w-0 space-y-2 rounded-xl border border-border p-3">
           <legend className="px-1 text-sm font-medium">Responsáveis pela tarefa</legend>
-          <p className="text-xs text-muted-foreground">Escolha quem ficará responsável por este compromisso.</p>
+          <p className="text-xs text-muted-foreground">Só integrantes desta sala podem ser responsáveis.</p>
           {!boardMembers.data ? <p className="text-xs text-muted-foreground">Carregando membros…</p> : boardMembers.data.members.length === 0 ? (
             <p className="text-xs text-muted-foreground">Adicione pessoas pela opção “Pessoas e etiquetas” do quadro.</p>
           ) : <div className="max-h-36 space-y-1 overflow-y-auto">
-            {boardMembers.data.members.map((member) => <label key={member.userId} className="flex items-center gap-2 rounded-md px-1 py-1.5 text-sm hover:bg-secondary/60">
+            {roomMembers.map((member) => <label key={member.userId} className="flex items-center gap-2 rounded-md px-1 py-1.5 text-sm hover:bg-secondary/60">
               <input type="checkbox" checked={f.assigneeIds.includes(member.userId)} onChange={() => toggleId('assigneeIds', member.userId)} />
-              <span className="min-w-0 truncate">{member.name}{member.isOwner ? " · responsável" : ""}</span>
+              <span className="min-w-0 truncate">{member.name}{member.isOwner ? " · responsável pela sala" : ""}</span>
             </label>)}
+            {previousAssigneesOutsideRoom.map((member) => <label key={member.id} className="flex items-center gap-2 rounded-md border border-amber/30 bg-amber/5 px-1 py-1.5 text-sm">
+              <input type="checkbox" checked onChange={() => toggleId('assigneeIds', member.id)} />
+              <span className="min-w-0 truncate">{member.nickname?.trim() || member.name} · fora da sala — desmarque para remover</span>
+            </label>)}
+            {roomMembers.length === 0 && <p className="px-1 py-2 text-xs text-muted-foreground">Adicione integrantes à sala para delegar esta tarefa.</p>}
           </div>}
         </fieldset>
         <fieldset className="min-w-0 space-y-2 rounded-xl border border-border p-3">

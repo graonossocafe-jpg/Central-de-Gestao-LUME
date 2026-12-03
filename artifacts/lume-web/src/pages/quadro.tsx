@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Link } from 'wouter';
 import { useQueryClient } from '@tanstack/react-query';
 import { Reorder, useDragControls, useReducedMotion, type DragControls } from 'framer-motion';
 import { Archive, ArrowDown, ArrowLeft, ArrowUp, CalendarDays, Check, Flame, GripVertical, Loader2, MoreHorizontal, Pencil, Plus, Search, Settings2, Sparkles, Users } from 'lucide-react';
@@ -18,7 +17,7 @@ import { EmptyState, ErrorState, ListSkeleton, PageHeader, Pill } from '@/compon
 import { TaskDialog } from '@/components/dialogs';
 import { TaskDetailsDialog } from '@/components/task-details-dialog';
 import { BoardCollaborationDialog } from '@/components/board-collaboration-dialog';
-import { useMode, TASK_STATUS, TASK_ORDER, PRIORITY, VISIBILITY, fDate, isOverdue, useMutationFeedback } from '@/lib/lume';
+import { useMode, TASK_STATUS, TASK_ORDER, PRIORITY, fDate, isOverdue, useMutationFeedback } from '@/lib/lume';
 import { cn } from '@/lib/utils';
 
 function useTaskActions() {
@@ -73,36 +72,31 @@ function TaskMenu({ task, onEdit, onArchive }: { task: Task; onEdit: () => void;
 }
 
 function TaskBody({ task, completion }: { task: Task; completion?: ReactNode }) {
-  const { base } = useMode();
   const overdue = isOverdue(task.dueDate, task.status);
-  const assignees = task.assignees.length
-    ? task.assignees.map((person) => ({ label: person.nickname?.trim() || person.name, name: person.name }))
-    : task.assignee ? [{ label: task.assignee, name: task.assignee }] : [];
+  const assignees = task.assignees.flatMap((person) => {
+    const nickname = person.nickname?.trim();
+    return nickname ? [{ id: person.id, nickname }] : [];
+  });
   return (
     <>
       <div className="flex flex-wrap items-center gap-1.5">
         <span className={cn('h-1.5 w-1.5 rounded-full', task.priority === 'high' ? 'bg-[hsl(var(--ember))]' : task.priority === 'medium' ? 'bg-[hsl(var(--amber))]' : 'bg-muted-foreground/50')} />
         <span className="text-[10.5px] text-muted-foreground">{PRIORITY[task.priority]}</span>
-        <span className="text-[10.5px] text-muted-foreground">· {VISIBILITY[task.visibility] ?? task.visibility}</span>
         {overdue && <Pill tone="ember" className="ml-auto">prazo vencido</Pill>}
       </div>
-      <div className="mt-1.5 flex items-start gap-2 text-sm font-medium leading-snug">{completion}<span className="min-w-0 break-words">{task.title}</span></div>
-      {task.description && <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{task.description}</p>}
-      {(task.dueDate || task.plannedDate) && <div className="mt-3 flex flex-wrap gap-1.5">
-        {task.dueDate && <span className={cn('inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] leading-tight', overdue ? 'border-[hsl(var(--ember)/.5)] bg-[hsl(var(--ember)/.11)] text-[hsl(24_95%_72%)]' : 'border-[hsl(var(--amber)/.3)] bg-[hsl(var(--amber)/.08)] text-amber')}>
-          <CalendarDays className="h-3.5 w-3.5 shrink-0" />
-          <span><span className="mr-1 font-medium">{overdue ? 'Vencido' : 'Prazo'}</span>{fDate(task.dueDate, 'd MMM')}{task.dueTime ? ` · ${task.dueTime}` : ''}</span>
-        </span>}
-        {task.plannedDate && <span className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background/60 px-2 py-1 text-[11px] leading-tight text-muted-foreground">
-          <CalendarDays className="h-3.5 w-3.5 shrink-0" />
-          <span><span className="mr-1 font-medium text-foreground/80">Planejada</span>{fDate(task.plannedDate, 'd MMM')}{task.plannedTime ? ` · ${task.plannedTime}` : ''}</span>
-        </span>}
+      {task.labels.length > 0 && <div className="mb-2 flex flex-wrap gap-1.5" aria-label={`Etiquetas da tarefa: ${task.labels.map((label) => label.name).join(', ')}`}>
+        {task.labels.map((label) => <span key={label.id} role="img" aria-label={label.name} title={label.name} className="h-2 w-10 rounded-full shadow-sm" style={{ backgroundColor: label.color }} />)}
       </div>}
-      {(assignees.length > 0 || (task.participantName && task.participantId)) && <div className="mt-2 flex flex-wrap items-center gap-1.5">
-        {assignees.map((person) => <span key={`${person.name}:${person.label}`} title={person.name} className="inline-flex max-w-full items-center gap-1 rounded-full border border-[hsl(var(--amber)/.3)] bg-[hsl(var(--amber)/.07)] px-2 py-0.5 text-[11px] font-medium text-foreground/90"><Users className="h-3 w-3 shrink-0 text-amber" /><span className="truncate">{person.label}</span></span>)}
-        {task.participantName && task.participantId && <Link href={`${base}/iluminados/${task.participantId}`} className="max-w-full truncate rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:text-amber">{task.participantName}</Link>}
+      <div className="flex items-start gap-2 text-sm font-semibold leading-snug">{completion}<span className="min-w-0 break-words">{task.title}</span></div>
+      {task.dueDate && <div className="mt-2.5">
+        <span className={cn('inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium leading-tight', overdue ? 'border-[hsl(var(--ember)/.5)] bg-[hsl(var(--ember)/.11)] text-[hsl(24_95%_72%)]' : 'border-[hsl(var(--amber)/.35)] bg-[hsl(var(--amber)/.10)] text-amber')}>
+          <CalendarDays className="h-4 w-4 shrink-0" />
+          <span>{overdue ? 'Vencido' : 'Prazo'} · {fDate(task.dueDate, 'd MMM')}{task.dueTime ? ` · ${task.dueTime}` : ''}</span>
+        </span>
       </div>}
-      {task.labels.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5">{task.labels.map((label) => <span key={label.id} className="rounded-full border px-2 py-0.5 text-[10px] font-medium" style={{ color: label.color, borderColor: `${label.color}70`, backgroundColor: `${label.color}12` }}>{label.name}</span>)}</div>}
+      {assignees.length > 0 && <div className="mt-3 flex flex-wrap justify-end gap-1.5" aria-label="Membros responsáveis">
+        {assignees.map((person) => <span key={person.id} title={person.nickname} aria-label={`Vulgo ${person.nickname}`} className="inline-flex max-w-full items-center rounded-full border border-[hsl(var(--amber)/.35)] bg-[hsl(var(--amber)/.10)] px-2.5 py-1 text-[11px] font-semibold text-foreground/90"><span className="truncate">{person.nickname}</span></span>)}
+      </div>}
     </>
   );
 }
