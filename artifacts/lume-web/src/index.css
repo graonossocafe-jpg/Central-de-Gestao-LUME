@@ -478,9 +478,19 @@ body::after { content:''; position: fixed; inset: 0; pointer-events: none; z-ind
   .panel { border-radius: 16px; }
 }
 
-.task-completion-control { transition: opacity 160ms ease, transform 160ms ease, background-color 160ms ease; }
+.task-card .task-completion-control {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(-3px);
+  pointer-events: none;
+  transition: opacity 160ms ease, transform 160ms ease, background-color 160ms ease, visibility 0s linear 160ms;
+}
 @media (hover: hover) and (pointer: fine) {
-  .task-card .task-completion-control { opacity: 0; transform: translateX(-3px); pointer-events: none; }
-  .task-card:hover .task-completion-control,
-  .task-card:focus-within .task-completion-control { opacity: 1; transform: translateX(0); pointer-events: auto; }
+  .task-card:hover .task-completion-control {
+    opacity: 1;
+    visibility: visible;
+    transform: translateX(0);
+    pointer-events: auto;
+    transition-delay: 0s;
+  }
 }
