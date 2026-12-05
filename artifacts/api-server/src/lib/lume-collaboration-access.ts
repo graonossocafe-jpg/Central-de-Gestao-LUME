@@ -1,5 +1,5 @@
-import { and, eq, or } from "drizzle-orm";
-import { db, lumeBoardMemberships as memberships, lumeBoardRooms as rooms, lumeBoards as boards } from "@workspace/db";
+import { and, eq, inArray, or } from "drizzle-orm";
+import { db, lumeBoardMemberships as memberships, lumeBoardRooms as rooms, lumeBoards as boards, lumeUsers as users } from "@workspace/db";
 import type { Tx } from "./lume-data";
 import { HttpError, type Context } from "./lume-context";
 import { canCollaborateOnBoard, canViewBoard } from "./lume-board-access";
@@ -35,7 +35,11 @@ export async function validateBoardPeople(c: Context, boardId: string, userIds: 
     throw new HttpError(400, "Escolha até 20 responsáveis, sem repetir pessoas.");
   }
   const board = await getBoardCollaboration(c, boardId, query);
-  const invalid = uniqueIds.filter((userId) => !board.roomUserIds.has(userId));
-  if (invalid.length) throw new HttpError(400, "Só é possível atribuir tarefas a pessoas cadastradas nesta sala.");
+  const registeredUsers = uniqueIds.length
+    ? await query.select({ id: users.id }).from(users).where(inArray(users.id, uniqueIds))
+    : [];
+  const registeredUserIds = new Set(registeredUsers.map((user) => user.id));
+  const invalid = uniqueIds.filter((userId) => !board.roomUserIds.has(userId) || !registeredUserIds.has(userId));
+  if (invalid.length) throw new HttpError(400, "Só é possível atribuir tarefas a contas cadastradas nesta sala.");
   return uniqueIds;
 }

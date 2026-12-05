@@ -78,11 +78,12 @@ async function membersResponse(c: Context, resource: Resource) {
     isOwner: row.userId === resource.room.ownerId,
     addedAt: row.createdAt.toISOString(),
   }));
-  if (!memberList.some((member) => member.userId === resource.room.ownerId)) {
+  const ownerAccount = userRows.find((user) => user.id === resource.room.ownerId);
+  if (ownerAccount && !memberList.some((member) => member.userId === resource.room.ownerId)) {
     memberList.unshift({
       userId: resource.room.ownerId,
-      name: userRows.find((user) => user.id === resource.room.ownerId)?.name ?? "Responsável pela sala",
-      nickname: userRows.find((user) => user.id === resource.room.ownerId)?.nickname?.trim() || null,
+      name: ownerAccount.name,
+      nickname: ownerAccount.nickname?.trim() || null,
       source: "room",
       memberType: "member",
       isOwner: true,

@@ -661,10 +661,15 @@ test("task labels stay on their board and responsibilities stay within the room"
   const userId = `room-collaborator-${randomUUID()}`;
   const boardOnlyUserId = `board-only-collaborator-${randomUUID()}`;
   const otherRoomUserId = `other-room-collaborator-${randomUUID()}`;
+  const unregisteredRoomOwnerId = `unregistered-room-owner-${randomUUID()}`;
   const otherRoomId = randomUUID();
+  const [originalRoom] = await db.select({ ownerId: lumeBoardRooms.ownerId }).from(lumeBoardRooms)
+    .where(eq(lumeBoardRooms.id, board.roomId));
+  assert.ok(originalRoom, "the default board room exists");
   await db.insert(lumeUsers).values({ id: userId, name: "Colaboradora" });
   await db.insert(lumeUsers).values({ id: boardOnlyUserId, name: "Pessoa de outro quadro" });
   await db.insert(lumeUsers).values({ id: otherRoomUserId, name: "Pessoa de outra sala" });
+  await db.update(lumeBoardRooms).set({ ownerId: unregisteredRoomOwnerId }).where(eq(lumeBoardRooms.id, board.roomId));
   try {
     await db.insert(lumeBoardRooms).values({
       id: otherRoomId,
@@ -691,6 +696,7 @@ test("task labels stay on their board and responsibilities stay within the room"
     assert.ok(members.members.some((member: any) => member.userId === userId && member.source === "room"));
     assert.ok(members.members.some((member: any) => member.userId === boardOnlyUserId && member.source === "board"));
     assert.equal(members.members.some((member: any) => member.userId === otherRoomUserId), false, "members of another room are not offered as board responsibilities");
+    assert.equal(members.members.some((member: any) => member.userId === unregisteredRoomOwnerId), false, "a room owner without a LUME account is not offered as a task assignee");
     const nicknamed = expectStatus(await api(`/lume/boards/${board.id}/members/${userId}`, "PATCH", { nickname: "  Vitorzinho  " }), 200, "save member nickname");
     assert.equal(nicknamed.members.find((member: any) => member.userId === userId)?.nickname, "Vitorzinho");
 
@@ -725,6 +731,14 @@ test("task labels stay on their board and responsibilities stay within the room"
       visibility: "team",
       assigneeIds: [otherRoomUserId],
     }), 400, "reject a member from another room as responsible");
+    expectStatus(await api("/lume/tasks", "POST", {
+      title: "Reject a room owner without an account",
+      boardId: board.id,
+      sectionId: section.id,
+      status: section.status,
+      visibility: "team",
+      assigneeIds: [unregisteredRoomOwnerId],
+    }), 400, "reject a room owner id that is not a LUME account");
     const customFieldUpdated = expectStatus(await api(`/lume/tasks/${task.id}`, "PATCH", {
       version: task.version,
       customFieldValues: { [customFieldId]: "REF-202" },
@@ -780,6 +794,7 @@ test("task labels stay on their board and responsibilities stay within the room"
       .find((item: any) => item.id === task.id);
     assert.deepEqual(afterDelete.labels, []);
   } finally {
+    await db.update(lumeBoardRooms).set({ ownerId: originalRoom.ownerId }).where(eq(lumeBoardRooms.id, board.roomId));
     await db.delete(lumeBoardMemberships).where(eq(lumeBoardMemberships.userId, userId));
     await db.delete(lumeBoardMemberships).where(eq(lumeBoardMemberships.userId, boardOnlyUserId));
     await db.delete(lumeBoardMemberships).where(eq(lumeBoardMemberships.userId, otherRoomUserId));

@@ -44,6 +44,7 @@ export function TaskQuickActions({ action, task, boardId }: {
 
   const labelIdsRef = useRef<string[]>([]);
   const assigneeIdsRef = useRef<string[]>([]);
+  const confirmedAssigneeIdsRef = useRef(task.assigneeIds ?? []);
   const datesRef = useRef(dates);
   const versionRef = useRef(task.version);
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
@@ -57,6 +58,17 @@ export function TaskQuickActions({ action, task, boardId }: {
   }, [task.id]);
 
   useEffect(() => {
+    if (pendingSavesRef.current > 0) return;
+    versionRef.current = task.version;
+    if (action === "members") {
+      const confirmed = task.assigneeIds ?? [];
+      confirmedAssigneeIdsRef.current = confirmed;
+      assigneeIdsRef.current = confirmed;
+      setAssigneeIds(confirmed);
+    }
+  }, [action, task.assigneeIds, task.id, task.version]);
+
+  useEffect(() => {
     if (action === "labels") {
       const next = task.labels.map((label) => label.id);
       labelIdsRef.current = next;
@@ -65,6 +77,7 @@ export function TaskQuickActions({ action, task, boardId }: {
     if (action === "members") {
       const next = task.assigneeIds ?? [];
       assigneeIdsRef.current = next;
+      confirmedAssigneeIdsRef.current = next;
       setAssigneeIds(next);
     }
     if (action === "dates") {
@@ -95,6 +108,10 @@ export function TaskQuickActions({ action, task, boardId }: {
         data: { version: versionRef.current, ...patch },
       });
       versionRef.current = updated.version;
+      if (patch.assigneeIds !== undefined) {
+        const confirmed = updated.assigneeIds ?? patch.assigneeIds;
+        confirmedAssigneeIdsRef.current = confirmed;
+      }
       return updated;
     });
     saveQueueRef.current = operation.then(() => undefined, () => undefined);
@@ -107,6 +124,11 @@ export function TaskQuickActions({ action, task, boardId }: {
     }, async (error: unknown) => {
       pendingSavesRef.current -= 1;
       setSaveState("error");
+      if (patch.assigneeIds !== undefined) {
+        const confirmed = [...confirmedAssigneeIdsRef.current];
+        assigneeIdsRef.current = confirmed;
+        setAssigneeIds(confirmed);
+      }
       await invalidateTaskViews();
       feedback.fail(error);
       throw error;
@@ -293,7 +315,7 @@ export function TaskQuickActions({ action, task, boardId }: {
               </label>
             ))}
             {roomMembers.length === 0 && previousAssigneesOutsideRoom.length === 0 && (
-              <p className="rounded-md bg-secondary/40 px-3 py-3 text-sm text-muted-foreground">Nenhum membro disponível. Convide pessoas para a sala primeiro.</p>
+              <p className="rounded-md bg-secondary/40 px-3 py-3 text-sm text-muted-foreground">Nenhuma conta disponível para receber esta tarefa. Convide uma pessoa com conta LUME para a sala.</p>
             )}
           </div>
         )}
