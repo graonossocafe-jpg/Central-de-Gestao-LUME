@@ -975,7 +975,7 @@ export default function Quadro() {
             <EmptyState title="Este quadro ainda não tem sessões" action={canManageRoom(activeRoom) ? <Button data-testid="button-create-first-session" onClick={() => setEditor({ kind: 'section', boardId: activeBoard.id })}><Plus className="mr-1.5 h-4 w-4" />Nova sessão</Button> : undefined}>Crie a primeira sessão para organizar os próximos passos.</EmptyState>
           ) : (
             <div data-testid="board-session-strip" className="flex w-max min-h-0 min-w-full flex-1 items-stretch gap-3 px-0.5 pb-3 pt-1">
-            <Reorder.Group axis="x" values={orderedSections.map((section) => section.id)} onReorder={handleSessionReorder} role="list" aria-label="Sessões do quadro" className="flex w-max min-h-0 min-w-full flex-1 items-stretch gap-3">
+            <Reorder.Group axis="x" values={orderedSections.map((section) => section.id)} onReorder={handleSessionReorder} role="list" aria-label="Sessões do quadro" className="flex w-max min-h-0 shrink-0 items-stretch gap-3">
               {orderedSections.map((section, index) => {
                 const sectionTasks = tasks.filter((task) => task.sectionId === section.id)
                   .sort((a, b) => a.position - b.position || a.createdAt.localeCompare(b.createdAt));
