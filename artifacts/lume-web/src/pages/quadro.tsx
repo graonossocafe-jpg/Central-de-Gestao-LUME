@@ -547,6 +547,32 @@ export default function Quadro() {
   const [draggedTaskSectionId, setDraggedTaskSectionId] = useState<string | null>(null);
   const draggedTaskOrderRef = useRef<{ sectionId: string; taskIds: string[] } | null>(null);
   useEffect(() => {
+    const canvas = boardCanvasRef.current;
+    if (!canvas) return;
+
+    const handleTrackpadScroll = (event: WheelEvent) => {
+      if (event.ctrlKey || event.metaKey) return;
+      if (canvas.scrollWidth <= canvas.clientWidth) return;
+
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      const taskList = target?.closest<HTMLElement>('[data-session-task-list]');
+      const verticalGestureDominates = Math.abs(event.deltaY) >= Math.abs(event.deltaX);
+      const canScrollTaskList = verticalGestureDominates && taskList && taskList.scrollHeight > taskList.clientHeight &&
+        (event.deltaY < 0
+          ? taskList.scrollTop > 0
+          : taskList.scrollTop + taskList.clientHeight < taskList.scrollHeight - 1);
+      if (canScrollTaskList) return;
+
+      const horizontalDelta = verticalGestureDominates ? event.deltaY : event.deltaX;
+      if (!horizontalDelta) return;
+      event.preventDefault();
+      canvas.scrollLeft += horizontalDelta;
+    };
+
+    canvas.addEventListener('wheel', handleTrackpadScroll, { passive: false });
+    return () => canvas.removeEventListener('wheel', handleTrackpadScroll);
+  }, [active?.boardId]);
+  useEffect(() => {
     const handleInboxDragTarget = (event: Event) => {
       const detail = (event as CustomEvent<{ itemId: string; sectionId: string | null }>).detail;
       setDragId(`inbox:${detail.itemId}`);
@@ -901,7 +927,7 @@ export default function Quadro() {
           ref={boardCanvasRef}
           data-testid="board-canvas"
           role="region"
-          aria-label="Quadro deslizante. Arraste uma área vazia para navegar."
+          aria-label="Quadro deslizante. Use dois dedos no trackpad ou arraste uma área vazia para navegar."
           tabIndex={0}
           onPointerDown={(event) => {
             if (event.pointerType !== 'mouse' || event.button !== 0) return;
@@ -943,7 +969,7 @@ export default function Quadro() {
                 {canManageRoom(activeRoom) && <Button size="sm" variant="outline" onClick={() => setEditor({ kind: 'board', roomId: activeRoom.id, board: activeBoard })}><Settings2 className="mr-1.5 h-4 w-4" />Personalizar</Button>}
               </div>
             </div>
-            <p className="mt-2 text-xs text-muted-foreground">{activeBoard.sections.length} sessões · {boardTasks.length} compromissos · arraste cartões entre sessões ou para reordená-los.</p>
+            <p className="mt-2 text-xs text-muted-foreground">{activeBoard.sections.length} sessões · {boardTasks.length} compromissos · use dois dedos no trackpad para navegar · arraste cartões para movê-los.</p>
           </div>
           {tasksLoading ? <ListSkeleton rows={5} /> : activeBoard.sections.length === 0 ? (
             <EmptyState title="Este quadro ainda não tem sessões" action={canManageRoom(activeRoom) ? <Button data-testid="button-create-first-session" onClick={() => setEditor({ kind: 'section', boardId: activeBoard.id })}><Plus className="mr-1.5 h-4 w-4" />Nova sessão</Button> : undefined}>Crie a primeira sessão para organizar os próximos passos.</EmptyState>
@@ -1053,7 +1079,7 @@ export default function Quadro() {
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </header>
-                    <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain pr-1">
+                    <div data-session-task-list className="min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain pr-1">
                       {columnTasks.map((task) => (
                         <DraggableTaskCard
                           key={task.id}
