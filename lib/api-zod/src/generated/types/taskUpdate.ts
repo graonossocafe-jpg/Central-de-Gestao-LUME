@@ -24,6 +24,7 @@ export interface TaskUpdate {
   customFieldValues?: TaskCustomFieldValues;
   status?: TaskUpdateStatus;
   priority?: TaskUpdatePriority;
+  isDeterminant?: boolean;
   visibility?: TaskUpdateVisibility;
   /** @nullable */
   dueDate?: Date | null;

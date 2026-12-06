@@ -658,6 +658,7 @@ export default function Board() {
                         onPress={() => router.push({ pathname: "/task", params: { id: task.id } })}
                         style={({ pressed }) => ({ padding: 13, borderWidth: 1, borderColor: c.border, borderRadius: c.radius, backgroundColor: c.background, gap: 7, opacity: pressed ? 0.75 : 1 })}
                       >
+                        {task.isDeterminant && <Tag>Determinante</Tag>}
                         <Tag>{taskLabels[task.status]}</Tag>
                         <Text style={{ color: c.foreground, fontFamily: "Manrope_600SemiBold", fontSize: 15 }}>{task.title}</Text>
                         {!!task.description && <Body muted>{task.description}</Body>}

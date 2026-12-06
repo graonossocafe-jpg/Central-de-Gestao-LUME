@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { Link } from 'wouter';
 import { ArrowUpRight, CalendarClock, Plus, Sparkles } from 'lucide-react';
-import { useGetDashboard, useGetMe, useGetParticipant, useListActivity, useUpdateParticipant, useListWelcomeSubmissions, getGetParticipantQueryKey, getListWelcomeSubmissionsQueryKey, type ParticipantInputProductId } from '@workspace/api-client-react';
+import { useGetDashboard, useGetMe, useGetParticipant, useListActivity, useListTasks, useUpdateParticipant, useListWelcomeSubmissions, getGetParticipantQueryKey, getListTasksQueryKey, getListWelcomeSubmissionsQueryKey, type ParticipantInputProductId } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState, ErrorState, Flame, Initials, PageHeader, Pill, ProductBadge, Section, Stat } from '@/components/lume-ui';
 import { TaskDialog } from '@/components/dialogs';
 import { useMode, isAdmin, isStaff, fAgo, fDateTime, fDate, isOverdue, PRIORITY, TASK_STATUS, MEETING_TYPE, PRODUCT_LABEL, useMutationFeedback } from '@/lib/lume';
 import { cn } from '@/lib/utils';
+import { saoPauloToday, sortActiveDeterminants } from '@/lib/determinant-tasks';
 
 function greeting() { const h = new Date().getHours(); return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'; }
 
@@ -182,6 +183,7 @@ function ParticipantHome() {
   const { data: me } = useGetMe();
   const pid = me?.participantId ?? '';
   const { data, isLoading, isError, refetch } = useGetParticipant(pid, { query: { enabled: !!pid, queryKey: getGetParticipantQueryKey(pid) } });
+  const visibleTasks = useListTasks(undefined, { query: { enabled: !!pid, queryKey: getListTasksQueryKey() } });
   const update = useUpdateParticipant();
   const fb = useMutationFeedback();
   const [newTask, setNewTask] = useState(false);
@@ -196,6 +198,7 @@ function ParticipantHome() {
   if (isError || !data) return <ErrorState onRetry={() => refetch()} />;
   const p = data.participant;
   const pending = p.status === 'pending';
+  const determinants = sortActiveDeterminants(visibleTasks.data ?? [], saoPauloToday());
 
   return (
     <div>
@@ -241,6 +244,47 @@ function ParticipantHome() {
           )}
         </Section>
       </div>
+      <Section className="rise mt-4" title="Determinantes">
+        {visibleTasks.isLoading ? (
+          <div className="space-y-2" aria-label="Carregando tarefas determinantes">
+            <Skeleton className="h-20 rounded-xl" />
+            <Skeleton className="h-20 rounded-xl" />
+          </div>
+        ) : visibleTasks.isError ? (
+          <ErrorState message="Não foi possível carregar suas tarefas determinantes." onRetry={() => visibleTasks.refetch()} />
+        ) : determinants.length === 0 ? (
+          <EmptyState title="Nenhuma tarefa determinante">
+            Marque uma tarefa como determinante no quadro para vê-la aqui
+          </EmptyState>
+        ) : (
+          <ul className="grid gap-2">
+            {determinants.map((task) => (
+              <li key={task.id} data-testid={`determinant-task-${task.id}`} className="flex flex-col gap-3 rounded-xl border border-[hsl(var(--amber)/.35)] bg-[hsl(var(--amber)/.035)] p-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <div className="break-words text-sm font-semibold">{task.title}</div>
+                  {task.dueDate && (
+                    <div className="mt-1 text-xs text-muted-foreground">
+                      Prazo · {fDate(task.dueDate)}{task.dueTime ? ` · ${task.dueTime}` : ''}
+                    </div>
+                  )}
+                  {p.pointB?.trim() && (
+                    <div className="mt-1 break-words text-xs text-amber">
+                      Ponto B · {p.pointB}
+                    </div>
+                  )}
+                </div>
+                <Link
+                  href={`${base}/quadro?tarefa=${encodeURIComponent(task.id)}`}
+                  data-testid={`link-open-determinant-${task.id}`}
+                  className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-1.5 rounded-lg border border-border px-3 text-sm font-medium transition-colors hover:border-[hsl(var(--amber)/.55)] hover:text-amber focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-auto"
+                >
+                  Abrir tarefa <ArrowUpRight className="h-4 w-4" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
       <TaskDialog open={newTask} onOpenChange={setNewTask} participantId={p.id} />
     </div>
   );

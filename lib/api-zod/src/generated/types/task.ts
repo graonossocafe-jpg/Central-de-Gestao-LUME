@@ -26,6 +26,7 @@ export interface Task {
   participantName: string | null;
   status: TaskStatus;
   priority: TaskPriority;
+  isDeterminant: boolean;
   /** @nullable */
   dueDate: string | null;
   /**

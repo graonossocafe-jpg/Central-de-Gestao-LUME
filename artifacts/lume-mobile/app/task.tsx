@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { View, Alert, Platform } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import { useListTasks, useGetMe, useCreateTask, useUpdateTask, type Task } from "@workspace/api-client-react";
+import { getListTasksQueryKey, useListTasks, useGetMe, useCreateTask, useUpdateTask, type Task } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
 import { useColors } from "@/hooks/useColors";
@@ -20,7 +20,18 @@ function TaskForm({ task, boardId, sectionId, initialStatus }: { task?: Task; bo
   const done = () => { void client.invalidateQueries(); if (Platform.OS !== "web") void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); router.back(); };
   const create = useCreateTask({ mutation: { onSuccess: done, onError: (e) => setError(message(e)) } });
   const update = useUpdateTask({ mutation: { onSuccess: done, onError: (e) => { setError(message(e)); void client.invalidateQueries(); } } });
-  const busy = create.isPending || update.isPending;
+  const toggleDeterminant = useUpdateTask({ mutation: {
+    onSuccess: async () => { await client.invalidateQueries({ queryKey: getListTasksQueryKey() }); },
+    onError: (e) => setError(message(e)),
+  } });
+  const busy = create.isPending || update.isPending || toggleDeterminant.isPending;
+  const hasUnsavedChanges = !!task && (
+    title !== task.title ||
+    description !== task.description ||
+    status !== task.status ||
+    dueDate !== (task.dueDate ?? "") ||
+    plannedDate !== (task.plannedDate ?? "")
+  );
   const save = () => {
     if (!title.trim()) { setError("Dê um título para seu próximo passo."); return; }
     if ([dueDate, plannedDate].some((s) => s && (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(Date.parse(s))))) { setError("Use datas no formato AAAA-MM-DD."); return; }
@@ -30,10 +41,20 @@ function TaskForm({ task, boardId, sectionId, initialStatus }: { task?: Task; bo
   };
   return <KeyboardAwareScrollViewCompat style={{ flex: 1, backgroundColor: c.background }} contentContainerStyle={{ padding: 22, gap: 18, paddingTop: (Platform.OS === "web" ? 67 : insets.top) + 24, paddingBottom: insets.bottom + 50 }} bottomOffset={60}>
     <Action title="Voltar" secondary icon="arrow-back-outline" onPress={() => router.back()} /><Title>{task ? "Rever o próximo passo" : "Um próximo passo"}</Title><Tag>{task?.visibility === "team" ? "Equipe" : task?.visibility === "shared" ? "Acompanhamento compartilhado" : "Espaço privado"}</Tag>
+    {task?.isDeterminant && <Tag>Determinante</Tag>}
     <Field label="O que você quer fazer?" value={title} onChangeText={setTitle} maxLength={250} /><Field label="Detalhes" value={description} onChangeText={setDescription} multiline />
     <Field label="Dia planejado · AAAA-MM-DD" value={plannedDate} onChangeText={setPlannedDate} keyboardType="numbers-and-punctuation" />
     <Field label="Prazo final · AAAA-MM-DD" value={dueDate} onChangeText={setDueDate} keyboardType="numbers-and-punctuation" />
     <Body>Em qual etapa?</Body><View style={{ gap: 7 }}>{(Object.keys(taskLabels) as Task["status"][]).map((s) => <Action key={s} title={taskLabels[s]} secondary={status !== s} onPress={() => setStatus(s)} />)}</View>
+    {task && <>
+      {hasUnsavedChanges && <Body muted>Salve suas edições antes de alterar o destaque.</Body>}
+      <Action
+        title={task.isDeterminant ? "Remover destaque" : "Marcar como determinante"}
+        secondary
+        disabled={busy || hasUnsavedChanges}
+        onPress={() => toggleDeterminant.mutate({ id: task.id, data: { version: task.version, isDeterminant: !task.isDeterminant } })}
+      />
+    </>}
     {!!error && <Body>{error}</Body>}<Action title={busy ? "Salvando no servidor…" : "Salvar próximo passo"} disabled={busy} onPress={save} />
     {task && <Action title="Arquivar tarefa" secondary disabled={busy} onPress={() => update.mutate({ id: task.id, data: { version: task.version, archived: true } })} />}
     <Body muted>O salvamento só é confirmado depois da resposta do servidor. Concluir uma tarefa não gera pontos nem publicação automática.</Body>

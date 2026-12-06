@@ -37,6 +37,7 @@ import type { lumeBoardRooms as BoardRoomsTable } from "@workspace/db";
 import { ensureWorkspace } from "../lib/lume-seed";
 import app from "../app";
 import boardsRouter from "../routes/lume-boards";
+import tasksRouter from "../routes/lume-work";
 
 type Room = typeof BoardRoomsTable.$inferSelect;
 
@@ -158,7 +159,7 @@ before(async () => {
       boardGuest: false,
     } satisfies Context;
     next();
-  }, boardsRouter);
+  }, boardsRouter, tasksRouter);
   const fixtureErrors: ErrorRequestHandler = (error, _req, res, _next) => {
     res.status(error instanceof HttpError ? error.status : 500).json({
       error: error instanceof Error ? error.message : "Unexpected test fixture error.",
@@ -263,6 +264,89 @@ async function authenticatedApi(
   catch { data = text; }
   return { status: response.status, data };
 }
+
+test("determinant marker defaults off, persists through moves and completion, and stays profile-scoped", async () => {
+  const created = expectStatus(await authenticatedApi("participant", "/tasks", "POST", {
+    title: "Tarefa fictícia para testar destaque",
+    status: "week",
+    visibility: "private",
+  }), 201, "a participant can create a private fixture task");
+  assert.equal(created.isDeterminant, false, "new tasks start without the determinant marker");
+
+  const ownerTasks = expectStatus(await authenticatedApi("participant", "/tasks"), 200, "owner can list tasks");
+  const original = ownerTasks.find((task: { id: string }) => task.id === created.id);
+  assert.ok(original, "the owner can see the fixture task");
+  assert.equal(original.isDeterminant, false, "existing card has the marker disabled");
+
+  const anotherProfileTasks = expectStatus(await authenticatedApi("owner", "/tasks"), 200, "another profile can list its own tasks");
+  assert.equal(anotherProfileTasks.some((task: { id: string }) => task.id === created.id), false, "private task is isolated from another profile");
+
+  const marked = expectStatus(await authenticatedApi("participant", `/tasks/${created.id}`, "PATCH", {
+    version: original.version,
+    isDeterminant: true,
+  }), 200, "owner can mark the task");
+  assert.equal(marked.isDeterminant, true);
+
+  const persisted = expectStatus(await authenticatedApi("participant", "/tasks"), 200, "owner can reload tasks");
+  const reloaded = persisted.find((task: { id: string }) => task.id === created.id);
+  assert.equal(reloaded?.isDeterminant, true, "marker persists after a fresh list request");
+
+  const unmarked = expectStatus(await authenticatedApi("participant", `/tasks/${created.id}`, "PATCH", {
+    version: marked.version,
+    isDeterminant: false,
+  }), 200, "owner can remove the highlight");
+  assert.equal(unmarked.isDeterminant, false);
+  const afterUnmark = expectStatus(await authenticatedApi("participant", "/tasks"), 200, "owner can refresh after removing the highlight");
+  assert.equal(afterUnmark.find((task: { id: string }) => task.id === created.id)?.isDeterminant, false);
+  const remarked = expectStatus(await authenticatedApi("participant", `/tasks/${created.id}`, "PATCH", {
+    version: unmarked.version,
+    isDeterminant: true,
+  }), 200, "owner can mark the task again");
+
+  const boards = await db.select().from(lumeBoards).where(and(eq(lumeBoards.scope, authenticatedScope), eq(lumeBoards.isDefault, true)));
+  const sections = boards[0]
+    ? await db.select().from(lumeBoardSections).where(eq(lumeBoardSections.boardId, boards[0].id))
+    : [];
+  const destination = sections.find((section) => section.status === "later");
+  assert.ok(destination, "default fixture board has a destination session");
+
+  const moved = expectStatus(await authenticatedApi("participant", `/tasks/${created.id}`, "PATCH", {
+    version: remarked.version,
+    sectionId: destination.id,
+  }), 200, "owner can move the task to another column");
+  assert.equal(moved.sectionId, destination.id);
+  assert.equal(moved.isDeterminant, true, "moving columns preserves the marker");
+
+  const completed = expectStatus(await authenticatedApi("participant", `/tasks/${created.id}`, "PATCH", {
+    version: moved.version,
+    status: "done",
+  }), 200, "owner can complete the task");
+  assert.equal(completed.isDeterminant, true, "completion does not erase the marker");
+  const completedList = expectStatus(await authenticatedApi("participant", "/tasks"), 200, "owner can refresh completed tasks");
+  assert.equal(completedList.some((task: { id: string }) => task.id === created.id), true, "board list retains completed task");
+
+  const reopened = expectStatus(await authenticatedApi("participant", `/tasks/${created.id}`, "PATCH", {
+    version: completed.version,
+    status: "week",
+  }), 200, "owner can reopen the task");
+  assert.equal(reopened.isDeterminant, true, "reopening preserves the marker");
+  const reopenedList = expectStatus(await authenticatedApi("participant", "/tasks"), 200, "owner can reload reopened tasks");
+  assert.equal(reopenedList.find((task: { id: string }) => task.id === created.id)?.isDeterminant, true);
+
+  const denied = await authenticatedApi("owner", `/tasks/${created.id}`, "PATCH", {
+    version: reopened.version,
+    isDeterminant: false,
+  });
+  assert.equal(denied.status, 404, "a profile without access cannot edit the marker");
+
+  const archived = expectStatus(await authenticatedApi("participant", `/tasks/${created.id}`, "PATCH", {
+    version: reopened.version,
+    archived: true,
+  }), 200, "owner can archive the task");
+  assert.equal(archived.isDeterminant, true, "archiving does not mutate the stored marker");
+  const afterArchive = expectStatus(await authenticatedApi("participant", "/tasks"), 200, "owner can refresh the board");
+  assert.equal(afterArchive.some((task: { id: string }) => task.id === created.id), false, "archived task disappears from the active list");
+});
 
 test("board access policies restrict private and team rooms by role", () => {
   const privateRoom = makeRoom({ ownerId: "private-owner" });

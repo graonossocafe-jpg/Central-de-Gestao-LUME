@@ -1800,6 +1800,7 @@ components:
         customFieldValues: { $ref: "#/components/schemas/TaskCustomFieldValues" }
         status: { type: string, enum: [later, week, progress, done, not_done] }
         priority: { type: string, enum: [low, medium, high] }
+        isDeterminant: { type: boolean }
         visibility: { type: string, enum: [private, shared, team] }
         dueDate: { type: [string, "null"], format: date }
         dueTime: { type: [string, "null"], pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
@@ -1846,7 +1847,7 @@ components:
         sectionId: { type: string }
     Task:
       type: object
-      required: [id, boardId, sectionId, title, description, position, participantId, participantName, status, priority, dueDate, dueTime, plannedDate, plannedTime, customFieldValues, assignee, assigneeIds, assignees, labels, area, visibility, origin, version, createdAt]
+      required: [id, boardId, sectionId, title, description, position, participantId, participantName, status, priority, isDeterminant, dueDate, dueTime, plannedDate, plannedTime, customFieldValues, assignee, assigneeIds, assignees, labels, area, visibility, origin, version, createdAt]
       properties:
         id: { type: string }
         boardId: { type: [string, "null"] }
@@ -1858,6 +1859,7 @@ components:
         participantName: { type: [string, "null"] }
         status: { type: string, enum: [later, week, progress, done, not_done] }
         priority: { type: string, enum: [low, medium, high] }
+        isDeterminant: { type: boolean }
         dueDate: { type: [string, "null"] }
         dueTime: { type: [string, "null"], pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
         plannedDate: { type: [string, "null"] }

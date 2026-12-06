@@ -924,6 +924,7 @@ export interface Task {
   participantName: string | null;
   status: TaskStatus;
   priority: TaskPriority;
+  isDeterminant: boolean;
   /** @nullable */
   dueDate: string | null;
   /**
@@ -1122,6 +1123,7 @@ export interface TaskUpdate {
   customFieldValues?: TaskCustomFieldValues;
   status?: TaskUpdateStatus;
   priority?: TaskUpdatePriority;
+  isDeterminant?: boolean;
   visibility?: TaskUpdateVisibility;
   /** @nullable */
   dueDate?: string | null;

@@ -214,7 +214,15 @@ function TaskBody({ task, completion }: { task: Task; completion?: ReactNode }) 
       {task.labels.length > 0 && <div className="mb-1.5 flex flex-wrap gap-1.5" aria-label={`Etiquetas da tarefa: ${task.labels.map((label) => label.name).join(', ')}`}>
         {task.labels.map((label) => <span key={label.id} role="img" aria-label={label.name} title={label.name} className="h-1.5 w-8 rounded-full shadow-sm" style={{ backgroundColor: label.color }} />)}
       </div>}
-      <div className="task-title-row flex items-start gap-0 text-[13px] font-semibold leading-snug">{completion}<span className="min-w-0 break-words">{task.title}</span></div>
+      <div className="task-title-row flex flex-wrap items-start gap-x-1.5 gap-y-1 text-[13px] font-semibold leading-snug">
+        {completion}
+        <span className="min-w-0 break-words">{task.title}</span>
+        {task.isDeterminant && (
+          <span data-testid={`badge-determinant-${task.id}`} className="inline-flex min-h-5 shrink-0 items-center rounded-full border border-[hsl(var(--amber)/.45)] bg-[hsl(var(--amber)/.11)] px-2 text-[10px] font-semibold leading-none text-amber">
+            Determinante
+          </span>
+        )}
+      </div>
       {task.dueDate && <div className="mt-2">
         <span className={cn('inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium leading-tight', overdue ? 'border-[hsl(var(--ember)/.5)] bg-[hsl(var(--ember)/.11)] text-[hsl(24_95%_72%)]' : 'border-[hsl(var(--amber)/.35)] bg-[hsl(var(--amber)/.10)] text-amber')}>
           <CalendarDays className="h-3.5 w-3.5 shrink-0" />
@@ -569,7 +577,7 @@ function StructureDialog({ editor, rooms, canCreateTeamRoom, onClose }: { editor
   );
 }
 
-function TaskCardEditMenu({ task, boardId, sections, positionIndex, taskCount, isReordering, onArchive, onMove, onMovePosition, onOpen }: {
+function TaskCardEditMenu({ task, boardId, sections, positionIndex, taskCount, isReordering, onArchive, onMove, onMovePosition, onOpen, onToggleDeterminant, isUpdating }: {
   task: Task;
   boardId: string;
   sections: BoardSection[];
@@ -580,10 +588,12 @@ function TaskCardEditMenu({ task, boardId, sections, positionIndex, taskCount, i
   onMove: (task: Task, section: BoardSection) => void;
   onMovePosition: (task: Task, delta: number) => void;
   onOpen: (task: Task, action?: TaskQuickAction | 'checklist' | null) => void;
+  onToggleDeterminant: (task: Task) => void;
+  isUpdating: boolean;
 }) {
   type EditView = 'menu' | 'move' | 'reorder' | TaskQuickAction | 'checklist' | null;
   const [view, setView] = useState<EditView>(null);
-  const menuItemClass = 'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50';
+  const menuItemClass = 'flex min-h-11 w-full touch-manipulation items-center gap-2 rounded-md px-2 py-2 text-left text-sm outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 sm:min-h-8 sm:py-1.5';
   const choose = (action: () => void) => {
     setView(null);
     action();
@@ -600,7 +610,7 @@ function TaskCardEditMenu({ task, boardId, sections, positionIndex, taskCount, i
         <button
           type="button"
           data-testid={`button-edit-menu-task-${task.id}`}
-          className="task-card-edit-trigger grid h-7 w-7 shrink-0 place-items-center rounded-md text-muted-foreground transition hover:bg-secondary hover:text-amber"
+          className="task-card-edit-trigger grid h-11 w-11 shrink-0 touch-manipulation place-items-center rounded-md text-muted-foreground transition hover:bg-secondary hover:text-amber sm:h-7 sm:w-7"
           aria-label={`Editar cartão: ${task.title}`}
           title="Editar cartão"
         ><Pencil className="h-3.5 w-3.5" /></button>
@@ -626,6 +636,16 @@ function TaskCardEditMenu({ task, boardId, sections, positionIndex, taskCount, i
           <div className="eyebrow px-2 py-1.5">Editar cartão</div>
           <button type="button" data-testid={`menu-open-task-${task.id}`} className={menuItemClass} onClick={() => choose(() => onOpen(task))}>
             <ArrowRight className="h-3.5 w-3.5" />Abrir cartão
+          </button>
+          <button
+            type="button"
+            data-testid={`menu-toggle-determinant-${task.id}`}
+            disabled={isUpdating}
+            className={menuItemClass}
+            onClick={() => choose(() => onToggleDeterminant(task))}
+          >
+            {isUpdating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Star className="h-3.5 w-3.5" />}
+            {task.isDeterminant ? 'Remover destaque' : 'Marcar como determinante'}
           </button>
           <div className="my-1 h-px bg-border" />
           <button type="button" data-testid={`menu-edit-labels-${task.id}`} className={menuItemClass} onClick={() => setView('labels')}>
@@ -697,10 +717,11 @@ export default function Quadro() {
   const queryClient = useQueryClient();
   const acceptInvitation = useAcceptBoardInvitation();
   const handledInvite = useRef<string | null>(null);
+  const handledTaskLink = useRef<string | null>(null);
   const { data: me } = useGetMe();
   const { data: workspace, isLoading: roomsLoading, isError: roomsError, refetch } = useListBoardRooms();
   const rooms = workspace?.rooms ?? [];
-  const { data: allTasks, isLoading: tasksLoading } = useListTasks();
+  const { data: allTasks, isLoading: tasksLoading, isError: tasksError } = useListTasks();
   const tasks = allTasks ?? [];
   const [deleteTarget, setDeleteTarget] = useState<StructureDeleteTarget>(null);
   const deletePreviewQuery = useGetBoardStructureDeletePreview(deleteTarget?.kind ?? 'room', deleteTarget?.id ?? '', {
@@ -737,7 +758,7 @@ export default function Quadro() {
     window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
   }, [forceBoardPicker]);
   useEffect(() => {
-    if (!lastBoardStorageKey || roomsLoading || roomsError || forceBoardPicker) return;
+    if (!lastBoardStorageKey || roomsLoading || roomsError || forceBoardPicker || new URLSearchParams(window.location.search).has('tarefa')) return;
     const selectionExists = (selection: BoardSelection) => rooms.some((room) =>
       room.id === selection.roomId && room.boards.some((board) => board.id === selection.boardId));
     if (active) {
@@ -844,6 +865,30 @@ export default function Quadro() {
     setDetailQuickAction(action);
     setDetailId(task.id);
   };
+  const toggleTaskDeterminant = (task: Task) => updateTask.mutate({
+    id: task.id,
+    data: { version: task.version, isDeterminant: !task.isDeterminant },
+  }, {
+    onSuccess: () => feedback.done(task.isDeterminant ? 'Destaque removido' : 'Tarefa marcada como determinante'),
+    onError: feedback.fail,
+  });
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const taskId = url.searchParams.get('tarefa');
+    if (!taskId || handledTaskLink.current === taskId || !me?.id || roomsLoading || roomsError || tasksLoading || tasksError) return;
+    handledTaskLink.current = taskId;
+
+    const task = tasks.find((item) => item.id === taskId);
+    if (task?.boardId) {
+      const room = rooms.find((item) => item.boards.some((board) => board.id === task.boardId));
+      const board = room?.boards.find((item) => item.id === task.boardId);
+      if (room && board) openBoard({ roomId: room.id, boardId: board.id });
+    }
+    if (task) openTaskDetails(task);
+
+    url.searchParams.delete('tarefa');
+    window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+  }, [me?.id, rooms, roomsError, roomsLoading, tasks, tasksError, tasksLoading]);
   const canCreateTeamRoom = isManager;
   const confirmStructureDelete = () => {
     const target = deleteTarget;
@@ -1364,6 +1409,8 @@ export default function Quadro() {
                               onMovePosition={moveTaskWithinSection}
                               onArchive={() => archive(task)}
                               onOpen={openTaskDetails}
+                              onToggleDeterminant={toggleTaskDeterminant}
+                              isUpdating={updateTask.isPending && updateTask.variables?.id === task.id}
                             />
                           </div>
                           {task.status === 'done' && <span className="mb-2 block text-[11px] font-medium text-emerald-300">Concluída</span>}
