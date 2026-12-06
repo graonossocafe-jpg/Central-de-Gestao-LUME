@@ -587,7 +587,6 @@ export default function Quadro() {
   const [isBoardPanning, setIsBoardPanning] = useState(false);
   const [creating, setCreating] = useState<{ boardId?: string; section?: BoardSection } | null>(null);
   const [quickAddSectionId, setQuickAddSectionId] = useState<string | null>(null);
-  const [archiving, setArchiving] = useState<Task | null>(null);
   const [collaborating, setCollaborating] = useState<{ kind: 'room' | 'board'; id: string; name: string } | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
@@ -1150,7 +1149,7 @@ export default function Quadro() {
                               isReordering={reorderSectionTasks.isPending}
                               onMove={moveTaskToSection}
                               onMovePosition={moveTaskWithinSection}
-                              onArchive={() => setArchiving(task)}
+                              onArchive={() => archive(task)}
                               onOpen={openTaskDetails}
                             />
                           </div>
@@ -1212,7 +1211,6 @@ export default function Quadro() {
         onClose={() => { setDetailId(null); setDetailQuickAction(null); }}
       />
       <TaskDialog open={!!creating} onOpenChange={(open) => !open && setCreating(null)} boardId={creating?.boardId} sectionId={creating?.section?.id} initialStatus={creating?.section?.status} />
-      <ArchiveConfirm open={!!archiving} onOpenChange={(open) => !open && setArchiving(null)} onConfirm={() => { if (archiving) archive(archiving); setArchiving(null); }} />
     </div>
   );
 }
