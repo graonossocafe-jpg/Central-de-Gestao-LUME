@@ -741,6 +741,38 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/BoardSection" }
+  /lume/board-structure/{kind}/{id}/delete-preview:
+    get:
+      operationId: getBoardStructureDeletePreview
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/BoardStructureKind" }
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "200":
+          description: Alvo e totais exatos do conteúdo que será removido
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BoardStructureDeletePreview" }
+  /lume/board-structure/{kind}/{id}:
+    delete:
+      operationId: deleteBoardStructure
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/BoardStructureKind" }
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BoardStructureDeleteInput" }
+      responses:
+        "204":
+          description: Estrutura removida com todo o conteúdo interno
   /lume/board-rooms/{id}/members:
     get:
       operationId: listRoomMembers
@@ -1786,10 +1818,11 @@ components:
         archived: { type: boolean }
     InboxItem:
       type: object
-      required: [id, title, version, createdAt]
+      required: [id, title, completed, version, createdAt]
       properties:
         id: { type: string }
         title: { type: string }
+        completed: { type: boolean }
         version: { type: integer }
         createdAt: { type: string }
     InboxItemInput:
@@ -1803,6 +1836,7 @@ components:
       properties:
         version: { type: integer }
         title: { type: string, minLength: 1, maxLength: 250 }
+        completed: { type: boolean }
     InboxItemMoveInput:
       type: object
       required: [version, boardId, sectionId]
@@ -1987,12 +2021,13 @@ components:
         position: { type: integer, minimum: 0 }
     Board:
       type: object
-      required: [id, roomId, name, fireColor, customFields, position, isDefault, version, sections]
+      required: [id, roomId, name, fireColor, iconKey, customFields, position, isDefault, version, sections]
       properties:
         id: { type: string }
         roomId: { type: string }
         name: { type: string }
         fireColor: { type: string, pattern: "^#[0-9A-Fa-f]{6}$" }
+        iconKey: { $ref: "#/components/schemas/BoardSymbol" }
         customFields:
           type: array
           items: { $ref: "#/components/schemas/BoardCustomField" }
@@ -2008,6 +2043,7 @@ components:
       properties:
         name: { type: string, minLength: 1, maxLength: 80 }
         fireColor: { type: string, pattern: "^#[0-9A-Fa-f]{6}$" }
+        iconKey: { $ref: "#/components/schemas/BoardSymbol" }
         customFields:
           type: array
           maxItems: 30
@@ -2021,11 +2057,15 @@ components:
         roomId: { type: string }
         name: { type: string, minLength: 1, maxLength: 80 }
         fireColor: { type: string, pattern: "^#[0-9A-Fa-f]{6}$" }
+        iconKey: { $ref: "#/components/schemas/BoardSymbol" }
         customFields:
           type: array
           maxItems: 30
           items: { $ref: "#/components/schemas/BoardCustomField" }
         position: { type: integer, minimum: 0 }
+    BoardSymbol:
+      type: string
+      enum: [flame, sparkles, star, zap, heart, target, leaf, sun]
     BoardCustomField:
       type: object
       required: [id, name, type]
@@ -2061,6 +2101,35 @@ components:
         name: { type: string, minLength: 1, maxLength: 80 }
         color: { type: string, pattern: "^#[0-9A-Fa-f]{6}$" }
         position: { type: integer, minimum: 0 }
+    BoardStructureKind:
+      type: string
+      enum: [room, board, section]
+    BoardStructureDeleteCounts:
+      type: object
+      required: [boards, sections, tasks, comments, checklistItems, attachments]
+      properties:
+        boards: { type: integer, minimum: 0 }
+        sections: { type: integer, minimum: 0 }
+        tasks: { type: integer, minimum: 0 }
+        comments: { type: integer, minimum: 0 }
+        checklistItems: { type: integer, minimum: 0 }
+        attachments: { type: integer, minimum: 0 }
+    BoardStructureDeletePreview:
+      type: object
+      required: [kind, id, name, version, isDefault, counts]
+      properties:
+        kind: { $ref: "#/components/schemas/BoardStructureKind" }
+        id: { type: string }
+        name: { type: string }
+        version: { type: integer, minimum: 1 }
+        isDefault: { type: boolean }
+        counts: { $ref: "#/components/schemas/BoardStructureDeleteCounts" }
+    BoardStructureDeleteInput:
+      type: object
+      required: [version, expectedCounts]
+      properties:
+        version: { type: integer, minimum: 1 }
+        expectedCounts: { $ref: "#/components/schemas/BoardStructureDeleteCounts" }
     BoardMemberInput:
       type: object
       required: [userId]

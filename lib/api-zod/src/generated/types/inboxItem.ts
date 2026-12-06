@@ -9,6 +9,7 @@
 export interface InboxItem {
   id: string;
   title: string;
+  completed: boolean;
   version: number;
   createdAt: string;
 }

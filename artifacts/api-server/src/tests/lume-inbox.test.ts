@@ -27,6 +27,7 @@ const users = {
 const teamRoomId = randomUUID();
 const teamBoardId = randomUUID();
 const teamSectionId = randomUUID();
+const doneSectionId = randomUUID();
 const defaultRoomId = randomUUID();
 const defaultBoardId = randomUUID();
 const defaultSectionId = randomUUID();
@@ -44,6 +45,7 @@ before(async () => {
   ]);
   await db.insert(lumeBoardSections).values([
     { id: teamSectionId, scope, boardId: teamBoardId, name: "To do", status: "week", isDefault: true },
+    { id: doneSectionId, scope, boardId: teamBoardId, name: "Feito", status: "done" },
     { id: defaultSectionId, scope, boardId: defaultBoardId, name: "To do", status: "week", isDefault: true },
   ]);
 
@@ -180,6 +182,7 @@ test("inbox title edits use versions and only the owner can delete a card", asyn
   });
   assert.equal(updated.status, 200, JSON.stringify(updated.data));
   assert.equal(updated.data.title, "Título atualizado");
+  assert.equal(updated.data.completed, false);
   assert.equal(updated.data.version, created.data.version + 1);
 
   const staleUpdate = await api("owner", `/inbox/${created.data.id}`, "PATCH", {
@@ -194,4 +197,57 @@ test("inbox title edits use versions and only the owner can delete a card", asyn
   assert.equal(deleted.status, 204);
   const items = await api("owner", "/inbox");
   assert.equal(items.data.some((item: { id: string }) => item.id === created.data.id), false);
+});
+
+test("inbox tasks can be completed, reopened, and transferred without losing completion", async () => {
+  const created = await api("owner", "/inbox", "POST", { title: "Revisar proposta" });
+  assert.equal(created.status, 201, JSON.stringify(created.data));
+  assert.equal(created.data.completed, false);
+
+  const completed = await api("owner", `/inbox/${created.data.id}`, "PATCH", {
+    version: created.data.version,
+    completed: true,
+  });
+  assert.equal(completed.status, 200, JSON.stringify(completed.data));
+  assert.equal(completed.data.completed, true);
+  assert.equal(completed.data.version, created.data.version + 1);
+
+  const stale = await api("owner", `/inbox/${created.data.id}`, "PATCH", {
+    version: created.data.version,
+    completed: false,
+  });
+  assert.equal(stale.status, 409);
+
+  const reloaded = await api("owner", "/inbox");
+  assert.equal(reloaded.data.find((item: any) => item.id === created.data.id).completed, true);
+
+  const reopened = await api("owner", `/inbox/${created.data.id}`, "PATCH", {
+    version: completed.data.version,
+    completed: false,
+  });
+  assert.equal(reopened.status, 200, JSON.stringify(reopened.data));
+  assert.equal(reopened.data.completed, false);
+
+  const completedAgain = await api("owner", `/inbox/${created.data.id}`, "PATCH", {
+    version: reopened.data.version,
+    completed: true,
+  });
+  assert.equal(completedAgain.status, 200);
+
+  const wrongLane = await api("owner", `/inbox/${created.data.id}/move`, "POST", {
+    version: completedAgain.data.version,
+    boardId: teamBoardId,
+    sectionId: teamSectionId,
+  });
+  assert.equal(wrongLane.status, 400);
+  assert.equal((await api("owner", "/inbox")).data.some((item: any) => item.id === created.data.id), true);
+
+  const moved = await api("owner", `/inbox/${created.data.id}/move`, "POST", {
+    version: completedAgain.data.version,
+    boardId: teamBoardId,
+    sectionId: doneSectionId,
+  });
+  assert.equal(moved.status, 201, JSON.stringify(moved.data));
+  assert.equal(moved.data.status, "done");
+  assert.equal(moved.data.sectionId, doneSectionId);
 });

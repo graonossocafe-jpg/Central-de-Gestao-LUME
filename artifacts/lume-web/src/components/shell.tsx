@@ -85,6 +85,9 @@ export function Shell({ children }: { children: ReactNode }) {
               <Link
                 key={it.href}
                 href={it.href}
+                onClick={() => {
+                  if (on && it.label === 'Quadros') window.dispatchEvent(new CustomEvent('lume:restore-last-board'));
+                }}
                 data-testid={`nav-${it.label}`}
                 className={cn('group relative flex min-h-10 items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors',
                   on ? 'bg-sidebar-accent text-foreground shadow-[inset_0_0_0_1px_hsl(var(--amber)/.11)]' : 'text-sidebar-foreground/90 hover:bg-sidebar-accent/75 hover:text-foreground',
@@ -164,6 +167,12 @@ export function Shell({ children }: { children: ReactNode }) {
         <aside
           aria-label="Caixa de entrada pessoal"
           data-testid="drawer-inbox"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && !event.defaultPrevented) {
+              event.preventDefault();
+              event.stopPropagation();
+            }
+          }}
           className={cn(
             'fixed left-2 top-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-50 w-[min(360px,calc(100vw-1rem))] overflow-hidden rounded-2xl border border-border/90 bg-[hsl(24_10%_10%/.98)] shadow-[0_18px_54px_-20px_hsl(24_50%_2%/.9)] backdrop-blur-xl md:bottom-[5.5rem] md:w-[320px]',
             collapsed ? 'md:left-[76px]' : 'md:left-[248px]',
@@ -192,7 +201,9 @@ export function Shell({ children }: { children: ReactNode }) {
               { href: `${base}/quadro`, label: 'Quadro', icon: KanbanSquare },
             ].map((item) => {
               const on = location === item.href || location.startsWith(item.href + '/');
-              return <Link key={item.href} href={item.href} data-testid={`dock-${item.label}`} aria-current={on ? 'page' : undefined} className={cn('flex min-h-12 items-center justify-center gap-2 rounded-xl px-2 text-center text-[10px] font-semibold leading-tight transition-[background-color,color,transform] duration-200 hover:bg-secondary/70 sm:min-h-11 sm:text-xs', on ? 'bg-[hsl(var(--amber)/.11)] text-amber' : 'text-sidebar-foreground/85 hover:text-foreground')}>
+              return <Link key={item.href} href={item.href} onClick={() => {
+                if (on && item.label === 'Quadro') window.dispatchEvent(new CustomEvent('lume:restore-last-board'));
+              }} data-testid={`dock-${item.label}`} aria-current={on ? 'page' : undefined} className={cn('flex min-h-12 items-center justify-center gap-2 rounded-xl px-2 text-center text-[10px] font-semibold leading-tight transition-[background-color,color,transform] duration-200 hover:bg-secondary/70 sm:min-h-11 sm:text-xs', on ? 'bg-[hsl(var(--amber)/.11)] text-amber' : 'text-sidebar-foreground/85 hover:text-foreground')}>
                 <item.icon className="h-[17px] w-[17px] shrink-0" /><span>{item.label}</span>
               </Link>;
             })}
@@ -200,7 +211,7 @@ export function Shell({ children }: { children: ReactNode }) {
               if (location === `${base}/quadro` || location.startsWith(`${base}/quadro/`)) {
                 window.dispatchEvent(new CustomEvent('lume:open-board-picker'));
               } else {
-                setLocation(`${base}/quadro`);
+                setLocation(`${base}/quadro?seletor=1`);
               }
             }} className="flex min-h-12 items-center justify-center gap-2 rounded-xl px-2 text-center text-[10px] font-semibold leading-tight text-sidebar-foreground/85 transition-[background-color,color,transform] duration-200 hover:bg-secondary/70 hover:text-foreground sm:min-h-11 sm:text-xs">
               <LayoutGrid className="h-[17px] w-[17px] shrink-0" /><span>Mudar de quadros</span>

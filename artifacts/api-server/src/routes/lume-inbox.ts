@@ -23,6 +23,7 @@ function inboxItemDto(item: typeof inboxItems.$inferSelect) {
   return {
     id: item.id,
     title: item.title,
+    completed: item.completed,
     version: item.version,
     createdAt: item.createdAt.toISOString(),
   };
@@ -56,12 +57,13 @@ router.patch("/inbox/:id", async (req, res): Promise<void> => {
   const c = context(res);
   requireRole(c, "admin", "mentor", "professional", "operational", "participant");
   const { id: itemId } = V.UpdateInboxItemParams.parse(req.params);
-  const { version, title: rawTitle } = V.UpdateInboxItemBody.parse(req.body);
-  if (rawTitle === undefined) throw new HttpError(400, "Informe o novo título.");
-  const title = rawTitle.trim();
-  if (!title) throw new HttpError(400, "Informe um título para o cartão.");
+  const { version, title: rawTitle, completed } = V.UpdateInboxItemBody.parse(req.body);
+  if (rawTitle === undefined && completed === undefined) throw new HttpError(400, "Informe a alteração do cartão.");
+  const title = rawTitle?.trim();
+  if (title !== undefined && !title) throw new HttpError(400, "Informe um título para o cartão.");
   const [updated] = await db.update(inboxItems).set({
-    title,
+    ...(title !== undefined ? { title } : {}),
+    ...(completed !== undefined ? { completed } : {}),
     version: sql`${inboxItems.version} + 1`,
   }).where(and(
     eq(inboxItems.scope, c.scope),
@@ -98,7 +100,7 @@ router.post("/inbox/:id/move", async (req, res): Promise<void> => {
   const taskId = await db.transaction(async (tx) => {
     const item = await mustInboxItem(c.scope, c.userId, itemId, tx);
     if (item.version !== version) throw new HttpError(409, "Este cartão mudou. Atualize a caixa de entrada antes de movê-lo.");
-    const placement = await resolveTaskPlacement(c, boardId, sectionId, null, tx);
+    const placement = await resolveTaskPlacement(c, boardId, sectionId, item.completed ? "done" : null, tx);
     const collaboration = await getBoardCollaboration(c, placement.boardId, tx);
     if (!collaboration.canContribute) {
       throw new HttpError(403, "Você precisa ter permissão para colaborar no quadro antes de transferir este cartão.");

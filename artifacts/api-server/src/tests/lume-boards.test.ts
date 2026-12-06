@@ -19,9 +19,12 @@ import {
   lumeProducts,
   lumeSettings,
   lumeTasks,
+  lumeTaskComments,
   lumeTaskChecklistItems,
   lumeTaskAttachments,
   lumeBoardMemberships,
+  lumeAccessCodeResources,
+  lumeAccessCodes,
   lumeBoardLabels,
   lumeTaskLabels,
   lumeUsers,
@@ -104,6 +107,7 @@ const authenticatedBoardIds = {
   private: randomUUID(),
   team: randomUUID(),
 };
+let deletionInvitationIssuerId: string | null = null;
 
 before(async () => {
   await ensureWorkspace(authenticatedScope, false);
@@ -189,9 +193,14 @@ after(async () => {
   } finally {
     try {
       await db.transaction(async (tx) => {
+        await tx.delete(lumeTasks).where(eq(lumeTasks.scope, authenticatedScope));
+        await tx.delete(lumeAccessCodes).where(eq(lumeAccessCodes.scope, authenticatedScope));
         await tx.delete(lumeBoardSections).where(eq(lumeBoardSections.scope, authenticatedScope));
         await tx.delete(lumeBoards).where(eq(lumeBoards.scope, authenticatedScope));
         await tx.delete(lumeBoardRooms).where(eq(lumeBoardRooms.scope, authenticatedScope));
+        if (deletionInvitationIssuerId) {
+          await tx.delete(lumeUsers).where(eq(lumeUsers.id, deletionInvitationIssuerId));
+        }
         await tx.delete(lumeProducts).where(eq(lumeProducts.scope, authenticatedScope));
         await tx.delete(lumeSettings).where(eq(lumeSettings.scope, authenticatedScope));
       });
@@ -359,6 +368,172 @@ test("authenticated board routes keep private rooms account-scoped and apply tea
   const privateBoardsAfterAttempts = await db.select().from(lumeBoards).where(eq(lumeBoards.roomId, authenticatedRoomIds.private));
   assert.equal(privateRoomAfterAttempts?.name, "Owner managed private room", "unauthorized updates must leave the room unchanged");
   assert.equal(privateBoardsAfterAttempts.length, 2, "unauthorized board creation must leave the private room unchanged");
+});
+
+test("room, board, and session deletion previews exact counts and cascades for managers only", async () => {
+  const room = expectStatus(await authenticatedApi("owner", "/board-rooms", "POST", {
+    name: "Cascade fixture",
+    visibility: "private",
+  }), 201, "owner creates a room for deletion tests");
+  const board = expectStatus(await authenticatedApi("owner", `/board-rooms/${room.id}/boards`, "POST", {
+    name: "Cascade board",
+    fireColor: "#C8713C",
+    iconKey: "star",
+  }), 201, "owner creates a board");
+  assert.equal(board.iconKey, "star", "created board stores its selected symbol");
+  const section = expectStatus(await authenticatedApi("owner", `/boards/${board.id}/sections`, "POST", {
+    name: "Cascade session",
+    color: "#C8713C",
+    status: "week",
+  }), 201, "owner creates a session");
+  const taskId = randomUUID();
+  const commentId = randomUUID();
+  const checklistId = randomUUID();
+  const attachmentId = randomUUID();
+  await db.insert(lumeTasks).values({
+    id: taskId,
+    scope: authenticatedScope,
+    ownerId: authenticatedUsers.owner,
+    boardId: board.id,
+    sectionId: section.id,
+    title: "Card to cascade",
+    status: section.status,
+    visibility: "team",
+  });
+  await db.insert(lumeTaskComments).values({
+    id: commentId, scope: authenticatedScope, taskId, authorId: authenticatedUsers.owner,
+    authorName: "Fixture owner", body: "Comment to cascade", requestId: randomUUID(),
+  });
+  await db.insert(lumeTaskChecklistItems).values({
+    id: checklistId, scope: authenticatedScope, taskId, kind: "task", title: "Checklist item to cascade",
+  });
+  await db.insert(lumeTaskAttachments).values({
+    id: attachmentId, scope: authenticatedScope, taskId, ownerId: authenticatedUsers.owner,
+    name: "attachment.png", size: 1, contentType: "image/png", objectPath: "invalid-fixture-path",
+  });
+
+  const sectionPath = `/board-structure/section/${section.id}`;
+  const sectionPreview = expectStatus(await authenticatedApi("owner", `${sectionPath}/delete-preview`), 200, "owner previews session deletion");
+  assert.deepEqual(sectionPreview.counts, {
+    boards: 0, sections: 0, tasks: 1, comments: 1, checklistItems: 1, attachments: 1,
+  });
+  const strangerPreview = await authenticatedApi("participant", `${sectionPath}/delete-preview`);
+  assert.equal(strangerPreview.status, 404, "a participant without management access cannot preview deletion");
+  const changedPreview = await authenticatedApi("owner", sectionPath, "DELETE", {
+    version: sectionPreview.version,
+    expectedCounts: { ...sectionPreview.counts, tasks: 0 },
+  });
+  assert.equal(changedPreview.status, 409, "a changed count prevents deleting unseen content");
+  assert.ok((await db.select().from(lumeTasks).where(eq(lumeTasks.id, taskId))).length, "count mismatch must leave the card intact");
+  const deleteSection = await authenticatedApi("owner", sectionPath, "DELETE", {
+    version: sectionPreview.version,
+    expectedCounts: sectionPreview.counts,
+  });
+  assert.equal(deleteSection.status, 204, JSON.stringify(deleteSection.data));
+  assert.equal((await db.select().from(lumeBoardSections).where(eq(lumeBoardSections.id, section.id))).length, 0);
+  assert.equal((await db.select().from(lumeTasks).where(eq(lumeTasks.id, taskId))).length, 0);
+  assert.equal((await db.select().from(lumeTaskComments).where(eq(lumeTaskComments.id, commentId))).length, 0);
+  assert.equal((await db.select().from(lumeTaskChecklistItems).where(eq(lumeTaskChecklistItems.id, checklistId))).length, 0);
+  assert.equal((await db.select().from(lumeTaskAttachments).where(eq(lumeTaskAttachments.id, attachmentId))).length, 0);
+
+  const boardForRemoval = expectStatus(await authenticatedApi("owner", `/board-rooms/${room.id}/boards`, "POST", {
+    name: "Board cascade",
+    fireColor: "#D15A32",
+  }), 201, "owner creates another board");
+  assert.equal(boardForRemoval.iconKey, "flame", "older clients that omit a symbol keep the flame default");
+  const updatedBoard = expectStatus(await authenticatedApi("owner", `/boards/${boardForRemoval.id}`, "PATCH", {
+    version: boardForRemoval.version,
+    iconKey: "heart",
+  }), 200, "owner changes a board symbol");
+  assert.equal(updatedBoard.iconKey, "heart");
+  const boardSection = expectStatus(await authenticatedApi("owner", `/boards/${boardForRemoval.id}/sections`, "POST", {
+    name: "Board session",
+    color: "#D15A32",
+    status: "progress",
+  }), 201, "owner creates a board session");
+  const boardTaskId = randomUUID();
+  await db.insert(lumeTasks).values({
+    id: boardTaskId, scope: authenticatedScope, ownerId: authenticatedUsers.owner,
+    boardId: boardForRemoval.id, sectionId: boardSection.id, title: "Board card", status: boardSection.status,
+  });
+  const boardPath = `/board-structure/board/${boardForRemoval.id}`;
+  const boardPreview = expectStatus(await authenticatedApi("owner", `${boardPath}/delete-preview`), 200, "owner previews board deletion");
+  assert.deepEqual(boardPreview.counts, {
+    boards: 0, sections: 1, tasks: 1, comments: 0, checklistItems: 0, attachments: 0,
+  });
+  assert.equal((await authenticatedApi("participant", boardPath, "DELETE", {
+    version: boardPreview.version, expectedCounts: boardPreview.counts,
+  })).status, 404, "a participant without management access cannot delete a board");
+  expectStatus(await authenticatedApi("owner", boardPath, "DELETE", {
+    version: boardPreview.version, expectedCounts: boardPreview.counts,
+  }), 204, "owner deletes the board and its contents");
+  assert.equal((await db.select().from(lumeBoardRooms).where(eq(lumeBoardRooms.id, room.id))).length, 1, "deleting a board leaves its room");
+  assert.equal((await db.select().from(lumeBoardSections).where(eq(lumeBoardSections.id, boardSection.id))).length, 0);
+  assert.equal((await db.select().from(lumeTasks).where(eq(lumeTasks.id, boardTaskId))).length, 0);
+
+  const roomBoard = expectStatus(await authenticatedApi("owner", `/board-rooms/${room.id}/boards`, "POST", {
+    name: "Room cascade board",
+    fireColor: "#B45A35",
+  }), 201, "owner creates a board inside the room");
+  const roomSection = expectStatus(await authenticatedApi("owner", `/boards/${roomBoard.id}/sections`, "POST", {
+    name: "Room cascade session",
+    color: "#B45A35",
+    status: "done",
+  }), 201, "owner creates a session inside the room");
+  const roomTaskId = randomUUID();
+  await db.insert(lumeTasks).values({
+    id: roomTaskId, scope: authenticatedScope, ownerId: authenticatedUsers.owner,
+    boardId: roomBoard.id, sectionId: roomSection.id, title: "Room card", status: roomSection.status,
+  });
+  const invitationIssuerId = randomUUID();
+  const singleResourceCodeId = randomUUID();
+  const sharedResourceCodeId = randomUUID();
+  const [defaultBoardForInvite] = await db.select().from(lumeBoards).where(and(
+    eq(lumeBoards.scope, authenticatedScope),
+    eq(lumeBoards.isDefault, true),
+  ));
+  assert.ok(defaultBoardForInvite, "default board exists for the shared invitation fixture");
+  deletionInvitationIssuerId = invitationIssuerId;
+  await db.insert(lumeUsers).values({ id: invitationIssuerId, name: "Deletion invitation fixture" });
+  await db.insert(lumeAccessCodes).values([singleResourceCodeId, sharedResourceCodeId].map((id) => ({
+    id, scope: authenticatedScope, kind: "member", codeHash: randomUUID(), createdBy: invitationIssuerId,
+    expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+  })));
+  await db.insert(lumeAccessCodeResources).values([
+    { id: randomUUID(), scope: authenticatedScope, accessCodeId: singleResourceCodeId, roomId: null, boardId: roomBoard.id },
+    { id: randomUUID(), scope: authenticatedScope, accessCodeId: sharedResourceCodeId, roomId: null, boardId: roomBoard.id },
+    { id: randomUUID(), scope: authenticatedScope, accessCodeId: sharedResourceCodeId, roomId: null, boardId: defaultBoardForInvite.id },
+  ]);
+  const roomPath = `/board-structure/room/${room.id}`;
+  const roomPreview = expectStatus(await authenticatedApi("owner", `${roomPath}/delete-preview`), 200, "owner previews room deletion");
+  assert.deepEqual(roomPreview.counts, {
+    boards: 2, sections: 1, tasks: 1, comments: 0, checklistItems: 0, attachments: 0,
+  });
+  assert.equal((await authenticatedApi("participant", roomPath, "DELETE", {
+    version: roomPreview.version, expectedCounts: roomPreview.counts,
+  })).status, 404, "a participant without management access cannot delete a room");
+  expectStatus(await authenticatedApi("owner", roomPath, "DELETE", {
+    version: roomPreview.version, expectedCounts: roomPreview.counts,
+  }), 204, "owner deletes a room and all of its contents");
+  assert.equal((await db.select().from(lumeBoardRooms).where(eq(lumeBoardRooms.id, room.id))).length, 0);
+  assert.equal((await db.select().from(lumeBoards).where(eq(lumeBoards.roomId, room.id))).length, 0);
+  assert.equal((await db.select().from(lumeBoardSections).where(eq(lumeBoardSections.boardId, roomBoard.id))).length, 0);
+  assert.equal((await db.select().from(lumeTasks).where(eq(lumeTasks.id, roomTaskId))).length, 0);
+  const [singleResourceCode] = await db.select().from(lumeAccessCodes).where(eq(lumeAccessCodes.id, singleResourceCodeId));
+  const [sharedResourceCode] = await db.select().from(lumeAccessCodes).where(eq(lumeAccessCodes.id, sharedResourceCodeId));
+  assert.ok(singleResourceCode.revokedAt, "an invite with no remaining resources is revoked");
+  assert.equal(sharedResourceCode.revokedAt, null, "an invite for another remaining board stays active");
+  assert.equal((await db.select().from(lumeAccessCodeResources).where(eq(
+    lumeAccessCodeResources.accessCodeId, sharedResourceCodeId,
+  ))).length, 1);
+
+  const workspace = expectStatus(await authenticatedApi("admin", "/board-rooms"), 200, "admin loads default structure");
+  const defaultRoom = workspace.rooms.find((item: any) => item.isDefault);
+  const defaultBoard = defaultRoom.boards.find((item: any) => item.isDefault);
+  const defaultSection = defaultBoard.sections.find((item: any) => item.isDefault);
+  for (const [kind, id] of [["room", defaultRoom.id], ["board", defaultBoard.id], ["section", defaultSection.id]] as const) {
+    assert.equal((await authenticatedApi("admin", `/board-structure/${kind}/${id}/delete-preview`)).status, 409, `default ${kind} cannot be deleted`);
+  }
 });
 
 test("workspace migration creates Geral > Quadro atual and backfills existing tasks", async () => {

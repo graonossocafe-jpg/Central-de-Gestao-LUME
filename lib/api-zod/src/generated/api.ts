@@ -1536,6 +1536,7 @@ export const CreateTaskResponse = zod.object({
 export const ListInboxItemsResponseItem = zod.object({
   "id": zod.string(),
   "title": zod.string(),
+  "completed": zod.boolean(),
   "version": zod.int(),
   "createdAt": zod.string()
 })
@@ -1553,6 +1554,7 @@ export const CreateInboxItemBody = zod.object({
 export const CreateInboxItemResponse = zod.object({
   "id": zod.string(),
   "title": zod.string(),
+  "completed": zod.boolean(),
   "version": zod.int(),
   "createdAt": zod.string()
 })
@@ -1568,12 +1570,14 @@ export const updateInboxItemBodyTitleMax = 250;
 
 export const UpdateInboxItemBody = zod.object({
   "version": zod.int(),
-  "title": zod.string().min(1).max(updateInboxItemBodyTitleMax).optional()
+  "title": zod.string().min(1).max(updateInboxItemBodyTitleMax).optional(),
+  "completed": zod.boolean().optional()
 })
 
 export const UpdateInboxItemResponse = zod.object({
   "id": zod.string(),
   "title": zod.string(),
+  "completed": zod.boolean(),
   "version": zod.int(),
   "createdAt": zod.string()
 })
@@ -1662,6 +1666,7 @@ export const ListBoardRoomsResponse = zod.object({
   "roomId": zod.string(),
   "name": zod.string(),
   "fireColor": zod.string().regex(listBoardRoomsResponseRoomsItemBoardsItemFireColorRegExp),
+  "iconKey": zod.enum(['flame', 'sparkles', 'star', 'zap', 'heart', 'target', 'leaf', 'sun']),
   "customFields": zod.array(zod.object({
   "id": zod.string().min(1).max(listBoardRoomsResponseRoomsItemBoardsItemCustomFieldsItemIdMax),
   "name": zod.string().min(1).max(listBoardRoomsResponseRoomsItemBoardsItemCustomFieldsItemNameMax),
@@ -1719,6 +1724,7 @@ export const CreateBoardRoomResponse = zod.object({
   "roomId": zod.string(),
   "name": zod.string(),
   "fireColor": zod.string().regex(createBoardRoomResponseBoardsItemFireColorRegExp),
+  "iconKey": zod.enum(['flame', 'sparkles', 'star', 'zap', 'heart', 'target', 'leaf', 'sun']),
   "customFields": zod.array(zod.object({
   "id": zod.string().min(1).max(createBoardRoomResponseBoardsItemCustomFieldsItemIdMax),
   "name": zod.string().min(1).max(createBoardRoomResponseBoardsItemCustomFieldsItemNameMax),
@@ -1780,6 +1786,7 @@ export const UpdateBoardRoomResponse = zod.object({
   "roomId": zod.string(),
   "name": zod.string(),
   "fireColor": zod.string().regex(updateBoardRoomResponseBoardsItemFireColorRegExp),
+  "iconKey": zod.enum(['flame', 'sparkles', 'star', 'zap', 'heart', 'target', 'leaf', 'sun']),
   "customFields": zod.array(zod.object({
   "id": zod.string().min(1).max(updateBoardRoomResponseBoardsItemCustomFieldsItemIdMax),
   "name": zod.string().min(1).max(updateBoardRoomResponseBoardsItemCustomFieldsItemNameMax),
@@ -1822,6 +1829,7 @@ export const createBoardBodyPositionMin = 0;
 export const CreateBoardBody = zod.object({
   "name": zod.string().min(1).max(createBoardBodyNameMax),
   "fireColor": zod.string().regex(createBoardBodyFireColorRegExp),
+  "iconKey": zod.enum(['flame', 'sparkles', 'star', 'zap', 'heart', 'target', 'leaf', 'sun']).optional(),
   "customFields": zod.array(zod.object({
   "id": zod.string().min(1).max(createBoardBodyCustomFieldsItemIdMax),
   "name": zod.string().min(1).max(createBoardBodyCustomFieldsItemNameMax),
@@ -1843,6 +1851,7 @@ export const CreateBoardResponse = zod.object({
   "roomId": zod.string(),
   "name": zod.string(),
   "fireColor": zod.string().regex(createBoardResponseFireColorRegExp),
+  "iconKey": zod.enum(['flame', 'sparkles', 'star', 'zap', 'heart', 'target', 'leaf', 'sun']),
   "customFields": zod.array(zod.object({
   "id": zod.string().min(1).max(createBoardResponseCustomFieldsItemIdMax),
   "name": zod.string().min(1).max(createBoardResponseCustomFieldsItemNameMax),
@@ -1887,6 +1896,7 @@ export const UpdateBoardBody = zod.object({
   "roomId": zod.string().optional(),
   "name": zod.string().min(1).max(updateBoardBodyNameMax).optional(),
   "fireColor": zod.string().regex(updateBoardBodyFireColorRegExp).optional(),
+  "iconKey": zod.enum(['flame', 'sparkles', 'star', 'zap', 'heart', 'target', 'leaf', 'sun']).optional(),
   "customFields": zod.array(zod.object({
   "id": zod.string().min(1).max(updateBoardBodyCustomFieldsItemIdMax),
   "name": zod.string().min(1).max(updateBoardBodyCustomFieldsItemNameMax),
@@ -1908,6 +1918,7 @@ export const UpdateBoardResponse = zod.object({
   "roomId": zod.string(),
   "name": zod.string(),
   "fireColor": zod.string().regex(updateBoardResponseFireColorRegExp),
+  "iconKey": zod.enum(['flame', 'sparkles', 'star', 'zap', 'heart', 'target', 'leaf', 'sun']),
   "customFields": zod.array(zod.object({
   "id": zod.string().min(1).max(updateBoardResponseCustomFieldsItemIdMax),
   "name": zod.string().min(1).max(updateBoardResponseCustomFieldsItemNameMax),
@@ -1995,6 +2006,78 @@ export const UpdateBoardSectionResponse = zod.object({
   "isDefault": zod.boolean(),
   "version": zod.int()
 })
+
+
+export const GetBoardStructureDeletePreviewParams = zod.object({
+  "kind": zod.enum(['room', 'board', 'section']),
+  "id": zod.coerce.string()
+})
+
+
+export const getBoardStructureDeletePreviewResponseCountsBoardsMin = 0;
+
+export const getBoardStructureDeletePreviewResponseCountsSectionsMin = 0;
+
+export const getBoardStructureDeletePreviewResponseCountsTasksMin = 0;
+
+export const getBoardStructureDeletePreviewResponseCountsCommentsMin = 0;
+
+export const getBoardStructureDeletePreviewResponseCountsChecklistItemsMin = 0;
+
+export const getBoardStructureDeletePreviewResponseCountsAttachmentsMin = 0;
+
+
+
+export const GetBoardStructureDeletePreviewResponse = zod.object({
+  "kind": zod.enum(['room', 'board', 'section']),
+  "id": zod.string(),
+  "name": zod.string(),
+  "version": zod.int().min(1),
+  "isDefault": zod.boolean(),
+  "counts": zod.object({
+  "boards": zod.int().min(getBoardStructureDeletePreviewResponseCountsBoardsMin),
+  "sections": zod.int().min(getBoardStructureDeletePreviewResponseCountsSectionsMin),
+  "tasks": zod.int().min(getBoardStructureDeletePreviewResponseCountsTasksMin),
+  "comments": zod.int().min(getBoardStructureDeletePreviewResponseCountsCommentsMin),
+  "checklistItems": zod.int().min(getBoardStructureDeletePreviewResponseCountsChecklistItemsMin),
+  "attachments": zod.int().min(getBoardStructureDeletePreviewResponseCountsAttachmentsMin)
+})
+})
+
+
+export const DeleteBoardStructureParams = zod.object({
+  "kind": zod.enum(['room', 'board', 'section']),
+  "id": zod.coerce.string()
+})
+
+
+export const deleteBoardStructureBodyExpectedCountsBoardsMin = 0;
+
+export const deleteBoardStructureBodyExpectedCountsSectionsMin = 0;
+
+export const deleteBoardStructureBodyExpectedCountsTasksMin = 0;
+
+export const deleteBoardStructureBodyExpectedCountsCommentsMin = 0;
+
+export const deleteBoardStructureBodyExpectedCountsChecklistItemsMin = 0;
+
+export const deleteBoardStructureBodyExpectedCountsAttachmentsMin = 0;
+
+
+
+export const DeleteBoardStructureBody = zod.object({
+  "version": zod.int().min(1),
+  "expectedCounts": zod.object({
+  "boards": zod.int().min(deleteBoardStructureBodyExpectedCountsBoardsMin),
+  "sections": zod.int().min(deleteBoardStructureBodyExpectedCountsSectionsMin),
+  "tasks": zod.int().min(deleteBoardStructureBodyExpectedCountsTasksMin),
+  "comments": zod.int().min(deleteBoardStructureBodyExpectedCountsCommentsMin),
+  "checklistItems": zod.int().min(deleteBoardStructureBodyExpectedCountsChecklistItemsMin),
+  "attachments": zod.int().min(deleteBoardStructureBodyExpectedCountsAttachmentsMin)
+})
+})
+
+export const DeleteBoardStructureResponse = zod.void()
 
 
 export const ListRoomMembersParams = zod.object({

@@ -1,8 +1,9 @@
-import { pgTable, text, integer, timestamp, date, boolean, jsonb, uniqueIndex, index } from "drizzle-orm/pg-core";
+import { pgTable, text, integer, timestamp, date, boolean, jsonb, uniqueIndex, index, check } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { lumeParticipants, lumeEnrollments } from "./lume-people";
 
 export type LumeBoardCustomField = { id: string; name: string; type: "text" | "number" | "date" | "checkbox" };
+export type LumeBoardSymbol = "flame" | "sparkles" | "star" | "zap" | "heart" | "target" | "leaf" | "sun";
 export type LumeTaskCustomFieldValues = Record<string, string | number | boolean | null>;
 
 export const lumeBoardRooms = pgTable("lume_board_rooms", {
@@ -26,12 +27,14 @@ export const lumeBoards = pgTable("lume_boards", {
   roomId: text("room_id").notNull().references(() => lumeBoardRooms.id),
   name: text("name").notNull(),
   fireColor: text("fire_color").notNull().default("#E8641E"),
+  iconKey: text("icon_key").$type<LumeBoardSymbol>().notNull().default("flame"),
   customFields: jsonb("custom_fields").$type<LumeBoardCustomField[]>().notNull().default([]),
   position: integer("position").notNull().default(0),
   isDefault: boolean("is_default").notNull().default(false),
   version: integer("version").notNull().default(1),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
+  check("lume_board_icon_key_check", sql`${t.iconKey} in ('flame', 'sparkles', 'star', 'zap', 'heart', 'target', 'leaf', 'sun')`),
   uniqueIndex("lume_board_default_unique").on(t.roomId).where(sql`${t.isDefault} = true`),
   index("lume_boards_scope_room_position_idx").on(t.scope, t.roomId, t.position),
 ]);

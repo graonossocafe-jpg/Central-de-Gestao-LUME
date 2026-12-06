@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { BoardCustomField } from './boardCustomField';
+import type { BoardSymbol } from './boardSymbol';
 
 export interface BoardUpdate {
   /** @minimum 1 */
@@ -18,6 +19,7 @@ export interface BoardUpdate {
   name?: string;
   /** @pattern ^#[0-9A-Fa-f]{6}$ */
   fireColor?: string;
+  iconKey?: BoardSymbol;
   /** @maxItems 30 */
   customFields?: BoardCustomField[];
   /** @minimum 0 */

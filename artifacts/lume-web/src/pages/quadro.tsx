@@ -1,12 +1,12 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { motion, Reorder, useDragControls, useReducedMotion, type DragControls } from 'framer-motion';
-import { Archive, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CalendarDays, Check, ChevronRight, Flame, GripVertical, Loader2, MoreHorizontal, Pencil, Plus, Search, Settings2, Sparkles, Tag, Users, X } from 'lucide-react';
+import { Archive, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CalendarDays, Check, ChevronRight, Flame, GripVertical, Heart, Leaf, Loader2, MoreHorizontal, Pencil, Plus, Search, Settings2, Sparkles, Star, Sun, Tag, Target, Trash2, Users, X, Zap, type LucideIcon } from 'lucide-react';
 import {
-  getListBoardRoomsQueryKey, getListTasksQueryKey, useAcceptBoardInvitation, useCreateBoard, useCreateBoardRoom, useCreateBoardSection, useCreateTask, useListBoardRooms, useListTasks,
+  getListBoardRoomsQueryKey, getListTasksQueryKey, useAcceptBoardInvitation, useCreateBoard, useCreateBoardRoom, useCreateBoardSection, useCreateTask, useDeleteBoardStructure, useGetBoardStructureDeletePreview, useListBoardRooms, useListTasks,
   useUpdateBoard, useUpdateBoardRoom, useUpdateBoardSection, useUpdateTask, useGetMe,
   useReorderBoardSectionTasks,
-  type Board, type BoardRoom, type BoardSection, type BoardSectionInputStatus, type TaskInputStatus,
+  type Board, type BoardRoom, type BoardSection, type BoardSectionInputStatus, type BoardStructureDeletePreview, type BoardStructureKind, type TaskInputStatus,
   type BoardRoomInputVisibility, type Task, type TaskUpdateStatus,
 } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
@@ -34,11 +34,10 @@ function useTaskActions() {
   };
 }
 
-function ReorderableSession({ id, reducedMotion, taskBeingDragged, onDragStart, onDragEnd, children }: {
+function ReorderableSession({ id, reducedMotion, taskBeingDragged, onDragEnd, children }: {
   id: string;
   reducedMotion: boolean;
   taskBeingDragged: boolean;
-  onDragStart: () => void;
   onDragEnd: () => void;
   children: (controls: DragControls) => ReactNode;
 }) {
@@ -49,7 +48,6 @@ function ReorderableSession({ id, reducedMotion, taskBeingDragged, onDragStart, 
       drag="x"
       dragListener={false}
       dragControls={controls}
-      onDragStart={onDragStart}
       onDragEnd={onDragEnd}
       layout
       transition={reducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 360, damping: 32 }}
@@ -62,6 +60,50 @@ function ReorderableSession({ id, reducedMotion, taskBeingDragged, onDragStart, 
 }
 
 type TaskDropTarget = { sectionId: string; beforeTaskId: string | null };
+type BoardSelection = { roomId: string; boardId: string };
+
+function readLastBoard(storageKey: string): BoardSelection | null {
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(storageKey) ?? 'null') as Partial<BoardSelection> | null;
+    return parsed && typeof parsed.roomId === 'string' && typeof parsed.boardId === 'string'
+      ? { roomId: parsed.roomId, boardId: parsed.boardId }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeLastBoard(storageKey: string, selection: BoardSelection) {
+  try {
+    window.localStorage.setItem(storageKey, JSON.stringify(selection));
+  } catch {
+    // Remembering the last board is optional when browser storage is unavailable.
+  }
+}
+
+function clearLastBoard(storageKey: string) {
+  try {
+    window.localStorage.removeItem(storageKey);
+  } catch {
+    // A stale preference will be ignored if browser storage is unavailable.
+  }
+}
+
+const BOARD_SYMBOLS: { key: Board['iconKey']; label: string; Icon: LucideIcon }[] = [
+  { key: 'flame', label: 'Fogo', Icon: Flame },
+  { key: 'sparkles', label: 'Brilhos', Icon: Sparkles },
+  { key: 'star', label: 'Estrela', Icon: Star },
+  { key: 'zap', label: 'Raio', Icon: Zap },
+  { key: 'heart', label: 'Coração', Icon: Heart },
+  { key: 'target', label: 'Alvo', Icon: Target },
+  { key: 'leaf', label: 'Folha', Icon: Leaf },
+  { key: 'sun', label: 'Sol', Icon: Sun },
+];
+
+function BoardSymbolIcon({ symbol, className }: { symbol: Board['iconKey']; className?: string }) {
+  const Icon = BOARD_SYMBOLS.find((option) => option.key === symbol)?.Icon ?? Flame;
+  return <Icon aria-hidden="true" className={className} />;
+}
 
 function taskIdsWithCardBefore(taskIds: string[], taskId: string, beforeTaskId: string | null) {
   const remaining = taskIds.filter((id) => id !== taskId);
@@ -325,6 +367,64 @@ type StructureEditor =
   | { kind: 'section'; boardId: string; section?: BoardSection }
   | null;
 
+type StructureDeleteTarget = { kind: BoardStructureKind; id: string; name: string } | null;
+
+function StructureDeleteDialog({ target, preview, isLoading, isError, isPending, onClose, onRetry, onConfirm }: {
+  target: StructureDeleteTarget;
+  preview?: BoardStructureDeletePreview;
+  isLoading: boolean;
+  isError: boolean;
+  isPending: boolean;
+  onClose: () => void;
+  onRetry: () => void;
+  onConfirm: () => void;
+}) {
+  const kindLabel = target?.kind === 'room' ? 'sala' : target?.kind === 'board' ? 'quadro' : 'sessão';
+  const counts = preview?.counts;
+  const countRows = counts ? [
+    ...(preview?.kind === 'room' ? [{ label: 'Quadros', value: counts.boards }] : []),
+    ...(preview?.kind !== 'section' ? [{ label: 'Sessões', value: counts.sections }] : []),
+    { label: 'Cartões', value: counts.tasks },
+    { label: 'Comentários', value: counts.comments },
+    { label: 'Itens de checklist', value: counts.checklistItems },
+    { label: 'Anexos', value: counts.attachments },
+  ] : [];
+  return (
+    <AlertDialog open={!!target} onOpenChange={(open) => !open && onClose()}>
+      <AlertDialogContent className="max-h-[90dvh] overflow-y-auto border-border bg-popover">
+        <AlertDialogHeader>
+          <AlertDialogTitle className="font-display text-xl font-normal">Excluir {kindLabel} “{preview?.name ?? target?.name}”?</AlertDialogTitle>
+          <AlertDialogDescription>
+            Esta ação é permanente. A exclusão remove também cartões, comentários, checklists, anexos, acessos e convites vinculados.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        {isLoading ? <p role="status" className="rounded-lg border border-border bg-background/50 p-3 text-sm text-muted-foreground">Conferindo o conteúdo que será removido…</p> :
+        isError ? <div className="space-y-2 rounded-lg border border-border bg-background/50 p-3">
+          <p role="alert" className="text-sm text-muted-foreground">Não foi possível carregar a prévia. Nada foi excluído.</p>
+          <Button type="button" size="sm" variant="outline" onClick={onRetry}>Tentar novamente</Button>
+        </div> :
+        preview && <>
+          {preview.isDefault ? <p role="alert" className="rounded-lg border border-border bg-background/50 p-3 text-sm text-muted-foreground">A estrutura padrão do LUME não pode ser excluída.</p> :
+          <dl className="grid grid-cols-2 gap-2 rounded-xl border border-border bg-background/50 p-3 text-sm">
+            {countRows.map(({ label, value }) => <div key={label} className="flex items-center justify-between gap-2 rounded-lg bg-card/70 px-3 py-2">
+              <dt className="text-muted-foreground">{label}</dt><dd className="font-mono font-medium text-foreground">{value}</dd>
+            </div>)}
+          </dl>}
+        </>}
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={isPending}>Manter</AlertDialogCancel>
+          <AlertDialogAction
+            data-testid="button-confirm-delete-structure"
+            disabled={!preview || preview.isDefault || isLoading || isError || isPending}
+            onClick={(event) => { event.preventDefault(); onConfirm(); }}
+            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+          >{isPending ? 'Excluindo…' : 'Excluir permanentemente'}</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
 function StructureDialog({ editor, rooms, canCreateTeamRoom, onClose }: { editor: StructureEditor; rooms: BoardRoom[]; canCreateTeamRoom: boolean; onClose: () => void }) {
   const fb = useMutationFeedback();
   const createRoom = useCreateBoardRoom();
@@ -336,6 +436,7 @@ function StructureDialog({ editor, rooms, canCreateTeamRoom, onClose }: { editor
   const [name, setName] = useState('');
   const [visibility, setVisibility] = useState<BoardRoomInputVisibility>('private');
   const [fireColor, setFireColor] = useState('#E8641E');
+  const [iconKey, setIconKey] = useState<Board['iconKey']>('flame');
   const [sectionColor, setSectionColor] = useState('#E8641E');
   const [roomId, setRoomId] = useState('');
   const [status, setStatus] = useState<BoardSectionInputStatus>('later');
@@ -348,6 +449,7 @@ function StructureDialog({ editor, rooms, canCreateTeamRoom, onClose }: { editor
     } else if (editor.kind === 'board') {
       setName(editor.board?.name ?? '');
       setFireColor(editor.board?.fireColor ?? '#E8641E');
+      setIconKey(editor.board?.iconKey ?? 'flame');
       setRoomId(editor.board?.roomId ?? editor.roomId);
     } else {
       setName(editor.section?.name ?? '');
@@ -371,8 +473,8 @@ function StructureDialog({ editor, rooms, canCreateTeamRoom, onClose }: { editor
       if (editor.room) updateRoom.mutate({ id: editor.room.id, data: { version: editor.room.version, name: name.trim(), ...(!editor.room.isDefault ? { visibility } : {}) } }, { onSuccess: completed, onError: fb.fail });
       else createRoom.mutate({ data: { name: name.trim(), visibility } }, { onSuccess: completed, onError: fb.fail });
     } else if (editor.kind === 'board') {
-      if (editor.board) updateBoard.mutate({ id: editor.board.id, data: { version: editor.board.version, name: name.trim(), fireColor, roomId } }, { onSuccess: completed, onError: fb.fail });
-      else createBoard.mutate({ roomId: editor.roomId, data: { name: name.trim(), fireColor } }, { onSuccess: completed, onError: fb.fail });
+      if (editor.board) updateBoard.mutate({ id: editor.board.id, data: { version: editor.board.version, name: name.trim(), fireColor, iconKey, roomId } }, { onSuccess: completed, onError: fb.fail });
+      else createBoard.mutate({ roomId: editor.roomId, data: { name: name.trim(), fireColor, iconKey } }, { onSuccess: completed, onError: fb.fail });
     } else if (editor.section) {
       updateSection.mutate({ id: editor.section.id, data: { version: editor.section.version, name: name.trim(), color: sectionColor } }, { onSuccess: completed, onError: fb.fail });
     } else {
@@ -418,7 +520,31 @@ function StructureDialog({ editor, rooms, canCreateTeamRoom, onClose }: { editor
                   {rooms.map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}
                 </select>
               </label>
-              <label className="flex items-center gap-3 rounded-xl border border-border bg-background/50 p-3 text-sm"><span className="grid h-9 w-9 place-items-center rounded-lg" style={{ backgroundColor: `${fireColor}22`, color: fireColor }}><Flame className="h-5 w-5" /></span><span className="min-w-0 flex-1"><span className="block">Cor do fogo</span><span className="text-xs text-muted-foreground">A cor identifica o quadro sem reduzir a leitura.</span></span><Input aria-label="Cor do fogo" data-testid="input-board-fire-color" type="color" value={fireColor} onChange={(event) => setFireColor(event.target.value.toUpperCase())} className="h-9 w-12 cursor-pointer p-1" /></label>
+              <fieldset className="space-y-2">
+                <legend className="text-sm">Símbolo do quadro</legend>
+                <div role="radiogroup" aria-label="Símbolo do quadro" className="grid grid-cols-4 gap-2">
+                  {BOARD_SYMBOLS.map(({ key, label, Icon }) => (
+                    <button
+                      key={key}
+                      type="button"
+                      role="radio"
+                      aria-checked={iconKey === key}
+                      aria-label={label}
+                      title={label}
+                      data-testid={`board-symbol-${key}`}
+                      onClick={() => setIconKey(key)}
+                      className={cn(
+                        'flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-xl border bg-background/50 px-2 py-2 text-xs transition-colors hover:bg-muted',
+                        iconKey === key ? 'border-[hsl(var(--ember)/.65)] bg-[hsl(var(--ember)/.08)] text-foreground' : 'border-border text-muted-foreground',
+                      )}
+                    >
+                      <Icon aria-hidden="true" className="h-5 w-5" style={{ color: iconKey === key ? fireColor : undefined }} />
+                      <span>{label}</span>
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+              <label className="flex items-center gap-3 rounded-xl border border-border bg-background/50 p-3 text-sm"><span className="grid h-9 w-9 place-items-center rounded-lg" style={{ backgroundColor: `${fireColor}22`, color: fireColor }}><BoardSymbolIcon symbol={iconKey} className="h-5 w-5" /></span><span className="min-w-0 flex-1"><span className="block">Cor do símbolo</span><span className="text-xs text-muted-foreground">A cor identifica o quadro sem reduzir a leitura.</span></span><Input aria-label="Cor do símbolo" data-testid="input-board-fire-color" type="color" value={fireColor} onChange={(event) => setFireColor(event.target.value.toUpperCase())} className="h-9 w-12 cursor-pointer p-1" /></label>
             </>
           )}
           {editor.kind === 'section' && !editor.section && (
@@ -576,8 +702,17 @@ export default function Quadro() {
   const rooms = workspace?.rooms ?? [];
   const { data: allTasks, isLoading: tasksLoading } = useListTasks();
   const tasks = allTasks ?? [];
+  const [deleteTarget, setDeleteTarget] = useState<StructureDeleteTarget>(null);
+  const deletePreviewQuery = useGetBoardStructureDeletePreview(deleteTarget?.kind ?? 'room', deleteTarget?.id ?? '', {
+    query: { enabled: !!deleteTarget },
+  });
+  const deleteStructure = useDeleteBoardStructure();
   const [search, setSearch] = useState('');
-  const [active, setActive] = useState<{ roomId: string; boardId: string } | null>(null);
+  const [activeState, setActiveState] = useState<{ ownerId: string | null; selection: BoardSelection | null }>({ ownerId: null, selection: null });
+  const active = me?.id && activeState.ownerId === me.id ? activeState.selection : null;
+  const setActive = (selection: BoardSelection | null) => setActiveState({ ownerId: me?.id ?? null, selection });
+  const lastBoardStorageKey = me?.id ? `lume-last-board:${me.id}` : null;
+  const [forceBoardPicker, setForceBoardPicker] = useState(() => new URLSearchParams(window.location.search).get('seletor') === '1');
   const [editor, setEditor] = useState<StructureEditor>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [detailQuickAction, setDetailQuickAction] = useState<TaskQuickAction | 'checklist' | null>(null);
@@ -594,6 +729,35 @@ export default function Quadro() {
   const taskDropTargetRef = useRef<TaskDropTarget | null>(null);
   const [draggedTaskSectionId, setDraggedTaskSectionId] = useState<string | null>(null);
   const draggedTaskOrderRef = useRef<{ sectionId: string; taskIds: string[] } | null>(null);
+  useEffect(() => {
+    if (!forceBoardPicker) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('seletor') !== '1') return;
+    url.searchParams.delete('seletor');
+    window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+  }, [forceBoardPicker]);
+  useEffect(() => {
+    if (!lastBoardStorageKey || roomsLoading || roomsError || forceBoardPicker) return;
+    const selectionExists = (selection: BoardSelection) => rooms.some((room) =>
+      room.id === selection.roomId && room.boards.some((board) => board.id === selection.boardId));
+    if (active) {
+      if (selectionExists(active)) return;
+      setActive(null);
+      clearLastBoard(lastBoardStorageKey);
+      return;
+    }
+    const previous = readLastBoard(lastBoardStorageKey);
+    if (!previous) return;
+    if (selectionExists(previous)) setActive(previous);
+    else clearLastBoard(lastBoardStorageKey);
+  }, [active, forceBoardPicker, lastBoardStorageKey, rooms, roomsError, roomsLoading]);
+  const openBoard = (selection: BoardSelection) => {
+    setForceBoardPicker(false);
+    setActive(selection);
+    setQuickAddSectionId(null);
+    setSearch('');
+    if (lastBoardStorageKey) writeLastBoard(lastBoardStorageKey, selection);
+  };
   useEffect(() => {
     const canvas = boardCanvasRef.current;
     if (!canvas) return;
@@ -645,7 +809,6 @@ export default function Quadro() {
   }, []);
   const [sessionOrderIds, setSessionOrderIds] = useState<string[]>([]);
   const sessionOrderRef = useRef<string[]>([]);
-  const sessionDragEndedAtRef = useRef(0);
   const updateTask = useUpdateTask();
   const reorderSectionTasks = useReorderBoardSectionTasks();
   const updateRoom = useUpdateBoardRoom();
@@ -677,6 +840,34 @@ export default function Quadro() {
     setDetailId(task.id);
   };
   const canCreateTeamRoom = isManager;
+  const confirmStructureDelete = () => {
+    const target = deleteTarget;
+    const preview = deletePreviewQuery.data;
+    if (!target || !preview || preview.isDefault || deleteStructure.isPending) return;
+    deleteStructure.mutate({
+      kind: target.kind,
+      id: target.id,
+      data: { version: preview.version, expectedCounts: preview.counts },
+    }, {
+      onSuccess: () => {
+        void Promise.all([
+          queryClient.invalidateQueries({ queryKey: getListBoardRoomsQueryKey() }),
+          queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() }),
+        ]);
+        if ((target.kind === 'room' && active?.roomId === target.id) ||
+          (target.kind === 'board' && active?.boardId === target.id)) {
+          setActive(null);
+          if (lastBoardStorageKey) clearLastBoard(lastBoardStorageKey);
+        }
+        setDeleteTarget(null);
+        feedback.done(`${target.kind === 'room' ? 'Sala' : target.kind === 'board' ? 'Quadro' : 'Sessão'} excluída`);
+      },
+      onError: (error) => {
+        feedback.fail(error);
+        void deletePreviewQuery.refetch();
+      },
+    });
+  };
   useEffect(() => {
     const invitationId = new URLSearchParams(window.location.search).get('convite');
     if (!invitationId || handledInvite.current === invitationId) return;
@@ -697,12 +888,18 @@ export default function Quadro() {
   }, [acceptInvitation, feedback, queryClient]);
   useEffect(() => {
     const openPicker = () => {
+      setForceBoardPicker(true);
       setActive(null);
       setQuickAddSectionId(null);
       setSearch('');
     };
+    const restoreLastBoard = () => setForceBoardPicker(false);
     window.addEventListener('lume:open-board-picker', openPicker);
-    return () => window.removeEventListener('lume:open-board-picker', openPicker);
+    window.addEventListener('lume:restore-last-board', restoreLastBoard);
+    return () => {
+      window.removeEventListener('lume:open-board-picker', openPicker);
+      window.removeEventListener('lume:restore-last-board', restoreLastBoard);
+    };
   }, []);
   useEffect(() => {
     if (!activeBoard) return;
@@ -932,6 +1129,7 @@ export default function Quadro() {
                         <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Mover sala ${room.name} para cima`} onClick={() => moveRoom(rooms.findIndex((item) => item.id === room.id), -1)} disabled={rooms.findIndex((item) => item.id === room.id) === 0}><ArrowUp className="h-4 w-4" /></Button>
                         <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Mover sala ${room.name} para baixo`} onClick={() => moveRoom(rooms.findIndex((item) => item.id === room.id), 1)} disabled={rooms.findIndex((item) => item.id === room.id) === rooms.length - 1}><ArrowDown className="h-4 w-4" /></Button>
                         <Button size="sm" variant="ghost" onClick={() => setEditor({ kind: 'room', room })}><Pencil className="mr-1.5 h-3.5 w-3.5" />Editar sala</Button>
+                        {!room.isDefault && <Button size="sm" variant="ghost" data-testid={`button-delete-room-${room.id}`} className="text-destructive hover:text-destructive" onClick={() => setDeleteTarget({ kind: 'room', id: room.id, name: room.name })}><Trash2 className="mr-1.5 h-3.5 w-3.5" />Excluir sala</Button>}
                         <Button size="sm" variant="outline" onClick={() => setEditor({ kind: 'board', roomId: room.id })} disabled={room.boards.length >= 10}><Plus className="mr-1.5 h-3.5 w-3.5" />Novo quadro</Button>
                       </div>}
                     </header>
@@ -942,9 +1140,9 @@ export default function Quadro() {
                           const boardManageable = manageable;
                           return (
                             <article key={board.id} data-testid={`board-tile-${board.id}`} className="group relative overflow-hidden rounded-xl border border-border bg-card/70 transition hover:-translate-y-0.5 hover:border-[hsl(var(--ember)/.35)]">
-                              <button onClick={() => { setQuickAddSectionId(null); setActive({ roomId: room.id, boardId: board.id }); setSearch(''); }} className="block w-full p-4 text-left" aria-label={`Abrir ${board.name}`}>
+                              <button onClick={() => openBoard({ roomId: room.id, boardId: board.id })} className="block w-full p-4 text-left" aria-label={`Abrir ${board.name}`}>
                                 <div className="mb-3 flex items-center justify-between">
-                                  <span className="grid h-8 w-8 place-items-center rounded-lg" style={{ backgroundColor: `${board.fireColor}1f`, color: board.fireColor }}><Flame className="h-4 w-4" /></span>
+                                  <span className="grid h-8 w-8 place-items-center rounded-lg" style={{ backgroundColor: `${board.fireColor}1f`, color: board.fireColor }}><BoardSymbolIcon symbol={board.iconKey} className="h-4 w-4" /></span>
                                   <span className="font-mono text-[10px] text-muted-foreground">{boardCount} compromissos</span>
                                 </div>
                                 <h3 className="font-medium">{board.name}</h3>
@@ -956,6 +1154,7 @@ export default function Quadro() {
                                 <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={`Mover ${board.name} para cima`} onClick={() => moveBoard(room, index, -1)} disabled={index === 0}><ArrowUp className="h-3.5 w-3.5" /></Button>
                                 <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={`Mover ${board.name} para baixo`} onClick={() => moveBoard(room, index, 1)} disabled={index === room.boards.length - 1}><ArrowDown className="h-3.5 w-3.5" /></Button>
                                 <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setEditor({ kind: 'board', roomId: room.id, board })}><Settings2 className="mr-1 h-3.5 w-3.5" />Personalizar</Button>
+                                {!board.isDefault && <Button size="icon" variant="ghost" data-testid={`button-delete-board-${board.id}`} className="h-7 w-7 text-destructive hover:text-destructive" aria-label={`Excluir quadro ${board.name}`} title="Excluir quadro" onClick={() => setDeleteTarget({ kind: 'board', id: board.id, name: board.name })}><Trash2 className="h-3.5 w-3.5" /></Button>}
                               </div>}
                             </article>
                           );
@@ -1005,10 +1204,10 @@ export default function Quadro() {
         >
           <div className="flex min-h-0 w-max min-w-full flex-1 flex-col">
           <div className="mb-4 shrink-0 md:mb-5">
-            <button data-testid="button-back-to-boards" onClick={() => { setQuickAddSectionId(null); setActive(null); setSearch(''); }} className="mb-4 inline-flex items-center gap-2 text-xs text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" />Todos os quadros</button>
+            <button data-testid="button-back-to-boards" onClick={() => { setForceBoardPicker(true); setQuickAddSectionId(null); setActive(null); setSearch(''); }} className="mb-4 inline-flex items-center gap-2 text-xs text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" />Todos os quadros</button>
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div className="flex items-center gap-3">
-                <span className="grid h-11 w-11 place-items-center rounded-xl" style={{ backgroundColor: `${activeBoard.fireColor}22`, color: activeBoard.fireColor }}><Flame className="h-5 w-5" /></span>
+                <span className="grid h-11 w-11 place-items-center rounded-xl" style={{ backgroundColor: `${activeBoard.fireColor}22`, color: activeBoard.fireColor }}><BoardSymbolIcon symbol={activeBoard.iconKey} className="h-5 w-5" /></span>
                 <div><div className="eyebrow">{activeRoom.name}</div><h1 className="font-display mt-1 text-3xl font-normal">{activeBoard.name}</h1></div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -1022,7 +1221,7 @@ export default function Quadro() {
           {tasksLoading ? <ListSkeleton rows={5} /> : activeBoard.sections.length === 0 ? (
             <EmptyState title="Este quadro ainda não tem sessões" action={canManageRoom(activeRoom) ? <Button data-testid="button-create-first-session" onClick={() => setEditor({ kind: 'section', boardId: activeBoard.id })}><Plus className="mr-1.5 h-4 w-4" />Nova sessão</Button> : undefined}>Crie a primeira sessão para organizar os próximos passos.</EmptyState>
           ) : (
-            <div data-testid="board-session-strip" className="flex w-max min-h-0 min-w-full flex-1 items-stretch gap-3 px-0.5 pb-3 pt-1">
+            <div data-testid="board-session-strip" className="flex w-max min-h-0 min-w-full flex-1 items-stretch gap-3 px-0.5 pb-3 pt-4">
             <Reorder.Group axis="x" values={orderedSections.map((section) => section.id)} onReorder={handleSessionReorder} role="list" aria-label="Sessões do quadro" className="flex w-max min-h-0 shrink-0 items-stretch gap-3">
               {orderedSections.map((section, index) => {
                 const sectionTasks = tasks.filter((task) => task.sectionId === section.id)
@@ -1034,11 +1233,7 @@ export default function Quadro() {
                     id={section.id}
                     reducedMotion={!!prefersReducedMotion}
                     taskBeingDragged={draggedTaskSectionId === section.id}
-                    onDragStart={() => { sessionDragEndedAtRef.current = 0; }}
-                    onDragEnd={() => {
-                      sessionDragEndedAtRef.current = Date.now();
-                      persistSectionOrder(sessionOrderRef.current);
-                    }}
+                    onDragEnd={() => persistSectionOrder(sessionOrderRef.current)}
                   >
                     {(dragControls) => <section
                       role="group"
@@ -1063,21 +1258,11 @@ export default function Quadro() {
                       <span className={cn('h-2 w-2 shrink-0 rounded-full', section.status === 'progress' ? 'bg-amber' : section.status === 'done' ? 'bg-[hsl(150_35%_68%)]' : section.status === 'not_done' ? 'bg-[hsl(var(--ember))]' : 'bg-muted-foreground/55')} />
                       <h2 className="min-w-0 flex-1 truncate">
                         <button type="button" disabled={!canManageRoom(activeRoom)} onClick={() => {
-                          if (Date.now() - sessionDragEndedAtRef.current < 300) {
-                            sessionDragEndedAtRef.current = 0;
-                            return;
-                          }
                           setEditor({ kind: 'section', boardId: activeBoard.id, section });
                         }}
                           data-testid={`button-edit-section-name-${section.id}`}
-                          onPointerDown={(event) => {
-                            if (!canManageRoom(activeRoom)) return;
-                            event.stopPropagation();
-                            sessionDragEndedAtRef.current = 0;
-                            dragControls.start(event);
-                          }}
-                          title={canManageRoom(activeRoom) ? 'Clique para editar; segure e arraste para reorganizar' : section.name}
-                          className="max-w-full truncate rounded-md text-left font-display text-base font-semibold tracking-wide text-foreground transition-colors hover:text-amber focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default sm:text-lg enabled:cursor-grab enabled:active:cursor-grabbing">
+                          title={canManageRoom(activeRoom) ? 'Editar sessão' : section.name}
+                          className="max-w-full truncate rounded-md text-left font-display text-base font-semibold tracking-wide text-foreground transition-colors hover:text-amber focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default sm:text-lg enabled:cursor-pointer">
                           {section.name}
                         </button>
                       </h2>
@@ -1102,11 +1287,11 @@ export default function Quadro() {
                           <DropdownMenuLabel>Opções da sessão</DropdownMenuLabel>
                           <DropdownMenuItem
                             data-testid={`menu-add-task-${section.id}`}
-                            onClick={() => setQuickAddSectionId(section.id)}
+                            onSelect={() => setQuickAddSectionId(section.id)}
                           ><Plus className="mr-2 h-3.5 w-3.5" />Adicionar compromisso</DropdownMenuItem>
                           {canManageRoom(activeRoom) && <>
                             <DropdownMenuSeparator />
-                            <DropdownMenuItem onClick={() => setEditor({ kind: 'section', boardId: activeBoard.id, section })}>
+                            <DropdownMenuItem onSelect={() => setEditor({ kind: 'section', boardId: activeBoard.id, section })}>
                               <Pencil className="mr-2 h-3.5 w-3.5" />Editar sessão
                             </DropdownMenuItem>
                             <DropdownMenuSeparator />
@@ -1115,14 +1300,22 @@ export default function Quadro() {
                               aria-label={`Mover sessão ${section.name} para cima`}
                               data-testid={`menu-move-session-up-${section.id}`}
                               disabled={index === 0}
-                              onClick={() => moveSection(index, -1)}
+                              onSelect={() => moveSection(index, -1)}
                             ><ArrowUp className="mr-2 h-3.5 w-3.5" />Mover para cima</DropdownMenuItem>
                             <DropdownMenuItem
                               aria-label={`Mover sessão ${section.name} para baixo`}
                               data-testid={`menu-move-session-down-${section.id}`}
                               disabled={index === orderedSections.length - 1}
-                              onClick={() => moveSection(index, 1)}
+                              onSelect={() => moveSection(index, 1)}
                             ><ArrowDown className="mr-2 h-3.5 w-3.5" />Mover para baixo</DropdownMenuItem>
+                            {!section.isDefault && <>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem
+                                data-testid={`menu-delete-session-${section.id}`}
+                                className="text-destructive focus:text-destructive"
+                                onSelect={() => setDeleteTarget({ kind: 'section', id: section.id, name: section.name })}
+                              ><Trash2 className="mr-2 h-3.5 w-3.5" />Excluir sessão</DropdownMenuItem>
+                            </>}
                           </>}
                         </DropdownMenuContent>
                       </DropdownMenu>
@@ -1201,6 +1394,16 @@ export default function Quadro() {
         </div>
       )}
       <StructureDialog key={editorKey} editor={editor} rooms={rooms} canCreateTeamRoom={canCreateTeamRoom} onClose={() => setEditor(null)} />
+      <StructureDeleteDialog
+        target={deleteTarget}
+        preview={deletePreviewQuery.data}
+        isLoading={deletePreviewQuery.isLoading}
+        isError={deletePreviewQuery.isError}
+        isPending={deleteStructure.isPending}
+        onClose={() => setDeleteTarget(null)}
+        onRetry={() => { void deletePreviewQuery.refetch(); }}
+        onConfirm={confirmStructureDelete}
+      />
       <BoardCollaborationDialog resource={collaborating} open={!!collaborating} onOpenChange={(open) => !open && setCollaborating(null)} />
       <TaskDetailsDialog
         task={detailTask}

@@ -1,11 +1,16 @@
 import { Router } from "express";
-import { and, asc, count, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import {
   db,
   lumeBoardRooms as rooms,
   lumeBoards as boards,
   lumeBoardSections as sections,
   lumeTasks as tasks,
+  lumeTaskComments as comments,
+  lumeTaskChecklistItems as checklistItems,
+  lumeTaskAttachments as attachments,
+  lumeAccessCodeResources as accessCodeResources,
+  lumeAccessCodes as accessCodes,
   lumeSettings,
 } from "@workspace/db";
 import * as V from "@workspace/api-zod";
@@ -13,9 +18,29 @@ import { context, HttpError, requireRole, type Context } from "../lib/lume-conte
 import { id, type Tx } from "../lib/lume-data";
 import { ensureDefaultBoardLabels } from "../lib/lume-board-data";
 import { canManageRoom, canViewBoard, canViewRoom } from "../lib/lume-board-access";
+import { ObjectNotFoundError, ObjectStorageService } from "../lib/objectStorage";
 
 const router = Router();
 const managers = ["admin", "operational"] as const;
+const storage = new ObjectStorageService();
+type StructureKind = "room" | "board" | "section";
+type StructureTarget = {
+  kind: StructureKind;
+  id: string;
+  name: string;
+  version: number;
+  isDefault: boolean;
+  roomId: string;
+  boardId: string | null;
+};
+type StructureCounts = {
+  boards: number;
+  sections: number;
+  tasks: number;
+  comments: number;
+  checklistItems: number;
+  attachments: number;
+};
 
 async function visibleRoom(c: Context, roomId: string, query: typeof db | Tx = db) {
   const [room] = await query.select().from(rooms).where(and(eq(rooms.scope, c.scope), eq(rooms.id, roomId)));
@@ -43,6 +68,131 @@ async function managedBoard(c: Context, boardId: string, query: typeof db | Tx =
   return found;
 }
 
+async function structureTarget(c: Context, kind: StructureKind, targetId: string, query: typeof db | Tx = db): Promise<StructureTarget> {
+  if (kind === "room") {
+    const room = await managedRoom(c, targetId, query);
+    return { kind, id: room.id, name: room.name, version: room.version, isDefault: room.isDefault, roomId: room.id, boardId: null };
+  }
+  if (kind === "board") {
+    const { board, room } = await managedBoard(c, targetId, query);
+    return { kind, id: board.id, name: board.name, version: board.version, isDefault: board.isDefault, roomId: room.id, boardId: board.id };
+  }
+  const [section] = await query.select().from(sections).where(and(eq(sections.scope, c.scope), eq(sections.id, targetId)));
+  if (!section) throw new HttpError(404, "Sessão não encontrada ou sem acesso.");
+  const { board, room } = await managedBoard(c, section.boardId, query);
+  return { kind, id: section.id, name: section.name, version: section.version, isDefault: section.isDefault, roomId: room.id, boardId: board.id };
+}
+
+function ensureStructureCanBeDeleted(target: StructureTarget) {
+  if (target.isDefault) throw new HttpError(409, "A estrutura padrão do LUME não pode ser excluída.");
+}
+
+async function structureDescendants(
+  query: typeof db | Tx,
+  scope: string,
+  target: StructureTarget,
+  lockRows = false,
+) {
+  const roomBoardQuery = query.select({ id: boards.id }).from(boards)
+    .where(and(eq(boards.scope, scope), eq(boards.roomId, target.roomId)))
+    .orderBy(asc(boards.id));
+  const boardRows = target.kind === "room"
+    ? (lockRows ? await roomBoardQuery.for("update") : await roomBoardQuery)
+    : target.kind === "board" ? [{ id: target.id }] : [];
+  const boardIds = boardRows.map((row) => row.id);
+
+  const sectionQuery = target.kind === "section"
+    ? query.select({ id: sections.id }).from(sections).where(and(eq(sections.scope, scope), eq(sections.id, target.id)))
+    : boardIds.length
+      ? query.select({ id: sections.id }).from(sections).where(and(eq(sections.scope, scope), inArray(sections.boardId, boardIds))).orderBy(asc(sections.id))
+      : null;
+  const sectionRows = sectionQuery
+    ? (lockRows ? await sectionQuery.for("update") : await sectionQuery)
+    : [];
+  const sectionIds = sectionRows.map((row) => row.id);
+
+  const boardTaskFilter = boardIds.length ? inArray(tasks.boardId, boardIds) : sql`false`;
+  const sectionTaskFilter = sectionIds.length ? inArray(tasks.sectionId, sectionIds) : sql`false`;
+  const taskQuery = query.select({ id: tasks.id }).from(tasks)
+    .where(and(eq(tasks.scope, scope), or(boardTaskFilter, sectionTaskFilter)))
+    .orderBy(asc(tasks.id));
+  const taskRows = lockRows ? await taskQuery.for("update") : await taskQuery;
+  const taskIds = taskRows.map((row) => row.id);
+
+  let commentTotal = 0;
+  let checklistTotal = 0;
+  let attachmentRows: { objectPath: string }[] = [];
+  if (taskIds.length) {
+    const commentFilter = and(eq(comments.scope, scope), inArray(comments.taskId, taskIds));
+    const checklistFilter = and(eq(checklistItems.scope, scope), inArray(checklistItems.taskId, taskIds));
+    const attachmentFilter = and(eq(attachments.scope, scope), inArray(attachments.taskId, taskIds));
+    if (lockRows) {
+      const [commentRows, checklistRows, lockedAttachments] = await Promise.all([
+        query.select({ id: comments.id }).from(comments).where(commentFilter).for("update"),
+        query.select({ id: checklistItems.id }).from(checklistItems).where(checklistFilter).for("update"),
+        query.select({ objectPath: attachments.objectPath }).from(attachments).where(attachmentFilter).for("update"),
+      ]);
+      commentTotal = commentRows.length;
+      checklistTotal = checklistRows.length;
+      attachmentRows = lockedAttachments;
+    } else {
+      const [commentCount, checklistCount, paths] = await Promise.all([
+        query.select({ total: count() }).from(comments).where(commentFilter),
+        query.select({ total: count() }).from(checklistItems).where(checklistFilter),
+        query.select({ objectPath: attachments.objectPath }).from(attachments).where(attachmentFilter),
+      ]);
+      commentTotal = Number(commentCount[0]?.total ?? 0);
+      checklistTotal = Number(checklistCount[0]?.total ?? 0);
+      attachmentRows = paths;
+    }
+  }
+
+  const counts: StructureCounts = {
+    boards: target.kind === "room" ? boardIds.length : 0,
+    sections: target.kind === "section" ? 0 : sectionIds.length,
+    tasks: taskIds.length,
+    comments: commentTotal,
+    checklistItems: checklistTotal,
+    attachments: attachmentRows.length,
+  };
+  return { boardIds, sectionIds, taskIds, attachmentPaths: attachmentRows.map((row) => row.objectPath), counts };
+}
+
+function sameStructureCounts(left: StructureCounts, right: StructureCounts) {
+  return (Object.keys(left) as (keyof StructureCounts)[]).every((key) => left[key] === right[key]);
+}
+
+async function deleteAttachmentObjects(paths: string[]) {
+  await Promise.all([...new Set(paths)].map(async (path) => {
+    try {
+      const file = await storage.getObjectEntityFile(path);
+      await file.delete({ ignoreNotFound: true });
+    } catch (error) {
+      if (!(error instanceof ObjectNotFoundError)) throw error;
+    }
+  }));
+}
+
+async function lockStructureHierarchy(tx: Tx, scope: string, target: StructureTarget) {
+  const [room] = await tx.select().from(rooms)
+    .where(and(eq(rooms.scope, scope), eq(rooms.id, target.roomId)))
+    .for("update");
+  if (!room) throw new HttpError(404, "Sala não encontrada ou sem acesso.");
+  if (target.kind === "room") return;
+  const boardId = target.boardId;
+  if (!boardId) throw new HttpError(409, "O quadro desta estrutura mudou. Recarregue e tente novamente.");
+  const [board] = await tx.select().from(boards)
+    .where(and(eq(boards.scope, scope), eq(boards.id, boardId)))
+    .for("update");
+  if (!board || board.roomId !== room.id) throw new HttpError(409, "O quadro desta estrutura mudou. Recarregue e tente novamente.");
+  if (target.kind === "section") {
+    const [section] = await tx.select().from(sections)
+      .where(and(eq(sections.scope, scope), eq(sections.id, target.id), eq(sections.boardId, board.id)))
+      .for("update");
+    if (!section) throw new HttpError(409, "Esta sessão mudou. Recarregue e tente novamente.");
+  }
+}
+
 async function boardDto(query: typeof db | Tx, scope: string, boardId: string) {
   const [board] = await query.select().from(boards).where(and(eq(boards.scope, scope), eq(boards.id, boardId)));
   if (!board) throw new HttpError(404, "Quadro não encontrado.");
@@ -54,6 +204,7 @@ async function boardDto(query: typeof db | Tx, scope: string, boardId: string) {
     roomId: board.roomId,
     name: board.name,
     fireColor: board.fireColor,
+    iconKey: board.iconKey,
     customFields: board.customFields ?? [],
     position: board.position,
     isDefault: board.isDefault,
@@ -109,6 +260,115 @@ export async function resolveTaskPlacement(
   return { boardId: board.id, sectionId: fallback.id, status: fallback.status };
 }
 
+router.get("/board-structure/:kind/:id/delete-preview", async (req, res): Promise<void> => {
+  const c = context(res);
+  const { kind, id: targetId } = V.GetBoardStructureDeletePreviewParams.parse(req.params);
+  const target = await structureTarget(c, kind, targetId);
+  ensureStructureCanBeDeleted(target);
+  const descendants = await structureDescendants(db, c.scope, target);
+  res.json(V.GetBoardStructureDeletePreviewResponse.parse({
+    kind: target.kind,
+    id: target.id,
+    name: target.name,
+    version: target.version,
+    isDefault: target.isDefault,
+    counts: descendants.counts,
+  }));
+});
+
+router.delete("/board-structure/:kind/:id", async (req, res): Promise<void> => {
+  const c = context(res);
+  const { kind, id: targetId } = V.DeleteBoardStructureParams.parse(req.params);
+  const { version, expectedCounts } = V.DeleteBoardStructureBody.parse(req.body);
+  const before = await structureTarget(c, kind, targetId);
+  ensureStructureCanBeDeleted(before);
+
+  await db.transaction(async (tx) => {
+    await lockStructureHierarchy(tx, c.scope, before);
+    const current = await structureTarget(c, kind, targetId, tx);
+    ensureStructureCanBeDeleted(current);
+    if (current.roomId !== before.roomId || current.boardId !== before.boardId) {
+      throw new HttpError(409, "A estrutura mudou de lugar. Atualize a prévia antes de excluir.");
+    }
+    if (current.version !== version) throw new HttpError(409, "A estrutura mudou. Atualize a prévia antes de excluir.");
+
+    const descendants = await structureDescendants(tx, c.scope, current, true);
+    if (!sameStructureCounts(descendants.counts, expectedCounts)) {
+      throw new HttpError(409, "O conteúdo mudou desde a prévia. Confira novamente antes de excluir.");
+    }
+    const accessResourceFilter = current.kind === "room"
+      ? (descendants.boardIds.length
+        ? or(eq(accessCodeResources.roomId, current.id), inArray(accessCodeResources.boardId, descendants.boardIds))
+        : eq(accessCodeResources.roomId, current.id))
+      : current.kind === "board"
+        ? eq(accessCodeResources.boardId, current.id)
+        : null;
+    const affectedCodeRows = accessResourceFilter
+      ? await tx.select({ id: accessCodeResources.accessCodeId }).from(accessCodeResources)
+        .where(and(eq(accessCodeResources.scope, c.scope), accessResourceFilter))
+      : [];
+
+    await deleteAttachmentObjects(descendants.attachmentPaths);
+    if (descendants.taskIds.length) {
+      await tx.delete(tasks).where(and(
+        eq(tasks.scope, c.scope),
+        inArray(tasks.id, descendants.taskIds),
+      ));
+    }
+    if (current.kind === "section") {
+      const [deleted] = await tx.delete(sections).where(and(
+        eq(sections.scope, c.scope),
+        eq(sections.id, current.id),
+        eq(sections.boardId, current.boardId!),
+        eq(sections.version, version),
+      )).returning({ id: sections.id });
+      if (!deleted) throw new HttpError(409, "Esta sessão mudou. Atualize a prévia antes de excluir.");
+    } else if (current.kind === "board") {
+      await tx.delete(sections).where(and(eq(sections.scope, c.scope), eq(sections.boardId, current.id)));
+      const [deleted] = await tx.delete(boards).where(and(
+        eq(boards.scope, c.scope),
+        eq(boards.id, current.id),
+        eq(boards.roomId, current.roomId),
+        eq(boards.version, version),
+      )).returning({ id: boards.id });
+      if (!deleted) throw new HttpError(409, "Este quadro mudou. Atualize a prévia antes de excluir.");
+    } else {
+      if (descendants.boardIds.length) {
+        await tx.delete(sections).where(and(
+          eq(sections.scope, c.scope),
+          inArray(sections.boardId, descendants.boardIds),
+        ));
+        await tx.delete(boards).where(and(
+          eq(boards.scope, c.scope),
+          eq(boards.roomId, current.id),
+        ));
+      }
+      const [deleted] = await tx.delete(rooms).where(and(
+        eq(rooms.scope, c.scope),
+        eq(rooms.id, current.id),
+        eq(rooms.version, version),
+      )).returning({ id: rooms.id });
+      if (!deleted) throw new HttpError(409, "Esta sala mudou. Atualize a prévia antes de excluir.");
+    }
+    const affectedCodeIds = [...new Set(affectedCodeRows.map((row) => row.id))];
+    if (affectedCodeIds.length) {
+      const remainingResourceRows = await tx.select({ id: accessCodeResources.accessCodeId }).from(accessCodeResources)
+        .where(and(eq(accessCodeResources.scope, c.scope), inArray(accessCodeResources.accessCodeId, affectedCodeIds)));
+      const remainingCodeIds = new Set(remainingResourceRows.map((row) => row.id));
+      const codesWithoutResources = affectedCodeIds.filter((codeId) => !remainingCodeIds.has(codeId));
+      if (codesWithoutResources.length) {
+        await tx.update(accessCodes).set({ revokedAt: new Date() }).where(and(
+          eq(accessCodes.scope, c.scope),
+          inArray(accessCodes.id, codesWithoutResources),
+          isNull(accessCodes.redeemedAt),
+          isNull(accessCodes.revokedAt),
+        ));
+      }
+    }
+  });
+  res.sendStatus(204);
+});
+
 router.get("/board-rooms", async (_req, res) => {
   const c = context(res);
   const allRooms = await db.select().from(rooms).where(eq(rooms.scope, c.scope)).orderBy(asc(rooms.position), asc(rooms.createdAt));
@@ -140,6 +400,7 @@ router.get("/board-rooms", async (_req, res) => {
         roomId: board.roomId,
         name: board.name,
         fireColor: board.fireColor,
+        iconKey: board.iconKey,
         customFields: board.customFields ?? [],
         position: board.position,
         isDefault: board.isDefault,
@@ -212,6 +473,7 @@ router.post("/board-rooms/:roomId/boards", async (req, res) => {
     const newId = id();
     await tx.insert(boards).values({
       id: newId, scope: c.scope, roomId, name: data.name.trim(), fireColor: data.fireColor.toUpperCase(),
+      iconKey: data.iconKey ?? "flame",
       customFields: data.customFields ?? [],
       position: data.position ?? total,
     });

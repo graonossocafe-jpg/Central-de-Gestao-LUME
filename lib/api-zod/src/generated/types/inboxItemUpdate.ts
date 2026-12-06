@@ -13,4 +13,5 @@ export interface InboxItemUpdate {
      * @maxLength 250
      */
   title?: string;
+  completed?: boolean;
 }

@@ -1147,6 +1147,7 @@ export interface TaskUpdate {
 export interface InboxItem {
   id: string;
   title: string;
+  completed: boolean;
   version: number;
   createdAt: string;
 }
@@ -1166,6 +1167,7 @@ export interface InboxItemUpdate {
      * @maxLength 250
      */
   title?: string;
+  completed?: boolean;
 }
 
 export interface InboxItemMoveInput {
@@ -1329,6 +1331,20 @@ export const BoardRoomVisibility = {
   team: 'team',
 } as const;
 
+export type BoardSymbol = typeof BoardSymbol[keyof typeof BoardSymbol];
+
+
+export const BoardSymbol = {
+  flame: 'flame',
+  sparkles: 'sparkles',
+  star: 'star',
+  zap: 'zap',
+  heart: 'heart',
+  target: 'target',
+  leaf: 'leaf',
+  sun: 'sun',
+} as const;
+
 export type BoardCustomFieldType = typeof BoardCustomFieldType[keyof typeof BoardCustomFieldType];
 
 
@@ -1382,6 +1398,7 @@ export interface Board {
   name: string;
   /** @pattern ^#[0-9A-Fa-f]{6}$ */
   fireColor: string;
+  iconKey: BoardSymbol;
   customFields: BoardCustomField[];
   position: number;
   isDefault: boolean;
@@ -1453,6 +1470,7 @@ export interface BoardInput {
   name: string;
   /** @pattern ^#[0-9A-Fa-f]{6}$ */
   fireColor: string;
+  iconKey?: BoardSymbol;
   /** @maxItems 30 */
   customFields?: BoardCustomField[];
   /** @minimum 0 */
@@ -1470,6 +1488,7 @@ export interface BoardUpdate {
   name?: string;
   /** @pattern ^#[0-9A-Fa-f]{6}$ */
   fireColor?: string;
+  iconKey?: BoardSymbol;
   /** @maxItems 30 */
   customFields?: BoardCustomField[];
   /** @minimum 0 */
@@ -1512,6 +1531,46 @@ export interface BoardSectionUpdate {
   color?: string;
   /** @minimum 0 */
   position?: number;
+}
+
+export type BoardStructureKind = typeof BoardStructureKind[keyof typeof BoardStructureKind];
+
+
+export const BoardStructureKind = {
+  room: 'room',
+  board: 'board',
+  section: 'section',
+} as const;
+
+export interface BoardStructureDeleteCounts {
+  /** @minimum 0 */
+  boards: number;
+  /** @minimum 0 */
+  sections: number;
+  /** @minimum 0 */
+  tasks: number;
+  /** @minimum 0 */
+  comments: number;
+  /** @minimum 0 */
+  checklistItems: number;
+  /** @minimum 0 */
+  attachments: number;
+}
+
+export interface BoardStructureDeletePreview {
+  kind: BoardStructureKind;
+  id: string;
+  name: string;
+  /** @minimum 1 */
+  version: number;
+  isDefault: boolean;
+  counts: BoardStructureDeleteCounts;
+}
+
+export interface BoardStructureDeleteInput {
+  /** @minimum 1 */
+  version: number;
+  expectedCounts: BoardStructureDeleteCounts;
 }
 
 export interface BoardMemberInput {

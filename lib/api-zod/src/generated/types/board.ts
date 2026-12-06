@@ -7,6 +7,7 @@
  */
 import type { BoardCustomField } from './boardCustomField';
 import type { BoardSection } from './boardSection';
+import type { BoardSymbol } from './boardSymbol';
 
 export interface Board {
   id: string;
@@ -14,6 +15,7 @@ export interface Board {
   name: string;
   /** @pattern ^#[0-9A-Fa-f]{6}$ */
   fireColor: string;
+  iconKey: BoardSymbol;
   customFields: BoardCustomField[];
   position: number;
   isDefault: boolean;

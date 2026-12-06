@@ -45,6 +45,9 @@ import type {
   BoardSection,
   BoardSectionInput,
   BoardSectionUpdate,
+  BoardStructureDeleteInput,
+  BoardStructureDeletePreview,
+  BoardStructureKind,
   BoardUpdate,
   Contact,
   ContactInput,
@@ -4975,6 +4978,194 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getUpdateBoardSectionMutationOptions(options), queryClient);
+    }
+
+export const getGetBoardStructureDeletePreviewUrl = (kind: BoardStructureKind,
+    id: string,) => {
+
+
+
+
+  return `/api/lume/board-structure/${kind}/${id}/delete-preview`
+}
+
+export const getBoardStructureDeletePreview = async (kind: BoardStructureKind,
+    id: string, options?: Parameters<typeof customFetch>[1]): Promise<BoardStructureDeletePreview> => {
+
+  return customFetch<BoardStructureDeletePreview>(getGetBoardStructureDeletePreviewUrl(kind,id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetBoardStructureDeletePreviewQueryKey = (kind: BoardStructureKind,
+    id: string,) => {
+    return [
+    `/api/lume/board-structure/${kind}/${id}/delete-preview`
+    ] as const;
+    }
+
+
+export const getGetBoardStructureDeletePreviewQueryOptions = <TData = Awaited<ReturnType<typeof getBoardStructureDeletePreview>>, TError = ErrorType<unknown>>(kind: BoardStructureKind,
+    id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBoardStructureDeletePreview>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetBoardStructureDeletePreviewQueryKey(kind,id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getBoardStructureDeletePreview>>> = ({ signal }) => getBoardStructureDeletePreview(kind,id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: kind !== null && kind !== undefined && id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getBoardStructureDeletePreview>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetBoardStructureDeletePreviewQueryResult = NonNullable<Awaited<ReturnType<typeof getBoardStructureDeletePreview>>>
+export type GetBoardStructureDeletePreviewQueryError = ErrorType<unknown>
+
+
+export function useGetBoardStructureDeletePreview<TData = Awaited<ReturnType<typeof getBoardStructureDeletePreview>>, TError = ErrorType<unknown>>(
+ kind: BoardStructureKind,
+    id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBoardStructureDeletePreview>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getBoardStructureDeletePreview>>,
+          TError,
+          Awaited<ReturnType<typeof getBoardStructureDeletePreview>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetBoardStructureDeletePreview<TData = Awaited<ReturnType<typeof getBoardStructureDeletePreview>>, TError = ErrorType<unknown>>(
+ kind: BoardStructureKind,
+    id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBoardStructureDeletePreview>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getBoardStructureDeletePreview>>,
+          TError,
+          Awaited<ReturnType<typeof getBoardStructureDeletePreview>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetBoardStructureDeletePreview<TData = Awaited<ReturnType<typeof getBoardStructureDeletePreview>>, TError = ErrorType<unknown>>(
+ kind: BoardStructureKind,
+    id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBoardStructureDeletePreview>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetBoardStructureDeletePreview<TData = Awaited<ReturnType<typeof getBoardStructureDeletePreview>>, TError = ErrorType<unknown>>(
+ kind: BoardStructureKind,
+    id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBoardStructureDeletePreview>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetBoardStructureDeletePreviewQueryOptions(kind,id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getDeleteBoardStructureUrl = (kind: BoardStructureKind,
+    id: string,) => {
+
+
+
+
+  return `/api/lume/board-structure/${kind}/${id}`
+}
+
+export const deleteBoardStructure = async (kind: BoardStructureKind,
+    id: string,
+    boardStructureDeleteInput: BoardStructureDeleteInput, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<void>(getDeleteBoardStructureUrl(kind,id),
+  {
+    ...options,
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(boardStructureDeleteInput)
+  }
+);}
+
+
+
+
+
+export const getDeleteBoardStructureMutationKey = () => ['deleteBoardStructure'] as const;
+
+export const getDeleteBoardStructureMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteBoardStructure>>, TError,DeleteBoardStructureMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteBoardStructure>>, TError,DeleteBoardStructureMutationVariables, TContext> => {
+
+const mutationKey = getDeleteBoardStructureMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteBoardStructure>>, DeleteBoardStructureMutationVariables> = (props) => {
+          const {kind,id,data} = props ?? {};
+
+          return  deleteBoardStructure(kind,id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteBoardStructureMutationResult = NonNullable<Awaited<ReturnType<typeof deleteBoardStructure>>>
+    export type DeleteBoardStructureMutationBody = BodyType<BoardStructureDeleteInput>
+    export type DeleteBoardStructureMutationError = ErrorType<unknown>
+    export type DeleteBoardStructureMutationVariables = {kind: BoardStructureKind;id: string;data: BodyType<BoardStructureDeleteInput>}
+
+    export const useDeleteBoardStructure = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteBoardStructure>>, TError,DeleteBoardStructureMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteBoardStructure>>,
+        TError,
+        DeleteBoardStructureMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteBoardStructureMutationOptions(options), queryClient);
     }
 
 export const getListRoomMembersUrl = (id: string,) => {
