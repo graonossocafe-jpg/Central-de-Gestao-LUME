@@ -809,6 +809,11 @@ export default function Quadro() {
   }, []);
   const [sessionOrderIds, setSessionOrderIds] = useState<string[]>([]);
   const sessionOrderRef = useRef<string[]>([]);
+  const pendingSessionMenuActionRef = useRef<
+    | { kind: 'edit'; section: BoardSection }
+    | { kind: 'delete'; section: BoardSection }
+    | null
+  >(null);
   const updateTask = useUpdateTask();
   const reorderSectionTasks = useReorderBoardSectionTasks();
   const updateRoom = useUpdateBoardRoom();
@@ -1283,7 +1288,22 @@ export default function Quadro() {
                             data-testid={`button-session-options-${section.id}`}
                           ><Plus className="h-4 w-4" /></Button>
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-56">
+                        <DropdownMenuContent
+                          align="end"
+                          className="w-56"
+                          onCloseAutoFocus={() => {
+                            const action = pendingSessionMenuActionRef.current;
+                            if (!action) return;
+                            pendingSessionMenuActionRef.current = null;
+                            requestAnimationFrame(() => {
+                              if (action.kind === 'edit') {
+                                setEditor({ kind: 'section', boardId: activeBoard.id, section: action.section });
+                              } else {
+                                setDeleteTarget({ kind: 'section', id: action.section.id, name: action.section.name });
+                              }
+                            });
+                          }}
+                        >
                           <DropdownMenuLabel>Opções da sessão</DropdownMenuLabel>
                           <DropdownMenuItem
                             data-testid={`menu-add-task-${section.id}`}
@@ -1291,7 +1311,7 @@ export default function Quadro() {
                           ><Plus className="mr-2 h-3.5 w-3.5" />Adicionar compromisso</DropdownMenuItem>
                           {canManageRoom(activeRoom) && <>
                             <DropdownMenuSeparator />
-                            <DropdownMenuItem onSelect={() => setEditor({ kind: 'section', boardId: activeBoard.id, section })}>
+                            <DropdownMenuItem onSelect={() => { pendingSessionMenuActionRef.current = { kind: 'edit', section }; }}>
                               <Pencil className="mr-2 h-3.5 w-3.5" />Editar sessão
                             </DropdownMenuItem>
                             <DropdownMenuSeparator />
@@ -1313,7 +1333,7 @@ export default function Quadro() {
                               <DropdownMenuItem
                                 data-testid={`menu-delete-session-${section.id}`}
                                 className="text-destructive focus:text-destructive"
-                                onSelect={() => setDeleteTarget({ kind: 'section', id: section.id, name: section.name })}
+                                onSelect={() => { pendingSessionMenuActionRef.current = { kind: 'delete', section }; }}
                               ><Trash2 className="mr-2 h-3.5 w-3.5" />Excluir sessão</DropdownMenuItem>
                             </>}
                           </>}
