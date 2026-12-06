@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { pipeline } from "node:stream/promises";
 import { Router } from "express";
-import { and, count, eq } from "drizzle-orm";
+import { and, count, eq, isNull } from "drizzle-orm";
 import { db, lumeTaskAttachments as attachments } from "@workspace/db";
 import * as V from "@workspace/api-zod";
 import { context, HttpError } from "../lib/lume-context";
@@ -46,7 +46,12 @@ router.get("/tasks/:id/attachments", async (req, res) => {
   const c = context(res);
   const { id: taskId } = V.ListTaskAttachmentsParams.parse(req.params);
   const task = await mustTask(c, taskId);
-  const rows = await db.select().from(attachments).where(and(eq(attachments.scope, c.scope), eq(attachments.taskId, taskId), eq(attachments.ready, true)));
+  const rows = await db.select().from(attachments).where(and(
+    eq(attachments.scope, c.scope),
+    eq(attachments.taskId, taskId),
+    eq(attachments.ready, true),
+    isNull(attachments.commentId),
+  ));
   let boardManager = false;
   if (task.boardId) {
     const [found] = await db.select({ room: lumeBoardRooms }).from(lumeBoards)
@@ -130,6 +135,7 @@ router.delete("/tasks/:taskId/attachments/:attachmentId", async (req, res) => {
   const [row] = await db.select().from(attachments)
     .where(and(eq(attachments.scope, c.scope), eq(attachments.id, attachmentId), eq(attachments.taskId, taskId)));
   if (!row) throw new HttpError(404, "Anexo não encontrado.");
+  if (row.commentId) throw new HttpError(409, "Esta imagem faz parte de um comentário e não pode ser removida separadamente.");
   const task = await mustTask(c, taskId);
   let mayDelete = row.ownerId === c.userId;
   if (!mayDelete && task.boardId) {

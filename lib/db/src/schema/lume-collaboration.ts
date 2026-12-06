@@ -2,6 +2,7 @@ import { boolean, check, index, integer, pgTable, text, timestamp, uniqueIndex }
 import { sql } from "drizzle-orm";
 import { lumeBoardRooms, lumeBoards, lumeTasks } from "./lume-work";
 import { lumeUsers } from "./lume-identity";
+import { lumeTaskComments } from "./lume-task-details";
 
 export const lumeBoardMemberships = pgTable("lume_board_memberships", {
   id: text("id").primaryKey(),
@@ -87,6 +88,7 @@ export const lumeTaskAttachments = pgTable("lume_task_attachments", {
   id: text("id").primaryKey(),
   scope: text("scope").notNull(),
   taskId: text("task_id").notNull().references(() => lumeTasks.id, { onDelete: "cascade" }),
+  commentId: text("comment_id").references(() => lumeTaskComments.id, { onDelete: "cascade" }),
   ownerId: text("owner_id").notNull(),
   name: text("name").notNull(),
   size: integer("size").notNull(),
@@ -94,4 +96,7 @@ export const lumeTaskAttachments = pgTable("lume_task_attachments", {
   objectPath: text("object_path").notNull(),
   ready: boolean("ready").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [index("lume_task_attachments_scope_task_idx").on(t.scope, t.taskId, t.createdAt)]);
+}, (t) => [
+  index("lume_task_attachments_scope_task_idx").on(t.scope, t.taskId, t.createdAt),
+  index("lume_task_attachments_scope_comment_idx").on(t.scope, t.commentId),
+]);

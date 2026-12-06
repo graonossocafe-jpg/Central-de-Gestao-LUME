@@ -20,6 +20,7 @@ import {
   lumeSettings,
   lumeTasks,
   lumeTaskChecklistItems,
+  lumeTaskAttachments,
   lumeBoardMemberships,
   lumeBoardLabels,
   lumeTaskLabels,
@@ -843,15 +844,36 @@ test("task comments and nested checklists persist safely within task access", as
   const task = expectStatus(await api("/lume/tasks", "POST", { title: "Details regression", boardId: board.id, visibility: "private" }), 201, "create details task");
   const path = `/lume/tasks/${task.id}`;
   assert.deepEqual(expectStatus(await api(`${path}/details`), 200, "empty details"), { comments: [], checklistItems: [] });
+  const imageId = randomUUID();
+  await db.insert(lumeTaskAttachments).values({
+    id: imageId,
+    scope: demoScope!,
+    taskId: task.id,
+    ownerId: `demo-user:${demoScope!.slice(5)}`,
+    name: "captura.png",
+    size: 1024,
+    contentType: "image/png",
+    objectPath: `/objects/${randomUUID()}`,
+    ready: true,
+  });
   const requestId = randomUUID();
-  const comment = expectStatus(await api(`${path}/comments`, "POST", { body: "  Primeiro combinado\nSegunda linha  ", requestId, authorName: "Forged name", createdAt: "2000-01-01" }), 201, "comment");
+  const comment = expectStatus(await api(`${path}/comments`, "POST", {
+    body: "  Primeiro combinado\nSegunda linha  ",
+    requestId,
+    attachmentIds: [imageId],
+    authorName: "Forged name",
+    createdAt: "2000-01-01",
+  }), 201, "comment with image");
   assert.equal(comment.authorName, "Gean");
   assert.equal(comment.body, "Primeiro combinado\nSegunda linha");
+  assert.deepEqual(comment.attachments.map((file: any) => file.id), [imageId]);
+  assert.equal(comment.attachments[0].downloadUrl, `/api${path}/attachments/${imageId}`);
   assert.ok(Math.abs(Date.now() - Date.parse(comment.createdAt)) < 10000);
-  const repeated = expectStatus(await api(`${path}/comments`, "POST", { body: comment.body, requestId }), 201, "retry comment");
+  const repeated = expectStatus(await api(`${path}/comments`, "POST", { body: comment.body, requestId, attachmentIds: [imageId] }), 201, "retry comment");
   assert.equal(repeated.id, comment.id);
   expectStatus(await api(`${path}/comments`, "POST", { body: "Changed payload", requestId }), 409, "reject reused comment key");
-  expectStatus(await api(`${path}/comments`, "POST", { body: " ", requestId: randomUUID() }), 400, "reject empty comment");
+  expectStatus(await api(`${path}/comments`, "POST", { body: " ", requestId: randomUUID() }), 400, "reject empty comment without image");
+  assert.deepEqual(expectStatus(await api(`${path}/attachments`), 200, "list task files without comment images"), [], "comment images stay in the chat instead of the task file list");
 
   const root = expectStatus(await api(`${path}/checklist-items`, "POST", { title: "Preparação", kind: "checklist" }), 201, "create root checklist");
   const child = expectStatus(await api(`${path}/checklist-items`, "POST", { title: "Etapa interna", parentId: root.id, kind: "checklist" }), 201, "nested checklist");

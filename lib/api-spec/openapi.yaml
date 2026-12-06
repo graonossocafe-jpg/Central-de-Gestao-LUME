@@ -1877,19 +1877,37 @@ components:
           items: { $ref: "#/components/schemas/TaskChecklistItem" }
     TaskComment:
       type: object
-      required: [id, taskId, authorName, body, createdAt]
+      required: [id, taskId, authorName, body, createdAt, attachments]
       properties:
         id: { type: string }
         taskId: { type: string }
         authorName: { type: string }
         body: { type: string }
         createdAt: { type: string }
+        attachments:
+          type: array
+          items: { $ref: "#/components/schemas/TaskCommentAttachment" }
+    TaskCommentAttachment:
+      type: object
+      required: [id, name, size, contentType, createdAt, downloadUrl]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        size: { type: integer }
+        contentType: { type: string, enum: [image/png, image/jpeg, image/webp] }
+        createdAt: { type: string, format: date-time }
+        downloadUrl: { type: string }
     TaskCommentInput:
       type: object
       required: [body, requestId]
       properties:
-        body: { type: string, minLength: 1, maxLength: 5000 }
+        body: { type: string, maxLength: 5000 }
         requestId: { type: string, minLength: 1, maxLength: 100 }
+        attachmentIds:
+          type: array
+          maxItems: 5
+          uniqueItems: true
+          items: { type: string }
     TaskChecklistItem:
       type: object
       required: [id, taskId, parentId, kind, title, completed, durationMinutes, scheduledDate, scheduledTime, position, version]

@@ -1184,12 +1184,31 @@ export interface TaskOrder {
   taskIds: string[];
 }
 
+export type TaskCommentAttachmentContentType = typeof TaskCommentAttachmentContentType[keyof typeof TaskCommentAttachmentContentType];
+
+
+export const TaskCommentAttachmentContentType = {
+  'image/png': 'image/png',
+  'image/jpeg': 'image/jpeg',
+  'image/webp': 'image/webp',
+} as const;
+
+export interface TaskCommentAttachment {
+  id: string;
+  name: string;
+  size: number;
+  contentType: TaskCommentAttachmentContentType;
+  createdAt: string;
+  downloadUrl: string;
+}
+
 export interface TaskComment {
   id: string;
   taskId: string;
   authorName: string;
   body: string;
   createdAt: string;
+  attachments: TaskCommentAttachment[];
 }
 
 export type TaskChecklistItemKind = typeof TaskChecklistItemKind[keyof typeof TaskChecklistItemKind];
@@ -1224,16 +1243,15 @@ export interface TaskDetails {
 }
 
 export interface TaskCommentInput {
-  /**
-     * @minLength 1
-     * @maxLength 5000
-     */
+  /** @maxLength 5000 */
   body: string;
   /**
      * @minLength 1
      * @maxLength 100
      */
   requestId: string;
+  /** @maxItems 5 */
+  attachmentIds?: string[];
 }
 
 export type TaskChecklistItemInputKind = typeof TaskChecklistItemInputKind[keyof typeof TaskChecklistItemInputKind];

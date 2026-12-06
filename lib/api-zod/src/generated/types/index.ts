@@ -130,6 +130,8 @@ export * from './taskChecklistItemKind';
 export * from './taskChecklistItemRemoval';
 export * from './taskChecklistItemUpdate';
 export * from './taskComment';
+export * from './taskCommentAttachment';
+export * from './taskCommentAttachmentContentType';
 export * from './taskCommentInput';
 export * from './taskCustomFieldValues';
 export * from './taskDetails';

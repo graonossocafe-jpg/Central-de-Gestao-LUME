@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
-import { db, lumeTaskComments as comments, lumeTaskChecklistItems as items, lumeBoards as boards, lumeBoardRooms as rooms, type TaskChecklistItemRow, type TaskCommentRow } from "@workspace/db";
+import { db, lumeTaskComments as comments, lumeTaskChecklistItems as items, lumeTaskAttachments as attachments, lumeBoards as boards, lumeBoardRooms as rooms, type TaskChecklistItemRow, type TaskCommentRow } from "@workspace/db";
 import * as V from "@workspace/api-zod";
 import { context, HttpError, requireRole, type Context } from "../lib/lume-context";
 import { id, mustTask, type Tx } from "../lib/lume-data";
@@ -8,9 +8,43 @@ import { canViewBoard } from "../lib/lume-board-access";
 
 const router = Router();
 const editable = (c: Context) => requireRole(c, "admin", "mentor", "professional", "operational", "participant");
-const commentDto = ({ id, taskId, authorName, body, createdAt }: TaskCommentRow) => ({ id, taskId, authorName, body, createdAt: createdAt.toISOString() });
+const commentImageTypes = new Set(["image/png", "image/jpeg", "image/webp"]);
+const commentAttachmentDto = (row: typeof attachments.$inferSelect) => ({
+  id: row.id,
+  name: row.name,
+  size: row.size,
+  contentType: row.contentType,
+  createdAt: row.createdAt.toISOString(),
+  downloadUrl: `/api/lume/tasks/${encodeURIComponent(row.taskId)}/attachments/${encodeURIComponent(row.id)}`,
+});
+const commentDto = (row: TaskCommentRow, files: (typeof attachments.$inferSelect)[] = []) => ({
+  id: row.id,
+  taskId: row.taskId,
+  authorName: row.authorName,
+  body: row.body,
+  createdAt: row.createdAt.toISOString(),
+  attachments: files.map(commentAttachmentDto),
+});
 const itemDto = ({ scope: _scope, createdAt: _createdAt, ...item }: TaskChecklistItemRow) => item;
 const taskFilter = (scope: string, taskId: string) => and(eq(items.scope, scope), eq(items.taskId, taskId));
+
+async function commentsWithAttachments(query: typeof db | Tx, scope: string, taskId: string, rows: TaskCommentRow[]) {
+  if (!rows.length) return [];
+  const fileRows = await query.select().from(attachments).where(and(
+    eq(attachments.scope, scope),
+    eq(attachments.taskId, taskId),
+    inArray(attachments.commentId, rows.map((row) => row.id)),
+    eq(attachments.ready, true),
+  )).orderBy(asc(attachments.createdAt), asc(attachments.id));
+  const byComment = new Map<string, (typeof fileRows)>();
+  for (const file of fileRows) {
+    if (!file.commentId) continue;
+    const list = byComment.get(file.commentId) ?? [];
+    list.push(file);
+    byComment.set(file.commentId, list);
+  }
+  return rows.map((row) => commentDto(row, byComment.get(row.id) ?? []));
+}
 
 function calendarDate(value?: string | null) {
   if (value == null) return value;
@@ -57,7 +91,8 @@ router.get("/tasks/:id/details", async (req, res): Promise<void> => {
     db.select().from(comments).where(and(eq(comments.scope, c.scope), eq(comments.taskId, taskId))).orderBy(asc(comments.createdAt), asc(comments.id)),
     db.select().from(items).where(taskFilter(c.scope, taskId)).orderBy(asc(items.position), asc(items.createdAt), asc(items.id)),
   ]);
-  res.json(V.GetTaskDetailsResponse.parse({ comments: commentRows.map(commentDto), checklistItems: checklistItems.map(itemDto) }));
+  const commentDtos = await commentsWithAttachments(db, c.scope, taskId, commentRows);
+  res.json(V.GetTaskDetailsResponse.parse({ comments: commentDtos, checklistItems: checklistItems.map(itemDto) }));
 });
 
 router.post("/tasks/:id/comments", async (req, res): Promise<void> => {
@@ -65,7 +100,8 @@ router.post("/tasks/:id/comments", async (req, res): Promise<void> => {
   const { id: taskId } = V.CreateTaskCommentParams.parse(req.params);
   const data = V.CreateTaskCommentBody.parse(req.body);
   const body = data.body.trim();
-  if (!body) throw new HttpError(400, "Escreva um comentário antes de enviar.");
+  const attachmentIds = data.attachmentIds ?? [];
+  if (!body && !attachmentIds.length) throw new HttpError(400, "Escreva um comentário ou adicione uma imagem.");
   const result = await db.transaction(async (tx) => {
     await lockTask(tx, c, taskId);
     const [existing] = await tx.select().from(comments).where(and(
@@ -73,13 +109,39 @@ router.post("/tasks/:id/comments", async (req, res): Promise<void> => {
       eq(comments.authorId, c.userId), eq(comments.requestId, data.requestId),
     ));
     if (existing) {
-      if (existing.body !== body) throw new HttpError(409, "Este envio já foi utilizado para outro comentário.");
+      const linked = await tx.select({ id: attachments.id }).from(attachments).where(and(
+        eq(attachments.scope, c.scope), eq(attachments.taskId, taskId), eq(attachments.commentId, existing.id),
+      ));
+      const previousIds = linked.map((row) => row.id).sort();
+      if (existing.body !== body || previousIds.join(",") !== [...attachmentIds].sort().join(",")) {
+        throw new HttpError(409, "Este envio já foi utilizado para outro comentário.");
+      }
       return existing;
     }
-    const [created] = await tx.insert(comments).values({ id: id(), scope: c.scope, taskId, authorId: c.userId, authorName: c.name, body, requestId: data.requestId }).returning();
+    if (attachmentIds.length) {
+      const files = await tx.select().from(attachments).where(and(
+        eq(attachments.scope, c.scope),
+        eq(attachments.taskId, taskId),
+        inArray(attachments.id, attachmentIds),
+      )).for("update");
+      if (files.length !== attachmentIds.length) throw new HttpError(404, "Uma das imagens não está disponível nesta tarefa.");
+      for (const file of files) {
+        if (file.ownerId !== c.userId) throw new HttpError(404, "Uma das imagens não está disponível nesta tarefa.");
+        if (!file.ready) throw new HttpError(409, "Aguarde o envio da imagem antes de comentar.");
+        if (file.commentId) throw new HttpError(409, "Uma das imagens já foi usada em outro comentário.");
+        if (!commentImageTypes.has(file.contentType)) throw new HttpError(400, "Comentários aceitam somente PNG, JPEG ou WebP.");
+      }
+    }
+    const commentId = id();
+    const [created] = await tx.insert(comments).values({ id: commentId, scope: c.scope, taskId, authorId: c.userId, authorName: c.name, body, requestId: data.requestId }).returning();
+    if (attachmentIds.length) {
+      await tx.update(attachments).set({ commentId })
+        .where(and(eq(attachments.scope, c.scope), eq(attachments.taskId, taskId), inArray(attachments.id, attachmentIds)));
+    }
     return created!;
   });
-  res.status(201).json(V.CreateTaskCommentResponse.parse(commentDto(result)));
+  const [dto] = await commentsWithAttachments(db, c.scope, taskId, [result]);
+  res.status(201).json(V.CreateTaskCommentResponse.parse(dto));
 });
 
 router.post("/tasks/:id/checklist-items", async (req, res): Promise<void> => {

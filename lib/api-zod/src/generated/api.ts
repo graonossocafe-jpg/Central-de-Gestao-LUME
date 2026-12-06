@@ -2608,7 +2608,15 @@ export const GetTaskDetailsResponse = zod.object({
   "taskId": zod.string(),
   "authorName": zod.string(),
   "body": zod.string(),
-  "createdAt": zod.string()
+  "createdAt": zod.string(),
+  "attachments": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "size": zod.int(),
+  "contentType": zod.enum(['image/png', 'image/jpeg', 'image/webp']),
+  "createdAt": zod.coerce.date(),
+  "downloadUrl": zod.string()
+}))
 })),
   "checklistItems": zod.array(zod.object({
   "id": zod.string(),
@@ -2634,11 +2642,14 @@ export const createTaskCommentBodyBodyMax = 5000;
 
 export const createTaskCommentBodyRequestIdMax = 100;
 
+export const createTaskCommentBodyAttachmentIdsMax = 5;
+
 
 
 export const CreateTaskCommentBody = zod.object({
-  "body": zod.string().min(1).max(createTaskCommentBodyBodyMax),
-  "requestId": zod.string().min(1).max(createTaskCommentBodyRequestIdMax)
+  "body": zod.string().max(createTaskCommentBodyBodyMax),
+  "requestId": zod.string().min(1).max(createTaskCommentBodyRequestIdMax),
+  "attachmentIds": zod.array(zod.string()).max(createTaskCommentBodyAttachmentIdsMax).optional()
 })
 
 export const CreateTaskCommentResponse = zod.object({
@@ -2646,7 +2657,15 @@ export const CreateTaskCommentResponse = zod.object({
   "taskId": zod.string(),
   "authorName": zod.string(),
   "body": zod.string(),
-  "createdAt": zod.string()
+  "createdAt": zod.string(),
+  "attachments": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "size": zod.int(),
+  "contentType": zod.enum(['image/png', 'image/jpeg', 'image/webp']),
+  "createdAt": zod.coerce.date(),
+  "downloadUrl": zod.string()
+}))
 })
 
 

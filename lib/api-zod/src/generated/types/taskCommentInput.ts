@@ -7,14 +7,13 @@
  */
 
 export interface TaskCommentInput {
-  /**
-     * @minLength 1
-     * @maxLength 5000
-     */
+  /** @maxLength 5000 */
   body: string;
   /**
      * @minLength 1
      * @maxLength 100
      */
   requestId: string;
+  /** @maxItems 5 */
+  attachmentIds?: string[];
 }
