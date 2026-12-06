@@ -93,10 +93,10 @@ function StaffHome() {
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                       <span>{TASK_STATUS[t.status]}</span><span>{PRIORITY[t.priority]}</span>
                       {t.participantName && t.participantId && <Link href={`${base}/iluminados/${t.participantId}`} className="hover:text-amber">{t.participantName}</Link>}
-                      {t.dueDate && <span className={isOverdue(t.dueDate, t.status) ? 'text-[hsl(24_95%_66%)]' : ''}>prazo {fDate(t.dueDate, 'd MMM')}</span>}
+                      {t.dueDate && <span className={isOverdue(t.dueDate, t.status, t.completed) ? 'text-[hsl(24_95%_66%)]' : ''}>prazo {fDate(t.dueDate, 'd MMM')}</span>}
                     </div>
                   </div>
-                  {isOverdue(t.dueDate, t.status) && <Pill tone="ember">vencida</Pill>}
+                  {isOverdue(t.dueDate, t.status, t.completed) && <Pill tone="ember">vencida</Pill>}
                 </li>
               ))}
             </ul>

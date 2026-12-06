@@ -66,6 +66,7 @@ export const lumeTasks = pgTable("lume_tasks", {
   description: text("description").notNull().default(""),
   position: integer("position").notNull().default(0),
   status: text("status").notNull().default("week"),
+  completed: boolean("completed"),
   priority: text("priority").notNull().default("medium"),
   isDeterminant: boolean("is_determinant").notNull().default(false),
   dueDate: date("due_date", { mode: "string" }),

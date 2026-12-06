@@ -301,6 +301,7 @@ export function TaskDetailsDialog({ task, board, boardName, sectionName, initial
 }) {
   const [checklistToken, setChecklistToken] = useState(0);
   const [quickAction, setQuickAction] = useState<TaskQuickAction | null>(null);
+  const isInboxDelivery = task?.deliveryState === "inbox" && !task.boardId;
   useEffect(() => {
     if (initialAction === "checklist") {
       setQuickAction(null);
@@ -336,12 +337,12 @@ export function TaskDetailsDialog({ task, board, boardName, sectionName, initial
           <div className="shrink-0 border-b border-border px-5 py-4">
             <DialogHeader>
               <div className="flex items-start gap-3">
-                <span className={`mt-2 h-3 w-3 shrink-0 rounded-full border-2 ${task.status === "done" ? "border-emerald-400 bg-emerald-400" : "border-muted-foreground/60"}`} aria-hidden="true" />
+                <span className={`mt-2 h-3 w-3 shrink-0 rounded-full border-2 ${task.completed ? "border-emerald-400 bg-emerald-400" : "border-muted-foreground/60"}`} aria-hidden="true" />
                 <div className="min-w-0 flex-1">
                   <DialogTitle className="min-w-0 break-words font-display text-2xl font-normal">
                     <TaskTitleEditor task={task} />
                   </DialogTitle>
-                  <DialogDescription>Cartão{boardName ? ` · ${boardName}` : ""}{sectionName ? ` · ${sectionName}` : ""}</DialogDescription>
+                  <DialogDescription>Cartão{isInboxDelivery ? " · Entrada" : ""}{boardName ? ` · ${boardName}` : ""}{sectionName ? ` · ${sectionName}` : ""}</DialogDescription>
                 </div>
               </div>
             </DialogHeader>
@@ -361,18 +362,18 @@ export function TaskDetailsDialog({ task, board, boardName, sectionName, initial
                           <DropdownMenuContent align="start" className="w-64">
                             <DropdownMenuLabel className="text-center font-medium">Adicionar ao cartão</DropdownMenuLabel>
                             <DropdownMenuSeparator />
-                            <DropdownMenuItem onSelect={() => add("labels")}><Tag className="mr-2 h-4 w-4" /><span className="flex-1">Etiquetas</span><span className="text-[11px] text-muted-foreground">Marcar ou criar</span></DropdownMenuItem>
+                            {board && <DropdownMenuItem onSelect={() => add("labels")}><Tag className="mr-2 h-4 w-4" /><span className="flex-1">Etiquetas</span><span className="text-[11px] text-muted-foreground">Marcar ou criar</span></DropdownMenuItem>}
                             <DropdownMenuItem onSelect={() => add("dates")}><CalendarDays className="mr-2 h-4 w-4" /><span className="flex-1">Datas</span><span className="text-[11px] text-muted-foreground">Calendário e horário</span></DropdownMenuItem>
                             <DropdownMenuItem onSelect={() => add("checklist")}><CheckSquare2 className="mr-2 h-4 w-4" /><span className="flex-1">Checklist</span><span className="text-[11px] text-muted-foreground">Adicionar subtarefas</span></DropdownMenuItem>
-                            <DropdownMenuItem onSelect={() => add("members")}><Users className="mr-2 h-4 w-4" /><span className="flex-1">Membros</span><span className="text-[11px] text-muted-foreground">Escolher responsáveis</span></DropdownMenuItem>
+                            {board && <DropdownMenuItem onSelect={() => add("members")}><Users className="mr-2 h-4 w-4" /><span className="flex-1">Membros</span><span className="text-[11px] text-muted-foreground">Escolher responsáveis</span></DropdownMenuItem>}
                             <DropdownMenuItem onSelect={() => add("attachment")}><Paperclip className="mr-2 h-4 w-4" /><span className="flex-1">Anexo</span><span className="text-[11px] text-muted-foreground">Arquivo ou documento</span></DropdownMenuItem>
                             {board && <DropdownMenuItem onSelect={() => add("custom-fields")}><SlidersHorizontal className="mr-2 h-4 w-4" /><span className="flex-1">Campos personalizados</span><span className="text-[11px] text-muted-foreground">Dados do cartão</span></DropdownMenuItem>}
                           </DropdownMenuContent>
                         </DropdownMenu>
-                        <Button size="sm" variant={quickAction === "labels" ? "secondary" : "outline"} className="h-8" onClick={() => toggleQuickAction("labels")}><Tag className="mr-1.5 h-3.5 w-3.5" />Etiquetas</Button>
+                        {board && <Button size="sm" variant={quickAction === "labels" ? "secondary" : "outline"} className="h-8" onClick={() => toggleQuickAction("labels")}><Tag className="mr-1.5 h-3.5 w-3.5" />Etiquetas</Button>}
                         <Button size="sm" variant={quickAction === "dates" ? "secondary" : "outline"} className="h-8" onClick={() => toggleQuickAction("dates")}><CalendarDays className="mr-1.5 h-3.5 w-3.5" />Datas</Button>
                         <Button size="sm" variant="outline" className="h-8" onClick={() => add("checklist")}><CheckSquare2 className="mr-1.5 h-3.5 w-3.5" />Checklist</Button>
-                        <Button size="sm" variant={quickAction === "members" ? "secondary" : "outline"} className="h-8" onClick={() => toggleQuickAction("members")}><Users className="mr-1.5 h-3.5 w-3.5" />Membros</Button>
+                        {board && <Button size="sm" variant={quickAction === "members" ? "secondary" : "outline"} className="h-8" onClick={() => toggleQuickAction("members")}><Users className="mr-1.5 h-3.5 w-3.5" />Membros</Button>}
                       </div>
                     </PopoverAnchor>
                     {quickAction && <PopoverContent
@@ -394,7 +395,7 @@ export function TaskDetailsDialog({ task, board, boardName, sectionName, initial
                   <dl className="grid min-w-0 grid-cols-2 gap-x-4 gap-y-3 rounded-xl border border-border bg-background/30 p-3 text-sm">
                     <div className="min-w-0">
                       <dt className="mb-1 text-xs text-muted-foreground">Etapa</dt>
-                      <dd><TaskInlineSelect task={task} field="status" label="Etapa" options={TASK_STATUS} /></dd>
+                      <dd>{isInboxDelivery ? <span className="text-sm text-muted-foreground">Na Entrada</span> : <TaskInlineSelect task={task} field="status" label="Etapa" options={TASK_STATUS} />}</dd>
                     </div>
                     <div className="min-w-0">
                       <dt className="mb-1 text-xs text-muted-foreground">Prioridade</dt>

@@ -73,7 +73,8 @@ test("booking closes one reminder, cancellation reopens it, and completion creat
   await db.transaction(tx => syncCircleSessionSchedulingTasks(tx, actor, personId));
   let rows = await tasksFor(personId);
   assert.equal(rows.length, 1);
-  assert.equal(rows[0]!.status, "done");
+  assert.equal(rows[0]!.status, "later");
+  assert.equal(rows[0]!.completed, true);
 
   await db.update(lumeMeetings).set({ status: "cancelled" }).where(eq(lumeMeetings.id, meetingId));
   await db.transaction(tx => syncCircleSessionSchedulingTasks(tx, actor, personId));
@@ -81,12 +82,14 @@ test("booking closes one reminder, cancellation reopens it, and completion creat
   assert.equal(rows.length, 1);
   assert.equal(rows[0]!.id, firstTask!.id);
   assert.equal(rows[0]!.status, "later");
+  assert.equal(rows[0]!.completed, false);
 
   await db.update(lumeMeetings).set({ status: "completed", startsAt: new Date(Date.now() - 86_400_000) }).where(eq(lumeMeetings.id, meetingId));
   await db.transaction(tx => syncCircleSessionSchedulingTasks(tx, actor, personId));
   rows = await tasksFor(personId);
   assert.equal(rows.length, 2);
-  assert.equal(rows.filter(row => row.status !== "done" && !row.archived).length, 1);
+  assert.equal(rows.filter(row => !row.completed && !row.archived).length, 1);
+  assert.equal(rows.find(row => row.id === firstTask!.id)?.completed, true);
   assert.equal(rows.find(row => row.triggerKey?.endsWith(":2"))?.status, "later");
 });
 
@@ -135,7 +138,7 @@ test("opening the real task list backfills eligible Círculo participants and re
     assert.ok(address && typeof address !== "string");
     const response = await fetch(`http://127.0.0.1:${address.port}/tasks`);
     assert.equal(response.status, 200);
-    const rows = await response.json() as { participantId: string; title: string; status: string }[];
+    const rows = await response.json() as { participantId: string; title: string; status: string; completed: boolean }[];
     assert.ok(rows.some(task => task.participantId === personId && task.title.includes("Agendar próximo encontro") && task.status === "later"));
     assert.equal((await tasksFor(personId)).length, 1);
   } finally {

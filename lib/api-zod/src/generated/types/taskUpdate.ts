@@ -25,6 +25,7 @@ export interface TaskUpdate {
   status?: TaskUpdateStatus;
   priority?: TaskUpdatePriority;
   isDeterminant?: boolean;
+  completed?: boolean;
   visibility?: TaskUpdateVisibility;
   /** @nullable */
   dueDate?: Date | null;

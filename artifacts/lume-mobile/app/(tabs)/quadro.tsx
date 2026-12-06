@@ -31,6 +31,10 @@ import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollV
 import { useColors } from "@/hooks/useColors";
 import { clearLastBoardSelection, readLastBoardSelection, saveLastBoardSelection, type BoardSelection } from "@/lib/last-board-selection";
 
+function senderInitials(name: string) {
+  return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("") || "L";
+}
+
 type Editor =
   | { kind: "room"; room?: BoardRoom }
   | { kind: "board"; roomId: string; board?: Board }
@@ -93,6 +97,8 @@ function StructureEditor({
   const c = useColors();
   const insets = useSafeAreaInsets();
   const client = useQueryClient();
+  const me = useGetMe();
+  const isParticipant = me.data?.role === "participant";
   const [name, setName] = useState(
     editor.kind === "room" ? editor.room?.name ?? "" :
       editor.kind === "board" ? editor.board?.name ?? "" : editor.section?.name ?? "",
@@ -253,7 +259,7 @@ function StructureEditor({
         </>
       )}
 
-      {editor.kind === "section" && !editor.section && (
+      {editor.kind === "section" && !editor.section && !isParticipant && (
         <View style={{ gap: 8 }}>
           <Body>Etapa padrão das tarefas</Body>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
@@ -303,6 +309,7 @@ export default function Board() {
   const activeRoom = active ? rooms.find((room) => room.id === active.roomId) : undefined;
   const activeBoard = activeRoom?.boards.find((board) => board.id === active?.boardId);
   const isManager = viewer.data?.role === "admin" || viewer.data?.role === "operational";
+  const isParticipant = viewer.data?.role === "participant";
   const defaultBoard = useMemo(() => rooms.flatMap((room) => room.boards).find((board) => board.isDefault), [rooms]);
   const accessibleBoardLocations = useMemo(() => new Map(
     rooms.flatMap((room) => room.boards.map((board) => [board.id, { room, board }] as const)),
@@ -516,6 +523,12 @@ export default function Board() {
                 >
                   <Body muted>{`${room.name} · ${board.name}`}</Body>
                   <Text style={{ color: c.foreground, fontFamily: "Manrope_600SemiBold", fontSize: 15 }}>{task.title}</Text>
+                  {task.sentByName && <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                    <View style={{ width: 21, height: 21, borderRadius: 11, borderWidth: 1, borderColor: c.border, alignItems: "center", justifyContent: "center", backgroundColor: c.secondary }}>
+                      <Text style={{ color: c.mutedForeground, fontSize: 8, fontFamily: "Manrope_700Bold" }}>{senderInitials(task.sentByName)}</Text>
+                    </View>
+                    <Body muted>Enviado por {task.sentByName}</Body>
+                  </View>}
                   {!!task.description && <Body muted>{task.description}</Body>}
                   <Tag>{taskLabels[task.status]}</Tag>
                   {task.dueDate && <Body muted>{`Prazo: ${dateLabel(task.dueDate)}`}</Body>}
@@ -635,7 +648,7 @@ export default function Board() {
                   <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
                     <View style={{ flex: 1, gap: 3 }}>
                       <Text style={{ color: c.foreground, fontFamily: "Manrope_700Bold", fontSize: 16 }}>{section.name}</Text>
-                      <Body muted>{`${taskLabels[section.status]} · ${sectionTasks.length} tarefas`}</Body>
+                      <Body muted>{isParticipant ? `${sectionTasks.length} tarefas` : `${taskLabels[section.status]} · ${sectionTasks.length} tarefas`}</Body>
                     </View>
                     {activeRoom.canManage && (
                       <View style={{ gap: 6 }}>
@@ -659,8 +672,14 @@ export default function Board() {
                         style={({ pressed }) => ({ padding: 13, borderWidth: 1, borderColor: c.border, borderRadius: c.radius, backgroundColor: c.background, gap: 7, opacity: pressed ? 0.75 : 1 })}
                       >
                         {task.isDeterminant && <Tag>Determinante</Tag>}
-                        <Tag>{taskLabels[task.status]}</Tag>
+                        <Tag>{isParticipant ? (task.completed ? "Concluída" : "A fazer") : taskLabels[task.status]}</Tag>
                         <Text style={{ color: c.foreground, fontFamily: "Manrope_600SemiBold", fontSize: 15 }}>{task.title}</Text>
+                        {task.sentByName && <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                          <View style={{ width: 21, height: 21, borderRadius: 11, borderWidth: 1, borderColor: c.border, alignItems: "center", justifyContent: "center", backgroundColor: c.secondary }}>
+                            <Text style={{ color: c.mutedForeground, fontSize: 8, fontFamily: "Manrope_700Bold" }}>{senderInitials(task.sentByName)}</Text>
+                          </View>
+                          <Body muted>Enviado por {task.sentByName}</Body>
+                        </View>}
                         {!!task.description && <Body muted>{task.description}</Body>}
                         <Body muted>{`${task.assignees.length ? task.assignees.map((person) => person.name).join(", ") : task.assignee}${task.participantName ? ` · ${task.participantName}` : ""}`}</Body>
                         {task.dueDate && <Body muted>{`Prazo: ${dateLabel(task.dueDate)}`}</Body>}

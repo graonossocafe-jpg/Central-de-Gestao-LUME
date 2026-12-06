@@ -78,17 +78,21 @@ const hasTaskDraftChanges = (draft: TaskDraft, saved: TaskDraft) =>
   !sameIds(draft.labelIds, saved.labelIds);
 
 /* ---------------- Task ---------------- */
-export function TaskDialog({ open, onOpenChange, task, participantId, boardId, sectionId, initialStatus, embedded = false }: { open: boolean; onOpenChange: (o: boolean) => void; task?: Task | null; participantId?: string; boardId?: string; sectionId?: string; initialStatus?: TaskInputStatus; embedded?: boolean }) {
+export function TaskDialog({ open, onOpenChange, task, participantId, participantName, boardId, sectionId, initialStatus, embedded = false }: { open: boolean; onOpenChange: (o: boolean) => void; task?: Task | null; participantId?: string; participantName?: string; boardId?: string; sectionId?: string; initialStatus?: TaskInputStatus; embedded?: boolean }) {
   const fb = useMutationFeedback();
   const queryClient = useQueryClient();
   const { data: me } = useGetMe();
   const staff = isStaff(me);
+  const isParticipant = me?.role === 'participant';
+  const isDeliveredTask = !!task?.deliveryState;
   const create = useCreateTask();
   const update = useUpdateTask();
   const currentBoardId = boardId ?? task?.boardId ?? '';
   const boardMembers = useListBoardMembers(currentBoardId, { query: { enabled: open && !!currentBoardId } });
   const boardLabels = useListBoardLabels(currentBoardId, { query: { enabled: open && !!currentBoardId } });
   const [f, setF] = useState<TaskDraft>({ title: '', description: '', status: 'week', priority: 'medium', dueDate: '', dueTime: '', plannedDate: '', plannedTime: '', visibility: 'private', participantId: '', assigneeIds: [], labelIds: [] });
+  const [sendToInbox, setSendToInbox] = useState(false);
+  const deliveryRequestId = useRef('');
   const [assigneesChanged, setAssigneesChanged] = useState(false);
   const [saveState, setSaveState] = useState<'saved' | 'pending' | 'saving' | 'error'>('saved');
   const draftRef = useRef<TaskDraft>(f);
@@ -98,6 +102,10 @@ export function TaskDialog({ open, onOpenChange, task, participantId, boardId, s
   const saveDraftRef = useRef<() => Promise<boolean>>(async () => true);
   useEffect(() => {
     if (!open) return;
+    setSendToInbox(false);
+    deliveryRequestId.current = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const initial: TaskDraft = task
       ? { title: task.title, description: task.description, status: task.status, priority: task.priority, dueDate: dOnly(task.dueDate), dueTime: task.dueTime ?? '', plannedDate: dOnly(task.plannedDate), plannedTime: task.plannedTime ?? '', visibility: task.visibility, participantId: task.participantId ?? '', assigneeIds: task.assigneeIds ?? [], labelIds: task.labels?.map((label) => label.id) ?? [] }
       : { title: '', description: '', status: initialStatus ?? 'week', priority: 'medium', dueDate: '', dueTime: '', plannedDate: '', plannedTime: '', visibility: 'private', participantId: participantId ?? (!staff && me?.participantId ? me.participantId : ''), assigneeIds: [], labelIds: [] };
@@ -145,13 +153,21 @@ export function TaskDialog({ open, onOpenChange, task, participantId, boardId, s
            await Promise.all([
              queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() }),
              queryClient.invalidateQueries({ queryKey: getGetTaskDetailsQueryKey(task.id) }),
+             ...(task.participantId ? [queryClient.invalidateQueries({ queryKey: getGetParticipantQueryKey(task.participantId) })] : []),
            ]);
            fb.done('Tarefa atualizada');
            close();
          }, onError: fb.fail });
     } else {
-       create.mutate({ data: { title: f.title.trim(), description: f.description, status: f.status as TaskInputStatus, priority: f.priority as TaskInputPriority, dueDate: f.dueDate || null, dueTime: f.dueTime || null, plannedDate: f.plannedDate || null, plannedTime: f.plannedTime || null, assigneeIds: f.assigneeIds, labelIds: f.labelIds, visibility: f.visibility as TaskInputVisibility, participantId: f.participantId || null, ...(boardId ? { boardId } : {}), ...(sectionId ? { sectionId } : {}) } },
-         { onSuccess: () => { void queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() }); fb.done('Tarefa criada'); close(); }, onError: fb.fail });
+       create.mutate({ data: { title: f.title.trim(), description: f.description, status: f.status as TaskInputStatus, priority: f.priority as TaskInputPriority, dueDate: f.dueDate || null, dueTime: f.dueTime || null, plannedDate: f.plannedDate || null, plannedTime: f.plannedTime || null, assigneeIds: f.assigneeIds, labelIds: f.labelIds, visibility: f.visibility as TaskInputVisibility, participantId: f.participantId || null, ...(sendToInbox ? { sendToInbox: true, deliveryRequestId: deliveryRequestId.current } : {}), ...(!sendToInbox && boardId ? { boardId } : {}), ...(!sendToInbox && sectionId ? { sectionId } : {}) } },
+         { onSuccess: async () => {
+           await Promise.all([
+             queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() }),
+             ...(participantId ? [queryClient.invalidateQueries({ queryKey: getGetParticipantQueryKey(participantId) })] : []),
+           ]);
+           fb.done(sendToInbox ? `Tarefa enviada para a Entrada de ${participantName ?? 'quem recebe'}` : 'Tarefa criada');
+           close();
+         }, onError: fb.fail });
     }
   };
   const saveDraft = useCallback((): Promise<boolean> => {
@@ -218,7 +234,7 @@ export function TaskDialog({ open, onOpenChange, task, participantId, boardId, s
       <Field label="Título"><Input data-testid="input-task-title" value={f.title} onChange={(e) => set('title')(e.target.value)} maxLength={250} placeholder="Ex.: Enviar plano de 30 dias" /></Field>
       <Field label="Descrição"><Textarea data-testid="input-task-description" value={f.description} onChange={(e) => set('description')(e.target.value)} rows={3} maxLength={5000} /></Field>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {!(sectionId && !task) && <Field label="Etapa"><Sel testId="select-task-status" value={f.status} onChange={set('status')} options={TASK_STATUS} /></Field>}
+        {!(sectionId && !task) && !isParticipant && !isDeliveredTask && <Field label="Etapa"><Sel testId="select-task-status" value={f.status} onChange={set('status')} options={TASK_STATUS} /></Field>}
         <Field label="Prioridade"><Sel testId="select-task-priority" value={f.priority} onChange={set('priority')} options={PRIORITY} /></Field>
         <Field label="Prazo"><TaskDateTimeField
           testId="task-due"
@@ -267,9 +283,26 @@ export function TaskDialog({ open, onOpenChange, task, participantId, boardId, s
           </div>}
         </fieldset>
       </div>}
+      {!task && staff && participantId && participantName && (
+        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[hsl(var(--amber)/.3)] bg-[hsl(var(--amber)/.05)] p-3">
+          <input
+            type="checkbox"
+            data-testid="checkbox-send-task-to-inbox"
+            checked={sendToInbox}
+            onChange={(event) => setSendToInbox(event.target.checked)}
+            className="mt-1 h-4 w-4 accent-[hsl(var(--amber))]"
+          />
+          <span className="min-w-0">
+            <span className="block text-sm font-medium">Enviar para a Entrada de {participantName}</span>
+            <span className="mt-0.5 block text-xs text-muted-foreground">O mesmo card ficará na Entrada e no acompanhamento desta ficha.</span>
+          </span>
+        </label>
+      )}
       {!task && (
         <div className="grid grid-cols-1 gap-3">
-          <Field label="Visibilidade" hint={staff ? undefined : 'Tarefas pessoais começam privadas.'}><Sel testId="select-task-visibility" value={f.visibility} onChange={set('visibility')} options={visOptions} /></Field>
+          {sendToInbox
+            ? <p className="rounded-lg border border-border bg-background/50 px-3 py-2 text-xs text-muted-foreground">Apenas o destinatário e mentores autorizados acompanham esta tarefa.</p>
+            : <Field label="Visibilidade" hint={staff ? undefined : 'Tarefas pessoais começam privadas.'}><Sel testId="select-task-visibility" value={f.visibility} onChange={set('visibility')} options={visOptions} /></Field>}
         </div>
       )}
     </>;

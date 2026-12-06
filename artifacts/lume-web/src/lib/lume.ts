@@ -36,7 +36,7 @@ function toDate(v?: string | null) { if (!v) return null; const d = parseISO(v);
 export const fDate = (v?: string | null, p = "d 'de' MMM yyyy") => { const d = toDate(v); return d ? format(d, p, { locale: ptBR }) : '—'; };
 export const fDateTime = (v?: string | null) => fDate(v, "EEE, d MMM '·' HH:mm");
 export const fAgo = (v?: string | null) => { const d = toDate(v); return d ? formatDistanceToNowStrict(d, { locale: ptBR, addSuffix: true }) : '—'; };
-export const isOverdue = (due?: string | null, status?: string) => { const d = toDate(due); if (!d || status === 'done' || status === 'not_done') return false; const t = new Date(); t.setHours(0, 0, 0, 0); return d < t; };
+export const isOverdue = (due?: string | null, status?: string, completed?: boolean) => { const d = toDate(due); if (!d || (completed ?? status === 'done')) return false; const t = new Date(); t.setHours(0, 0, 0, 0); return d < t; };
 
 export function errMsg(e: unknown): string {
   const err = e as { status?: number; data?: { error?: string; message?: string } | null; message?: string };

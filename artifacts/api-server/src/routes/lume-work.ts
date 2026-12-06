@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { db, lumeTasks as tasks, lumeMeetings as meetings, lumeEnrollments as enrollments, lumeTaskAssignees as taskAssignees, lumeTaskLabels as taskLabels, lumeBoardLabels as boardLabels, lumeBoards as boards, lumeBoardSections as sections, lumeUsers as users, lumeGoogleCalendarEvents as googleEvents } from "@workspace/db";
+import { db, lumeTasks as tasks, lumeTaskDeliveries as taskDeliveries, lumeMeetings as meetings, lumeEnrollments as enrollments, lumeTaskAssignees as taskAssignees, lumeTaskLabels as taskLabels, lumeBoardLabels as boardLabels, lumeBoards as boards, lumeBoardSections as sections, lumeUsers as users, lumeGoogleCalendarEvents as googleEvents } from "@workspace/db";
 import * as V from "@workspace/api-zod";
 import { context, HttpError, requireRole } from "../lib/lume-context";
 import { id, audit, mustPerson, mustTask, listTasksFor, listMeetingsFor, meetingRowDto } from "../lib/lume-data";
@@ -74,9 +74,10 @@ router.get("/tasks", async (req, res) => {
 router.post("/tasks", async (req, res) => {
   const c = context(res); requireRole(c, "admin", "mentor", "professional", "operational", "participant");
   const parsed = V.CreateTaskBody.parse(req.body);
-  const { assigneeIds, labelIds, customFieldValues, ...input } = parsed;
+  const { assigneeIds, labelIds, customFieldValues, sendToInbox, deliveryRequestId, ...input } = parsed;
   const data = {
     ...input,
+    visibility: sendToInbox ? "shared" as const : input.visibility,
     dueDate: input.dueDate?.toISOString().slice(0, 10) ?? null,
     dueTime: input.dueTime ?? null,
     plannedDate: input.plannedDate?.toISOString().slice(0, 10) ?? null,
@@ -85,39 +86,97 @@ router.post("/tasks", async (req, res) => {
   if (!data.title.trim()) throw new HttpError(400, "Informe um título para a tarefa.");
   if (data.dueTime && !data.dueDate) throw new HttpError(400, "Defina uma data para o horário do prazo.");
   if (data.plannedTime && !data.plannedDate) throw new HttpError(400, "Defina uma data para o horário planejado.");
-  const placement = await resolveTaskPlacement(c, data.boardId, data.sectionId, data.sectionId ? (data.status ?? null) : (data.status ?? "later"));
-  const [targetBoard] = await db.select({ customFields: boards.customFields }).from(boards).where(and(eq(boards.scope, c.scope), eq(boards.id, placement.boardId)));
-  const safeCustomFieldValues = validateCustomFieldValues(targetBoard?.customFields ?? [], customFieldValues ?? {});
-  const collaboration = await getBoardCollaboration(c, placement.boardId);
+  if (sendToInbox) {
+    requireRole(c, "admin", "mentor");
+    if (!deliveryRequestId) throw new HttpError(400, "Reenvie a tarefa para concluir a entrega.");
+    if (!data.participantId) throw new HttpError(400, "Escolha o Iluminado que receberá a tarefa.");
+    if (assigneeIds?.length || labelIds?.length || Object.keys(customFieldValues ?? {}).length) {
+      throw new HttpError(400, "Uma tarefa enviada à Entrada não pode levar responsáveis, etiquetas ou campos de quadro.");
+    }
+  }
   if (data.participantId) await mustPerson(c, data.participantId);
-  if (data.visibility === "team" && !collaboration.canContribute) throw new HttpError(403, "Só membros do quadro podem criar tarefas compartilhadas com a equipe.");
-  if (assigneeIds?.some((userId) => userId !== c.userId) && data.visibility !== "team") {
+  if (!sendToInbox && assigneeIds?.some((userId) => userId !== c.userId) && data.visibility !== "team") {
     throw new HttpError(400, "Uma tarefa delegada a outra pessoa precisa estar visível à equipe do quadro.");
   }
   if (data.visibility === "shared" && !data.participantId) throw new HttpError(400, "Uma tarefa compartilhada precisa de participante.");
   if (c.role === "participant" && data.participantId && data.participantId !== c.participantId) throw new HttpError(403, "Não é possível vincular outra pessoa.");
+  const placement = sendToInbox ? null : await resolveTaskPlacement(
+    c, data.boardId, data.sectionId, data.sectionId ? (data.status ?? null) : (data.status ?? "later"),
+  );
+  const [targetBoard] = placement
+    ? await db.select({ customFields: boards.customFields }).from(boards).where(and(eq(boards.scope, c.scope), eq(boards.id, placement.boardId)))
+    : [];
+  const safeCustomFieldValues = validateCustomFieldValues(targetBoard?.customFields ?? [], customFieldValues ?? {});
+  const collaboration = placement ? await getBoardCollaboration(c, placement.boardId) : null;
+  if (!sendToInbox && data.visibility === "team" && !collaboration?.canContribute) {
+    throw new HttpError(403, "Só membros do quadro podem criar tarefas compartilhadas com a equipe.");
+  }
+  const recipientId = data.participantId ?? (c.role === "participant" ? c.participantId : null);
+  const triggerKey = sendToInbox ? `delivery:${deliveryRequestId}` : null;
   const rowId = await db.transaction(async (tx) => {
+    if (sendToInbox && triggerKey) {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`${c.scope}:${triggerKey}`}))`);
+      const [existing] = await tx.select().from(tasks).where(and(
+        eq(tasks.scope, c.scope),
+        eq(tasks.triggerKey, triggerKey),
+      ));
+      if (existing) {
+        const [delivery] = await tx.select().from(taskDeliveries).where(and(
+          eq(taskDeliveries.scope, c.scope),
+          eq(taskDeliveries.taskId, existing.id),
+        ));
+        const sameRequest = existing.ownerId === c.userId &&
+          delivery?.senderId === c.userId &&
+          delivery.recipientId === recipientId &&
+          existing.title === data.title.trim() &&
+          existing.description === (data.description ?? "") &&
+          existing.dueDate === data.dueDate &&
+          existing.dueTime === data.dueTime &&
+          existing.plannedDate === data.plannedDate &&
+          existing.plannedTime === data.plannedTime;
+        if (!sameRequest) throw new HttpError(409, "Esta entrega já foi usada para outra tarefa. Reabra a ficha e inicie um novo envio.");
+        return existing.id;
+      }
+    }
     const taskId = id();
-    const [lastTask] = placement.sectionId
+    const [lastTask] = placement?.sectionId
       ? await tx.select({ position: sql<number>`coalesce(max(${tasks.position}), -1)::int` }).from(tasks)
         .where(and(eq(tasks.scope, c.scope), eq(tasks.sectionId, placement.sectionId), eq(tasks.archived, false)))
       : [{ position: -1 }];
-     await tx.insert(tasks).values({
-       ...data,
-       title: data.title.trim(),
-        position: lastTask.position + 1,
-       id: taskId,
-       scope: c.scope,
-       ownerId: c.userId,
-       boardId: placement.boardId,
-       sectionId: placement.sectionId,
-       status: placement.status,
-        customFieldValues: safeCustomFieldValues,
-       assignee: assigneeIds !== undefined ? "" : data.assignee ?? c.name,
-       participantId: data.participantId ?? (c.role === "participant" ? c.participantId : null),
-     });
-    await replaceTaskRelations(tx, c, taskId, placement.boardId, assigneeIds, labelIds);
-    await audit(tx, c, { title: "Tarefa criada", kind: "task", description: data.title, participantId: data.participantId, visibility: data.visibility });
+    await tx.insert(tasks).values({
+      ...data,
+      title: data.title.trim(),
+      position: placement ? lastTask.position + 1 : 0,
+      id: taskId,
+      scope: c.scope,
+      ownerId: c.userId,
+      boardId: placement?.boardId ?? null,
+      sectionId: placement?.sectionId ?? null,
+      status: placement?.status ?? data.status ?? "week",
+      completed: false,
+      triggerKey,
+      customFieldValues: safeCustomFieldValues,
+      assignee: assigneeIds !== undefined ? "" : data.assignee ?? c.name,
+      participantId: recipientId,
+    });
+    if (placement) await replaceTaskRelations(tx, c, taskId, placement.boardId, assigneeIds, labelIds);
+    if (sendToInbox && recipientId) {
+      await tx.insert(taskDeliveries).values({
+        taskId,
+        scope: c.scope,
+        recipientId,
+        senderId: c.userId,
+        senderName: c.name,
+        state: "inbox",
+      });
+    }
+    await audit(tx, c, {
+      title: sendToInbox ? "Tarefa enviada à Entrada" : "Tarefa criada",
+      kind: "task",
+      description: data.title,
+      participantId: recipientId,
+      visibility: data.visibility,
+    });
     return taskId;
   });
   res.status(201).json(V.CreateTaskResponse.parse((await listTasksFor(c)).find((t) => t.id === rowId)));
@@ -127,30 +186,54 @@ router.patch("/tasks/:id", async (req, res) => {
   const { id: key } = V.UpdateTaskParams.parse(req.params);
   const before = await mustTask(c, key);
   const { version, dueDate, dueTime, plannedDate, plannedTime, assigneeIds, labelIds, customFieldValues, ...parsed } = V.UpdateTaskBody.parse(req.body);
+  const [delivery] = await db.select().from(taskDeliveries).where(and(
+    eq(taskDeliveries.scope, c.scope),
+    eq(taskDeliveries.taskId, key),
+  ));
+  const isInboxDelivery = delivery?.state === "inbox";
+  const requestedPlacementChange =
+    (parsed.boardId !== undefined && parsed.boardId !== before.boardId) ||
+    (parsed.sectionId !== undefined && parsed.sectionId !== before.sectionId) ||
+    (parsed.status !== undefined && parsed.status !== before.status);
+  if (isInboxDelivery && requestedPlacementChange) {
+    throw new HttpError(400, "Use “Mover para…” para escolher o quadro e a coluna desta tarefa.");
+  }
+  if (delivery && parsed.visibility !== undefined && parsed.visibility !== "shared") {
+    throw new HttpError(400, "A tarefa enviada deve continuar visível na ficha e na Entrada autorizada.");
+  }
   const sectionWasMoved = parsed.sectionId !== undefined && parsed.sectionId !== before.sectionId;
-  const shouldChooseByStatus = parsed.status !== undefined || (parsed.boardId !== undefined && parsed.boardId !== before.boardId);
+  const statusWasChanged = parsed.status !== undefined && parsed.status !== before.status;
+  const boardWasChanged = parsed.boardId !== undefined && parsed.boardId !== before.boardId;
+  const shouldChooseByStatus = statusWasChanged || boardWasChanged;
+  const hasPlacementChange = sectionWasMoved || statusWasChanged || boardWasChanged;
   const requestedSectionId = sectionWasMoved ? parsed.sectionId : shouldChooseByStatus ? null : (parsed.sectionId ?? before.sectionId);
   const statusHint = sectionWasMoved ? null : (parsed.status ?? before.status);
-  const placement = await resolveTaskPlacement(
-    c,
-    parsed.boardId ?? before.boardId,
-    requestedSectionId,
-    statusHint,
-    undefined,
-    Boolean(before.boardId && !parsed.boardId && parsed.sectionId === undefined),
-  );
-  const [targetBoard] = await db.select({ customFields: boards.customFields }).from(boards).where(and(eq(boards.scope, c.scope), eq(boards.id, placement.boardId)));
+  const placement = hasPlacementChange
+    ? await resolveTaskPlacement(
+      c,
+      parsed.boardId ?? before.boardId,
+      requestedSectionId,
+      statusHint,
+      undefined,
+      Boolean(before.boardId && !parsed.boardId && parsed.sectionId === undefined),
+    )
+    : { boardId: before.boardId, sectionId: before.sectionId, status: before.status as "later" | "week" | "progress" | "done" | "not_done" };
+  const [targetBoard] = placement.boardId
+    ? await db.select({ customFields: boards.customFields }).from(boards).where(and(eq(boards.scope, c.scope), eq(boards.id, placement.boardId)))
+    : [];
   if (placement.boardId !== before.boardId && Object.keys(before.customFieldValues ?? {}).length && customFieldValues === undefined) {
     throw new HttpError(400, "Revise os campos personalizados antes de mover esta tarefa para outro quadro.");
   }
   const safeCustomFieldValues = customFieldValues === undefined
     ? undefined
     : validateCustomFieldValues(targetBoard?.customFields ?? [], customFieldValues);
+  if (!placement.boardId && (assigneeIds?.length || labelIds?.length || Object.keys(customFieldValues ?? {}).length)) {
+    throw new HttpError(400, "Uma tarefa na Entrada não pode levar responsáveis, etiquetas ou campos de quadro.");
+  }
   const data: typeof parsed & Record<string, unknown> = {
     ...parsed,
     ...(assigneeIds !== undefined ? { assignee: "" } : {}),
-    boardId: placement.boardId,
-    sectionId: placement.sectionId,
+    ...(placement.boardId && placement.sectionId ? { boardId: placement.boardId, sectionId: placement.sectionId } : {}),
     status: placement.status as "later" | "week" | "progress" | "done" | "not_done",
     ...(dueDate !== undefined ? { dueDate: dueDate?.toISOString().slice(0, 10) ?? null } : {}),
     ...(dueTime !== undefined ? { dueTime } : {}),
@@ -169,13 +252,16 @@ router.patch("/tasks/:id", async (req, res) => {
   if (assigneeIds?.some((userId) => userId !== c.userId) && targetVisibility !== "team") {
     throw new HttpError(400, "Uma tarefa delegada a outra pessoa precisa estar visível à equipe do quadro.");
   }
-  const collaboration = await getBoardCollaboration(c, placement.boardId);
-  if (targetVisibility === "team" && (parsed.visibility !== undefined || placement.boardId !== before.boardId) && !collaboration.canContribute) {
+  const collaboration = placement.boardId ? await getBoardCollaboration(c, placement.boardId) : null;
+  if (placement.boardId !== before.boardId && !collaboration?.canContribute) {
+    throw new HttpError(403, "Você precisa ter permissão para colaborar no quadro antes de mover esta tarefa.");
+  }
+  if (targetVisibility === "team" && (parsed.visibility !== undefined || placement.boardId !== before.boardId) && !collaboration?.canContribute) {
     throw new HttpError(403, "Só membros do quadro podem compartilhar tarefas com a equipe.");
   }
   if (targetVisibility === "shared" && !before.participantId) throw new HttpError(400, "Uma tarefa compartilhada precisa estar vinculada a um participante.");
   const row = await db.transaction(async (tx) => {
-    if (placement.boardId !== before.boardId && (assigneeIds === undefined || labelIds === undefined)) {
+    if (placement.boardId && placement.boardId !== before.boardId && (assigneeIds === undefined || labelIds === undefined)) {
       const [currentAssignees] = await tx.select({ total: sql<number>`count(*)::int` }).from(taskAssignees)
         .where(and(eq(taskAssignees.scope, c.scope), eq(taskAssignees.taskId, key)));
       const [currentLabels] = await tx.select({ total: sql<number>`count(*)::int` }).from(taskLabels)
@@ -191,8 +277,11 @@ router.patch("/tasks/:id", async (req, res) => {
     }
     const [r] = await tx.update(tasks).set({ ...data, position, version: sql`${tasks.version} + 1` }).where(and(eq(tasks.scope, c.scope), eq(tasks.id, key), eq(tasks.version, version))).returning();
     if (!r) throw new HttpError(409, "Esta tarefa mudou. Recarregue antes de salvar.");
-    await replaceTaskRelations(tx, c, key, placement.boardId, assigneeIds, labelIds);
-    await audit(tx, c, { title: data.archived ? "Tarefa arquivada" : data.status === "done" ? "Tarefa concluída" : "Tarefa atualizada", kind: "task", description: r.title, participantId: r.participantId, visibility: r.visibility, previous: before });
+    if (placement.boardId) await replaceTaskRelations(tx, c, key, placement.boardId, assigneeIds, labelIds);
+    await audit(tx, c, {
+      title: data.archived ? "Tarefa arquivada" : parsed.completed === true ? "Tarefa concluída" : parsed.completed === false ? "Tarefa reaberta" : "Tarefa atualizada",
+      kind: "task", description: r.title, participantId: r.participantId, visibility: r.visibility, previous: before,
+    });
     return r;
   });
   let updated = (await listTasksFor(c)).find((task) => task.id === row.id);
@@ -204,9 +293,15 @@ router.patch("/tasks/:id", async (req, res) => {
       .from(taskLabels).innerJoin(boardLabels, and(eq(boardLabels.scope, c.scope), eq(boardLabels.id, taskLabels.labelId)))
       .where(and(eq(taskLabels.scope, c.scope), eq(taskLabels.taskId, row.id)));
     const participantName = row.participantId ? (await mustPerson(c, row.participantId)).name : null;
+    const [delivery] = await db.select().from(taskDeliveries).where(and(
+      eq(taskDeliveries.scope, c.scope), eq(taskDeliveries.taskId, row.id),
+    ));
     const { scope: _scope, ownerId: _ownerId, archived: _archived, triggerKey: _triggerKey, ...dto } = row;
     updated = {
       ...dto,
+      completed: row.completed ?? row.status === "done",
+      deliveryState: delivery?.state ?? null,
+      sentByName: delivery?.senderName ?? null,
       participantName,
       assigneeIds: assignmentRows.map((item) => item.userId),
       assignees: assignmentRows.flatMap((item) => {

@@ -577,6 +577,44 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Task" }
+  /lume/inbox/deliveries:
+    get:
+      operationId: listInboxDeliveries
+      responses:
+        "200":
+          description: Tarefas enviadas à Entrada do usuário autenticado
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Task" }
+  /lume/inbox/destinations:
+    get:
+      operationId: listInboxDestinations
+      responses:
+        "200":
+          description: Sessões editáveis para organizar tarefas recebidas
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/InboxDestination" }
+  /lume/tasks/{id}/organize:
+    post:
+      operationId: organizeInboxDelivery
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TaskOrganizeInput" }
+      responses:
+        "200":
+          description: O mesmo card foi organizado no quadro selecionado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Task" }
   /lume/inbox:
     get:
       operationId: listInboxItems
@@ -689,7 +727,7 @@ paths:
             schema: { $ref: "#/components/schemas/BoardInput" }
       responses:
         "201":
-          description: Quadro criado com sessões iniciais
+          description: Quadro criado vazio, sem sessões pré-prontas
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Board" }
@@ -1788,6 +1826,8 @@ components:
           items: { type: string }
         area: { type: string, maxLength: 120 }
         visibility: { type: string, enum: [private, shared, team], default: team }
+        sendToInbox: { type: boolean, default: false }
+        deliveryRequestId: { type: string, minLength: 1, maxLength: 100 }
     TaskUpdate:
       type: object
       required: [version]
@@ -1801,6 +1841,7 @@ components:
         status: { type: string, enum: [later, week, progress, done, not_done] }
         priority: { type: string, enum: [low, medium, high] }
         isDeterminant: { type: boolean }
+        completed: { type: boolean }
         visibility: { type: string, enum: [private, shared, team] }
         dueDate: { type: [string, "null"], format: date }
         dueTime: { type: [string, "null"], pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
@@ -1817,6 +1858,13 @@ components:
           uniqueItems: true
           items: { type: string }
         archived: { type: boolean }
+    TaskOrganizeInput:
+      type: object
+      required: [version, boardId, sectionId]
+      properties:
+        version: { type: integer, minimum: 1 }
+        boardId: { type: string }
+        sectionId: { type: string }
     InboxItem:
       type: object
       required: [id, title, completed, version, createdAt]
@@ -1826,6 +1874,16 @@ components:
         completed: { type: boolean }
         version: { type: integer }
         createdAt: { type: string }
+    InboxDestination:
+      type: object
+      required: [roomId, roomName, boardId, boardName, sectionId, sectionName]
+      properties:
+        roomId: { type: string }
+        roomName: { type: string }
+        boardId: { type: string }
+        boardName: { type: string }
+        sectionId: { type: string }
+        sectionName: { type: string }
     InboxItemInput:
       type: object
       required: [title]
@@ -1847,7 +1905,7 @@ components:
         sectionId: { type: string }
     Task:
       type: object
-      required: [id, boardId, sectionId, title, description, position, participantId, participantName, status, priority, isDeterminant, dueDate, dueTime, plannedDate, plannedTime, customFieldValues, assignee, assigneeIds, assignees, labels, area, visibility, origin, version, createdAt]
+      required: [id, boardId, sectionId, title, description, position, participantId, participantName, status, completed, priority, isDeterminant, dueDate, dueTime, plannedDate, plannedTime, customFieldValues, assignee, assigneeIds, assignees, labels, area, visibility, origin, version, createdAt, deliveryState, sentByName]
       properties:
         id: { type: string }
         boardId: { type: [string, "null"] }
@@ -1858,6 +1916,7 @@ components:
         participantId: { type: [string, "null"] }
         participantName: { type: [string, "null"] }
         status: { type: string, enum: [later, week, progress, done, not_done] }
+        completed: { type: boolean }
         priority: { type: string, enum: [low, medium, high] }
         isDeterminant: { type: boolean }
         dueDate: { type: [string, "null"] }
@@ -1880,6 +1939,8 @@ components:
         origin: { type: string }
         version: { type: integer }
         createdAt: { type: string }
+        deliveryState: { type: [string, "null"], enum: [inbox, organized, null] }
+        sentByName: { type: [string, "null"] }
     TaskOrderInput:
       type: object
       required: [taskIds]

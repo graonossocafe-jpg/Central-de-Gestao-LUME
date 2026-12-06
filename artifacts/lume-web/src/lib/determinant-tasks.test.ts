@@ -13,6 +13,7 @@ const makeTask = (overrides: Partial<Task>): Task => ({
   participantId: "person",
   participantName: "Pessoa fictícia",
   status: "week",
+  completed: false,
   priority: "medium",
   isDeterminant: true,
   dueDate: null,
@@ -29,6 +30,8 @@ const makeTask = (overrides: Partial<Task>): Task => ({
   origin: "manual",
   version: 1,
   createdAt: "2026-01-01T00:00:00.000Z",
+  deliveryState: null,
+  sentByName: null,
   ...overrides,
 });
 
@@ -39,13 +42,15 @@ test("sorts active determinants by overdue, today, future, then no deadline", ()
     makeTask({ id: "today-late", dueDate: "2026-12-06", dueTime: "17:00" }),
     makeTask({ id: "overdue", dueDate: "2026-12-05" }),
     makeTask({ id: "today-early", dueDate: "2026-12-06", dueTime: "09:00" }),
-    makeTask({ id: "done", status: "done" }),
+    makeTask({ id: "done", status: "done", completed: true }),
+    makeTask({ id: "reopened", status: "done", completed: false }),
+    makeTask({ id: "not-done-stage", status: "not_done" }),
     makeTask({ id: "not-determinant", isDeterminant: false }),
   ];
 
   assert.deepEqual(
     sortActiveDeterminants(tasks, "2026-12-06").map(({ id }) => id),
-    ["overdue", "today-early", "today-late", "future", "none"],
+    ["overdue", "today-early", "today-late", "future", "none", "reopened"],
   );
 });
 

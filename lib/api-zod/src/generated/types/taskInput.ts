@@ -50,4 +50,10 @@ export interface TaskInput {
   /** @maxLength 120 */
   area?: string;
   visibility?: TaskInputVisibility;
+  sendToInbox?: boolean;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  deliveryRequestId?: string;
 }

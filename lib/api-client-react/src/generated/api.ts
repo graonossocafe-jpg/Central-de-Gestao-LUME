@@ -61,6 +61,7 @@ import type {
   GoogleCalendarStatus,
   GoogleCalendarSyncResult,
   HealthStatus,
+  InboxDestination,
   InboxItem,
   InboxItemInput,
   InboxItemMoveInput,
@@ -108,6 +109,7 @@ import type {
   TaskInput,
   TaskOrder,
   TaskOrderInput,
+  TaskOrganizeInput,
   TaskUpdate,
   Viewer,
   WelcomeMentor,
@@ -3975,6 +3977,279 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getCreateTaskMutationOptions(options), queryClient);
+    }
+
+export const getListInboxDeliveriesUrl = () => {
+
+
+
+
+  return `/api/lume/inbox/deliveries`
+}
+
+export const listInboxDeliveries = async ( options?: Parameters<typeof customFetch>[1]): Promise<Task[]> => {
+
+  return customFetch<Task[]>(getListInboxDeliveriesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListInboxDeliveriesQueryKey = () => {
+    return [
+    `/api/lume/inbox/deliveries`
+    ] as const;
+    }
+
+
+export const getListInboxDeliveriesQueryOptions = <TData = Awaited<ReturnType<typeof listInboxDeliveries>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listInboxDeliveries>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListInboxDeliveriesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listInboxDeliveries>>> = ({ signal }) => listInboxDeliveries({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listInboxDeliveries>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListInboxDeliveriesQueryResult = NonNullable<Awaited<ReturnType<typeof listInboxDeliveries>>>
+export type ListInboxDeliveriesQueryError = ErrorType<unknown>
+
+
+export function useListInboxDeliveries<TData = Awaited<ReturnType<typeof listInboxDeliveries>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listInboxDeliveries>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listInboxDeliveries>>,
+          TError,
+          Awaited<ReturnType<typeof listInboxDeliveries>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListInboxDeliveries<TData = Awaited<ReturnType<typeof listInboxDeliveries>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listInboxDeliveries>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listInboxDeliveries>>,
+          TError,
+          Awaited<ReturnType<typeof listInboxDeliveries>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListInboxDeliveries<TData = Awaited<ReturnType<typeof listInboxDeliveries>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listInboxDeliveries>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListInboxDeliveries<TData = Awaited<ReturnType<typeof listInboxDeliveries>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listInboxDeliveries>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListInboxDeliveriesQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListInboxDestinationsUrl = () => {
+
+
+
+
+  return `/api/lume/inbox/destinations`
+}
+
+export const listInboxDestinations = async ( options?: Parameters<typeof customFetch>[1]): Promise<InboxDestination[]> => {
+
+  return customFetch<InboxDestination[]>(getListInboxDestinationsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListInboxDestinationsQueryKey = () => {
+    return [
+    `/api/lume/inbox/destinations`
+    ] as const;
+    }
+
+
+export const getListInboxDestinationsQueryOptions = <TData = Awaited<ReturnType<typeof listInboxDestinations>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listInboxDestinations>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListInboxDestinationsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listInboxDestinations>>> = ({ signal }) => listInboxDestinations({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listInboxDestinations>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListInboxDestinationsQueryResult = NonNullable<Awaited<ReturnType<typeof listInboxDestinations>>>
+export type ListInboxDestinationsQueryError = ErrorType<unknown>
+
+
+export function useListInboxDestinations<TData = Awaited<ReturnType<typeof listInboxDestinations>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listInboxDestinations>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listInboxDestinations>>,
+          TError,
+          Awaited<ReturnType<typeof listInboxDestinations>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListInboxDestinations<TData = Awaited<ReturnType<typeof listInboxDestinations>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listInboxDestinations>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listInboxDestinations>>,
+          TError,
+          Awaited<ReturnType<typeof listInboxDestinations>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListInboxDestinations<TData = Awaited<ReturnType<typeof listInboxDestinations>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listInboxDestinations>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListInboxDestinations<TData = Awaited<ReturnType<typeof listInboxDestinations>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listInboxDestinations>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListInboxDestinationsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getOrganizeInboxDeliveryUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/tasks/${id}/organize`
+}
+
+export const organizeInboxDelivery = async (id: string,
+    taskOrganizeInput: TaskOrganizeInput, options?: Parameters<typeof customFetch>[1]): Promise<Task> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<Task>(getOrganizeInboxDeliveryUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(taskOrganizeInput)
+  }
+);}
+
+
+
+
+
+export const getOrganizeInboxDeliveryMutationKey = () => ['organizeInboxDelivery'] as const;
+
+export const getOrganizeInboxDeliveryMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof organizeInboxDelivery>>, TError,OrganizeInboxDeliveryMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof organizeInboxDelivery>>, TError,OrganizeInboxDeliveryMutationVariables, TContext> => {
+
+const mutationKey = getOrganizeInboxDeliveryMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof organizeInboxDelivery>>, OrganizeInboxDeliveryMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  organizeInboxDelivery(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type OrganizeInboxDeliveryMutationResult = NonNullable<Awaited<ReturnType<typeof organizeInboxDelivery>>>
+    export type OrganizeInboxDeliveryMutationBody = BodyType<TaskOrganizeInput>
+    export type OrganizeInboxDeliveryMutationError = ErrorType<unknown>
+    export type OrganizeInboxDeliveryMutationVariables = {id: string;data: BodyType<TaskOrganizeInput>}
+
+    export const useOrganizeInboxDelivery = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof organizeInboxDelivery>>, TError,OrganizeInboxDeliveryMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof organizeInboxDelivery>>,
+        TError,
+        OrganizeInboxDeliveryMutationVariables,
+        TContext
+      > => {
+      return useMutation(getOrganizeInboxDeliveryMutationOptions(options), queryClient);
     }
 
 export const getListInboxItemsUrl = () => {

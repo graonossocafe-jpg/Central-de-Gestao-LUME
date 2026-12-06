@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { motion, useDragControls, useReducedMotion } from 'framer-motion';
-import { ArrowRight, CheckCircle2, ChevronDown, Circle, Clock3, GripVertical, Inbox, LockKeyhole, Plus, Trash2, X } from 'lucide-react';
+import { ArrowRight, CalendarDays, Check, CheckCircle2, ChevronDown, Circle, Clock3, GripVertical, Inbox, LockKeyhole, Plus, Trash2, UserRound, X } from 'lucide-react';
 import {
-  getListBoardRoomsQueryKey, getListInboxItemsQueryKey, getListTasksQueryKey,
-  useCreateInboxItem, useDeleteInboxItem, useListBoardRooms, useListInboxItems,
-  useMoveInboxItemToBoard, useUpdateInboxItem, type Board, type BoardSection, type InboxItem,
+  getGetParticipantQueryKey, getGetTaskDetailsQueryKey, getListBoardRoomsQueryKey, getListInboxDeliveriesQueryKey, getListInboxDestinationsQueryKey,
+  getListInboxItemsQueryKey, getListTasksQueryKey, useCreateBoard, useCreateBoardRoom, useCreateBoardSection,
+  useCreateInboxItem, useDeleteInboxItem, useGetMe, useListBoardRooms, useListInboxDeliveries, useListInboxDestinations,
+  useListInboxItems, useMoveInboxItemToBoard, useOrganizeInboxDelivery, useUpdateInboxItem, useUpdateTask,
+  type Board, type BoardSection, type InboxDestination, type InboxItem, type Task,
 } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -13,6 +15,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { EmptyState, ErrorState } from '@/components/lume-ui';
 import { fAgo, useMutationFeedback } from '@/lib/lume';
+import { TaskDetailsDialog } from '@/components/task-details-dialog';
 
 type Destination = { board: Board; section: BoardSection; roomName: string };
 
@@ -232,17 +235,187 @@ function InboxCard({ item, onDelete, onMove, saving, deleting, onDragStart, onDr
   );
 }
 
+function senderInitials(name: string) {
+  return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? '').join('') || 'L';
+}
+
+function DeliveryTaskCard({ task, onOpen, onMove, onToggle, pending }: {
+  task: Task; onOpen: (task: Task) => void; onMove: (task: Task) => void; onToggle: (task: Task) => void; pending: boolean;
+}) {
+  const sender = task.sentByName ?? 'Equipe LUME';
+  return (
+    <article data-testid={`card-inbox-delivery-${task.id}`} className="rounded-2xl border border-[hsl(var(--amber)/.22)] bg-card/70 p-3.5 shadow-sm">
+      <div className="flex items-start gap-3">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-border bg-secondary text-[11px] font-semibold text-foreground" aria-hidden="true">{senderInitials(sender)}</span>
+        <div className="min-w-0 flex-1">
+          <button type="button" data-testid={`button-open-delivery-${task.id}`} onClick={() => onOpen(task)} className={`block w-full break-words text-left text-[15px] font-semibold leading-6 hover:text-amber ${task.completed ? 'text-muted-foreground line-through' : 'text-foreground'}`}>
+            {task.title}
+          </button>
+          <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground"><UserRound className="h-3 w-3 shrink-0" />Enviado por {sender}</p>
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+            {task.dueDate && <span className="inline-flex items-center gap-1"><CalendarDays className="h-3 w-3" />Prazo {new Date(`${task.dueDate}T12:00:00`).toLocaleDateString('pt-BR')}</span>}
+            {task.isDeterminant && <span className="rounded-full border border-[hsl(var(--amber)/.35)] px-2 py-0.5 text-amber">Determinante</span>}
+            <span>{task.completed ? 'Concluída' : 'A fazer'}</span>
+          </div>
+        </div>
+      </div>
+      <div className="mt-3 flex flex-wrap justify-between gap-2 border-t border-border/70 pt-3">
+        <button type="button" role="checkbox" aria-checked={task.completed} aria-label={task.completed ? `Reabrir tarefa ${task.title}` : `Concluir tarefa ${task.title}`} data-testid={`button-toggle-delivery-${task.id}`} disabled={pending} onClick={() => onToggle(task)} className="inline-flex min-h-9 items-center gap-2 rounded-lg px-2 text-xs text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:opacity-50">
+          <span className={`grid h-5 w-5 place-items-center rounded-full border ${task.completed ? 'border-emerald-400 bg-emerald-500/15 text-emerald-300' : 'border-amber/60 text-amber'}`}>{task.completed && <Check className="h-3.5 w-3.5" />}</span>
+          {task.completed ? 'Reabrir' : 'Concluir'}
+        </button>
+        <Button type="button" data-testid={`button-organize-delivery-${task.id}`} size="sm" variant="outline" onClick={() => onMove(task)} disabled={pending} className="min-h-9 gap-1.5 px-3 text-xs">Mover para… <ArrowRight className="h-3.5 w-3.5" /></Button>
+      </div>
+    </article>
+  );
+}
+
+function OrganizeDeliveryDialog({ task, onClose, onOrganize, pending }: {
+  task: Task | null; onClose: () => void; onOrganize: (task: Task, boardId: string, sectionId: string) => void; pending: boolean;
+}) {
+  const queryClient = useQueryClient();
+  const feedback = useMutationFeedback();
+  const me = useGetMe();
+  const workspace = useListBoardRooms();
+  const destinationsQuery = useListInboxDestinations({ query: { enabled: !!task, queryKey: getListInboxDestinationsQueryKey() } });
+  const createRoom = useCreateBoardRoom();
+  const createBoard = useCreateBoard();
+  const createSection = useCreateBoardSection();
+  const [selected, setSelected] = useState('');
+  const [emptyBoardId, setEmptyBoardId] = useState('');
+  const [newBoardName, setNewBoardName] = useState('');
+  const [newSectionName, setNewSectionName] = useState('');
+  const [creating, setCreating] = useState(false);
+  const destinations = destinationsQuery.data ?? [];
+  const emptyBoards = (workspace.data?.rooms ?? []).filter((room) => room.canManage && !room.isDefault)
+    .flatMap((room) => room.boards.filter((board) => !board.isDefault && board.sections.length === 0).map((board) => ({ board, roomName: room.name })));
+  const selectedDestination = destinations.find((destination) => `${destination.boardId}:${destination.sectionId}` === selected);
+  const busy = pending || createRoom.isPending || createBoard.isPending || createSection.isPending || creating;
+
+  useEffect(() => {
+    setSelected('');
+    setEmptyBoardId('');
+    setNewBoardName('');
+    setNewSectionName('');
+  }, [task?.id]);
+
+  const makeEmptyBoard = async () => {
+    if (!newBoardName.trim()) return;
+    setCreating(true);
+    try {
+      let roomId = (workspace.data?.rooms ?? []).find((room) => room.canManage && !room.isDefault)?.id;
+      if (!roomId) {
+        if ((workspace.data?.roomCount ?? 0) >= 4) throw new Error('O limite de salas foi atingido. Peça acesso a uma sala que você possa gerenciar.');
+        const room = await createRoom.mutateAsync({ data: { name: 'Meus quadros', visibility: 'private' } });
+        roomId = room.id;
+      }
+      const board = await createBoard.mutateAsync({ roomId, data: { name: newBoardName.trim(), fireColor: '#E8641E', iconKey: 'flame' } });
+      setEmptyBoardId(board.id);
+      setNewBoardName('');
+      await queryClient.invalidateQueries({ queryKey: getListBoardRoomsQueryKey() });
+    } catch (error) {
+      feedback.fail(error);
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const addFirstColumn = async () => {
+    if (!emptyBoardId || !newSectionName.trim()) return;
+    const boardId = emptyBoardId;
+    try {
+      const section = await createSection.mutateAsync({ boardId, data: { name: newSectionName.trim(), status: 'later', color: '#E8641E' } });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: getListBoardRoomsQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: getListInboxDestinationsQueryKey() }),
+      ]);
+      setSelected(`${boardId}:${section.id}`);
+      setEmptyBoardId('');
+      setNewSectionName('');
+    } catch (error) {
+      feedback.fail(error);
+    }
+  };
+
+  return (
+    <Dialog open={!!task} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto border-border bg-popover sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="font-display text-xl font-normal">Mover para um quadro</DialogTitle>
+          <DialogDescription>{task ? `Escolha uma coluna editável para “${task.title}”. O mesmo card e o vínculo com esta ficha serão mantidos.` : ''}</DialogDescription>
+        </DialogHeader>
+        {destinationsQuery.isLoading || workspace.isLoading ? <p className="text-sm text-muted-foreground">Carregando seus quadros…</p> :
+          destinationsQuery.isError || workspace.isError ? <ErrorState message="Não foi possível carregar os quadros editáveis." onRetry={() => { void destinationsQuery.refetch(); void workspace.refetch(); }} /> : (
+            <div className="space-y-4">
+              {destinations.length > 0 && <label className="block space-y-1.5 text-sm">
+                <span>Quadro e coluna</span>
+                <select data-testid="select-delivery-destination" value={selected} onChange={(event) => setSelected(event.target.value)} className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm">
+                  <option value="">Selecione onde organizar</option>
+                  {destinations.map((destination) => {
+                    const value = `${destination.boardId}:${destination.sectionId}`;
+                    return <option key={value} value={value}>{destination.roomName} · {destination.boardName} · {destination.sectionName}</option>;
+                  })}
+                </select>
+              </label>}
+              {destinations.length === 0 && <p className="rounded-xl border border-dashed border-border p-3 text-sm text-muted-foreground">Você ainda não tem uma coluna editável. Crie um quadro vazio e adicione a primeira coluna com o nome que preferir.</p>}
+              {emptyBoards.length > 0 && (
+                <div className="space-y-2 rounded-xl border border-border p-3">
+                  <label className="block space-y-1.5 text-sm"><span>Quadro vazio existente</span>
+                    <select data-testid="select-empty-board" value={emptyBoardId} onChange={(event) => setEmptyBoardId(event.target.value)} className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm">
+                      <option value="">Escolha um quadro</option>
+                      {emptyBoards.map(({ board, roomName }) => <option key={board.id} value={board.id}>{roomName} · {board.name}</option>)}
+                    </select>
+                  </label>
+                  {emptyBoardId && <div className="flex gap-2">
+                    <Input data-testid="input-first-column-name" value={newSectionName} onChange={(event) => setNewSectionName(event.target.value)} placeholder="Nome da primeira coluna" maxLength={80} />
+                    <Button type="button" data-testid="button-add-first-column" onClick={() => { void addFirstColumn(); }} disabled={busy || !newSectionName.trim()}>Adicionar</Button>
+                  </div>}
+                </div>
+              )}
+              <div className="space-y-2 rounded-xl border border-border p-3">
+                <p className="text-sm font-medium">Criar um quadro vazio</p>
+                <div className="flex gap-2">
+                  <Input data-testid="input-new-empty-board-name" value={newBoardName} onChange={(event) => setNewBoardName(event.target.value)} placeholder="Nome do quadro" maxLength={80} />
+                  <Button type="button" data-testid="button-create-empty-board" variant="outline" onClick={() => { void makeEmptyBoard(); }} disabled={busy || !newBoardName.trim()}>{creating ? 'Criando…' : 'Criar'}</Button>
+                </div>
+                {emptyBoardId && <div className="flex gap-2">
+                  <Input data-testid="input-new-board-first-column" value={newSectionName} onChange={(event) => setNewSectionName(event.target.value)} placeholder="Nome da primeira coluna" maxLength={80} />
+                  <Button type="button" data-testid="button-create-first-column" onClick={() => { void addFirstColumn(); }} disabled={busy || !newSectionName.trim()}>Adicionar coluna</Button>
+                </div>}
+                {!me.data?.participantId && <p className="text-xs text-muted-foreground">A Entrada está disponível para contas de Iluminados.</p>}
+              </div>
+            </div>
+          )}
+        <DialogFooter className="gap-2">
+          <Button type="button" variant="ghost" onClick={onClose}>Cancelar</Button>
+          <Button type="button" data-testid="button-confirm-organize-delivery" disabled={busy || !task || !selectedDestination} onClick={() => task && selectedDestination && onOrganize(task, selectedDestination.boardId, selectedDestination.sectionId)}>
+            {pending ? 'Movendo…' : 'Mover tarefa'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export default function InboxPage({ onClose }: { onClose: () => void }) {
   const queryClient = useQueryClient();
   const feedback = useMutationFeedback();
+  const me = useGetMe();
   const inbox = useListInboxItems();
+  const canReceive = me.data?.role === 'participant' && !!me.data.participantId;
+  const receivedQuery = useListInboxDeliveries({ query: { enabled: canReceive, queryKey: getListInboxDeliveriesQueryKey() } });
   const workspace = useListBoardRooms();
   const remove = useDeleteInboxItem();
   const move = useMoveInboxItemToBoard();
+  const updateTask = useUpdateTask();
+  const organize = useOrganizeInboxDelivery();
   const [moving, setMoving] = useState<InboxItem | null>(null);
+  const [movingDelivery, setMovingDelivery] = useState<Task | null>(null);
+  const [detailDelivery, setDetailDelivery] = useState<Task | null>(null);
   const [deleting, setDeleting] = useState<InboxItem | null>(null);
   const [showCompleted, setShowCompleted] = useState(false);
   const items = inbox.data ?? [];
+  const received = receivedQuery.data ?? [];
   const openItems = items.filter((item) => !item.completed);
   const completedItems = items.filter((item) => item.completed);
   const destinations = useMemo(() => (workspace.data?.rooms ?? []).flatMap((room) => room.boards.flatMap((board) => board.sections.map((section) => ({ board, section, roomName: room.name })))), [workspace.data]);
@@ -277,6 +450,31 @@ export default function InboxPage({ onClose }: { onClose: () => void }) {
     },
     onError: feedback.fail,
   });
+  const toggleDelivery = (task: Task) => updateTask.mutate({ id: task.id, data: { version: task.version, completed: !task.completed } }, {
+    onSuccess: (updated) => {
+      void Promise.all([
+        queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: getListInboxDeliveriesQueryKey() }),
+        ...(task.participantId ? [queryClient.invalidateQueries({ queryKey: getGetParticipantQueryKey(task.participantId) })] : []),
+      ]);
+      feedback.done(updated.completed ? 'Tarefa concluída' : 'Tarefa reaberta', 'O card permaneceu na Entrada.');
+    },
+    onError: feedback.fail,
+  });
+  const confirmOrganizeDelivery = (task: Task, boardId: string, sectionId: string) => organize.mutate({ id: task.id, data: { version: task.version, boardId, sectionId } }, {
+    onSuccess: () => {
+      void Promise.all([
+        queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: getListInboxDeliveriesQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: getListInboxDestinationsQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: getListBoardRoomsQueryKey() }),
+        ...(task.participantId ? [queryClient.invalidateQueries({ queryKey: getGetParticipantQueryKey(task.participantId) })] : []),
+      ]);
+      setMovingDelivery(null);
+      feedback.done('Tarefa organizada', 'O mesmo card agora está no quadro escolhido.');
+    },
+    onError: feedback.fail,
+  });
   const announceDragTarget = (item: InboxItem, sectionId: string | null) => {
     window.dispatchEvent(new CustomEvent('lume:inbox-drag-target', { detail: { itemId: item.id, sectionId } }));
   };
@@ -302,6 +500,16 @@ export default function InboxPage({ onClose }: { onClose: () => void }) {
         <section aria-label="Captura rápida" className="sticky top-0 z-10 mb-4 bg-[hsl(24_10%_10%/.98)] pb-3">
           <CaptureComposer />
         </section>
+        {canReceive && <section aria-labelledby="received-deliveries-heading" className="mb-6">
+          <div className="mb-3 flex items-end justify-between gap-2 border-b border-border/70 pb-2">
+            <h3 id="received-deliveries-heading" className="font-display text-lg font-semibold">Tarefas recebidas</h3>
+            <span data-testid="text-delivery-count" className="rounded-full border border-border bg-card/60 px-2.5 py-1 font-mono text-[11px] text-muted-foreground">{received.length}</span>
+          </div>
+          {receivedQuery.isLoading ? <div className="h-24 animate-pulse rounded-2xl border border-border/60 bg-card/50" aria-label="Carregando tarefas recebidas" /> :
+            receivedQuery.isError ? <ErrorState message="Não foi possível carregar as tarefas recebidas." onRetry={() => { void receivedQuery.refetch(); }} /> :
+            received.length === 0 ? <p className="rounded-xl border border-dashed border-border px-4 py-4 text-center text-sm text-muted-foreground">Nenhuma tarefa enviada para sua Entrada.</p> :
+            <div className="grid gap-3" data-testid="list-inbox-deliveries">{received.map((task) => <DeliveryTaskCard key={task.id} task={task} onOpen={setDetailDelivery} onMove={setMovingDelivery} onToggle={toggleDelivery} pending={updateTask.isPending && updateTask.variables?.id === task.id || organize.isPending} />)}</div>}
+        </section>}
         <section aria-labelledby="inbox-list-heading">
           <div className="mb-3 flex items-end justify-between gap-2 border-b border-border/70 pb-2">
             <h3 id="inbox-list-heading" className="font-display text-lg font-semibold">A fazer</h3>
@@ -309,7 +517,8 @@ export default function InboxPage({ onClose }: { onClose: () => void }) {
           </div>
           {inbox.isLoading ? <div className="grid gap-3" aria-label="Carregando caixa de entrada">{[0, 1, 2].map((index) => <div key={index} className="h-32 animate-pulse rounded-2xl border border-border/60 bg-card/50" />)}</div> :
           inbox.isError ? <ErrorState message="Não foi possível carregar sua caixa de entrada." onRetry={() => { void inbox.refetch(); }} /> :
-          items.length === 0 ? <EmptyState title="Sua caixa está vazia" action={<button type="button" data-testid="button-empty-inbox-focus" onClick={() => document.querySelector<HTMLButtonElement>('[data-testid="button-expand-inbox-composer"]')?.click()} className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[hsl(var(--amber)/.32)] px-3 text-xs text-amber transition-colors hover:bg-[hsl(var(--amber)/.08)]"><Inbox className="h-4 w-4" />Adicionar tarefa</button>}>Anote uma tarefa ou ideia. Só você vê até decidir movê-la para um quadro.</EmptyState> :
+          items.length === 0 && received.length === 0 ? <EmptyState title="Sua caixa está vazia" action={<button type="button" data-testid="button-empty-inbox-focus" onClick={() => document.querySelector<HTMLButtonElement>('[data-testid="button-expand-inbox-composer"]')?.click()} className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[hsl(var(--amber)/.32)] px-3 text-xs text-amber transition-colors hover:bg-[hsl(var(--amber)/.08)]"><Inbox className="h-4 w-4" />Adicionar tarefa</button>}>Anote uma tarefa ou ideia. Só você vê até decidir movê-la para um quadro.</EmptyState> :
+          items.length === 0 ? null :
           <div className="space-y-4">
             {openItems.length ? <div className="grid gap-3" data-testid="list-inbox-items">{renderCards(openItems)}</div> :
               <p className="rounded-xl border border-dashed border-border px-4 py-5 text-center text-sm text-muted-foreground">Tudo concluído. Você pode reabrir uma tarefa em Concluídas.</p>}
@@ -330,6 +539,21 @@ export default function InboxPage({ onClose }: { onClose: () => void }) {
         </section>
       </div>
       <MoveDialog item={moving} destinations={destinations} loading={workspace.isLoading} error={workspace.isError} onClose={() => setMoving(null)} onMove={confirmMove} pending={move.isPending} />
+      <OrganizeDeliveryDialog task={movingDelivery} onClose={() => setMovingDelivery(null)} onOrganize={confirmOrganizeDelivery} pending={organize.isPending} />
+      <TaskDetailsDialog
+        task={detailDelivery}
+        boardName="Entrada"
+        sectionName={detailDelivery?.deliveryState === 'inbox' ? 'A fazer' : undefined}
+        onClose={() => {
+          const taskId = detailDelivery?.id;
+          if (taskId) void Promise.all([
+            queryClient.invalidateQueries({ queryKey: getGetTaskDetailsQueryKey(taskId) }),
+            queryClient.invalidateQueries({ queryKey: getListInboxDeliveriesQueryKey() }),
+            queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() }),
+          ]);
+          setDetailDelivery(null);
+        }}
+      />
       <AlertDialog open={!!deleting} onOpenChange={(open) => !open && setDeleting(null)}>
         <AlertDialogContent className="border-border bg-popover">
           <AlertDialogHeader><AlertDialogTitle className="font-display text-xl font-normal">Excluir este pensamento?</AlertDialogTitle><AlertDialogDescription>“{deleting?.title}” será removido da sua caixa de entrada. Esta ação não pode ser desfeita.</AlertDialogDescription></AlertDialogHeader>

@@ -979,6 +979,7 @@ export const GetDashboardResponse = zod.object({
   "participantId": zod.string().nullable(),
   "participantName": zod.string().nullable(),
   "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done']),
+  "completed": zod.boolean(),
   "priority": zod.enum(['low', 'medium', 'high']),
   "isDeterminant": zod.boolean(),
   "dueDate": zod.string().nullable(),
@@ -1002,7 +1003,9 @@ export const GetDashboardResponse = zod.object({
   "visibility": zod.string(),
   "origin": zod.string(),
   "version": zod.int(),
-  "createdAt": zod.string()
+  "createdAt": zod.string(),
+  "deliveryState": zod.union([zod.literal('inbox'),zod.literal('organized'),zod.literal(null)]).nullable(),
+  "sentByName": zod.string().nullable()
 })),
   "upcomingMeetings": zod.array(zod.object({
   "id": zod.string(),
@@ -1245,6 +1248,7 @@ export const GetParticipantResponse = zod.object({
   "participantId": zod.string().nullable(),
   "participantName": zod.string().nullable(),
   "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done']),
+  "completed": zod.boolean(),
   "priority": zod.enum(['low', 'medium', 'high']),
   "isDeterminant": zod.boolean(),
   "dueDate": zod.string().nullable(),
@@ -1268,7 +1272,9 @@ export const GetParticipantResponse = zod.object({
   "visibility": zod.string(),
   "origin": zod.string(),
   "version": zod.int(),
-  "createdAt": zod.string()
+  "createdAt": zod.string(),
+  "deliveryState": zod.union([zod.literal('inbox'),zod.literal('organized'),zod.literal(null)]).nullable(),
+  "sentByName": zod.string().nullable()
 })),
   "meetings": zod.array(zod.object({
   "id": zod.string(),
@@ -1427,6 +1433,7 @@ export const ListTasksResponseItem = zod.object({
   "participantId": zod.string().nullable(),
   "participantName": zod.string().nullable(),
   "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done']),
+  "completed": zod.boolean(),
   "priority": zod.enum(['low', 'medium', 'high']),
   "isDeterminant": zod.boolean(),
   "dueDate": zod.string().nullable(),
@@ -1450,7 +1457,9 @@ export const ListTasksResponseItem = zod.object({
   "visibility": zod.string(),
   "origin": zod.string(),
   "version": zod.int(),
-  "createdAt": zod.string()
+  "createdAt": zod.string(),
+  "deliveryState": zod.union([zod.literal('inbox'),zod.literal('organized'),zod.literal(null)]).nullable(),
+  "sentByName": zod.string().nullable()
 })
 export const ListTasksResponse = zod.array(ListTasksResponseItem)
 
@@ -1472,6 +1481,10 @@ export const createTaskBodyLabelIdsMax = 20;
 export const createTaskBodyAreaMax = 120;
 
 export const createTaskBodyVisibilityDefault = `team`;
+export const createTaskBodySendToInboxDefault = false;
+export const createTaskBodyDeliveryRequestIdMax = 100;
+
+
 
 export const CreateTaskBody = zod.object({
   "title": zod.string().min(1).max(createTaskBodyTitleMax),
@@ -1490,7 +1503,9 @@ export const CreateTaskBody = zod.object({
   "assigneeIds": zod.array(zod.string()).max(createTaskBodyAssigneeIdsMax).optional(),
   "labelIds": zod.array(zod.string()).max(createTaskBodyLabelIdsMax).optional(),
   "area": zod.string().max(createTaskBodyAreaMax).optional(),
-  "visibility": zod.enum(['private', 'shared', 'team']).default(createTaskBodyVisibilityDefault)
+  "visibility": zod.enum(['private', 'shared', 'team']).default(createTaskBodyVisibilityDefault),
+  "sendToInbox": zod.boolean().default(createTaskBodySendToInboxDefault),
+  "deliveryRequestId": zod.string().min(1).max(createTaskBodyDeliveryRequestIdMax).optional()
 })
 
 export const createTaskResponseDueTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
@@ -1510,6 +1525,7 @@ export const CreateTaskResponse = zod.object({
   "participantId": zod.string().nullable(),
   "participantName": zod.string().nullable(),
   "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done']),
+  "completed": zod.boolean(),
   "priority": zod.enum(['low', 'medium', 'high']),
   "isDeterminant": zod.boolean(),
   "dueDate": zod.string().nullable(),
@@ -1533,7 +1549,128 @@ export const CreateTaskResponse = zod.object({
   "visibility": zod.string(),
   "origin": zod.string(),
   "version": zod.int(),
-  "createdAt": zod.string()
+  "createdAt": zod.string(),
+  "deliveryState": zod.union([zod.literal('inbox'),zod.literal('organized'),zod.literal(null)]).nullable(),
+  "sentByName": zod.string().nullable()
+})
+
+
+export const listInboxDeliveriesResponseDueTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const listInboxDeliveriesResponsePlannedTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const listInboxDeliveriesResponseAssigneesItemNicknameMax = 40;
+
+export const listInboxDeliveriesResponseLabelsItemColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+
+
+export const ListInboxDeliveriesResponseItem = zod.object({
+  "id": zod.string(),
+  "boardId": zod.string().nullable(),
+  "sectionId": zod.string().nullable(),
+  "title": zod.string(),
+  "description": zod.string(),
+  "position": zod.int(),
+  "participantId": zod.string().nullable(),
+  "participantName": zod.string().nullable(),
+  "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done']),
+  "completed": zod.boolean(),
+  "priority": zod.enum(['low', 'medium', 'high']),
+  "isDeterminant": zod.boolean(),
+  "dueDate": zod.string().nullable(),
+  "dueTime": zod.string().regex(listInboxDeliveriesResponseDueTimeRegExp).nullable(),
+  "plannedDate": zod.string().nullable(),
+  "plannedTime": zod.string().regex(listInboxDeliveriesResponsePlannedTimeRegExp).nullable(),
+  "customFieldValues": zod.record(zod.string(), zod.union([zod.string(),zod.number(),zod.boolean()]).nullable()),
+  "assignee": zod.string(),
+  "assigneeIds": zod.array(zod.string()),
+  "assignees": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "nickname": zod.string().max(listInboxDeliveriesResponseAssigneesItemNicknameMax).nullable()
+})),
+  "labels": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "color": zod.string().regex(listInboxDeliveriesResponseLabelsItemColorRegExp)
+})),
+  "area": zod.string(),
+  "visibility": zod.string(),
+  "origin": zod.string(),
+  "version": zod.int(),
+  "createdAt": zod.string(),
+  "deliveryState": zod.union([zod.literal('inbox'),zod.literal('organized'),zod.literal(null)]).nullable(),
+  "sentByName": zod.string().nullable()
+})
+export const ListInboxDeliveriesResponse = zod.array(ListInboxDeliveriesResponseItem)
+
+
+export const ListInboxDestinationsResponseItem = zod.object({
+  "roomId": zod.string(),
+  "roomName": zod.string(),
+  "boardId": zod.string(),
+  "boardName": zod.string(),
+  "sectionId": zod.string(),
+  "sectionName": zod.string()
+})
+export const ListInboxDestinationsResponse = zod.array(ListInboxDestinationsResponseItem)
+
+
+export const OrganizeInboxDeliveryParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+
+
+
+export const OrganizeInboxDeliveryBody = zod.object({
+  "version": zod.int().min(1),
+  "boardId": zod.string(),
+  "sectionId": zod.string()
+})
+
+export const organizeInboxDeliveryResponseDueTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const organizeInboxDeliveryResponsePlannedTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const organizeInboxDeliveryResponseAssigneesItemNicknameMax = 40;
+
+export const organizeInboxDeliveryResponseLabelsItemColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+
+
+export const OrganizeInboxDeliveryResponse = zod.object({
+  "id": zod.string(),
+  "boardId": zod.string().nullable(),
+  "sectionId": zod.string().nullable(),
+  "title": zod.string(),
+  "description": zod.string(),
+  "position": zod.int(),
+  "participantId": zod.string().nullable(),
+  "participantName": zod.string().nullable(),
+  "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done']),
+  "completed": zod.boolean(),
+  "priority": zod.enum(['low', 'medium', 'high']),
+  "isDeterminant": zod.boolean(),
+  "dueDate": zod.string().nullable(),
+  "dueTime": zod.string().regex(organizeInboxDeliveryResponseDueTimeRegExp).nullable(),
+  "plannedDate": zod.string().nullable(),
+  "plannedTime": zod.string().regex(organizeInboxDeliveryResponsePlannedTimeRegExp).nullable(),
+  "customFieldValues": zod.record(zod.string(), zod.union([zod.string(),zod.number(),zod.boolean()]).nullable()),
+  "assignee": zod.string(),
+  "assigneeIds": zod.array(zod.string()),
+  "assignees": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "nickname": zod.string().max(organizeInboxDeliveryResponseAssigneesItemNicknameMax).nullable()
+})),
+  "labels": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "color": zod.string().regex(organizeInboxDeliveryResponseLabelsItemColorRegExp)
+})),
+  "area": zod.string(),
+  "visibility": zod.string(),
+  "origin": zod.string(),
+  "version": zod.int(),
+  "createdAt": zod.string(),
+  "deliveryState": zod.union([zod.literal('inbox'),zod.literal('organized'),zod.literal(null)]).nullable(),
+  "sentByName": zod.string().nullable()
 })
 
 
@@ -1621,6 +1758,7 @@ export const MoveInboxItemToBoardResponse = zod.object({
   "participantId": zod.string().nullable(),
   "participantName": zod.string().nullable(),
   "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done']),
+  "completed": zod.boolean(),
   "priority": zod.enum(['low', 'medium', 'high']),
   "isDeterminant": zod.boolean(),
   "dueDate": zod.string().nullable(),
@@ -1644,7 +1782,9 @@ export const MoveInboxItemToBoardResponse = zod.object({
   "visibility": zod.string(),
   "origin": zod.string(),
   "version": zod.int(),
-  "createdAt": zod.string()
+  "createdAt": zod.string(),
+  "deliveryState": zod.union([zod.literal('inbox'),zod.literal('organized'),zod.literal(null)]).nullable(),
+  "sentByName": zod.string().nullable()
 })
 
 
@@ -2616,6 +2756,7 @@ export const UpdateTaskBody = zod.object({
   "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done']).optional(),
   "priority": zod.enum(['low', 'medium', 'high']).optional(),
   "isDeterminant": zod.boolean().optional(),
+  "completed": zod.boolean().optional(),
   "visibility": zod.enum(['private', 'shared', 'team']).optional(),
   "dueDate": zod.coerce.date().nullish(),
   "dueTime": zod.string().regex(updateTaskBodyDueTimeRegExp).nullish(),
@@ -2643,6 +2784,7 @@ export const UpdateTaskResponse = zod.object({
   "participantId": zod.string().nullable(),
   "participantName": zod.string().nullable(),
   "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done']),
+  "completed": zod.boolean(),
   "priority": zod.enum(['low', 'medium', 'high']),
   "isDeterminant": zod.boolean(),
   "dueDate": zod.string().nullable(),
@@ -2666,7 +2808,9 @@ export const UpdateTaskResponse = zod.object({
   "visibility": zod.string(),
   "origin": zod.string(),
   "version": zod.int(),
-  "createdAt": zod.string()
+  "createdAt": zod.string(),
+  "deliveryState": zod.union([zod.literal('inbox'),zod.literal('organized'),zod.literal(null)]).nullable(),
+  "sentByName": zod.string().nullable()
 })
 
 

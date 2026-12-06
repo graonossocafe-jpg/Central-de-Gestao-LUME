@@ -909,6 +909,17 @@ export interface TaskLabel {
   color: string;
 }
 
+/**
+ * @nullable
+ */
+export type TaskDeliveryState = typeof TaskDeliveryState[keyof typeof TaskDeliveryState] | null;
+
+
+export const TaskDeliveryState = {
+  inbox: 'inbox',
+  organized: 'organized',
+} as const;
+
 export interface Task {
   id: string;
   /** @nullable */
@@ -923,6 +934,7 @@ export interface Task {
   /** @nullable */
   participantName: string | null;
   status: TaskStatus;
+  completed: boolean;
   priority: TaskPriority;
   isDeterminant: boolean;
   /** @nullable */
@@ -949,6 +961,10 @@ export interface Task {
   origin: string;
   version: number;
   createdAt: string;
+  /** @nullable */
+  deliveryState: TaskDeliveryState;
+  /** @nullable */
+  sentByName: string | null;
 }
 
 export type MeetingGoogleCalendarStatus = typeof MeetingGoogleCalendarStatus[keyof typeof MeetingGoogleCalendarStatus];
@@ -1078,6 +1094,12 @@ export interface TaskInput {
   /** @maxLength 120 */
   area?: string;
   visibility?: TaskInputVisibility;
+  sendToInbox?: boolean;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  deliveryRequestId?: string;
 }
 
 export type TaskUpdateStatus = typeof TaskUpdateStatus[keyof typeof TaskUpdateStatus];
@@ -1124,6 +1146,7 @@ export interface TaskUpdate {
   status?: TaskUpdateStatus;
   priority?: TaskUpdatePriority;
   isDeterminant?: boolean;
+  completed?: boolean;
   visibility?: TaskUpdateVisibility;
   /** @nullable */
   dueDate?: string | null;
@@ -1146,12 +1169,28 @@ export interface TaskUpdate {
   archived?: boolean;
 }
 
+export interface TaskOrganizeInput {
+  /** @minimum 1 */
+  version: number;
+  boardId: string;
+  sectionId: string;
+}
+
 export interface InboxItem {
   id: string;
   title: string;
   completed: boolean;
   version: number;
   createdAt: string;
+}
+
+export interface InboxDestination {
+  roomId: string;
+  roomName: string;
+  boardId: string;
+  boardName: string;
+  sectionId: string;
+  sectionName: string;
 }
 
 export interface InboxItemInput {

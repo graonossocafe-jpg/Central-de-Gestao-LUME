@@ -6,16 +6,17 @@ import { backfillTasksIntoDefaultBoard, ensureDefaultBoard, ensureDefaultBoardLa
 
 // Every sandbox gets different IDs and database-scoped records.
 // There is no demo account that can authenticate into the live workspace.
-export async function ensureWorkspace(scope: string, demo: boolean) {
+export async function ensureWorkspace(scope: string, demo: boolean, includeDefaultBoards = true) {
   await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${scope}))`);
     const [settings] = await tx.select().from(lumeSettings).where(eq(lumeSettings.scope, scope));
     if (settings) {
-      if (settings.boardSchemaVersion < 1) {
+      if (includeDefaultBoards && settings.boardSchemaVersion < 1) {
         const defaults = await ensureDefaultBoard(tx, scope);
         await backfillTasksIntoDefaultBoard(tx, scope, defaults.board.id, defaults.sections);
         await tx.update(lumeSettings).set({ boardSchemaVersion: 1 }).where(eq(lumeSettings.scope, scope));
       }
+      if (!includeDefaultBoards) return;
       if (settings.boardSchemaVersion < 2) {
         const existingBoards = await tx.select({ id: lumeBoards.id }).from(lumeBoards).where(eq(lumeBoards.scope, scope));
         for (const board of existingBoards) await ensureDefaultBoardLabels(tx, scope, board.id);
@@ -30,6 +31,7 @@ export async function ensureWorkspace(scope: string, demo: boolean) {
     }
     await tx.insert(lumeSettings).values({ scope });
     await tx.insert(lumeProducts).values(catalog.map((p) => ({ id: randomUUID(), scope, productKey: p.id, description: p.description })));
+    if (!includeDefaultBoards && !demo) return;
     const defaults = await ensureDefaultBoard(tx, scope);
     if (!demo) {
       await tx.update(lumeSettings).set({ boardSchemaVersion: 3 }).where(eq(lumeSettings.scope, scope));

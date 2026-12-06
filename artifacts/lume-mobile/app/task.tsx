@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { View, Alert, Platform } from "react-native";
+import { View, Alert, Platform, Text } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { getListTasksQueryKey, useListTasks, useGetMe, useCreateTask, useUpdateTask, type Task } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -8,6 +8,10 @@ import { useColors } from "@/hooks/useColors";
 import { Body, Title, Action, Field, Tag, Status, taskLabels, message } from "@/components/lume";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
+
+function senderInitials(name: string) {
+  return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("") || "L";
+}
 
 function TaskForm({ task, boardId, sectionId, initialStatus }: { task?: Task; boardId?: string; sectionId?: string; initialStatus?: Task["status"] }) {
   const c = useColors(); const insets = useSafeAreaInsets(); const client = useQueryClient(); const me = useGetMe();
@@ -35,18 +39,31 @@ function TaskForm({ task, boardId, sectionId, initialStatus }: { task?: Task; bo
   const save = () => {
     if (!title.trim()) { setError("Dê um título para seu próximo passo."); return; }
     if ([dueDate, plannedDate].some((s) => s && (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(Date.parse(s))))) { setError("Use datas no formato AAAA-MM-DD."); return; }
-    const data = { title, description, status, dueDate: dueDate || null, plannedDate: plannedDate || null };
-    if (task) update.mutate({ id: task.id, data: { ...data, version: task.version } });
-    else create.mutate({ data: { ...data, ...(boardId ? { boardId } : {}), ...(sectionId ? { sectionId } : {}), visibility: "private", participantId: me.data?.participantId ?? null } });
+    const data = { title, description, dueDate: dueDate || null, plannedDate: plannedDate || null };
+    if (task) update.mutate({ id: task.id, data: { ...data, ...(status !== task.status ? { status } : {}), version: task.version } });
+    else create.mutate({ data: { ...data, status, ...(boardId ? { boardId } : {}), ...(sectionId ? { sectionId } : {}), visibility: "private", participantId: me.data?.participantId ?? null } });
   };
   return <KeyboardAwareScrollViewCompat style={{ flex: 1, backgroundColor: c.background }} contentContainerStyle={{ padding: 22, gap: 18, paddingTop: (Platform.OS === "web" ? 67 : insets.top) + 24, paddingBottom: insets.bottom + 50 }} bottomOffset={60}>
     <Action title="Voltar" secondary icon="arrow-back-outline" onPress={() => router.back()} /><Title>{task ? "Rever o próximo passo" : "Um próximo passo"}</Title><Tag>{task?.visibility === "team" ? "Equipe" : task?.visibility === "shared" ? "Acompanhamento compartilhado" : "Espaço privado"}</Tag>
     {task?.isDeterminant && <Tag>Determinante</Tag>}
+    {task?.sentByName && <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+      <View style={{ width: 28, height: 28, borderRadius: 14, borderWidth: 1, borderColor: c.border, alignItems: "center", justifyContent: "center", backgroundColor: c.secondary }}>
+        <Text style={{ color: c.mutedForeground, fontSize: 9, fontFamily: "Manrope_700Bold" }}>{senderInitials(task.sentByName)}</Text>
+      </View>
+      <Body muted>Enviado por {task.sentByName}</Body>
+    </View>}
     <Field label="O que você quer fazer?" value={title} onChangeText={setTitle} maxLength={250} /><Field label="Detalhes" value={description} onChangeText={setDescription} multiline />
     <Field label="Dia planejado · AAAA-MM-DD" value={plannedDate} onChangeText={setPlannedDate} keyboardType="numbers-and-punctuation" />
     <Field label="Prazo final · AAAA-MM-DD" value={dueDate} onChangeText={setDueDate} keyboardType="numbers-and-punctuation" />
-    <Body>Em qual etapa?</Body><View style={{ gap: 7 }}>{(Object.keys(taskLabels) as Task["status"][]).map((s) => <Action key={s} title={taskLabels[s]} secondary={status !== s} onPress={() => setStatus(s)} />)}</View>
+    {me.data?.role !== "participant" && <><Body>Em qual etapa?</Body><View style={{ gap: 7 }}>{(Object.keys(taskLabels) as Task["status"][]).map((s) => <Action key={s} title={taskLabels[s]} secondary={status !== s} onPress={() => setStatus(s)} />)}</View></>}
     {task && <>
+      <Tag>{task.completed ? "Concluída" : "Em andamento"}</Tag>
+      <Action
+        title={task.completed ? "Reabrir tarefa" : "Concluir tarefa"}
+        secondary
+        disabled={busy || hasUnsavedChanges}
+        onPress={() => update.mutate({ id: task.id, data: { version: task.version, completed: !task.completed } })}
+      />
       {hasUnsavedChanges && <Body muted>Salve suas edições antes de alterar o destaque.</Body>}
       <Action
         title={task.isDeterminant ? "Remover destaque" : "Marcar como determinante"}

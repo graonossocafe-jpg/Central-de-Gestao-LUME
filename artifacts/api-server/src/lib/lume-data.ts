@@ -7,6 +7,7 @@ import {
   lumeParticipants as people,
   lumeEnrollments as enrollments,
   lumeTasks as tasks,
+  lumeTaskDeliveries as taskDeliveries,
   lumeMeetings as meetings,
   lumeActivity as activity,
   lumeContacts as contacts,
@@ -111,7 +112,15 @@ export async function listTasksFor(c: Context) {
     .leftJoin(people, eq(tasks.participantId, people.id))
     .where(and(eq(tasks.scope, c.scope), eq(tasks.archived, false), eq(tasks.visibility, "team"), inArray(tasks.boardId, collaborativeBoardIds))) : [];
   const uniqueRows = new Map([...rows, ...collaborativeRows].map((row) => [row.task.id, row]));
-  const visibleRows = [...uniqueRows.values()].filter(({ task }) => !task.boardId || accessibleBoardIds.includes(task.boardId));
+  const candidateTaskIds = [...uniqueRows.keys()];
+  const deliveries = candidateTaskIds.length ? await db.select().from(taskDeliveries)
+    .where(and(eq(taskDeliveries.scope, c.scope), inArray(taskDeliveries.taskId, candidateTaskIds))) : [];
+  const deliveryByTask = new Map(deliveries.map((delivery) => [delivery.taskId, delivery]));
+  const visibleRows = [...uniqueRows.values()].filter(({ task }) => {
+    if (!task.boardId || accessibleBoardIds.includes(task.boardId)) return true;
+    const delivery = deliveryByTask.get(task.id);
+    return Boolean(delivery && ids.includes(delivery.recipientId));
+  });
   const taskIds = visibleRows.map(({ task }) => task.id);
   const assigned = taskIds.length ? await db.select().from(taskAssignees)
     .where(and(eq(taskAssignees.scope, c.scope), inArray(taskAssignees.taskId, taskIds))) : [];
@@ -123,8 +132,12 @@ export async function listTasksFor(c: Context) {
     .where(and(eq(taskLabels.scope, c.scope), inArray(taskLabels.taskId, taskIds))) : [];
   return visibleRows.map(({ task: { scope, ownerId, archived, triggerKey, ...t }, participantName }) => {
     const taskAssignees = assigned.filter((row) => row.taskId === t.id);
+    const delivery = deliveryByTask.get(t.id);
     return {
       ...t,
+      completed: t.completed ?? t.status === "done",
+      deliveryState: delivery?.state ?? null,
+      sentByName: delivery?.senderName ?? null,
       participantName,
       assigneeIds: taskAssignees.map((row) => row.userId),
       assignees: taskAssignees.flatMap((row) => {
@@ -143,14 +156,21 @@ export async function mustTask(c: Context, taskId: string, query: typeof db | Tx
     .where(eq(boards.scope, c.scope));
   const accessibleBoardIds = boardAccess.filter(({ id: boardId, room }) => canViewBoard(c, room, boardId)).map(({ id }) => id);
   const collaborativeBoardIds = boardAccess.filter(({ id: boardId, room }) => canCollaborateOnBoard(c, room, boardId)).map(({ id }) => id);
-  const [row] = await query.select().from(tasks).where(and(
-    eq(tasks.id, taskId), eq(tasks.archived, false),
-    or(sharedFilter(c, ids, tasks), collaborativeBoardIds.length
-      ? and(eq(tasks.visibility, "team"), inArray(tasks.boardId, collaborativeBoardIds))
-      : sql`false`),
-  ));
+  const [delivery] = ids.length ? await query.select().from(taskDeliveries).where(and(
+    eq(taskDeliveries.scope, c.scope),
+    eq(taskDeliveries.taskId, taskId),
+    inArray(taskDeliveries.recipientId, ids),
+  )) : [];
+  const [row] = delivery
+    ? await query.select().from(tasks).where(and(eq(tasks.scope, c.scope), eq(tasks.id, taskId), eq(tasks.archived, false)))
+    : await query.select().from(tasks).where(and(
+      eq(tasks.id, taskId), eq(tasks.archived, false),
+      or(sharedFilter(c, ids, tasks), collaborativeBoardIds.length
+        ? and(eq(tasks.visibility, "team"), inArray(tasks.boardId, collaborativeBoardIds))
+        : sql`false`),
+    ));
   if (!row) throw new HttpError(404, "Tarefa não encontrada ou sem acesso.");
-  if (row.boardId && !accessibleBoardIds.includes(row.boardId)) throw new HttpError(404, "Tarefa não encontrada ou sem acesso.");
+  if (row.boardId && !accessibleBoardIds.includes(row.boardId) && !delivery) throw new HttpError(404, "Tarefa não encontrada ou sem acesso.");
   return row;
 }
 export async function listMeetingsFor(c: Context) {

@@ -28,7 +28,7 @@ router.get("/dashboard", async (_req, res) => {
   weekStart.setUTCDate(weekStart.getUTCDate() - weekday + 1);
   const weekEnd = new Date(weekStart); weekEnd.setUTCDate(weekEnd.getUTCDate() + 7);
   const ms = meetings.filter((m) => new Date(m.startsAt) >= weekStart && new Date(m.startsAt) < weekEnd);
-  const open = tasks.filter((t) => t.status !== "done" && t.status !== "not_done");
+  const open = tasks.filter((t) => !t.completed);
   const attention = ps.filter((p) => p.needsAttention || p.status === "pending" || (!p.lastContact && p.status === "active"));
   res.json(V.GetDashboardResponse.parse({
     updatedAt: new Date().toISOString(), activeParticipants: ps.filter((p) => p.status === "active").length,

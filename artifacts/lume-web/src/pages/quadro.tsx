@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { motion, Reorder, useDragControls, useReducedMotion, type DragControls } from 'framer-motion';
 import { Archive, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CalendarDays, Check, ChevronRight, Flame, GripVertical, Heart, Leaf, Loader2, MoreHorizontal, Pencil, Plus, Search, Settings2, Sparkles, Star, Sun, Tag, Target, Trash2, Users, X, Zap, type LucideIcon } from 'lucide-react';
 import {
-  getListBoardRoomsQueryKey, getListTasksQueryKey, useAcceptBoardInvitation, useCreateBoard, useCreateBoardRoom, useCreateBoardSection, useCreateTask, useDeleteBoardStructure, useGetBoardStructureDeletePreview, useListBoardRooms, useListTasks,
+  getGetParticipantQueryKey, getListBoardRoomsQueryKey, getListTasksQueryKey, useAcceptBoardInvitation, useCreateBoard, useCreateBoardRoom, useCreateBoardSection, useCreateTask, useDeleteBoardStructure, useGetBoardStructureDeletePreview, useListBoardRooms, useListTasks,
   useUpdateBoard, useUpdateBoardRoom, useUpdateBoardSection, useUpdateTask, useGetMe,
   useReorderBoardSectionTasks,
   type Board, type BoardRoom, type BoardSection, type BoardSectionInputStatus, type BoardStructureDeletePreview, type BoardStructureKind, type TaskInputStatus,
@@ -27,10 +27,15 @@ import { cn } from '@/lib/utils';
 
 function useTaskActions() {
   const fb = useMutationFeedback();
+  const queryClient = useQueryClient();
   const update = useUpdateTask();
+  const refreshTask = (task: Task) => Promise.all([
+    queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() }),
+    ...(task.participantId ? [queryClient.invalidateQueries({ queryKey: getGetParticipantQueryKey(task.participantId) })] : []),
+  ]);
   return {
-    move: (t: Task, status: TaskUpdateStatus) => status !== t.status && update.mutate({ id: t.id, data: { version: t.version, status } }, { onSuccess: () => fb.done(`Movida para ${TASK_STATUS[status]}`), onError: fb.fail }),
-    archive: (t: Task) => update.mutate({ id: t.id, data: { version: t.version, archived: true } }, { onSuccess: () => fb.done('Tarefa arquivada', 'Ela sai do quadro, mas o histórico permanece.'), onError: fb.fail }),
+    move: (t: Task, status: TaskUpdateStatus) => status !== t.status && update.mutate({ id: t.id, data: { version: t.version, status } }, { onSuccess: async () => { await refreshTask(t); fb.done(`Movida para ${TASK_STATUS[status]}`); }, onError: fb.fail }),
+    archive: (t: Task) => update.mutate({ id: t.id, data: { version: t.version, archived: true } }, { onSuccess: async () => { await refreshTask(t); fb.done('Tarefa arquivada', 'Ela sai do quadro, mas o histórico permanece.'); }, onError: fb.fail }),
   };
 }
 
@@ -187,15 +192,15 @@ function DraggableTaskCard({ task, reducedMotion, isDropTarget, onDragStart, onD
   );
 }
 
-function TaskMenu({ task, onEdit, onArchive }: { task: Task; onEdit: () => void; onArchive: () => void }) {
+function TaskMenu({ task, onEdit, onArchive, canMove = true }: { task: Task; onEdit: () => void; onArchive: () => void; canMove?: boolean }) {
   const { move } = useTaskActions();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild><button data-testid={`button-task-menu-${task.id}`} className="rounded-md p-1 text-muted-foreground hover:bg-secondary hover:text-foreground" aria-label="Ações"><MoreHorizontal className="h-4 w-4" /></button></DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-48">
         <DropdownMenuItem onClick={onEdit}><Pencil className="mr-2 h-3.5 w-3.5" />Editar</DropdownMenuItem>
-        <DropdownMenuSeparator /><DropdownMenuLabel className="eyebrow">Mover para</DropdownMenuLabel>
-        {TASK_ORDER.filter((s) => s !== task.status).map((s) => <DropdownMenuItem key={s} data-testid={`menu-move-${s}-${task.id}`} onClick={() => move(task, s)}>{TASK_STATUS[s]}</DropdownMenuItem>)}
+        {canMove && <><DropdownMenuSeparator /><DropdownMenuLabel className="eyebrow">Mover para</DropdownMenuLabel>
+        {TASK_ORDER.filter((s) => s !== task.status).map((s) => <DropdownMenuItem key={s} data-testid={`menu-move-${s}-${task.id}`} onClick={() => move(task, s)}>{TASK_STATUS[s]}</DropdownMenuItem>)}</>}
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={onArchive} data-testid={`menu-archive-${task.id}`}><Archive className="mr-2 h-3.5 w-3.5" />Arquivar</DropdownMenuItem>
       </DropdownMenuContent>
@@ -204,11 +209,12 @@ function TaskMenu({ task, onEdit, onArchive }: { task: Task; onEdit: () => void;
 }
 
 function TaskBody({ task, completion }: { task: Task; completion?: ReactNode }) {
-  const overdue = isOverdue(task.dueDate, task.status);
+  const overdue = isOverdue(task.dueDate, task.status, task.completed);
   const assignees = task.assignees.flatMap((person) => {
     const nickname = person.nickname?.trim();
     return nickname ? [{ id: person.id, nickname }] : [];
   });
+  const senderInitials = task.sentByName?.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? '').join('');
   return (
     <>
       {task.labels.length > 0 && <div className="mb-1.5 flex flex-wrap gap-1.5" aria-label={`Etiquetas da tarefa: ${task.labels.map((label) => label.name).join(', ')}`}>
@@ -223,6 +229,10 @@ function TaskBody({ task, completion }: { task: Task; completion?: ReactNode }) 
           </span>
         )}
       </div>
+      {task.sentByName && <div className="mt-2 flex items-center gap-1.5 text-[10px] text-muted-foreground">
+        <span aria-hidden="true" className="grid h-5 w-5 shrink-0 place-items-center rounded-full border border-[hsl(var(--amber)/.3)] bg-[hsl(var(--amber)/.08)] text-[8px] font-semibold text-amber">{senderInitials || 'L'}</span>
+        <span>Enviado por {task.sentByName}</span>
+      </div>}
       {task.dueDate && <div className="mt-2">
         <span className={cn('inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium leading-tight', overdue ? 'border-[hsl(var(--ember)/.5)] bg-[hsl(var(--ember)/.11)] text-[hsl(24_95%_72%)]' : 'border-[hsl(var(--amber)/.35)] bg-[hsl(var(--amber)/.10)] text-amber')}>
           <CalendarDays className="h-3.5 w-3.5 shrink-0" />
@@ -349,8 +359,14 @@ export function TaskRow({ task }: { task: Task }) {
   const { archive } = useTaskActions();
   return (
     <div className="panel flex items-start gap-3 p-3.5" data-testid={`row-task-${task.id}`}>
-      <div className="min-w-0 flex-1"><Pill className="mb-1.5">{TASK_STATUS[task.status]}</Pill><TaskBody task={task} /></div>
-      <TaskMenu task={task} onEdit={() => setEdit(true)} onArchive={() => setArch(true)} />
+      <div className="min-w-0 flex-1">
+        <div className="mb-1.5 flex flex-wrap gap-1.5">
+          {task.deliveryState && <Pill tone="amber">{task.deliveryState === 'inbox' ? 'Na Entrada' : 'Organizada'}</Pill>}
+          <Pill tone={task.completed ? 'ok' : undefined}>{task.completed ? 'Concluída' : TASK_STATUS[task.status]}</Pill>
+        </div>
+        <TaskBody task={task} />
+      </div>
+      <TaskMenu task={task} onEdit={() => setEdit(true)} onArchive={() => setArch(true)} canMove={!task.deliveryState} />
       <TaskDialog open={edit} onOpenChange={setEdit} task={task} />
       <ArchiveConfirm open={arch} onOpenChange={setArch} onConfirm={() => archive(task)} />
     </div>
@@ -435,6 +451,8 @@ function StructureDeleteDialog({ target, preview, isLoading, isError, isPending,
 
 function StructureDialog({ editor, rooms, canCreateTeamRoom, onClose }: { editor: StructureEditor; rooms: BoardRoom[]; canCreateTeamRoom: boolean; onClose: () => void }) {
   const fb = useMutationFeedback();
+  const { data: me } = useGetMe();
+  const isParticipant = me?.role === 'participant';
   const createRoom = useCreateBoardRoom();
   const updateRoom = useUpdateBoardRoom();
   const createBoard = useCreateBoard();
@@ -497,7 +515,7 @@ function StructureDialog({ editor, rooms, canCreateTeamRoom, onClose }: { editor
           <DialogTitle className="font-display text-2xl font-normal">{title}</DialogTitle>
           <DialogDescription>
             {editor.kind === 'section' && !editor.section
-              ? 'Digite o nome e pressione Enter para criar. A sessão começa em Depois; a etapa pode ser ajustada nas opções.'
+              ? isParticipant ? 'Digite o nome da coluna. Você pode criar outras colunas depois.' : 'Digite o nome e pressione Enter para criar. A sessão começa em Depois; a etapa pode ser ajustada nas opções.'
               : 'Os limites são aplicados pela central: 4 salas, 10 quadros por sala e 10 sessões por quadro.'}
           </DialogDescription>
         </DialogHeader>
@@ -555,7 +573,7 @@ function StructureDialog({ editor, rooms, canCreateTeamRoom, onClose }: { editor
               <label className="flex items-center gap-3 rounded-xl border border-border bg-background/50 p-3 text-sm"><span className="grid h-9 w-9 place-items-center rounded-lg" style={{ backgroundColor: `${fireColor}22`, color: fireColor }}><BoardSymbolIcon symbol={iconKey} className="h-5 w-5" /></span><span className="min-w-0 flex-1"><span className="block">Cor do símbolo</span><span className="text-xs text-muted-foreground">A cor identifica o quadro sem reduzir a leitura.</span></span><Input aria-label="Cor do símbolo" data-testid="input-board-fire-color" type="color" value={fireColor} onChange={(event) => setFireColor(event.target.value.toUpperCase())} className="h-9 w-12 cursor-pointer p-1" /></label>
             </>
           )}
-          {editor.kind === 'section' && !editor.section && (
+          {editor.kind === 'section' && !editor.section && !isParticipant && (
             <details className="rounded-xl border border-border bg-background/50 px-3 py-2.5">
               <summary data-testid="toggle-session-options" className="cursor-pointer text-sm text-muted-foreground">Opções da sessão · etapa do Pulse</summary>
               <label className="mt-3 block space-y-1.5 text-sm"><span>Etapa padrão das tarefas</span>
@@ -869,7 +887,14 @@ export default function Quadro() {
     id: task.id,
     data: { version: task.version, isDeterminant: !task.isDeterminant },
   }, {
-    onSuccess: () => feedback.done(task.isDeterminant ? 'Destaque removido' : 'Tarefa marcada como determinante'),
+    onSuccess: async (updated) => {
+      queryClient.setQueryData<Task[]>(getListTasksQueryKey(), (current) => current?.map((item) => item.id === updated.id ? updated : item));
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() }),
+        ...(task.participantId ? [queryClient.invalidateQueries({ queryKey: getGetParticipantQueryKey(task.participantId) })] : []),
+      ]);
+      feedback.done(task.isDeterminant ? 'Destaque removido' : 'Tarefa marcada como determinante');
+    },
     onError: feedback.fail,
   });
   useEffect(() => {
@@ -1413,7 +1438,7 @@ export default function Quadro() {
                               isUpdating={updateTask.isPending && updateTask.variables?.id === task.id}
                             />
                           </div>
-                          {task.status === 'done' && <span className="mb-2 block text-[11px] font-medium text-emerald-300">Concluída</span>}
+                          {task.completed && <span className="mb-2 block text-[11px] font-medium text-emerald-300">Concluída</span>}
                           <div role="button" tabIndex={0} aria-label={`Ver detalhes de ${task.title}`} data-testid={`button-task-details-${task.id}`}
                             className="cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
                             onClick={(event) => {
@@ -1422,13 +1447,20 @@ export default function Quadro() {
                               }
                             }}
                              onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); openTaskDetails(task); } }}>
-                            <TaskBody task={task} completion={<button type="button" role="checkbox" aria-checked={task.status === 'done'}
-                              aria-label={task.status === 'done' ? `Tarefa concluída: ${task.title}` : `Concluir tarefa: ${task.title}`}
+                            <TaskBody task={task} completion={<button type="button" role="checkbox" aria-checked={task.completed}
+                              aria-label={task.completed ? `Reabrir tarefa: ${task.title}` : `Concluir tarefa: ${task.title}`}
                               data-testid={`button-complete-task-${task.id}`}
-                              disabled={task.status === 'done' || updateTask.isPending}
-                              onClick={(event) => { event.stopPropagation(); updateTask.mutate({ id: task.id, data: { version: task.version, status: 'done' } }, { onSuccess: () => feedback.done('Tarefa concluída', 'Movida para a sessão Feito deste quadro.'), onError: feedback.fail }); }}
-                               className={cn('task-completion-control grid h-6 w-6 shrink-0 place-items-center rounded-full border border-amber/70 text-amber hover:border-emerald-400 hover:bg-emerald-500/20 hover:text-emerald-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-default', task.status === 'done' && 'border-emerald-400 bg-emerald-500/20 text-emerald-300')}>
-                              {updateTask.isPending && updateTask.variables?.id === task.id ? <Loader2 className="h-4 w-4 animate-spin" /> : task.status === 'done' ? <Check className="h-4 w-4" /> : null}
+                              disabled={updateTask.isPending}
+                              onClick={(event) => { event.stopPropagation(); updateTask.mutate({ id: task.id, data: { version: task.version, completed: !task.completed } }, { onSuccess: async (updated) => {
+                                queryClient.setQueryData<Task[]>(getListTasksQueryKey(), (current) => current?.map((item) => item.id === updated.id ? updated : item));
+                                await Promise.all([
+                                  queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() }),
+                                  ...(task.participantId ? [queryClient.invalidateQueries({ queryKey: getGetParticipantQueryKey(task.participantId) })] : []),
+                                ]);
+                                feedback.done(updated.completed ? 'Tarefa concluída' : 'Tarefa reaberta', 'Ela permaneceu na mesma coluna.');
+                              }, onError: feedback.fail }); }}
+                               className={cn('task-completion-control grid h-6 w-6 shrink-0 place-items-center rounded-full border border-amber/70 text-amber hover:border-emerald-400 hover:bg-emerald-500/20 hover:text-emerald-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-default', task.completed && 'border-emerald-400 bg-emerald-500/20 text-emerald-300')}>
+                              {updateTask.isPending && updateTask.variables?.id === task.id ? <Loader2 className="h-4 w-4 animate-spin" /> : task.completed ? <Check className="h-4 w-4" /> : null}
                             </button>} />
                           </div>
                         </DraggableTaskCard>

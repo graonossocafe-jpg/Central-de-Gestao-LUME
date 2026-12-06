@@ -7,6 +7,7 @@
  */
 import type { TaskAssignee } from './taskAssignee';
 import type { TaskCustomFieldValues } from './taskCustomFieldValues';
+import type { TaskDeliveryState } from './taskDeliveryState';
 import type { TaskLabel } from './taskLabel';
 import type { TaskPriority } from './taskPriority';
 import type { TaskStatus } from './taskStatus';
@@ -25,6 +26,7 @@ export interface Task {
   /** @nullable */
   participantName: string | null;
   status: TaskStatus;
+  completed: boolean;
   priority: TaskPriority;
   isDeterminant: boolean;
   /** @nullable */
@@ -51,4 +53,8 @@ export interface Task {
   origin: string;
   version: number;
   createdAt: string;
+  /** @nullable */
+  deliveryState: TaskDeliveryState;
+  /** @nullable */
+  sentByName: string | null;
 }

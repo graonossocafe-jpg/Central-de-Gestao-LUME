@@ -319,17 +319,21 @@ test("determinant marker defaults off, persists through moves and completion, an
 
   const completed = expectStatus(await authenticatedApi("participant", `/tasks/${created.id}`, "PATCH", {
     version: moved.version,
-    status: "done",
+    completed: true,
   }), 200, "owner can complete the task");
   assert.equal(completed.isDeterminant, true, "completion does not erase the marker");
+  assert.equal(completed.completed, true);
+  assert.equal(completed.sectionId, moved.sectionId, "completion keeps the task in the same column");
   const completedList = expectStatus(await authenticatedApi("participant", "/tasks"), 200, "owner can refresh completed tasks");
   assert.equal(completedList.some((task: { id: string }) => task.id === created.id), true, "board list retains completed task");
 
   const reopened = expectStatus(await authenticatedApi("participant", `/tasks/${created.id}`, "PATCH", {
     version: completed.version,
-    status: "week",
+    completed: false,
   }), 200, "owner can reopen the task");
   assert.equal(reopened.isDeterminant, true, "reopening preserves the marker");
+  assert.equal(reopened.completed, false);
+  assert.equal(reopened.sectionId, moved.sectionId, "reopening keeps the task in the same column");
   const reopenedList = expectStatus(await authenticatedApi("participant", "/tasks"), 200, "owner can reload reopened tasks");
   assert.equal(reopenedList.find((task: { id: string }) => task.id === created.id)?.isDeterminant, true);
 
@@ -346,6 +350,7 @@ test("determinant marker defaults off, persists through moves and completion, an
   assert.equal(archived.isDeterminant, true, "archiving does not mutate the stored marker");
   const afterArchive = expectStatus(await authenticatedApi("participant", "/tasks"), 200, "owner can refresh the board");
   assert.equal(afterArchive.some((task: { id: string }) => task.id === created.id), false, "archived task disappears from the active list");
+  await db.delete(lumeTasks).where(eq(lumeTasks.id, created.id));
 });
 
 test("board access policies restrict private and team rooms by role", () => {
@@ -417,14 +422,37 @@ test("authenticated board routes keep private rooms account-scoped and apply tea
   for (const who of ["owner", "participant", "mentor", "professional", "operational", "admin"] as const) {
     const listing = expectStatus(await authenticatedApi(who, "/board-rooms"), 200, `${who} sees Geral`);
     const geral = listing.rooms.find((room: any) => room.isDefault);
-    assert.ok(geral, `Geral should be visible to ${who}`);
-    assert.equal(geral.name, "Geral");
-    assert.equal(geral.canManage, who === "operational" || who === "admin", `Geral management should follow admin and operational roles for ${who}`);
+    const participantWithoutPersonalChanges = who === "owner" || who === "participant";
+    assert.equal(Boolean(geral), !participantWithoutPersonalChanges, "only untouched default boards are hidden from participant profiles");
+    if (geral) {
+      assert.equal(geral.name, "Geral");
+      assert.equal(geral.canManage, who === "operational" || who === "admin", `Geral management should follow admin and operational roles for ${who}`);
+    }
     assert.equal(
       listing.rooms.some((room: any) => room.id === authenticatedRoomIds.team),
       who === "operational" || who === "admin",
-      `team-room visibility should follow admin and operational roles for ${who}`,
+      `team-room visibility should follow team room permissions for ${who}`,
     );
+  }
+
+  const initialAdminRooms = expectStatus(await authenticatedApi("admin", "/board-rooms"), 200, "admin loads untouched defaults");
+  const initialDefaultBoard = initialAdminRooms.rooms.find((room: any) => room.isDefault)?.boards.find((board: any) => board.isDefault);
+  assert.ok(initialDefaultBoard, "the default board remains stored even while hidden from participants");
+  const untouchedProbeTaskId = randomUUID();
+  await db.insert(lumeTasks).values({
+    id: untouchedProbeTaskId,
+    scope: authenticatedScope,
+    ownerId: authenticatedUsers.owner,
+    boardId: initialDefaultBoard.id,
+    sectionId: initialDefaultBoard.sections[0].id,
+    title: "Synthetic preservation probe",
+    visibility: "private",
+  });
+  try {
+    const personalizedRooms = expectStatus(await authenticatedApi("participant", "/board-rooms"), 200, "participant reloads a now-used default board");
+    assert.ok(personalizedRooms.rooms.some((room: any) => room.isDefault), "the default model becomes visible as soon as it contains data");
+  } finally {
+    await db.delete(lumeTasks).where(eq(lumeTasks.id, untouchedProbeTaskId));
   }
 
   for (const who of ["participant", "mentor", "professional"] as const) {

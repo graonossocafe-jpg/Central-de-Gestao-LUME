@@ -47,7 +47,7 @@ export async function syncCircleSessionSchedulingTasks(tx: Tx, c: Context, parti
       .where(and(eq(tasks.scope, c.scope), eq(tasks.participantId, person.id), eq(tasks.origin, "enrollment"), sql`${tasks.triggerKey} like ${`${prefix}%`}`));
 
     if (!active) {
-      for (const task of generated.filter(task => !task.archived && task.status !== "done")) {
+      for (const task of generated.filter(task => !task.archived && !(task.completed ?? task.status === "done"))) {
         await tx.update(tasks).set({ archived: true, version: sql`${tasks.version} + 1` })
           .where(and(eq(tasks.scope, c.scope), eq(tasks.id, task.id), eq(tasks.version, task.version)));
       }
@@ -65,42 +65,35 @@ export async function syncCircleSessionSchedulingTasks(tx: Tx, c: Context, parti
     const current = generated.find(task => task.triggerKey === key);
 
     if (hasFutureIndividualAppointment.length) {
-      for (const task of generated.filter(task => !task.archived && task.status !== "done")) {
-        const placement = await resolveTaskPlacement(c, task.boardId, null, "done", tx);
-        await tx.update(tasks).set({ status: placement.status, sectionId: placement.sectionId, version: sql`${tasks.version} + 1` })
+      for (const task of generated.filter(task => !task.archived && !(task.completed ?? task.status === "done"))) {
+        await tx.update(tasks).set({ completed: true, version: sql`${tasks.version} + 1` })
           .where(and(eq(tasks.scope, c.scope), eq(tasks.id, task.id), eq(tasks.version, task.version)));
         await audit(tx, c, { title: "Agendamento feito", kind: "task", description: task.title, participantId: person.id, visibility: task.visibility });
       }
       continue;
     }
 
-    // Keep only one active reminder per person. Older credit-cycle reminders
-    // are closed once the next cycle is the one that needs scheduling.
-    for (const task of generated.filter(task => task.id !== current?.id && !task.archived && task.status !== "done")) {
-      await tx.update(tasks).set({ archived: true, version: sql`${tasks.version} + 1` })
+    // Close reminders for completed credits without moving their board column.
+    // Keep only one active reminder per person; stale future-cycle cards archive.
+    for (const task of generated.filter(task => task.id !== current?.id && !task.archived && !(task.completed ?? task.status === "done"))) {
+      const taskCycle = Number(task.triggerKey?.split(":").at(-1));
+      const creditWasCompleted = completed > 0 && Number.isFinite(taskCycle) && taskCycle > 0 && taskCycle <= completed;
+      await tx.update(tasks).set(creditWasCompleted
+        ? { completed: true, version: sql`${tasks.version} + 1` }
+        : { archived: true, version: sql`${tasks.version} + 1` })
         .where(and(eq(tasks.scope, c.scope), eq(tasks.id, task.id), eq(tasks.version, task.version)));
     }
     if (completed >= active.sessionsTotal) {
-      if (current && !current.archived && current.status !== "done") {
-        const placement = await resolveTaskPlacement(c, current.boardId, null, "done", tx);
-        const [lastTask] = placement.sectionId && placement.sectionId !== current.sectionId
-          ? await tx.select({ position: sql<number>`coalesce(max(${tasks.position}), -1)::int` }).from(tasks)
-            .where(and(eq(tasks.scope, c.scope), eq(tasks.sectionId, placement.sectionId), eq(tasks.archived, false)))
-          : [{ position: current.position }];
-        await tx.update(tasks).set({ status: placement.status, sectionId: placement.sectionId, position: lastTask.position + (placement.sectionId === current.sectionId ? 0 : 1), version: sql`${tasks.version} + 1` })
+      if (current && !current.archived && !(current.completed ?? current.status === "done")) {
+        await tx.update(tasks).set({ completed: true, version: sql`${tasks.version} + 1` })
           .where(and(eq(tasks.scope, c.scope), eq(tasks.id, current.id), eq(tasks.version, current.version)));
       }
       continue;
     }
 
     if (current) {
-      if (current.status !== "later" || current.archived) {
-        const placement = await resolveTaskPlacement(c, current.boardId, null, "later", tx);
-        const [lastTask] = placement.sectionId && placement.sectionId !== current.sectionId
-          ? await tx.select({ position: sql<number>`coalesce(max(${tasks.position}), -1)::int` }).from(tasks)
-            .where(and(eq(tasks.scope, c.scope), eq(tasks.sectionId, placement.sectionId), eq(tasks.archived, false)))
-          : [{ position: current.position }];
-        await tx.update(tasks).set({ status: placement.status, sectionId: placement.sectionId, position: lastTask.position + (placement.sectionId === current.sectionId ? 0 : 1), archived: false, version: sql`${tasks.version} + 1` })
+      if ((current.completed ?? current.status === "done") || current.archived) {
+        await tx.update(tasks).set({ completed: false, archived: false, version: sql`${tasks.version} + 1` })
           .where(and(eq(tasks.scope, c.scope), eq(tasks.id, current.id), eq(tasks.version, current.version)));
       }
       continue;
@@ -116,7 +109,7 @@ export async function syncCircleSessionSchedulingTasks(tx: Tx, c: Context, parti
       title: `Agendar próximo encontro individual · ${person.name}`,
       description: `Agende a sessão ${completed + 1} de ${active.sessionsTotal} do Círculo dos Iluminados.`,
       priority: "medium", assignee: c.name, area: "Operação das mentorias", visibility: "team",
-      origin: "enrollment", triggerKey: key,
+      origin: "enrollment", triggerKey: key, completed: false,
     }).onConflictDoNothing().returning({ id: tasks.id });
     if (created) {
       await audit(tx, c, { title: "Agendamento individual pendente", kind: "task", description: `Sessão ${completed + 1} de ${active.sessionsTotal} · Círculo dos Iluminados`, participantId: person.id, visibility: "team" });

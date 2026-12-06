@@ -5,6 +5,7 @@ import {
   lumeBoardRooms as rooms,
   lumeBoards as boards,
   lumeBoardSections as sections,
+  lumeBoardLabels as labels,
   lumeTasks as tasks,
   lumeTaskComments as comments,
   lumeTaskChecklistItems as checklistItems,
@@ -380,11 +381,49 @@ router.get("/board-rooms", async (_req, res) => {
     const room = allRooms.find((candidate) => candidate.id === board.roomId);
     return Boolean(room && canViewBoard(c, room, board.id));
   });
-  const visible = allRooms.filter((room) => canViewRoom(c, room) || accessibleBoards.some((board) => board.roomId === room.id));
   const boardIds = accessibleBoards.map((board) => board.id);
   const allSections = boardIds.length
     ? await db.select().from(sections).where(and(eq(sections.scope, c.scope), inArray(sections.boardId, boardIds))).orderBy(asc(sections.position), asc(sections.createdAt))
     : [];
+  const boardTasks = boardIds.length
+    ? await db.select({ boardId: tasks.boardId }).from(tasks).where(and(eq(tasks.scope, c.scope), inArray(tasks.boardId, boardIds)))
+    : [];
+  const allLabels = boardIds.length
+    ? await db.select({ boardId: labels.boardId, name: labels.name, color: labels.color, createdBy: labels.createdBy, version: labels.version }).from(labels)
+      .where(and(eq(labels.scope, c.scope), inArray(labels.boardId, boardIds)))
+    : [];
+  const defaultLabels = [
+    ["Urgente", "#D1495B"], ["Importante", "#F2C14E"], ["Não importante", "#6B7280"],
+  ] as const;
+  const defaultStages = [
+    ["Depois", "later"], ["Esta semana", "week"], ["Em andamento", "progress"], ["Feito", "done"], ["Não feito", "not_done"],
+  ] as const;
+  const untouchedDefaultBoardIds = new Set(accessibleBoards.filter((board) => {
+    const room = allRooms.find((candidate) => candidate.id === board.roomId);
+    if (c.role !== "participant" || !room || !room.isDefault || room.name !== "Geral" || room.version !== 1 ||
+      !board.isDefault || board.name !== "Quadro atual" || board.version !== 1 || board.position !== 0 ||
+      board.fireColor !== "#E8641E" || board.iconKey !== "flame" || (board.customFields?.length ?? 0) > 0 ||
+      boardTasks.some((task) => task.boardId === board.id)) return false;
+    const boardSections = allSections.filter((section) => section.boardId === board.id);
+    const boardLabels = allLabels.filter((label) => label.boardId === board.id);
+    return room.visibility === "team" && room.position === 0 &&
+      boardSections.length === defaultStages.length && boardSections.every((section, index) =>
+      section.isDefault && section.version === 1 && section.position === index &&
+      section.name === defaultStages[index]?.[0] && section.status === defaultStages[index]?.[1],
+    ) &&
+      boardLabels.length === defaultLabels.length && boardLabels.every((label, index) =>
+        label.createdBy === "system" && label.version === 1 && label.name === defaultLabels[index]?.[0] && label.color === defaultLabels[index]?.[1],
+      );
+  }).map((board) => board.id));
+  const visibleBoards = accessibleBoards.filter((board) => !untouchedDefaultBoardIds.has(board.id));
+  const hiddenDefaultRoomIds = new Set(allRooms.filter((room) => {
+    if (c.role !== "participant" || !room.isDefault || room.name !== "Geral" || room.version !== 1) return false;
+    const roomBoards = accessibleBoards.filter((board) => board.roomId === room.id);
+    return roomBoards.length > 0 && roomBoards.every((board) => untouchedDefaultBoardIds.has(board.id));
+  }).map((room) => room.id));
+  const visible = allRooms.filter((room) =>
+    !hiddenDefaultRoomIds.has(room.id) && (canViewRoom(c, room) || visibleBoards.some((board) => board.roomId === room.id)),
+  );
   const workspace = {
     roomCount: visible.length,
     rooms: visible.map((room) => ({
@@ -395,7 +434,7 @@ router.get("/board-rooms", async (_req, res) => {
       isDefault: room.isDefault,
       version: room.version,
       canManage: canManageRoom(c, room),
-      boards: accessibleBoards.filter((board) => board.roomId === room.id).map((board) => ({
+      boards: visibleBoards.filter((board) => board.roomId === room.id).map((board) => ({
         id: board.id,
         roomId: board.roomId,
         name: board.name,

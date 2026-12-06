@@ -10,5 +10,5 @@
 - [Integração com Google Agenda](google-calendar.md) — cada mentor conecta a própria agenda; a sincronização é bidirecional e os encontros enviam convites.
 - [Acesso de administrador do Gean](gean-admin-access.md) — convites valem sete dias; Gean recebe ADM global por e-mail verificado, e membros ficam limitados aos quadros convidados.
 - [Contexto único do React Query](react-query-context.md) — deduplicar React Query no Vite evita que hooks compartilhados percam o QueryClient do provedor.
-- [Privacidade da caixa de entrada](inbox-privacy.md) — cartões são privados até a transferência explícita para uma sessão, quando passam a ser da equipe.
+- [Privacidade da caixa de entrada](inbox-privacy.md) — notas pessoais são privadas; tarefas enviadas preservam autor e vínculo ao serem organizadas, sem abrir outros dados.
 - [Responsáveis reais nas tarefas](task-assignees.md) — opções de responsáveis precisam corresponder a contas LUME existentes; o proprietário técnico `system` não é uma pessoa atribuível.

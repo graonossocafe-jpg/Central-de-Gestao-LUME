@@ -148,7 +148,7 @@ export default function ParticipantDetail() {
       <MeetingDialog open={dlg === 'meeting'} onOpenChange={close} participantId={p.id} />
       {mentorOrAdmin && <RegisterMentoringDialog key={p.id} open={dlg === 'mentoring'} onOpenChange={close} participantId={p.id} enrollments={data.enrollments} defaultEnrollmentId={p.sessionEnrollmentId} />}
       <ContactDialog open={dlg === 'contact'} onOpenChange={close} participantId={p.id} />
-      <TaskDialog open={dlg === 'task'} onOpenChange={close} participantId={p.id} />
+      <TaskDialog open={dlg === 'task'} onOpenChange={close} participantId={p.id} participantName={p.name} />
     </div>
   );
 }

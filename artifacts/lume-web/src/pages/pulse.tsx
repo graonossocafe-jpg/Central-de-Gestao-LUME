@@ -20,7 +20,7 @@ export default function Pulse() {
   const ts = tasks.data ?? [];
   const byStatus = Object.keys(PARTICIPANT_STATUS).map((s) => [s, ps.filter((p) => p.status === s).length] as const);
   const unconfirmed = ps.filter((p) => !p.confirmedProductId);
-  const overdue = ts.filter((t) => isOverdue(t.dueDate, t.status));
+  const overdue = ts.filter((t) => isOverdue(t.dueDate, t.status, t.completed));
 
   return (
     <div>

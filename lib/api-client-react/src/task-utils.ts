@@ -2,6 +2,7 @@ type DeterminantTask = {
   dueDate: string | null;
   dueTime: string | null;
   isDeterminant: boolean;
+  completed: boolean;
   status: string;
 };
 
@@ -28,7 +29,7 @@ export function sortActiveDeterminants<T extends DeterminantTask>(tasks: T[], to
   };
 
   return tasks
-    .filter((task) => task.isDeterminant && task.status !== "done" && task.status !== "not_done")
+    .filter((task) => task.isDeterminant && !task.completed && task.status !== "not_done")
     .slice()
     .sort((a, b) => {
       const urgencyDifference = urgency(a) - urgency(b);

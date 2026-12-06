@@ -78,7 +78,6 @@ export async function lumeContext(req: Request, res: Response, next: NextFunctio
       const { userId } = getAuth(req);
       if (!userId) throw new HttpError(401, "Entre na sua conta para continuar.");
       const { role: providerRole, name, email, initialAdminGranted } = await resolveLumeIdentity(userId);
-      await ensureWorkspace("live", false);
       const [knownUser] = await db.select({ id: lumeUsers.id, welcomeEligible: lumeUsers.welcomeEligible }).from(lumeUsers).where(eq(lumeUsers.id, userId)).limit(1);
       await db.insert(lumeUsers).values({
         id: userId, name, email, welcomeEligible: !knownUser && providerRole === "participant",
@@ -97,6 +96,7 @@ export async function lumeContext(req: Request, res: Response, next: NextFunctio
       // App-wide administrator access is granted only by a persisted workspace
       // authority. A stale Clerk role alone cannot survive a revoked grant.
       const role: Role = authority ? "admin" : providerRole === "admin" ? "participant" : providerRole;
+      await ensureWorkspace("live", false, role !== "participant");
       const [pendingInvitation] = await db.select({ id: lumeBoardInvitations.id }).from(lumeBoardInvitations).where(and(
         eq(lumeBoardInvitations.scope, "live"),
         eq(lumeBoardInvitations.email, email),
