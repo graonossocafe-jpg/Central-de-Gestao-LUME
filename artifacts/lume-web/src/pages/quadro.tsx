@@ -470,52 +470,52 @@ function TaskCardEditMenu({ task, boardId, sections, positionIndex, taskCount, i
                 title="Editar cartão"
               ><Pencil className="h-3.5 w-3.5" /></button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56">
+            <DropdownMenuContent align="end" className="w-56" onClick={(event) => event.stopPropagation()}>
               <DropdownMenuLabel className="eyebrow">Editar cartão</DropdownMenuLabel>
-              <DropdownMenuItem data-testid={`menu-open-task-${task.id}`} onSelect={() => onOpen(task)}>
+              <DropdownMenuItem data-testid={`menu-open-task-${task.id}`} onClick={() => onOpen(task)}>
                 <ArrowRight className="mr-2 h-3.5 w-3.5" />Abrir cartão
               </DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuItem data-testid={`menu-edit-labels-${task.id}`} onSelect={() => setQuickAction('labels')}>
+              <DropdownMenuItem data-testid={`menu-edit-labels-${task.id}`} onClick={() => setQuickAction('labels')}>
                 <Tag className="mr-2 h-3.5 w-3.5" />Editar etiquetas
               </DropdownMenuItem>
-              <DropdownMenuItem data-testid={`menu-edit-members-${task.id}`} onSelect={() => setQuickAction('members')}>
+              <DropdownMenuItem data-testid={`menu-edit-members-${task.id}`} onClick={() => setQuickAction('members')}>
                 <Users className="mr-2 h-3.5 w-3.5" />Alterar membros
               </DropdownMenuItem>
-              <DropdownMenuItem data-testid={`menu-edit-dates-${task.id}`} onSelect={() => setQuickAction('dates')}>
+              <DropdownMenuItem data-testid={`menu-edit-dates-${task.id}`} onClick={() => setQuickAction('dates')}>
                 <CalendarDays className="mr-2 h-3.5 w-3.5" />Editar datas
               </DropdownMenuItem>
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger data-testid={`menu-reorder-task-${task.id}`}>
                   <GripVertical className="mr-2 h-3.5 w-3.5" />Ordenar nesta sessão
                 </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent className="w-52">
-                  <DropdownMenuItem disabled={isReordering || positionIndex === 0} onSelect={() => onMovePosition(task, -1)}>
+                <DropdownMenuSubContent className="w-52" onClick={(event) => event.stopPropagation()}>
+                  <DropdownMenuItem disabled={isReordering || positionIndex === 0} onClick={() => onMovePosition(task, -1)}>
                     {isReordering ? <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" /> : <ArrowUp className="mr-2 h-3.5 w-3.5" />}Subir uma posição
                   </DropdownMenuItem>
-                  <DropdownMenuItem disabled={isReordering || positionIndex >= taskCount - 1} onSelect={() => onMovePosition(task, 1)}>
+                  <DropdownMenuItem disabled={isReordering || positionIndex >= taskCount - 1} onClick={() => onMovePosition(task, 1)}>
                     <ArrowDown className="mr-2 h-3.5 w-3.5" />Descer uma posição
                   </DropdownMenuItem>
                 </DropdownMenuSubContent>
               </DropdownMenuSub>
-              <DropdownMenuItem data-testid={`menu-add-checklist-${task.id}`} onSelect={() => setQuickAction('checklist')}>
+              <DropdownMenuItem data-testid={`menu-add-checklist-${task.id}`} onClick={() => setQuickAction('checklist')}>
                 <Check className="mr-2 h-3.5 w-3.5" />Criar checklist
               </DropdownMenuItem>
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger data-testid={`menu-move-task-${task.id}`}>
                   <ArrowRight className="mr-2 h-3.5 w-3.5" />Mover
                 </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent className="w-52">
+                <DropdownMenuSubContent className="w-52" onClick={(event) => event.stopPropagation()}>
                   <DropdownMenuLabel className="eyebrow">Mover para sessão</DropdownMenuLabel>
                   {sections.filter((section) => section.id !== task.sectionId).length === 0
                     ? <DropdownMenuItem disabled>Não há outra sessão</DropdownMenuItem>
                     : sections.filter((section) => section.id !== task.sectionId).map((section) => (
-                      <DropdownMenuItem key={section.id} data-testid={`menu-move-task-to-${section.id}-${task.id}`} onSelect={() => onMove(task, section)}>{section.name}</DropdownMenuItem>
+                      <DropdownMenuItem key={section.id} data-testid={`menu-move-task-to-${section.id}-${task.id}`} onClick={() => onMove(task, section)}>{section.name}</DropdownMenuItem>
                     ))}
                 </DropdownMenuSubContent>
               </DropdownMenuSub>
               <DropdownMenuSeparator />
-              <DropdownMenuItem data-testid={`menu-archive-task-${task.id}`} onSelect={onArchive}>
+              <DropdownMenuItem data-testid={`menu-archive-task-${task.id}`} onClick={onArchive}>
                 <Archive className="mr-2 h-3.5 w-3.5" />Arquivar
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -527,6 +527,7 @@ function TaskCardEditMenu({ task, boardId, sections, positionIndex, taskCount, i
         side="left"
         align="start"
         collisionPadding={12}
+        onClick={(event) => event.stopPropagation()}
         className={cn(
           'max-h-[min(82dvh,40rem)] overflow-y-auto p-4',
           quickAction === 'dates' ? 'w-[min(38rem,calc(100vw-2rem))]' : quickAction === 'checklist' ? 'w-[min(34rem,calc(100vw-2rem))]' : 'w-[min(24rem,calc(100vw-2rem))]',
