@@ -17,7 +17,10 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { EmptyState, ErrorState, ListSkeleton, PageHeader, Pill } from '@/components/lume-ui';
 import { TaskDialog } from '@/components/dialogs';
 import { TaskDetailsDialog } from '@/components/task-details-dialog';
-import type { TaskQuickAction } from '@/components/task-details/quick-actions';
+import { TaskChecklists } from '@/components/task-details/checklist';
+import { TaskDetailsPanel } from '@/components/task-details/details-panel';
+import { TaskQuickActions, type TaskQuickAction } from '@/components/task-details/quick-actions';
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import { BoardCollaborationDialog } from '@/components/board-collaboration-dialog';
 import { useMode, TASK_STATUS, TASK_ORDER, fDate, isOverdue, useMutationFeedback } from '@/lib/lume';
 import { cn } from '@/lib/utils';
@@ -440,8 +443,9 @@ function StructureDialog({ editor, rooms, canCreateTeamRoom, onClose }: { editor
   );
 }
 
-function TaskCardEditMenu({ task, sections, positionIndex, taskCount, isReordering, onArchive, onMove, onMovePosition, onOpen }: {
+function TaskCardEditMenu({ task, boardId, sections, positionIndex, taskCount, isReordering, onArchive, onMove, onMovePosition, onOpen }: {
   task: Task;
+  boardId: string;
   sections: BoardSection[];
   positionIndex: number;
   taskCount: number;
@@ -451,67 +455,88 @@ function TaskCardEditMenu({ task, sections, positionIndex, taskCount, isReorderi
   onMovePosition: (task: Task, delta: number) => void;
   onOpen: (task: Task, action?: TaskQuickAction | 'checklist' | null) => void;
 }) {
+  const [quickAction, setQuickAction] = useState<TaskQuickAction | 'checklist' | null>(null);
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          data-testid={`button-edit-menu-task-${task.id}`}
-          className="task-card-edit-trigger grid h-7 w-7 shrink-0 place-items-center rounded-md text-muted-foreground transition hover:bg-secondary hover:text-amber"
-          aria-label={`Editar cartão: ${task.title}`}
-          title="Editar cartão"
-        ><Pencil className="h-3.5 w-3.5" /></button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56">
-        <DropdownMenuLabel className="eyebrow">Editar cartão</DropdownMenuLabel>
-        <DropdownMenuItem data-testid={`menu-open-task-${task.id}`} onSelect={() => onOpen(task)}>
-          <ArrowRight className="mr-2 h-3.5 w-3.5" />Abrir cartão
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem data-testid={`menu-edit-labels-${task.id}`} onSelect={() => onOpen(task, 'labels')}>
-          <Tag className="mr-2 h-3.5 w-3.5" />Editar etiquetas
-        </DropdownMenuItem>
-        <DropdownMenuItem data-testid={`menu-edit-members-${task.id}`} onSelect={() => onOpen(task, 'members')}>
-          <Users className="mr-2 h-3.5 w-3.5" />Alterar membros
-        </DropdownMenuItem>
-        <DropdownMenuItem data-testid={`menu-edit-dates-${task.id}`} onSelect={() => onOpen(task, 'dates')}>
-          <CalendarDays className="mr-2 h-3.5 w-3.5" />Editar datas
-        </DropdownMenuItem>
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger data-testid={`menu-reorder-task-${task.id}`}>
-            <GripVertical className="mr-2 h-3.5 w-3.5" />Ordenar nesta sessão
-          </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent className="w-52">
-            <DropdownMenuItem disabled={isReordering || positionIndex === 0} onSelect={() => onMovePosition(task, -1)}>
-              {isReordering ? <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" /> : <ArrowUp className="mr-2 h-3.5 w-3.5" />}Subir uma posição
-            </DropdownMenuItem>
-            <DropdownMenuItem disabled={isReordering || positionIndex >= taskCount - 1} onSelect={() => onMovePosition(task, 1)}>
-              <ArrowDown className="mr-2 h-3.5 w-3.5" />Descer uma posição
-            </DropdownMenuItem>
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
-        <DropdownMenuItem data-testid={`menu-add-checklist-${task.id}`} onSelect={() => onOpen(task, 'checklist')}>
-          <Check className="mr-2 h-3.5 w-3.5" />Criar checklist
-        </DropdownMenuItem>
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger data-testid={`menu-move-task-${task.id}`}>
-            <ArrowRight className="mr-2 h-3.5 w-3.5" />Mover
-          </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent className="w-52">
-            <DropdownMenuLabel className="eyebrow">Mover para sessão</DropdownMenuLabel>
-            {sections.filter((section) => section.id !== task.sectionId).length === 0
-              ? <DropdownMenuItem disabled>Não há outra sessão</DropdownMenuItem>
-              : sections.filter((section) => section.id !== task.sectionId).map((section) => (
-                <DropdownMenuItem key={section.id} data-testid={`menu-move-task-to-${section.id}-${task.id}`} onSelect={() => onMove(task, section)}>{section.name}</DropdownMenuItem>
-              ))}
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem data-testid={`menu-archive-task-${task.id}`} onSelect={onArchive}>
-          <Archive className="mr-2 h-3.5 w-3.5" />Arquivar
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <Popover open={!!quickAction} onOpenChange={(open) => !open && setQuickAction(null)}>
+      <PopoverAnchor asChild>
+        <div className="inline-flex">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                data-testid={`button-edit-menu-task-${task.id}`}
+                className="task-card-edit-trigger grid h-7 w-7 shrink-0 place-items-center rounded-md text-muted-foreground transition hover:bg-secondary hover:text-amber"
+                aria-label={`Editar cartão: ${task.title}`}
+                title="Editar cartão"
+              ><Pencil className="h-3.5 w-3.5" /></button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuLabel className="eyebrow">Editar cartão</DropdownMenuLabel>
+              <DropdownMenuItem data-testid={`menu-open-task-${task.id}`} onSelect={() => onOpen(task)}>
+                <ArrowRight className="mr-2 h-3.5 w-3.5" />Abrir cartão
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem data-testid={`menu-edit-labels-${task.id}`} onSelect={() => setQuickAction('labels')}>
+                <Tag className="mr-2 h-3.5 w-3.5" />Editar etiquetas
+              </DropdownMenuItem>
+              <DropdownMenuItem data-testid={`menu-edit-members-${task.id}`} onSelect={() => setQuickAction('members')}>
+                <Users className="mr-2 h-3.5 w-3.5" />Alterar membros
+              </DropdownMenuItem>
+              <DropdownMenuItem data-testid={`menu-edit-dates-${task.id}`} onSelect={() => setQuickAction('dates')}>
+                <CalendarDays className="mr-2 h-3.5 w-3.5" />Editar datas
+              </DropdownMenuItem>
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger data-testid={`menu-reorder-task-${task.id}`}>
+                  <GripVertical className="mr-2 h-3.5 w-3.5" />Ordenar nesta sessão
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent className="w-52">
+                  <DropdownMenuItem disabled={isReordering || positionIndex === 0} onSelect={() => onMovePosition(task, -1)}>
+                    {isReordering ? <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" /> : <ArrowUp className="mr-2 h-3.5 w-3.5" />}Subir uma posição
+                  </DropdownMenuItem>
+                  <DropdownMenuItem disabled={isReordering || positionIndex >= taskCount - 1} onSelect={() => onMovePosition(task, 1)}>
+                    <ArrowDown className="mr-2 h-3.5 w-3.5" />Descer uma posição
+                  </DropdownMenuItem>
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+              <DropdownMenuItem data-testid={`menu-add-checklist-${task.id}`} onSelect={() => setQuickAction('checklist')}>
+                <Check className="mr-2 h-3.5 w-3.5" />Criar checklist
+              </DropdownMenuItem>
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger data-testid={`menu-move-task-${task.id}`}>
+                  <ArrowRight className="mr-2 h-3.5 w-3.5" />Mover
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent className="w-52">
+                  <DropdownMenuLabel className="eyebrow">Mover para sessão</DropdownMenuLabel>
+                  {sections.filter((section) => section.id !== task.sectionId).length === 0
+                    ? <DropdownMenuItem disabled>Não há outra sessão</DropdownMenuItem>
+                    : sections.filter((section) => section.id !== task.sectionId).map((section) => (
+                      <DropdownMenuItem key={section.id} data-testid={`menu-move-task-to-${section.id}-${task.id}`} onSelect={() => onMove(task, section)}>{section.name}</DropdownMenuItem>
+                    ))}
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem data-testid={`menu-archive-task-${task.id}`} onSelect={onArchive}>
+                <Archive className="mr-2 h-3.5 w-3.5" />Arquivar
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </PopoverAnchor>
+      {quickAction && <PopoverContent
+        data-testid={`popover-task-action-${quickAction}-${task.id}`}
+        side="left"
+        align="start"
+        collisionPadding={12}
+        className={cn(
+          'max-h-[min(82dvh,40rem)] overflow-y-auto p-4',
+          quickAction === 'dates' ? 'w-[min(38rem,calc(100vw-2rem))]' : quickAction === 'checklist' ? 'w-[min(34rem,calc(100vw-2rem))]' : 'w-[min(24rem,calc(100vw-2rem))]',
+        )}
+      >
+        {quickAction === 'checklist'
+          ? <TaskDetailsPanel taskId={task.id}>{(details) => <TaskChecklists taskId={task.id} items={details.checklistItems} startAddingRoot />}</TaskDetailsPanel>
+          : <TaskQuickActions action={quickAction} task={task} boardId={boardId} />}
+      </PopoverContent>}
+    </Popover>
   );
 }
 
@@ -1094,6 +1119,7 @@ export default function Quadro() {
                             <span data-task-drag-handle title="Segure e arraste para outra sessão" aria-hidden="true" className="grid h-6 w-6 shrink-0 cursor-grab touch-none place-items-center rounded-md text-muted-foreground/70 transition hover:bg-secondary hover:text-amber active:cursor-grabbing"><GripVertical className="h-4 w-4" /></span>
                             <TaskCardEditMenu
                               task={task}
+                              boardId={activeBoard.id}
                               sections={activeBoard.sections}
                               positionIndex={sectionTasks.findIndex((sectionTask) => sectionTask.id === task.id)}
                               taskCount={sectionTasks.length}

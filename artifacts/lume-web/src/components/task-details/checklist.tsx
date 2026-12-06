@@ -27,13 +27,13 @@ function descendants(tree: Tree, id: string): TaskChecklistItem[] {
   return out;
 }
 
-export function TaskChecklists({ taskId, items, addToken = 0 }: { taskId: string; items: TaskChecklistItem[]; addToken?: number }) {
+export function TaskChecklists({ taskId, items, addToken = 0, startAddingRoot = false }: { taskId: string; items: TaskChecklistItem[]; addToken?: number; startAddingRoot?: boolean }) {
   const fb = useMutationFeedback();
   const create = useCreateTaskChecklistItem();
   const update = useUpdateTaskChecklistItem();
   const remove = useDeleteTaskChecklistItem();
   const [mode, setMode] = useState<Mode>(null);
-  const [addingRoot, setAddingRoot] = useState(false);
+  const [addingRoot, setAddingRoot] = useState(startAddingRoot);
   const [recentCreatedId, setRecentCreatedId] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [confirm, setConfirm] = useState<{ node: TaskChecklistItem; count: number } | null>(null);
