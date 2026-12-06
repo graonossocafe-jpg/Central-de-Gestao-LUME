@@ -30,6 +30,7 @@ function CaptureComposer() {
   const [expanded, setExpanded] = useState(true);
   const [title, setTitle] = useState('');
   const formRef = useRef<HTMLFormElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const titleRef = useRef(title);
   const pendingRef = useRef(false);
   const create = useCreateInboxItem();
@@ -56,6 +57,7 @@ function CaptureComposer() {
   };
 
   useEffect(() => {
+    const focusFrame = requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
     const outside = (event: PointerEvent) => {
       if (formRef.current?.contains(event.target as Node)) return;
       if (pendingRef.current) return;
@@ -63,7 +65,10 @@ function CaptureComposer() {
       else setExpanded(false);
     };
     document.addEventListener('pointerdown', outside, true);
-    return () => document.removeEventListener('pointerdown', outside, true);
+    return () => {
+      cancelAnimationFrame(focusFrame);
+      document.removeEventListener('pointerdown', outside, true);
+    };
   }, []);
 
   return (
@@ -72,7 +77,7 @@ function CaptureComposer() {
       <label className="sr-only" htmlFor="quick-inbox-title">Adicionar pensamento à caixa de entrada</label>
       <div className="flex items-center gap-2">
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[hsl(var(--amber)/.10)] text-amber"><Plus className="h-5 w-5" /></span>
-        <Input id="quick-inbox-title" data-testid="input-quick-inbox-title" maxLength={250} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="O que está passando pela sua cabeça?" disabled={create.isPending} className="h-12 border-0 bg-transparent text-base shadow-none focus-visible:ring-0" />
+        <Input ref={inputRef} id="quick-inbox-title" data-testid="input-quick-inbox-title" maxLength={250} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="O que está passando pela sua cabeça?" disabled={create.isPending} className="h-12 border-0 bg-transparent text-base shadow-none focus-visible:ring-0" />
         <Button data-testid="button-add-inbox-item" type="submit" disabled={!title.trim() || create.isPending} className="min-h-10 shrink-0 px-3 sm:px-4">{create.isPending ? 'Entrando…' : <><span className="hidden sm:inline">Capturar</span><Plus className="sm:hidden" /></>}</Button>
       </div>
       <div className="flex items-center justify-between pl-12 pr-2 pb-1 text-[11px] text-muted-foreground">

@@ -5,6 +5,7 @@ import {
   lumeBoardRooms as rooms,
   lumeBoards as boards,
   lumeBoardSections as sections,
+  lumeTasks as tasks,
   lumeSettings,
 } from "@workspace/db";
 import * as V from "@workspace/api-zod";
@@ -247,6 +248,29 @@ router.patch("/boards/:id", async (req, res) => {
         .where(and(eq(boards.scope, c.scope), eq(boards.roomId, data.roomId)));
       if (total >= 10) throw new HttpError(409, "A sala de destino já tem 10 quadros.");
       destinationPosition ??= total;
+    }
+    const removedFieldIds = data.customFields
+      ? (current.customFields ?? [])
+        .filter((field) => !data.customFields!.some((nextField) => nextField.id === field.id))
+        .map((field) => field.id)
+      : [];
+    if (removedFieldIds.length) {
+      const customFieldValues = removedFieldIds.reduce(
+        (values, fieldId) => sql`(${values} - ${fieldId})`,
+        sql`${tasks.customFieldValues}`,
+      );
+      const hasRemovedField = sql.join(
+        removedFieldIds.map((fieldId) => sql`${tasks.customFieldValues} ? ${fieldId}`),
+        sql` OR `,
+      );
+      await tx.update(tasks).set({
+        customFieldValues,
+        version: sql`${tasks.version} + 1`,
+      }).where(and(
+        eq(tasks.scope, c.scope),
+        eq(tasks.boardId, boardId),
+        sql`(${hasRemovedField})`,
+      ));
     }
     const [updated] = await tx.update(boards).set({
       ...data,

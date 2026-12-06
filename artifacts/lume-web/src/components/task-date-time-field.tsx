@@ -57,12 +57,12 @@ export function TaskDateTimeField({ value, time, testId, disabled = false, inlin
   return (
     <div className="space-y-2">
       {inlineCalendar ? (
-        <div className="space-y-2 rounded-lg border border-border bg-background/30 p-2">
-          <div className="grid grid-cols-4 gap-1">
-            <Button type="button" variant="outline" size="sm" className="h-8 px-1 text-xs" data-testid={`button-${testId}-today`} onClick={() => shortcut(0)}>Hoje</Button>
-            <Button type="button" variant="outline" size="sm" className="h-8 px-1 text-xs" data-testid={`button-${testId}-tomorrow`} onClick={() => shortcut(1)}>Amanhã</Button>
-            <Button type="button" variant="outline" size="sm" className="h-8 px-1 text-xs" data-testid={`button-${testId}-in-seven-days`} onClick={() => shortcut(7)}>Em 7 dias</Button>
-            <Button type="button" variant="ghost" size="sm" className="h-8 px-1 text-xs text-muted-foreground" disabled={!value} data-testid={`button-${testId}-clear-date`} onClick={() => chooseDate(undefined)}><X className="mr-1 h-3 w-3" />Limpar</Button>
+        <div className="space-y-3 rounded-2xl border border-border/80 bg-gradient-to-br from-card to-background/60 p-3 shadow-sm sm:p-3.5">
+          <div className="grid grid-cols-[repeat(3,minmax(0,1fr))_2.5rem] gap-1.5">
+            <Button type="button" variant="outline" size="sm" className="h-9 rounded-xl px-1.5 text-xs transition-colors hover:border-[hsl(var(--amber)/.55)] hover:bg-[hsl(var(--amber)/.08)]" data-testid={`button-${testId}-today`} onClick={() => shortcut(0)}>Hoje</Button>
+            <Button type="button" variant="outline" size="sm" className="h-9 rounded-xl px-1.5 text-xs transition-colors hover:border-[hsl(var(--amber)/.55)] hover:bg-[hsl(var(--amber)/.08)]" data-testid={`button-${testId}-tomorrow`} onClick={() => shortcut(1)}>Amanhã</Button>
+            <Button type="button" variant="outline" size="sm" className="h-9 rounded-xl px-1.5 text-xs transition-colors hover:border-[hsl(var(--amber)/.55)] hover:bg-[hsl(var(--amber)/.08)]" data-testid={`button-${testId}-in-seven-days`} onClick={() => shortcut(7)}>Em 7 dias</Button>
+            <Button type="button" variant="ghost" size="icon" className="h-9 w-9 rounded-xl p-0 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive" aria-label="Limpar data" title="Limpar data" disabled={!value} data-testid={`button-${testId}-clear-date`} onClick={() => chooseDate(undefined)}><X className="h-4 w-4" /></Button>
           </div>
           <Calendar
             mode="single"
@@ -73,7 +73,7 @@ export function TaskDateTimeField({ value, time, testId, disabled = false, inlin
             locale={ptBR}
             weekStartsOn={1}
             data-testid={`calendar-${testId}`}
-            className="mx-auto"
+            className="mx-auto rounded-2xl bg-background/45 p-2"
           />
         </div>
       ) : (
@@ -118,7 +118,7 @@ export function TaskDateTimeField({ value, time, testId, disabled = false, inlin
               locale={ptBR}
               weekStartsOn={1}
               data-testid={`calendar-${testId}`}
-              className="mx-auto"
+              className="mx-auto rounded-2xl bg-background/45 p-2"
             />
           </PopoverContent>
         </Popover>

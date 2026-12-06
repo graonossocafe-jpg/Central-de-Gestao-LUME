@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  getGetTaskDetailsQueryKey,
   getListBoardRoomsQueryKey,
   getListTasksQueryKey,
   useUpdateBoard,
@@ -9,8 +10,20 @@ import {
   type BoardCustomFieldType,
   type Task,
 } from "@workspace/api-client-react";
+import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { useMutationFeedback, uuid } from "@/lib/lume";
 
 const FIELD_TYPES: Record<BoardCustomFieldType, string> = {
@@ -49,6 +62,32 @@ export function TaskCustomFields({ board, task }: { board: Board; task: Task }) 
     });
   };
 
+  const deleteField = (fieldId: string) => {
+    if (updateBoard.isPending) return;
+    updateBoard.mutate({
+      id: board.id,
+      data: {
+        version: board.version,
+        customFields: board.customFields.filter((field) => field.id !== fieldId),
+      },
+    }, {
+      onSuccess: () => {
+        setValues((current) => {
+          const next = { ...current };
+          delete next[fieldId];
+          return next;
+        });
+        feedback.done("Campo e valores removidos dos cartões do quadro.");
+        void Promise.all([
+          queryClient.invalidateQueries({ queryKey: getListBoardRoomsQueryKey() }),
+          queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() }),
+          queryClient.invalidateQueries({ queryKey: getGetTaskDetailsQueryKey(task.id) }),
+        ]);
+      },
+      onError: feedback.fail,
+    });
+  };
+
   const saveValue = (fieldId: string, value: string | number | boolean | null) => {
     const next = { ...values, [fieldId]: value };
     setValues(next);
@@ -78,18 +117,55 @@ export function TaskCustomFields({ board, task }: { board: Board; task: Task }) 
           {board.customFields.map((field) => {
             const value = values[field.id];
             return (
-              <label key={field.id} className="min-w-0 space-y-1.5 text-sm">
-                <span className="text-xs text-muted-foreground">{field.name}</span>
+              <div key={field.id} className="min-w-0 space-y-1.5 text-sm">
+                <div className="flex min-h-7 items-center justify-between gap-2">
+                  <span className="truncate text-xs text-muted-foreground">{field.name}</span>
+                  <AlertDialog>
+                    <AlertDialogTrigger asChild>
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        className="h-7 w-7 shrink-0 rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                        aria-label={`Remover o campo ${field.name} de todo o quadro`}
+                        title="Remover campo"
+                        disabled={updateBoard.isPending}
+                        data-testid={`button-delete-custom-field-${field.id}`}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent>
+                      <AlertDialogHeader>
+                        <AlertDialogTitle>Remover campo de todo o quadro?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                          O campo “{field.name}” e seus valores serão apagados de todos os cartões deste quadro. Esta ação não pode ser desfeita.
+                        </AlertDialogDescription>
+                      </AlertDialogHeader>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                        <AlertDialogAction
+                          className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                          disabled={updateBoard.isPending}
+                          data-testid={`button-confirm-delete-custom-field-${field.id}`}
+                          onClick={() => deleteField(field.id)}
+                        >
+                          {updateBoard.isPending ? "Removendo…" : "Remover campo"}
+                        </AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
+                </div>
                 {field.type === "checkbox" ? (
-                  <span className="flex min-h-10 items-center gap-2 rounded-md border border-input px-3">
-                    <input type="checkbox" checked={value === true} disabled={updateTask.isPending} onChange={(event) => saveValue(field.id, event.target.checked)} />
+                  <label className="flex min-h-10 items-center gap-2 rounded-md border border-input px-3">
+                    <input type="checkbox" checked={value === true} disabled={updateTask.isPending || updateBoard.isPending} onChange={(event) => saveValue(field.id, event.target.checked)} />
                     <span>{value === true ? "Sim" : "Não"}</span>
-                  </span>
+                  </label>
                 ) : (
                   <Input
                     type={field.type}
                     value={typeof value === "string" || typeof value === "number" ? String(value) : ""}
-                    disabled={updateTask.isPending}
+                    disabled={updateTask.isPending || updateBoard.isPending}
                     aria-label={field.name}
                     data-testid={`input-custom-field-${field.id}`}
                     onChange={(event) => {
@@ -102,7 +178,7 @@ export function TaskCustomFields({ board, task }: { board: Board; task: Task }) 
                     }}
                   />
                 )}
-              </label>
+              </div>
             );
           })}
         </div>

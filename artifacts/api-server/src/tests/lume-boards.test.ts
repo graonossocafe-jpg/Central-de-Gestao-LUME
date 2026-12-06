@@ -644,11 +644,16 @@ test("task labels stay on their board and responsibilities stay within the room"
   const board = workspace.rooms.find((room: any) => room.isDefault).boards.find((item: any) => item.isDefault);
   const section = board.sections[0];
   const customFieldId = randomUUID();
+  const retainedCustomFieldId = randomUUID();
   const boardWithField = expectStatus(await api(`/lume/boards/${board.id}`, "PATCH", {
     version: board.version,
-    customFields: [{ id: customFieldId, name: "Referência", type: "text" }],
+    customFields: [
+      { id: customFieldId, name: "Referência", type: "text" },
+      { id: retainedCustomFieldId, name: "Categoria", type: "text" },
+    ],
   }), 200, "create a reusable custom field");
   assert.equal(boardWithField.customFields[0].id, customFieldId);
+  assert.equal(boardWithField.customFields[1].id, retainedCustomFieldId);
   const presetLabels = expectStatus(await api(`/lume/boards/${board.id}/labels`), 200, "list preset labels");
   assert.ok(["Urgente", "Importante", "Não importante"].every((name) => presetLabels.some((item: any) => item.name === name)), "the three priority labels are available on the existing board");
   const label = expectStatus(await api(`/lume/boards/${board.id}/labels`, "POST", {
@@ -708,13 +713,14 @@ test("task labels stay on their board and responsibilities stay within the room"
       visibility: "team",
       assigneeIds: [userId],
       labelIds: [label.id],
-      customFieldValues: { [customFieldId]: "REF-101" },
+      customFieldValues: { [customFieldId]: "REF-101", [retainedCustomFieldId]: "Operação" },
     }), 201, "create task with responsible person and label");
     assert.deepEqual(task.assigneeIds, [userId]);
     assert.equal(task.assignees[0].name, "Colaboradora");
     assert.equal(task.assignees[0].nickname, "Vitorzinho");
     assert.deepEqual(task.labels.map((item: any) => item.id), [label.id]);
     assert.equal(task.customFieldValues[customFieldId], "REF-101");
+    assert.equal(task.customFieldValues[retainedCustomFieldId], "Operação");
     expectStatus(await api("/lume/tasks", "POST", {
       title: "Reject assignee from outside room",
       boardId: board.id,
@@ -741,9 +747,10 @@ test("task labels stay on their board and responsibilities stay within the room"
     }), 400, "reject a room owner id that is not a LUME account");
     const customFieldUpdated = expectStatus(await api(`/lume/tasks/${task.id}`, "PATCH", {
       version: task.version,
-      customFieldValues: { [customFieldId]: "REF-202" },
+      customFieldValues: { [customFieldId]: "REF-202", [retainedCustomFieldId]: "Financeiro" },
     }), 200, "save a custom value on a card");
     assert.equal(customFieldUpdated.customFieldValues[customFieldId], "REF-202");
+    assert.equal(customFieldUpdated.customFieldValues[retainedCustomFieldId], "Financeiro");
     expectStatus(await api("/lume/tasks", "POST", {
       title: "Delegated private task",
       boardId: board.id,
@@ -793,6 +800,31 @@ test("task labels stay on their board and responsibilities stay within the room"
     const afterDelete = expectStatus(await api(`/lume/tasks?boardId=${encodeURIComponent(board.id)}`), 200, "reload task after label deletion")
       .find((item: any) => item.id === task.id);
     assert.deepEqual(afterDelete.labels, []);
+
+    const secondTaskWithFields = expectStatus(await api("/lume/tasks", "POST", {
+      title: "Second card with custom fields",
+      boardId: board.id,
+      sectionId: section.id,
+      status: section.status,
+      visibility: "team",
+      customFieldValues: { [customFieldId]: "REF-303", [retainedCustomFieldId]: "Operação" },
+    }), 201, "create another card with reusable custom field values");
+    const freshWorkspace = expectStatus(await api("/lume/board-rooms"), 200, "reload board before removing a field");
+    const freshBoard = freshWorkspace.rooms.flatMap((room: any) => room.boards).find((item: any) => item.id === board.id);
+    const boardAfterFieldRemoval = expectStatus(await api(`/lume/boards/${board.id}`, "PATCH", {
+      version: freshBoard.version,
+      customFields: [{ id: retainedCustomFieldId, name: "Categoria", type: "text" }],
+    }), 200, "remove a custom field from the whole board");
+    assert.deepEqual(boardAfterFieldRemoval.customFields.map((field: any) => field.id), [retainedCustomFieldId]);
+    const tasksAfterFieldRemoval = expectStatus(await api(`/lume/tasks?boardId=${encodeURIComponent(board.id)}`), 200, "reload cards after removing a custom field");
+    const updatedTask = tasksAfterFieldRemoval.find((item: any) => item.id === task.id);
+    const updatedSecondTask = tasksAfterFieldRemoval.find((item: any) => item.id === secondTaskWithFields.id);
+    assert.equal(Object.hasOwn(updatedTask.customFieldValues, customFieldId), false);
+    assert.equal(updatedTask.customFieldValues[retainedCustomFieldId], "Financeiro");
+    assert.equal(Object.hasOwn(updatedSecondTask.customFieldValues, customFieldId), false);
+    assert.equal(updatedSecondTask.customFieldValues[retainedCustomFieldId], "Operação");
+    assert.ok(updatedTask.version > customFieldUpdated.version, "removing a field advances affected card versions");
+    assert.ok(updatedSecondTask.version > secondTaskWithFields.version, "removing a field advances every affected card version");
   } finally {
     await db.update(lumeBoardRooms).set({ ownerId: originalRoom.ownerId }).where(eq(lumeBoardRooms.id, board.roomId));
     await db.delete(lumeBoardMemberships).where(eq(lumeBoardMemberships.userId, userId));
