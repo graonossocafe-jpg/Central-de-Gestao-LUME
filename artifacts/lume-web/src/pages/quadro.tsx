@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { motion, Reorder, useDragControls, useReducedMotion, type DragControls } from 'framer-motion';
-import { Archive, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CalendarDays, Check, Flame, GripVertical, Loader2, MoreHorizontal, Pencil, Plus, Search, Settings2, Sparkles, Tag, Users, X } from 'lucide-react';
+import { Archive, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CalendarDays, Check, ChevronRight, Flame, GripVertical, Loader2, MoreHorizontal, Pencil, Plus, Search, Settings2, Sparkles, Tag, Users, X } from 'lucide-react';
 import {
   getListBoardRoomsQueryKey, getListTasksQueryKey, useAcceptBoardInvitation, useCreateBoard, useCreateBoardRoom, useCreateBoardSection, useCreateTask, useListBoardRooms, useListTasks,
   useUpdateBoard, useUpdateBoardRoom, useUpdateBoardSection, useUpdateTask, useGetMe,
@@ -20,7 +20,7 @@ import { TaskDetailsDialog } from '@/components/task-details-dialog';
 import { TaskChecklists } from '@/components/task-details/checklist';
 import { TaskDetailsPanel } from '@/components/task-details/details-panel';
 import { TaskQuickActions, type TaskQuickAction } from '@/components/task-details/quick-actions';
-import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { BoardCollaborationDialog } from '@/components/board-collaboration-dialog';
 import { useMode, TASK_STATUS, TASK_ORDER, fDate, isOverdue, useMutationFeedback } from '@/lib/lume';
 import { cn } from '@/lib/utils';
@@ -455,87 +455,110 @@ function TaskCardEditMenu({ task, boardId, sections, positionIndex, taskCount, i
   onMovePosition: (task: Task, delta: number) => void;
   onOpen: (task: Task, action?: TaskQuickAction | 'checklist' | null) => void;
 }) {
-  const [quickAction, setQuickAction] = useState<TaskQuickAction | 'checklist' | null>(null);
+  type EditView = 'menu' | 'move' | 'reorder' | TaskQuickAction | 'checklist' | null;
+  const [view, setView] = useState<EditView>(null);
+  const menuItemClass = 'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50';
+  const choose = (action: () => void) => {
+    setView(null);
+    action();
+  };
+  const quickActionTitle: Record<TaskQuickAction | 'checklist', string> = {
+    labels: 'Editar etiquetas',
+    members: 'Alterar membros',
+    dates: 'Editar datas',
+    checklist: 'Criar checklist',
+  };
   return (
-    <Popover open={!!quickAction} onOpenChange={(open) => !open && setQuickAction(null)}>
-      <PopoverAnchor asChild>
-        <div className="inline-flex">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                data-testid={`button-edit-menu-task-${task.id}`}
-                className="task-card-edit-trigger grid h-7 w-7 shrink-0 place-items-center rounded-md text-muted-foreground transition hover:bg-secondary hover:text-amber"
-                aria-label={`Editar cartão: ${task.title}`}
-                title="Editar cartão"
-              ><Pencil className="h-3.5 w-3.5" /></button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56" onClick={(event) => event.stopPropagation()}>
-              <DropdownMenuLabel className="eyebrow">Editar cartão</DropdownMenuLabel>
-              <DropdownMenuItem data-testid={`menu-open-task-${task.id}`} onClick={() => onOpen(task)}>
-                <ArrowRight className="mr-2 h-3.5 w-3.5" />Abrir cartão
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem data-testid={`menu-edit-labels-${task.id}`} onClick={() => setQuickAction('labels')}>
-                <Tag className="mr-2 h-3.5 w-3.5" />Editar etiquetas
-              </DropdownMenuItem>
-              <DropdownMenuItem data-testid={`menu-edit-members-${task.id}`} onClick={() => setQuickAction('members')}>
-                <Users className="mr-2 h-3.5 w-3.5" />Alterar membros
-              </DropdownMenuItem>
-              <DropdownMenuItem data-testid={`menu-edit-dates-${task.id}`} onClick={() => setQuickAction('dates')}>
-                <CalendarDays className="mr-2 h-3.5 w-3.5" />Editar datas
-              </DropdownMenuItem>
-              <DropdownMenuSub>
-                <DropdownMenuSubTrigger data-testid={`menu-reorder-task-${task.id}`}>
-                  <GripVertical className="mr-2 h-3.5 w-3.5" />Ordenar nesta sessão
-                </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent className="w-52" onClick={(event) => event.stopPropagation()}>
-                  <DropdownMenuItem disabled={isReordering || positionIndex === 0} onClick={() => onMovePosition(task, -1)}>
-                    {isReordering ? <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" /> : <ArrowUp className="mr-2 h-3.5 w-3.5" />}Subir uma posição
-                  </DropdownMenuItem>
-                  <DropdownMenuItem disabled={isReordering || positionIndex >= taskCount - 1} onClick={() => onMovePosition(task, 1)}>
-                    <ArrowDown className="mr-2 h-3.5 w-3.5" />Descer uma posição
-                  </DropdownMenuItem>
-                </DropdownMenuSubContent>
-              </DropdownMenuSub>
-              <DropdownMenuItem data-testid={`menu-add-checklist-${task.id}`} onClick={() => setQuickAction('checklist')}>
-                <Check className="mr-2 h-3.5 w-3.5" />Criar checklist
-              </DropdownMenuItem>
-              <DropdownMenuSub>
-                <DropdownMenuSubTrigger data-testid={`menu-move-task-${task.id}`}>
-                  <ArrowRight className="mr-2 h-3.5 w-3.5" />Mover
-                </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent className="w-52" onClick={(event) => event.stopPropagation()}>
-                  <DropdownMenuLabel className="eyebrow">Mover para sessão</DropdownMenuLabel>
-                  {sections.filter((section) => section.id !== task.sectionId).length === 0
-                    ? <DropdownMenuItem disabled>Não há outra sessão</DropdownMenuItem>
-                    : sections.filter((section) => section.id !== task.sectionId).map((section) => (
-                      <DropdownMenuItem key={section.id} data-testid={`menu-move-task-to-${section.id}-${task.id}`} onClick={() => onMove(task, section)}>{section.name}</DropdownMenuItem>
-                    ))}
-                </DropdownMenuSubContent>
-              </DropdownMenuSub>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem data-testid={`menu-archive-task-${task.id}`} onClick={onArchive}>
-                <Archive className="mr-2 h-3.5 w-3.5" />Arquivar
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      </PopoverAnchor>
-      {quickAction && <PopoverContent
-        data-testid={`popover-task-action-${quickAction}-${task.id}`}
+    <Popover open={view !== null} onOpenChange={(open) => setView((current) => open ? current ?? 'menu' : null)}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          data-testid={`button-edit-menu-task-${task.id}`}
+          className="task-card-edit-trigger grid h-7 w-7 shrink-0 place-items-center rounded-md text-muted-foreground transition hover:bg-secondary hover:text-amber"
+          aria-label={`Editar cartão: ${task.title}`}
+          title="Editar cartão"
+        ><Pencil className="h-3.5 w-3.5" /></button>
+      </PopoverTrigger>
+      {view && <PopoverContent
+        data-testid={`popover-task-menu-${task.id}`}
         side="left"
         align="start"
         collisionPadding={12}
         onClick={(event) => event.stopPropagation()}
         className={cn(
-          'max-h-[min(82dvh,40rem)] overflow-y-auto p-4',
-          quickAction === 'dates' ? 'w-[min(38rem,calc(100vw-2rem))]' : quickAction === 'checklist' ? 'w-[min(34rem,calc(100vw-2rem))]' : 'w-[min(24rem,calc(100vw-2rem))]',
+          'max-h-[min(82dvh,40rem)] overflow-y-auto',
+          view === 'menu' || view === 'move' || view === 'reorder'
+            ? 'w-56 p-2'
+            : view === 'dates'
+              ? 'w-[min(38rem,calc(100vw-2rem))] p-4'
+              : view === 'checklist'
+                ? 'w-[min(34rem,calc(100vw-2rem))] p-4'
+                : 'w-[min(24rem,calc(100vw-2rem))] p-4',
         )}
       >
-        {quickAction === 'checklist'
-          ? <TaskDetailsPanel taskId={task.id}>{(details) => <TaskChecklists taskId={task.id} items={details.checklistItems} startAddingRoot />}</TaskDetailsPanel>
-          : <TaskQuickActions action={quickAction} task={task} boardId={boardId} />}
+        {view === 'menu' && <>
+          <div className="eyebrow px-2 py-1.5">Editar cartão</div>
+          <button type="button" data-testid={`menu-open-task-${task.id}`} className={menuItemClass} onClick={() => choose(() => onOpen(task))}>
+            <ArrowRight className="h-3.5 w-3.5" />Abrir cartão
+          </button>
+          <div className="my-1 h-px bg-border" />
+          <button type="button" data-testid={`menu-edit-labels-${task.id}`} className={menuItemClass} onClick={() => setView('labels')}>
+            <Tag className="h-3.5 w-3.5" />Editar etiquetas
+          </button>
+          <button type="button" data-testid={`menu-edit-members-${task.id}`} className={menuItemClass} onClick={() => setView('members')}>
+            <Users className="h-3.5 w-3.5" />Alterar membros
+          </button>
+          <button type="button" data-testid={`menu-edit-dates-${task.id}`} className={menuItemClass} onClick={() => setView('dates')}>
+            <CalendarDays className="h-3.5 w-3.5" />Editar datas
+          </button>
+          <button type="button" data-testid={`menu-reorder-task-${task.id}`} className={menuItemClass} onClick={() => setView('reorder')}>
+            <GripVertical className="h-3.5 w-3.5" />Ordenar nesta sessão<ChevronRight className="ml-auto h-3.5 w-3.5" />
+          </button>
+          <button type="button" data-testid={`menu-add-checklist-${task.id}`} className={menuItemClass} onClick={() => setView('checklist')}>
+            <Check className="h-3.5 w-3.5" />Criar checklist
+          </button>
+          <button type="button" data-testid={`menu-move-task-${task.id}`} className={menuItemClass} onClick={() => setView('move')}>
+            <ArrowRight className="h-3.5 w-3.5" />Mover<ChevronRight className="ml-auto h-3.5 w-3.5" />
+          </button>
+          <div className="my-1 h-px bg-border" />
+          <button type="button" data-testid={`menu-archive-task-${task.id}`} className={cn(menuItemClass, 'text-amber')} onClick={() => choose(onArchive)}>
+            <Archive className="h-3.5 w-3.5" />Arquivar
+          </button>
+        </>}
+        {view === 'reorder' && <>
+          <button type="button" className={cn(menuItemClass, 'mb-1 text-muted-foreground')} onClick={() => setView('menu')}>
+            <ArrowLeft className="h-3.5 w-3.5" />Voltar ao cartão
+          </button>
+          <div className="eyebrow px-2 py-1.5">Ordenar nesta sessão</div>
+          <button type="button" data-testid={`menu-move-up-${task.id}`} disabled={isReordering || positionIndex === 0} className={menuItemClass} onClick={() => choose(() => onMovePosition(task, -1))}>
+            {isReordering ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ArrowUp className="h-3.5 w-3.5" />}Subir uma posição
+          </button>
+          <button type="button" data-testid={`menu-move-down-${task.id}`} disabled={isReordering || positionIndex >= taskCount - 1} className={menuItemClass} onClick={() => choose(() => onMovePosition(task, 1))}>
+            <ArrowDown className="h-3.5 w-3.5" />Descer uma posição
+          </button>
+        </>}
+        {view === 'move' && <>
+          <button type="button" className={cn(menuItemClass, 'mb-1 text-muted-foreground')} onClick={() => setView('menu')}>
+            <ArrowLeft className="h-3.5 w-3.5" />Voltar ao cartão
+          </button>
+          <div className="eyebrow px-2 py-1.5">Mover para sessão</div>
+          {sections.filter((section) => section.id !== task.sectionId).length === 0
+            ? <p className="px-2 py-2 text-sm text-muted-foreground">Não há outra sessão neste quadro.</p>
+            : sections.filter((section) => section.id !== task.sectionId).map((section) => (
+              <button type="button" key={section.id} data-testid={`menu-move-task-to-${section.id}-${task.id}`} className={menuItemClass} onClick={() => choose(() => onMove(task, section))}>{section.name}</button>
+            ))}
+        </>}
+        {view && view !== 'menu' && view !== 'move' && view !== 'reorder' && <>
+          <div className="mb-3 flex items-center gap-2 border-b border-border pb-2">
+            <button type="button" className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground" aria-label="Voltar ao menu do cartão" onClick={() => setView('menu')}>
+              <ArrowLeft className="h-4 w-4" />
+            </button>
+            <h3 className="text-sm font-semibold">{quickActionTitle[view]}</h3>
+          </div>
+          {view === 'checklist'
+            ? <TaskDetailsPanel taskId={task.id}>{(details) => <TaskChecklists taskId={task.id} items={details.checklistItems} startAddingRoot />}</TaskDetailsPanel>
+            : <TaskQuickActions action={view} task={task} boardId={boardId} />}
+        </>}
       </PopoverContent>}
     </Popover>
   );
