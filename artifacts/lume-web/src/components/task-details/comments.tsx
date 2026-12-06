@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ClipboardEvent, type DragEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { format, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { ImagePlus, MessageSquare, X } from "lucide-react";
+import { MessageSquare, X } from "lucide-react";
 import {
   getGetTaskDetailsQueryKey,
   useCompleteTaskAttachment,
@@ -17,6 +17,7 @@ import {
 import { Form, FormControl, FormField, FormItem, FormMessage } from "@/components/ui/form";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { fSize, putWithProgress } from "@/lib/follow-up";
 import { useMutationFeedback, uuid } from "@/lib/lume";
 
@@ -33,11 +34,33 @@ const imageMimeByExtension: Record<string, TaskAttachmentInputContentType> = {
 const maxImages = 5;
 const maxImageBytes = 20 * 1024 * 1024;
 
-type DraftImage = { key: string; file: File; attachmentId?: string; uploadUrl?: string };
+type DraftImage = { key: string; file: File; attachmentId?: string; uploadUrl?: string; uploadFile?: File };
 
 function imageType(file: File): TaskAttachmentInputContentType | null {
   if (imageTypes.has(file.type as TaskAttachmentInputContentType)) return file.type as TaskAttachmentInputContentType;
   return imageMimeByExtension[file.name.split(".").pop()?.toLowerCase() ?? ""] ?? null;
+}
+
+async function optimizeImageForUpload(file: File): Promise<File> {
+  const bitmap = await createImageBitmap(file);
+  try {
+    const longestSide = Math.max(bitmap.width, bitmap.height);
+    if (longestSide <= 1800 && file.size <= 1_500_000) return file;
+    const scale = Math.min(1, 1800 / longestSide);
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Não foi possível preparar a imagem neste navegador.");
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const optimized = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/webp", 0.86));
+    if (!optimized) throw new Error("Não foi possível compactar a imagem neste navegador.");
+    if (optimized.size >= file.size) return file;
+    const baseName = file.name.replace(/\.[^.]+$/, "") || "imagem";
+    return new File([optimized], `${baseName}.webp`, { type: "image/webp", lastModified: file.lastModified });
+  } finally {
+    bitmap.close();
+  }
 }
 
 export function TaskComments({ taskId, comments, hideHeading = false }: { taskId: string; comments: TaskComment[]; hideHeading?: boolean }) {
@@ -47,13 +70,13 @@ export function TaskComments({ taskId, comments, hideHeading = false }: { taskId
   const requestUpload = useRequestTaskAttachment();
   const completeUpload = useCompleteTaskAttachment();
   const submission = useRef({ requestId: uuid(), fingerprint: "" });
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const dragDepth = useRef(0);
   const [images, setImages] = useState<DraftImage[]>([]);
   const [imageError, setImageError] = useState("");
   const [isDragging, setIsDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [openedImage, setOpenedImage] = useState<TaskComment["attachments"][number] | null>(null);
   const previews = useMemo(() => images.map((item) => ({ ...item, previewUrl: URL.createObjectURL(item.file) })), [images]);
   const form = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { body: "" } });
   const sorted = [...comments].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -96,12 +119,7 @@ export function TaskComments({ taskId, comments, hideHeading = false }: { taskId
     if (error) setImageError(error);
   };
 
-  const onChooseImages = (event: ChangeEvent<HTMLInputElement>) => {
-    addImages(Array.from(event.target.files ?? []));
-    event.target.value = "";
-  };
-
-  const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+  const onPaste = (event: ClipboardEvent<HTMLFormElement>) => {
     const pastedImages = Array.from(event.clipboardData.items)
       .filter((item) => item.kind === "file" && item.type.startsWith("image/"))
       .map((item) => item.getAsFile())
@@ -151,22 +169,27 @@ export function TaskComments({ taskId, comments, hideHeading = false }: { taskId
       const attachmentIds: string[] = [];
       for (let index = 0; index < images.length; index++) {
         const image = images[index]!;
+        let uploadFile = image.uploadFile ?? await optimizeImageForUpload(image.file);
+        if (!image.uploadFile) {
+          setImages((current) => current.map((item) => item.key === image.key ? { ...item, uploadFile } : item));
+        }
         let attachmentId = image.attachmentId;
         let uploadUrl = image.uploadUrl;
         if (!attachmentId) {
           const upload = await requestUpload.mutateAsync({
             id: taskId,
-            data: { name: image.file.name.slice(0, 240) || "imagem", size: image.file.size, contentType: imageType(image.file)! },
+            data: { name: uploadFile.name.slice(0, 240) || "imagem", size: uploadFile.size, contentType: imageType(uploadFile)! },
           });
           attachmentId = upload.id;
           uploadUrl = upload.uploadUrl;
-          setImages((current) => current.map((item) => item.key === image.key ? { ...item, attachmentId, uploadUrl } : item));
+          setImages((current) => current.map((item) => item.key === image.key ? { ...item, uploadFile, attachmentId, uploadUrl } : item));
         }
         if (uploadUrl) {
-          await putWithProgress(uploadUrl, image.file, setProgress);
+          await putWithProgress(uploadUrl, uploadFile, setProgress);
           await completeUpload.mutateAsync({ taskId, attachmentId });
-          setImages((current) => current.map((item) => item.key === image.key ? { ...item, attachmentId, uploadUrl: undefined } : item));
+          setImages((current) => current.map((item) => item.key === image.key ? { ...item, uploadFile, attachmentId, uploadUrl: undefined } : item));
         }
+        if (!attachmentId) throw new Error("Não foi possível preparar o anexo.");
         attachmentIds.push(attachmentId);
         setProgress(Math.round(((index + 1) / images.length) * 100));
       }
@@ -197,6 +220,7 @@ export function TaskComments({ taskId, comments, hideHeading = false }: { taskId
       <Form {...form}>
         <form
           onSubmit={submit}
+          onPaste={onPaste}
           onDragEnter={onDragEnter}
           onDragOver={(event) => { if (Array.from(event.dataTransfer.types).includes("Files")) event.preventDefault(); }}
           onDragLeave={onDragLeave}
@@ -213,7 +237,6 @@ export function TaskComments({ taskId, comments, hideHeading = false }: { taskId
               maxLength={5000}
               placeholder="Escreva um comentário ou cole uma imagem…"
               className="bg-background/60"
-              onPaste={onPaste}
               onKeyDown={(event) => {
                 if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                   event.preventDefault();
@@ -241,27 +264,9 @@ export function TaskComments({ taskId, comments, hideHeading = false }: { taskId
               ))}
             </ul>
           )}
-          <input
-            ref={fileInputRef}
-            className="sr-only"
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            multiple
-            disabled={isBusy || images.length >= maxImages}
-            onChange={onChooseImages}
-            aria-label="Selecionar imagens para o comentário"
-          />
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={isBusy || images.length >= maxImages}
-                onClick={() => fileInputRef.current?.click()}
-                data-testid="button-add-comment-image"
-              ><ImagePlus className="mr-1.5 h-4 w-4" />Imagem</Button>
-              <span className="text-[11px] text-muted-foreground">Cole, arraste ou escolha · PNG, JPEG ou WebP · até 20 MB</span>
+              <span className="text-[11px] text-muted-foreground">Cole ou arraste aqui · PNG, JPEG ou WebP · até 20 MB</span>
             </div>
             <Button type="submit" size="sm" data-testid="button-send-task-comment" disabled={isBusy}>
               {isBusy ? (uploading ? `Enviando ${progress}%…` : "Enviando…") : "Comentar"}
@@ -287,16 +292,15 @@ export function TaskComments({ taskId, comments, hideHeading = false }: { taskId
                 {comment.attachments.length > 0 && (
                   <div className="mt-2 flex flex-wrap gap-2">
                     {comment.attachments.map((image) => (
-                      <a
+                      <button
                         key={image.id}
-                        href={image.downloadUrl}
-                        target="_blank"
-                        rel="noreferrer"
+                        type="button"
+                        onClick={() => setOpenedImage(image)}
                         className="block overflow-hidden rounded-lg border border-border bg-background/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        aria-label={`Abrir imagem ${image.name}`}
+                        aria-label={`Visualizar imagem ${image.name}`}
                       >
-                        <img src={image.downloadUrl} alt={`Imagem anexada por ${comment.authorName}`} loading="lazy" className="max-h-64 max-w-full object-contain sm:max-w-sm" />
-                      </a>
+                        <img src={image.downloadUrl} alt={`Imagem anexada por ${comment.authorName}`} loading="lazy" decoding="async" className="max-h-64 max-w-full object-contain sm:max-w-sm" />
+                      </button>
                     ))}
                   </div>
                 )}
@@ -305,6 +309,15 @@ export function TaskComments({ taskId, comments, hideHeading = false }: { taskId
           ))}
         </ol>
       )}
+      <Dialog open={openedImage !== null} onOpenChange={(open) => { if (!open) setOpenedImage(null); }}>
+        <DialogContent className="max-h-[92vh] max-w-6xl overflow-hidden p-4 sm:p-6">
+          <DialogHeader>
+            <DialogTitle>{openedImage?.name ?? "Imagem do comentário"}</DialogTitle>
+            <DialogDescription>A imagem é exibida dentro da Central LUME.</DialogDescription>
+          </DialogHeader>
+          {openedImage && <img src={openedImage.downloadUrl} alt={openedImage.name} decoding="async" fetchPriority="high" className="mx-auto max-h-[76vh] max-w-full object-contain" />}
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }
