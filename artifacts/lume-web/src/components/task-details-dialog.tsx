@@ -8,123 +8,19 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { TaskDetailsPanel } from "@/components/task-details/details-panel";
 import { TaskChecklists } from "@/components/task-details/checklist";
 import { TaskComments } from "@/components/task-details/comments";
 import { TaskAttachments } from "@/components/task-details/attachments";
+import { TaskDescriptionEditor } from "@/components/task-details/description-editor";
 import { TaskCustomFields } from "@/components/task-details/custom-fields";
 import { TaskQuickActions, type TaskQuickAction } from "@/components/task-details/quick-actions";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { PRIORITY, TASK_STATUS, VISIBILITY, fDate, useMutationFeedback } from "@/lib/lume";
 
 type AddAction = TaskQuickAction | "checklist" | "attachment" | "custom-fields";
-
-function TaskDescriptionEditor({ task }: { task: Task }) {
-  const [editing, setEditing] = useState(false);
-  const [description, setDescription] = useState(task.description ?? "");
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState(false);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const versionRef = useRef(task.version);
-  const savedDescriptionRef = useRef(task.description ?? "");
-  const savingRef = useRef(false);
-  const updateTask = useUpdateTask();
-  const queryClient = useQueryClient();
-  const feedback = useMutationFeedback();
-
-  useEffect(() => {
-    if (task.version !== versionRef.current) {
-      versionRef.current = task.version;
-      if (!editing && !savingRef.current) {
-        savedDescriptionRef.current = task.description ?? "";
-        setDescription(task.description ?? "");
-      }
-    }
-  }, [editing, task.description, task.version]);
-
-  useEffect(() => {
-    if (editing) textareaRef.current?.focus();
-  }, [editing]);
-
-  const save = async (nextDescription = description) => {
-    if (savingRef.current) return;
-    if (nextDescription === savedDescriptionRef.current) {
-      setEditing(false);
-      setSaveError(false);
-      return;
-    }
-
-    savingRef.current = true;
-    setSaving(true);
-    setSaveError(false);
-    try {
-      const updated = await updateTask.mutateAsync({
-        id: task.id,
-        data: { version: versionRef.current, description: nextDescription },
-      });
-      versionRef.current = updated.version;
-      savedDescriptionRef.current = nextDescription;
-      setDescription(nextDescription);
-      setEditing(false);
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() }),
-        queryClient.invalidateQueries({ queryKey: getGetTaskDetailsQueryKey(task.id) }),
-      ]);
-    } catch (error) {
-      setSaveError(true);
-      feedback.fail(error);
-      void queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() });
-    } finally {
-      savingRef.current = false;
-      setSaving(false);
-    }
-  };
-
-  return (
-    <section className="space-y-2">
-      <h2 className="eyebrow">Descrição</h2>
-      {editing ? (
-        <div className="space-y-1.5">
-          <Textarea
-            ref={textareaRef}
-            data-testid="input-task-inline-description"
-            aria-label="Descrição do cartão"
-            value={description}
-            onChange={(event) => { setDescription(event.target.value); setSaveError(false); }}
-            onBlur={() => { void save(description); }}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-                event.preventDefault();
-                void save(description);
-              }
-            }}
-            rows={3}
-            maxLength={5000}
-            className="min-h-24 resize-y bg-background/30 text-sm leading-relaxed"
-            placeholder="Escreva os detalhes do cartão…"
-          />
-          <p role="status" aria-live="polite" className="text-[11px] text-muted-foreground">
-            {saving ? "Salvando…" : saveError ? "Não foi possível salvar. Suas anotações continuam aqui; edite e tente novamente." : "Enter salva · Shift+Enter cria uma nova linha"}
-          </p>
-        </div>
-      ) : (
-        <button
-          type="button"
-          data-testid="text-task-detail-description"
-          aria-label={description ? "Editar descrição" : "Adicionar descrição"}
-          title="Clique para escrever ou editar"
-          onClick={() => setEditing(true)}
-          className="block min-h-16 w-full rounded-md border border-border bg-background/30 p-3 text-left text-sm leading-relaxed whitespace-pre-wrap break-words transition-colors hover:border-[hsl(var(--amber)/.45)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          {description || <span className="text-muted-foreground">Clique aqui para adicionar uma descrição…</span>}
-        </button>
-      )}
-    </section>
-  );
-}
 
 function TaskTitleEditor({ task }: { task: Task }) {
   const [editing, setEditing] = useState(false);

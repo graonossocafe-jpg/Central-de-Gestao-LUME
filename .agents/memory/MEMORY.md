@@ -1,5 +1,5 @@
 - [Escopo LUME](lume-scope.md) — documento mestre integral e sete entregas; não reduzir escopo nem confundir demonstração com conclusão.
-- [Edição do cartão LUME](task-card-editing.md) — a ficha estilo Trello é a tela única para editar; campos salvam no próprio lugar.
+- [Edição do cartão LUME](task-card-editing.md) — ficha única para edição; descrição tem barra Markdown, prévia e imagens privadas da tarefa.
 - [Mover e ordenar cartões](board-task-movement.md) — arraste em dois eixos, sem seleção de texto, com ordem salva e ações acessíveis.
 - [Colisões no gerador da API](openapi-codegen.md) — parâmetros de caminho e consulta juntos podem colidir nas exportações Zod.
 - [Criação contínua de checklists](checklist-entry.md) — Enter salva e mantém a criação aberta, com foco para o próximo e confirmação visual.
