@@ -8,6 +8,13 @@ import {
   publicGameParticipants,
   reconcileGameImport,
 } from "../lib/lume-game-reconciliation";
+import { buildGameRounds, gameRoundKeyForDate } from "../lib/lume-game-rounds";
+import {
+  getVerifiedGame2026Rows,
+  LUME_GAME_ROUND_A,
+  LUME_GAME_ROUND_B,
+  validateVerifiedGame2026Dataset,
+} from "../lib/lume-game-verified-2026";
 import { HttpError, type Context, type Role } from "../lib/lume-context";
 import importsRouter from "../routes/lume-game-imports";
 
@@ -98,6 +105,14 @@ test("identical activity across official and WhatsApp counts once", () => {
   assert.equal(result.summary.pointsToApply, 100);
 });
 
+test("activity aliases deduplicate under the same participant, date, and action", () => {
+  const official = row({ activity: "Treino" });
+  const whatsapp = row({ key: "whatsapp:sample.csv:2", source: "whatsapp", activity: "Treino ou esporte" });
+  const result = reconcile({ rows: [official, whatsapp] });
+  assert.deepEqual(result.rows.map((item) => item.status), ["new", "duplicate"]);
+  assert.equal(result.summary.pointsToApply, 100);
+});
+
 test("conflicting points across origins stay out of the proposed total", () => {
   const official = row();
   const whatsapp = row({ key: "whatsapp:sample.csv:2", source: "whatsapp", points: 80 });
@@ -126,13 +141,63 @@ test("reimport of a validated event is classified as duplicate", () => {
 });
 
 test("an opening balance counts annually and cumulatively, never monthly", () => {
-  const opening = { entryType: "opening_balance", effectiveDate: null, openingYear: 2026 } as const;
+  const opening = { entryType: "opening_balance", effectiveDate: null, openingYear: 2026, roundKey: null } as const;
   assert.equal(gameEntryIsInPeriod(opening, "monthly", "2026-11"), false);
   assert.equal(gameEntryIsInPeriod(opening, "yearly", "2026"), true);
   assert.equal(gameEntryIsInPeriod(opening, "yearly", "2027"), false);
   assert.equal(gameEntryIsInPeriod(opening, "perpetual", "ignored"), true);
-  assert.equal(gameEntryIsInPeriod({ entryType: "official_aggregate", effectiveDate: "2026-10-31", openingYear: null }, "monthly", "2026-10"), true);
-  assert.equal(gameEntryIsInPeriod({ entryType: "official_aggregate", effectiveDate: "2026-10-31", openingYear: null }, "monthly", "2026-11"), false);
+  assert.equal(gameEntryIsInPeriod({ entryType: "official_aggregate", effectiveDate: "2026-10-31", openingYear: null, roundKey: null }, "monthly", "2026-10"), true);
+  assert.equal(gameEntryIsInPeriod({ entryType: "official_aggregate", effectiveDate: "2026-10-31", openingYear: null, roundKey: null }, "monthly", "2026-11"), false);
+  assert.equal(gameEntryIsInPeriod({ entryType: "official_aggregate", effectiveDate: "2026-11-30", openingYear: null, roundKey: LUME_GAME_ROUND_A }, "monthly", "2026-11"), false);
+  assert.equal(gameEntryIsInPeriod({ entryType: "official_aggregate", effectiveDate: "2026-11-30", openingYear: null, roundKey: LUME_GAME_ROUND_A }, "round", LUME_GAME_ROUND_A), true);
+});
+
+test("round boundaries assign day 4 to the cycle that closes, only once", () => {
+  assert.equal(gameRoundKeyForDate("2026-11-04"), LUME_GAME_ROUND_A);
+  assert.equal(gameRoundKeyForDate("2026-11-05"), LUME_GAME_ROUND_B);
+  assert.equal(gameRoundKeyForDate("2026-12-04"), LUME_GAME_ROUND_B);
+  assert.equal(gameRoundKeyForDate("2026-12-05"), "2026-12-04__2027-01-04");
+  assert.equal(gameRoundKeyForDate("2026-02-30"), null);
+});
+
+test("the verified 2026 dataset matches its exact points, dates, and participant totals", () => {
+  assert.deepEqual(validateVerifiedGame2026Dataset(), {
+    participants: 33,
+    opening: 18050,
+    previousRound: 63500,
+    feedback: 900,
+    newRoundActivities: 364,
+    newRoundNovember: 32100,
+    newRoundDecember: 4500,
+    newRound: 36600,
+    overall: 119050,
+  });
+  const rows = getVerifiedGame2026Rows();
+  const roundEntries = rows.filter((item) => item.roundKey === LUME_GAME_ROUND_A || item.roundKey === LUME_GAME_ROUND_B)
+    .map((item, index) => ({
+      id: `fixture-${index}`,
+      scope: "fixture",
+      participantId: null,
+      leaderboardName: item.leaderboardName,
+      action: item.activity,
+      ruleVersion: 0,
+      points: item.points!,
+      effectiveDate: item.date,
+      openingYear: null,
+      status: "validated",
+      origin: item.origin,
+      sourceKey: item.key,
+      entryType: item.entryType,
+      eventKey: null,
+      roundKey: item.roundKey,
+      createdBy: null,
+      createdAt: new Date("2026-12-01T00:00:00.000Z"),
+    } as Entry));
+  const rounds = buildGameRounds(roundEntries);
+  assert.deepEqual(rounds.map((round) => [round.key, round.points]), [
+    [LUME_GAME_ROUND_B, 36600],
+    [LUME_GAME_ROUND_A, 63500],
+  ]);
 });
 
 test("legacy labels require an explicit choice and stay separate from accounts", () => {

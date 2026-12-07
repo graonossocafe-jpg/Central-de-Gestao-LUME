@@ -37,15 +37,19 @@ export function publicGameParticipants(
 }
 
 export function gameEntryIsInPeriod(
-  entry: Pick<GameEntry, "entryType" | "effectiveDate" | "openingYear">,
-  period: "monthly" | "yearly" | "perpetual",
+  entry: Pick<GameEntry, "entryType" | "effectiveDate" | "openingYear" | "roundKey">,
+  period: "round" | "monthly" | "yearly" | "perpetual",
   reference: string,
 ) {
   if (period === "perpetual") return true;
+  if (period === "round") return entry.roundKey === reference;
   if (period === "yearly" && entry.entryType === "opening_balance") {
     return String(entry.openingYear ?? 2026) === reference;
   }
   if (!entry.effectiveDate || entry.entryType === "opening_balance") return false;
+  // Aggregated historical totals keep the old system's technical date, but
+  // belong only to their explicit round, not to that calendar month's score.
+  if (period === "monthly" && entry.entryType === "official_aggregate" && entry.roundKey) return false;
   return period === "yearly"
     ? entry.effectiveDate.slice(0, 4) === reference
     : entry.effectiveDate.slice(0, 7) === reference;
@@ -53,6 +57,11 @@ export function gameEntryIsInPeriod(
 
 export function normalizeGameText(value: string) {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR").trim().replace(/\s+/g, " ");
+}
+
+export function normalizeGameActivity(value: string) {
+  const normalized = normalizeGameText(value);
+  return normalized === "treino ou esporte" ? "treino" : normalized;
 }
 
 export function isIsoCalendarDate(value: string | null): value is string {
@@ -69,11 +78,11 @@ export function gameEventKey(row: LumeGameStagedRow, identityKey: string, oncePe
   if (row.entryType === "opening_balance") {
     return row.openingYear ? `opening:${identityKey}:${row.openingYear}` : null;
   }
-  const activity = normalizeGameText(row.activity);
+  const activity = normalizeGameActivity(row.activity);
   if (row.entryType === "official_aggregate") {
     return isIsoCalendarDate(row.date) ? `aggregate:${identityKey}:${row.date}:${activity}` : null;
   }
-  if (oncePerRoundActivities.some((item) => normalizeGameText(item) === activity)) {
+  if (oncePerRoundActivities.some((item) => normalizeGameActivity(item) === activity)) {
     return row.roundKey ? `round:${identityKey}:${activity}:${normalizeGameText(row.roundKey)}` : null;
   }
   if (!isIsoCalendarDate(row.date)) return null;
@@ -112,8 +121,8 @@ export function reconcileGameImport(options: ReconcileOptions): {
     const leaderboardName = mappedPerson
       ? decision?.leaderboardName?.trim() || mappedPerson.name
       : legacyName || null;
-    const normalizedActivity = normalizeGameText(row.activity);
-    const roundLimited = oncePerRoundActivities.some((activity) => normalizeGameText(activity) === normalizedActivity);
+    const normalizedActivity = normalizeGameActivity(row.activity);
+    const roundLimited = oncePerRoundActivities.some((activity) => normalizeGameActivity(activity) === normalizedActivity);
     let status: GameImportPreviewRow["status"] = "new";
     let note = "";
 
@@ -243,7 +252,7 @@ export function reconcileGameImport(options: ReconcileOptions): {
     const matching = indexes.map((index) => ({ index, row: rows[index]! }));
     const same = matching.every(({ row }) => {
       const first = matching[0]!.row;
-      return normalizeGameText(row.activity) === normalizeGameText(first.activity) &&
+      return normalizeGameActivity(row.activity) === normalizeGameActivity(first.activity) &&
         row.date === first.date && row.points === first.points && row.entryType === first.entryType &&
         row.openingYear === first.openingYear &&
         normalizeGameText(row.roundKey ?? "") === normalizeGameText(first.roundKey ?? "");
@@ -269,7 +278,7 @@ export function reconcileGameImport(options: ReconcileOptions): {
       record.participantId === personId &&
       (personId !== null || normalizeGameText(record.participantName) === normalizeGameText(row.participantName)) &&
       normalizeGameText(record.reference ?? "") === normalizeGameText(row.reference ?? "") &&
-      normalizeGameText(record.activity) === normalizeGameText(row.activity) &&
+      normalizeGameActivity(record.activity) === normalizeGameActivity(row.activity) &&
       ((record.rawDate === row.date && record.points === row.points) ||
         (record.acceptedDate === row.date && record.acceptedPoints === row.points)),
     ));
@@ -282,7 +291,7 @@ export function reconcileGameImport(options: ReconcileOptions): {
       if (referencedEntryIds.has(entry.id) || (entry.eventKey && lookupKeys.has(entry.eventKey))) return true;
       return !entry.eventKey &&
         entry.entryType === matching[0]!.row.entryType &&
-        normalizeGameText(entry.action) === normalizeGameText(matching[0]!.row.activity) &&
+        normalizeGameActivity(entry.action) === normalizeGameActivity(matching[0]!.row.activity) &&
         entry.effectiveDate === (matching[0]!.row.entryType === "opening_balance" ? null : matching[0]!.row.date) &&
         (matching[0]!.row.entryType !== "opening_balance" || entry.openingYear === matching[0]!.row.openingYear);
     });
@@ -297,7 +306,7 @@ export function reconcileGameImport(options: ReconcileOptions): {
     const existingDisagree = storedMatches.length > 0 && (
       storedMatches.length > 1 ||
       storedMatches.some((entry) => entry.points !== matching[0]!.row.points ||
-        normalizeGameText(entry.action) !== normalizeGameText(matching[0]!.row.activity) ||
+        normalizeGameActivity(entry.action) !== normalizeGameActivity(matching[0]!.row.activity) ||
         entry.effectiveDate !== (matching[0]!.row.entryType === "opening_balance" ? null : matching[0]!.row.date) ||
         (matching[0]!.row.entryType === "opening_balance" && entry.openingYear !== matching[0]!.row.openingYear))
     );

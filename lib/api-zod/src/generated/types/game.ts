@@ -5,6 +5,7 @@
  * Serviços compartilhados da Central LUME para web e mobile.
  * OpenAPI spec version: 0.1.0
  */
+import type { GameRound } from './gameRound';
 import type { GameRule } from './gameRule';
 import type { RankEntry } from './rankEntry';
 
@@ -18,4 +19,5 @@ export interface Game {
   availableMonths: string[];
   /** @items.pattern ^[0-9]{4}$ */
   availableYears: string[];
+  availableRounds: GameRound[];
 }

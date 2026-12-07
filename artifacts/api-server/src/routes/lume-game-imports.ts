@@ -17,6 +17,7 @@ import type {
 } from "@workspace/db";
 import { context, HttpError, requireRole } from "../lib/lume-context";
 import { gameEventKey, normalizeGameText, reconcileGameImport } from "../lib/lume-game-reconciliation";
+import { gameRoundKeyForDate } from "../lib/lume-game-rounds";
 
 const router = Router();
 const MANAGERS = ["admin", "operational"] as const;
@@ -56,7 +57,11 @@ function parseStagedRows(input: ReturnType<typeof V.CreateGameImportPreviewBody.
         points: row.points ?? null,
         reference: row.reference?.trim() || null,
         mention: row.mention?.trim() || null,
-        roundKey: row.roundKey?.trim() || null,
+        roundKey: row.roundKey?.trim() || (
+          row.entryType === "activity" && isoDate(row.date)
+            ? gameRoundKeyForDate(isoDate(row.date)!)
+            : null
+        ),
         entryType: row.entryType,
         openingYear: row.openingYear ?? null,
       });

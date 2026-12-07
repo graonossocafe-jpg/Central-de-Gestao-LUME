@@ -12,7 +12,12 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 
-const PERIODS: Record<GetGamePeriod, string> = { monthly: 'Mensal', yearly: 'Anual', perpetual: 'Acumulado' };
+const PERIODS: Record<GetGamePeriod, string> = { round: 'Rodadas', monthly: 'Mensal', yearly: 'Anual', perpetual: 'Acumulado' };
+const ROUND_STATUS: Record<string, { label: string; tone: 'ok' | 'amber' | 'muted' }> = {
+  verified: { label: 'Verificada', tone: 'ok' },
+  partial: { label: 'Apuração parcial', tone: 'amber' },
+  in_progress: { label: 'Em apuração', tone: 'muted' },
+};
 const STATUS_LABEL: Record<string, string> = {
   new: 'Novo', duplicate: 'Duplicado', conflict: 'Divergência', unlinked: 'Sem vínculo', pending: 'Pendente', invalid: 'Inválido',
 };
@@ -230,7 +235,8 @@ function RowReview({
 }
 
 export default function Game() {
-  const [period, setPeriod] = useState<GetGamePeriod>('monthly');
+  const [period, setPeriod] = useState<GetGamePeriod>('round');
+  const [roundReference, setRoundReference] = useState<string>();
   const [monthReference, setMonthReference] = useState<string>();
   const [yearReference, setYearReference] = useState<string>();
   const [files, setFiles] = useState<Partial<Record<GameImportSource, File>>>({});
@@ -246,6 +252,7 @@ export default function Game() {
   const canManage = me.data?.role === 'admin' || me.data?.role === 'operational';
   const params = {
     period,
+    ...(period === 'round' && roundReference ? { reference: roundReference } : {}),
     ...(period === 'monthly' && monthReference ? { reference: monthReference } : {}),
     ...(period === 'yearly' && yearReference ? { reference: yearReference } : {}),
   };
@@ -263,9 +270,13 @@ export default function Game() {
   const onceOptions = useMemo(() => [...new Set((detail?.rows ?? []).filter((row) => row.entryType === 'activity').map((row) => row.activity).filter(Boolean))].sort(), [detail?.rows]);
   const disabledRoundActivities = useMemo(() => onceActivities.filter((activity) => (detail?.rows ?? []).some((row) => row.entryType === 'activity' && row.activity === activity && !row.roundKey)), [detail?.rows, onceActivities]);
   useEffect(() => {
+    if (game.data?.period === 'round' && !roundReference &&
+      game.data.availableRounds.some((round) => round.key === game.data?.reference)) {
+      setRoundReference(game.data.reference);
+    }
     if (game.data?.period === 'monthly' && !monthReference) setMonthReference(game.data.reference);
     if (game.data?.period === 'yearly' && !yearReference) setYearReference(game.data.reference);
-  }, [game.data?.period, game.data?.reference, monthReference, yearReference]);
+  }, [game.data?.period, game.data?.reference, monthReference, yearReference, roundReference]);
   useEffect(() => {
     if (!detail) return;
     setMappings(Object.fromEntries(detail.participantMappings.map((mapping) => [mapping.rowKey, mapping.participantId])));
@@ -372,12 +383,32 @@ export default function Game() {
 
     {(!canManage || tab === 'ranking') && <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div><p className="eyebrow">Placar da Central</p><p className="mt-1 text-sm text-muted-foreground">Totais oficiais agregados e atividades detalhadas já conciliadas.</p></div>
+        <div><p className="eyebrow">Placar da Central</p><p className="mt-1 text-sm text-muted-foreground">Rodadas oficiais e atividades validadas, sem estimar check-ins.</p></div>
         <div className="flex rounded-full border border-border p-0.5" role="group" aria-label="Período do ranking">
           {(Object.keys(PERIODS) as GetGamePeriod[]).map((key) => <button type="button" key={key} data-testid={`period-${key}`} aria-pressed={period === key} onClick={() => setPeriod(key)} className={cn('rounded-full px-3 py-1.5 text-xs transition-colors', period === key ? 'bg-secondary text-foreground' : 'text-muted-foreground hover:text-foreground')}>{PERIODS[key]}</button>)}
         </div>
       </div>
-      {period !== 'perpetual' && game.data && <label className="mb-4 flex w-fit items-center gap-2 text-xs text-muted-foreground">
+      {period === 'round' && game.data && game.data.availableRounds.length > 0 && <div className="mb-4 space-y-1.5">
+        <label className="flex w-fit items-center gap-2 text-xs text-muted-foreground">
+          Rodada
+          <select
+            data-testid="select-game-round"
+            aria-label="Rodada do ranking"
+            value={roundReference ?? game.data.reference}
+            onChange={(event) => setRoundReference(event.target.value)}
+            className="h-9 max-w-[min(75vw,26rem)] rounded-md border border-input bg-card px-3 text-sm text-foreground"
+          >
+            {game.data.availableRounds.map((round) => (
+              <option key={round.key} value={round.key}>
+                {round.label} · {ROUND_STATUS[round.status]?.label ?? round.status} · {formatPoints(round.points)} pts
+              </option>
+            ))}
+          </select>
+        </label>
+        <p className="text-[11px] text-muted-foreground">O início é exclusivo e o dia final é inclusivo; o dia de virada não se repete.</p>
+      </div>}
+      {period === 'round' && game.data && game.data.availableRounds.length === 0 && <p className="mb-4 text-xs text-muted-foreground">Nenhuma rodada foi importada neste espaço.</p>}
+      {(period === 'monthly' || period === 'yearly') && game.data && <label className="mb-4 flex w-fit items-center gap-2 text-xs text-muted-foreground">
         {period === 'monthly' ? 'Mês do ranking' : 'Ano do ranking'}
         <select
           data-testid={`select-game-reference-${period}`}
@@ -390,7 +421,15 @@ export default function Game() {
         </select>
       </label>}
       {game.isLoading ? <ListSkeleton rows={5} /> : game.isError || !game.data ? <ErrorState onRetry={() => game.refetch()} message="Não foi possível carregar o placar conciliado." /> : <div className="grid gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(290px,.9fr)]">
-        <Section title={`Ranking ${PERIODS[period].toLocaleLowerCase('pt-BR')} · ${period === 'monthly' ? formatMonthReference(game.data.reference) : period === 'yearly' ? game.data.reference : 'Todo o histórico'}`} aside={<Pill>{game.data.ranking.length} participantes</Pill>}>
+        <Section
+          title={period === 'round'
+            ? `Ranking da rodada · ${game.data.availableRounds.find((round) => round.key === game.data.reference)?.label ?? 'aguardando importação'}`
+            : `Ranking ${PERIODS[period].toLocaleLowerCase('pt-BR')} · ${period === 'monthly' ? formatMonthReference(game.data.reference) : period === 'yearly' ? game.data.reference : 'Todo o histórico'}`}
+          aside={<div className="flex items-center gap-2"><Pill>{game.data.ranking.length} participantes</Pill>{period === 'round' && (() => {
+            const status = game.data.availableRounds.find((round) => round.key === game.data.reference)?.status;
+            return status ? <Pill tone={ROUND_STATUS[status]?.tone ?? 'muted'}>{ROUND_STATUS[status]?.label ?? status}</Pill> : null;
+          })()}</div>}
+        >
           {game.data.ranking.length === 0 ? <EmptyState title="Ainda não há pontos conciliados">A pontuação depende da conciliação dos arquivos pela Gestão. Nenhum ponto foi estimado ou simulado.</EmptyState> :
             <ol className="space-y-1.5" data-testid="ranking-list">{game.data.ranking.map((row) => <li key={row.participantId} className="flex items-center gap-3 rounded-lg border-b border-border/40 px-2 py-3 last:border-0" data-testid={`ranking-entry-${row.participantId}`}>
               <span className="font-display w-7 text-xl text-gold">{row.position}</span><Initials name={row.name} size={34} /><span className="min-w-0 flex-1 truncate text-sm font-medium">{row.name}</span>{row.productId && <ProductBadge id={row.productId} />}<span className="font-mono text-sm tabular-nums" data-testid={`ranking-points-${row.participantId}`}>{formatPoints(row.points)}</span>
@@ -398,7 +437,11 @@ export default function Game() {
         </Section>
         {canManage && <Section title="Conciliação" aside={<Pill tone="amber">Gestão</Pill>}>
           <div className="rounded-xl border border-[hsl(var(--amber)/.28)] bg-[hsl(var(--amber)/.055)] p-4">
-            <div className="flex items-start gap-3"><ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-amber" /><div><p className="text-sm font-semibold">Totais históricos e atividades ficam identificados</p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">Totais oficiais agregados permanecem como totais do mês, sem inventar check-ins. A deduplicação compara atividades detalhadas e reimportações separadamente.</p></div></div>
+            <div className="flex items-start gap-3"><ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-amber" /><div><p className="text-sm font-semibold">Totais históricos e atividades ficam identificados</p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">Agregados oficiais pertencem à rodada indicada e não viram check-ins. A deduplicação usa participante, data e atividade, inclusive entre origens.</p></div></div>
+          </div>
+          <div className="mt-3 rounded-xl border border-[hsl(var(--amber)/.24)] bg-[hsl(var(--amber)/.04)] p-3" data-testid="game-pending-points">
+            <p className="text-sm font-semibold">Pendências fora do placar</p>
+            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">14.700 pontos aguardam conferência e não estão incluídos: 5.900 de 05/11 a 09/11 aguardando confirmação do corte, 2.300 do dia 04/11 e 6.500 de contatos por identificar. Nenhum nome não confirmado ou conteúdo privado é exibido aqui.</p>
           </div>
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
             {(['official', 'whatsapp'] as const).map((source) => <label key={source} className="flex min-h-28 cursor-pointer flex-col justify-center rounded-xl border border-dashed border-border bg-background/35 p-4 transition-colors hover:border-[hsl(var(--ember)/.5)]" data-testid={`upload-card-${source}`}>
@@ -416,6 +459,18 @@ export default function Game() {
           {notice && <p role="status" data-testid="game-status-message" className="mt-3 rounded-lg border border-[hsl(150_30%_40%/.35)] bg-[hsl(150_30%_40%/.08)] p-3 text-sm text-[hsl(150_35%_68%)]">{notice}</p>}
         </Section>}
       </div>}
+
+      {game.data && <Section title="Histórico de rodadas">
+        {!game.data.availableRounds.length ? <EmptyState title="Nenhuma rodada registrada">As rodadas aparecerão após uma conciliação validada.</EmptyState> :
+          <div className="space-y-2">{game.data.availableRounds.map((round) => (
+            <article key={round.key} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-border/70 bg-background/35 p-3" data-testid={`public-game-round-history-${round.key}`}>
+              <div className="min-w-0 flex-1"><p className="text-sm font-semibold">{round.label}</p><p className="mt-1 text-xs text-muted-foreground">{round.participants} participantes · {round.status === 'verified' ? 'dados verificados' : round.status === 'partial' ? 'apuração parcial' : 'em apuração'}</p></div>
+              <Pill tone={ROUND_STATUS[round.status]?.tone ?? 'muted'}>{ROUND_STATUS[round.status]?.label ?? round.status}</Pill>
+              <span className="font-mono text-sm tabular-nums text-amber">{formatPoints(round.points)} pts</span>
+              <Button size="sm" variant="outline" aria-label={`Abrir rodada ${round.label}`} onClick={() => { setTab('ranking'); setPeriod('round'); setRoundReference(round.key); }}>Abrir rodada</Button>
+            </article>
+          ))}</div>}
+      </Section>}
 
       {canManage && previewId && <section className="mt-5 space-y-4" data-testid="game-import-review">
         {preview.isLoading ? <ListSkeleton rows={4} /> : preview.isError || !detail ? <ErrorState onRetry={() => preview.refetch()} message="Não foi possível carregar a prévia desta conciliação." /> : <>
@@ -455,12 +510,24 @@ export default function Game() {
       </section>}
     </>}
 
-    {canManage && tab === 'imports' && <Section title="Histórico de conciliações" aside={<Button variant="ghost" size="sm" data-testid="button-refresh-game-history" onClick={() => imports.refetch()}><RotateCw className="mr-1.5 h-3.5 w-3.5" />Atualizar</Button>}>
+    {canManage && tab === 'imports' && <>
+      <Section title="Histórico de rodadas">
+        {!game.data?.availableRounds.length ? <EmptyState title="Nenhuma rodada registrada">As rodadas aparecerão após uma conciliação validada.</EmptyState> : <div className="space-y-2">{game.data.availableRounds.map((round) => (
+          <article key={round.key} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-border/70 bg-background/35 p-3" data-testid={`game-round-history-${round.key}`}>
+            <div className="min-w-0 flex-1"><p className="text-sm font-semibold">{round.label}</p><p className="mt-1 text-xs text-muted-foreground">{round.participants} participantes · {round.status === 'verified' ? 'dados verificados' : round.status === 'partial' ? 'somente o lote validado' : 'em apuração'}</p></div>
+            <Pill tone={ROUND_STATUS[round.status]?.tone ?? 'muted'}>{ROUND_STATUS[round.status]?.label ?? round.status}</Pill>
+            <span className="font-mono text-sm tabular-nums text-amber">{formatPoints(round.points)} pts</span>
+            <Button size="sm" variant="outline" data-testid={`button-open-round-${round.key}`} onClick={() => { setTab('ranking'); setPeriod('round'); setRoundReference(round.key); }}>Abrir rodada</Button>
+          </article>
+        ))}</div>}
+      </Section>
+      <Section title="Histórico de conciliações" aside={<Button variant="ghost" size="sm" data-testid="button-refresh-game-history" onClick={() => imports.refetch()}><RotateCw className="mr-1.5 h-3.5 w-3.5" />Atualizar</Button>}>
       {imports.isLoading ? <ListSkeleton rows={4} /> : imports.isError ? <ErrorState onRetry={() => imports.refetch()} message="Não foi possível carregar o histórico de lotes." /> : !imports.data?.length ? <EmptyState title="Nenhuma conciliação registrada">Lotes confirmados e totais aparecerão aqui. Linhas e nomes brutos não são exibidos no histórico.</EmptyState> : <div className="space-y-2">{imports.data.map((batch) => <article key={batch.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-border/70 bg-background/35 p-3" data-testid={`game-import-batch-${batch.id}`}>
         <div className="min-w-0 flex-1"><p className="text-sm font-semibold">{new Intl.DateTimeFormat('pt-BR', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(batch.createdAt))}</p><p className="mt-1 text-xs text-muted-foreground">Responsável: {batch.createdByName} · {batch.status}</p></div>
         <span className="text-xs text-muted-foreground">{batch.appliedRows}/{batch.totalRows} aplicados</span><span className="text-xs text-muted-foreground">{batch.pendingRows} pendentes</span><span className="font-mono text-sm tabular-nums text-amber">{formatPoints(batch.pointsApplied)} pts</span>
          <Button size="sm" variant="outline" data-testid={`button-open-batch-${batch.id}`} onClick={() => { setPreviewId(batch.id); setTab('ranking'); setReviewed(false); }}>{batch.status === 'preview' ? 'Retomar prévia' : 'Ver conciliação'}</Button>
       </article>)}</div>}
-    </Section>}
+      </Section>
+    </>}
   </div>;
 }

@@ -7,6 +7,7 @@ import { personDtos, listTasksFor, listMeetingsFor, listActivityFor, audit } fro
 import { dependencies, businessDate } from "../lib/lume-catalog";
 import { WELCOME_TEST_DEFAULTS } from "../lib/lume-welcome-config";
 import { gameEntryIsInPeriod, normalizeGameText, publicGameParticipants } from "../lib/lume-game-reconciliation";
+import { buildGameRounds, gameRoundKeyForDate } from "../lib/lume-game-rounds";
 const router = Router();
 router.get("/me", async (_req, res): Promise<void> => {
   const c = context(res);
@@ -100,17 +101,23 @@ router.get("/game", async (req, res) => {
   }
   const currentMonth = day.slice(0, 7);
   const currentYear = day.slice(0, 4);
+  const raw = await db.select().from(entries)
+    .where(and(eq(entries.scope, c.scope), eq(entries.status, "validated")));
+  const availableRounds = buildGameRounds(raw);
   const reference = period === "monthly"
     ? requestedReference ?? currentMonth
     : period === "yearly"
       ? requestedReference ?? currentYear
-      : "Todo o histórico";
+      : period === "round"
+        ? requestedReference ?? availableRounds[0]?.key ?? gameRoundKeyForDate(day) ?? "2026-12-04__2027-01-04"
+        : "Todo o histórico";
   if ((period === "monthly" && !/^\d{4}-(0[1-9]|1[0-2])$/.test(reference)) ||
       (period === "yearly" && !/^\d{4}$/.test(reference))) {
     throw new HttpError(400, "A referência do ranking não corresponde ao período selecionado.");
   }
-  const raw = await db.select().from(entries)
-    .where(and(eq(entries.scope, c.scope), eq(entries.status, "validated")));
+  if (period === "round" && requestedReference && !availableRounds.some((round) => round.key === requestedReference)) {
+    throw new HttpError(400, "A rodada selecionada não está disponível neste placar.");
+  }
   const profileById = new Map(people.map((person) => [person.id, person]));
   const filtered = raw.filter((entry) => gameEntryIsInPeriod(entry, period, reference));
   const totals = new Map<string, { points: number; name: string; productId: string | null }>();
@@ -154,11 +161,15 @@ router.get("/game", async (req, res) => {
     ]),
   ])].sort((a, b) => b.localeCompare(a));
   const responseReference = period === "perpetual" ? "Todo o histórico" : reference;
+  const selectedRound = period === "round" ? availableRounds.find((round) => round.key === reference) : undefined;
+  const migrationStatus = selectedRound?.status === "partial"
+    ? "Apuração parcial: somente lançamentos validados entram nesta rodada; pendências de conferência não pontuam."
+    : raw.length
+      ? "O placar inclui os lançamentos oficiais agregados e as atividades validadas pela Gestão."
+      : "Aguardando lançamentos oficiais e conciliação. Nenhum ponto foi estimado.";
   res.json(V.GetGameResponse.parse({
-    period, reference: responseReference, availableMonths, availableYears, ranking,
-    migrationStatus: raw.length
-      ? "Os pontos incluem totais oficiais agregados e atividades confirmadas pela Gestão."
-      : "Aguardando lançamentos oficiais e conciliação. Nenhum ponto foi estimado.",
+    period, reference: responseReference, availableMonths, availableYears, availableRounds, ranking,
+    migrationStatus,
     rules: [],
   }));
 });

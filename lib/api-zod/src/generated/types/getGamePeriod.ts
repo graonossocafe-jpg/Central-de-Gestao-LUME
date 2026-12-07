@@ -10,6 +10,7 @@ export type GetGamePeriod = typeof GetGamePeriod[keyof typeof GetGamePeriod];
 
 
 export const GetGamePeriod = {
+  round: 'round',
   monthly: 'monthly',
   yearly: 'yearly',
   perpetual: 'perpetual',

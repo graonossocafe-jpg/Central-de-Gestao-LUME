@@ -3279,20 +3279,20 @@ export const CreateContactResponse = zod.object({
 })
 
 
-export const getGameQueryPeriodDefault = `monthly`;
-export const getGameQueryReferenceMax = 7;
+export const getGameQueryPeriodDefault = `round`;
+export const getGameQueryReferenceMax = 40;
 
-
-export const getGameQueryReferenceRegExp = new RegExp('^[0-9]{4}(-[0-9]{2})?$');
 
 
 export const GetGameQueryParams = zod.object({
-  "period": zod.enum(['monthly', 'yearly', 'perpetual']).default(getGameQueryPeriodDefault),
-  "reference": zod.coerce.string().max(getGameQueryReferenceMax).regex(getGameQueryReferenceRegExp).optional()
+  "period": zod.enum(['round', 'monthly', 'yearly', 'perpetual']).default(getGameQueryPeriodDefault),
+  "reference": zod.coerce.string().max(getGameQueryReferenceMax).optional()
 })
 
 export const getGameResponseAvailableMonthsItemRegExp = new RegExp('^[0-9]{4}-[0-9]{2}$');
 export const getGameResponseAvailableYearsItemRegExp = new RegExp('^[0-9]{4}$');
+export const getGameResponseAvailableRoundsItemKeyMax = 40;
+
 
 
 export const GetGameResponse = zod.object({
@@ -3314,7 +3314,16 @@ export const GetGameResponse = zod.object({
 })),
   "migrationStatus": zod.string(),
   "availableMonths": zod.array(zod.string().regex(getGameResponseAvailableMonthsItemRegExp)),
-  "availableYears": zod.array(zod.string().regex(getGameResponseAvailableYearsItemRegExp))
+  "availableYears": zod.array(zod.string().regex(getGameResponseAvailableYearsItemRegExp)),
+  "availableRounds": zod.array(zod.object({
+  "key": zod.string().max(getGameResponseAvailableRoundsItemKeyMax),
+  "startDate": zod.coerce.date(),
+  "endDate": zod.coerce.date(),
+  "label": zod.string(),
+  "status": zod.enum(['verified', 'partial', 'in_progress']),
+  "points": zod.int(),
+  "participants": zod.int()
+}))
 })
 
 

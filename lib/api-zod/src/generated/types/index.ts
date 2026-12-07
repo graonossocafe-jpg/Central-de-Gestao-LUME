@@ -83,6 +83,8 @@ export * from './gameImportRowInput';
 export * from './gameImportRowInputEntryType';
 export * from './gameImportSource';
 export * from './gameImportSummary';
+export * from './gameRound';
+export * from './gameRoundStatus';
 export * from './gameRule';
 export * from './getGameParams';
 export * from './getGamePeriod';

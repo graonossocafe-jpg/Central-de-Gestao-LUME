@@ -2026,6 +2026,26 @@ export interface RankEntry {
   position: number;
 }
 
+export type GameRoundStatus = typeof GameRoundStatus[keyof typeof GameRoundStatus];
+
+
+export const GameRoundStatus = {
+  verified: 'verified',
+  partial: 'partial',
+  in_progress: 'in_progress',
+} as const;
+
+export interface GameRound {
+  /** @maxLength 40 */
+  key: string;
+  startDate: string;
+  endDate: string;
+  label: string;
+  status: GameRoundStatus;
+  points: number;
+  participants: number;
+}
+
 export interface Game {
   period: string;
   reference: string;
@@ -2036,6 +2056,7 @@ export interface Game {
   availableMonths: string[];
   /** @items.pattern ^[0-9]{4}$ */
   availableYears: string[];
+  availableRounds: GameRound[];
 }
 
 export type GameImportSource = typeof GameImportSource[keyof typeof GameImportSource];
@@ -2404,8 +2425,7 @@ error?: string;
 export type GetGameParams = {
 period?: GetGamePeriod;
 /**
- * @maxLength 7
- * @pattern ^[0-9]{4}(-[0-9]{2})?$
+ * @maxLength 40
  */
 reference?: string;
 };
@@ -2414,6 +2434,7 @@ export type GetGamePeriod = typeof GetGamePeriod[keyof typeof GetGamePeriod];
 
 
 export const GetGamePeriod = {
+  round: 'round',
   monthly: 'monthly',
   yearly: 'yearly',
   perpetual: 'perpetual',
