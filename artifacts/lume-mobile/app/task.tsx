@@ -1,11 +1,12 @@
 import React, { useState } from "react";
 import { View, Alert, Platform, Text } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import { getListTasksQueryKey, useListTasks, useGetMe, useCreateTask, useUpdateTask, type Task } from "@workspace/api-client-react";
+import { getListTaskAttachmentsQueryKey, getListTasksQueryKey, useListTaskAttachments, useListTasks, useGetMe, useCreateTask, useUpdateTask, type Task } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
 import { useColors } from "@/hooks/useColors";
 import { Body, Title, Action, Field, Tag, Status, taskLabels, message } from "@/components/lume";
+import { TaskDescriptionEditor } from "@/components/task-description-editor";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 
@@ -15,6 +16,7 @@ function senderInitials(name: string) {
 
 function TaskForm({ task, boardId, sectionId, initialStatus }: { task?: Task; boardId?: string; sectionId?: string; initialStatus?: Task["status"] }) {
   const c = useColors(); const insets = useSafeAreaInsets(); const client = useQueryClient(); const me = useGetMe();
+  const attachmentQuery = useListTaskAttachments(task?.id ?? "", { query: { enabled: !!task?.id, queryKey: getListTaskAttachmentsQueryKey(task?.id ?? "") } });
   const [title, setTitle] = useState<string>(task?.title ?? "");
   const [description, setDescription] = useState<string>(task?.description ?? "");
   const [dueDate, setDueDate] = useState<string>(task?.dueDate ?? "");
@@ -36,10 +38,10 @@ function TaskForm({ task, boardId, sectionId, initialStatus }: { task?: Task; bo
     dueDate !== (task.dueDate ?? "") ||
     plannedDate !== (task.plannedDate ?? "")
   );
-  const save = () => {
+  const save = (nextDescription = description) => {
     if (!title.trim()) { setError("Dê um título para seu próximo passo."); return; }
     if ([dueDate, plannedDate].some((s) => s && (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(Date.parse(s))))) { setError("Use datas no formato AAAA-MM-DD."); return; }
-    const data = { title, description, dueDate: dueDate || null, plannedDate: plannedDate || null };
+    const data = { title, description: nextDescription, dueDate: dueDate || null, plannedDate: plannedDate || null };
     if (task) update.mutate({ id: task.id, data: { ...data, ...(status !== task.status ? { status } : {}), version: task.version } });
     else create.mutate({ data: { ...data, status, ...(boardId ? { boardId } : {}), ...(sectionId ? { sectionId } : {}), visibility: "private", participantId: me.data?.participantId ?? null } });
   };
@@ -52,7 +54,17 @@ function TaskForm({ task, boardId, sectionId, initialStatus }: { task?: Task; bo
       </View>
       <Body muted>Enviado por {task.sentByName}</Body>
     </View>}
-    <Field label="O que você quer fazer?" value={title} onChangeText={setTitle} maxLength={250} /><Field label="Detalhes" value={description} onChangeText={setDescription} multiline />
+    <Field label="O que você quer fazer?" value={title} onChangeText={setTitle} maxLength={250} />
+    <View style={{ gap: 8 }}>
+      <Body>Descrição</Body>
+      <TaskDescriptionEditor
+        value={description}
+        images={attachmentQuery.data ?? []}
+        onChange={setDescription}
+        onSave={task ? save : undefined}
+        saving={busy}
+      />
+    </View>
     <Field label="Dia planejado · AAAA-MM-DD" value={plannedDate} onChangeText={setPlannedDate} keyboardType="numbers-and-punctuation" />
     <Field label="Prazo final · AAAA-MM-DD" value={dueDate} onChangeText={setDueDate} keyboardType="numbers-and-punctuation" />
     {me.data?.role !== "participant" && <><Body>Em qual etapa?</Body><View style={{ gap: 7 }}>{(Object.keys(taskLabels) as Task["status"][]).map((s) => <Action key={s} title={taskLabels[s]} secondary={status !== s} onPress={() => setStatus(s)} />)}</View></>}

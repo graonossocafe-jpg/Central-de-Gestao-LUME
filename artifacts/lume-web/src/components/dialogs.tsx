@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Field } from '@/components/lume-ui';
 import { TaskDateTimeField } from '@/components/task-date-time-field';
+import { RichDescriptionField } from '@/components/task-details/rich-description-field';
 import { ChannelPicker } from '@/components/follow-up/audience';
 import type { Channel } from '@/lib/follow-up';
 import {
@@ -232,7 +233,7 @@ export function TaskDialog({ open, onOpenChange, task, participantId, participan
 
   const formFields = <>
       <Field label="Título"><Input data-testid="input-task-title" value={f.title} onChange={(e) => set('title')(e.target.value)} maxLength={250} placeholder="Ex.: Enviar plano de 30 dias" /></Field>
-      <Field label="Descrição"><Textarea data-testid="input-task-description" value={f.description} onChange={(e) => set('description')(e.target.value)} rows={3} maxLength={5000} /></Field>
+      <RichDescriptionField key={`${open}:${task?.id ?? 'new'}`} testId="input-task-description" value={f.description} onChange={set('description')} />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {!(sectionId && !task) && !isParticipant && !isDeliveredTask && <Field label="Etapa"><Sel testId="select-task-status" value={f.status} onChange={set('status')} options={TASK_STATUS} /></Field>}
         <Field label="Prioridade"><Sel testId="select-task-priority" value={f.priority} onChange={set('priority')} options={PRIORITY} /></Field>

@@ -20,6 +20,7 @@ import {
   type Task,
 } from "@workspace/api-client-react";
 import { Page, Panel, Title, Body, Tag, Status, Action, Field, dateLabel, message } from "@/components/lume";
+import { TaskDescriptionText } from "@/components/task-description-text";
 import { useColors } from "@/hooks/useColors";
 
 function initials(name: string) {
@@ -161,7 +162,7 @@ export default function Inbox() {
                 {task.isDeterminant && <Tag>Determinante</Tag>}
                 <Tag>{task.completed ? "Concluída" : "A fazer"}</Tag>
               </View>
-              {expanded && !!task.description && <Body muted>{task.description}</Body>}
+              {expanded && !!task.description && <TaskDescriptionText value={task.description} compact />}
               <View style={{ gap: 7 }}>
                 <Action
                   title={task.completed ? "Reabrir tarefa" : "Concluir tarefa"}

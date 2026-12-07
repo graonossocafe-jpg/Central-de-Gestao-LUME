@@ -59,8 +59,10 @@
     "zod-validation-error": "^5.0.0"
   },
   "dependencies": {
+    "@workspace/task-description": "workspace:*",
     "expo-auth-session": "~58.0.19",
     "expo-crypto": "~58.0.8",
-    "expo-secure-store": "~58.0.3"
+    "expo-secure-store": "~58.0.3",
+    "react-native-webview": "14.0.1"
   }
 }

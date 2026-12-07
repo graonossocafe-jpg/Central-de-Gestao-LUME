@@ -27,6 +27,7 @@ import {
   type Task,
 } from "@workspace/api-client-react";
 import { Action, Body, Page, Panel, Status, Tag, dateLabel, message, taskLabels } from "@/components/lume";
+import { TaskDescriptionText } from "@/components/task-description-text";
 import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
 import { useColors } from "@/hooks/useColors";
 import { clearLastBoardSelection, readLastBoardSelection, saveLastBoardSelection, type BoardSelection } from "@/lib/last-board-selection";
@@ -529,7 +530,7 @@ export default function Board() {
                     </View>
                     <Body muted>Enviado por {task.sentByName}</Body>
                   </View>}
-                  {!!task.description && <Body muted>{task.description}</Body>}
+                  {!!task.description && <TaskDescriptionText value={task.description} compact />}
                   <Tag>{taskLabels[task.status]}</Tag>
                   {task.dueDate && <Body muted>{`Prazo: ${dateLabel(task.dueDate)}`}</Body>}
                 </Pressable>
@@ -680,7 +681,7 @@ export default function Board() {
                           </View>
                           <Body muted>Enviado por {task.sentByName}</Body>
                         </View>}
-                        {!!task.description && <Body muted>{task.description}</Body>}
+                        {!!task.description && <TaskDescriptionText value={task.description} compact />}
                         <Body muted>{`${task.assignees.length ? task.assignees.map((person) => person.name).join(", ") : task.assignee}${task.participantName ? ` · ${task.participantName}` : ""}`}</Body>
                         {task.dueDate && <Body muted>{`Prazo: ${dateLabel(task.dueDate)}`}</Body>}
                         {activeBoard.sections.length > 1 && (
