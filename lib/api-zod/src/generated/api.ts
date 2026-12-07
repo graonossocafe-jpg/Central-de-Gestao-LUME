@@ -3306,3 +3306,423 @@ export const GetGameResponse = zod.object({
 })
 
 
+export const ListGameImportsResponseItem = zod.object({
+  "id": zod.string(),
+  "status": zod.string(),
+  "createdAt": zod.coerce.date(),
+  "createdByName": zod.string(),
+  "totalRows": zod.int(),
+  "appliedRows": zod.int(),
+  "pendingRows": zod.int(),
+  "pointsApplied": zod.int()
+})
+export const ListGameImportsResponse = zod.array(ListGameImportsResponseItem)
+
+
+export const createGameImportPreviewBodyFilesItemFileNameMax = 255;
+
+export const createGameImportPreviewBodyFilesItemRowsItemKeyMax = 160;
+
+export const createGameImportPreviewBodyFilesItemRowsItemSourceFileMax = 255;
+
+
+export const createGameImportPreviewBodyFilesItemRowsItemParticipantNameMax = 200;
+
+export const createGameImportPreviewBodyFilesItemRowsItemActivityMax = 200;
+
+export const createGameImportPreviewBodyFilesItemRowsItemReferenceMax = 200;
+
+export const createGameImportPreviewBodyFilesItemRowsItemMentionMax = 100;
+
+export const createGameImportPreviewBodyFilesItemRowsItemRoundKeyMax = 100;
+
+export const createGameImportPreviewBodyFilesItemRowsItemEntryTypeDefault = `activity`;
+export const createGameImportPreviewBodyFilesItemRowsMax = 3000;
+
+export const createGameImportPreviewBodyFilesMax = 4;
+
+
+
+export const CreateGameImportPreviewBody = zod.object({
+  "files": zod.array(zod.object({
+  "source": zod.enum(['official', 'whatsapp']),
+  "fileName": zod.string().max(createGameImportPreviewBodyFilesItemFileNameMax),
+  "rows": zod.array(zod.object({
+  "key": zod.string().min(1).max(createGameImportPreviewBodyFilesItemRowsItemKeyMax),
+  "source": zod.enum(['official', 'whatsapp']),
+  "sourceFile": zod.string().max(createGameImportPreviewBodyFilesItemRowsItemSourceFileMax),
+  "rowNumber": zod.int().min(1),
+  "date": zod.coerce.date().nullish(),
+  "participantName": zod.string().max(createGameImportPreviewBodyFilesItemRowsItemParticipantNameMax),
+  "activity": zod.string().max(createGameImportPreviewBodyFilesItemRowsItemActivityMax),
+  "points": zod.int().nullish(),
+  "reference": zod.string().max(createGameImportPreviewBodyFilesItemRowsItemReferenceMax).nullish(),
+  "mention": zod.string().max(createGameImportPreviewBodyFilesItemRowsItemMentionMax).nullish(),
+  "roundKey": zod.string().max(createGameImportPreviewBodyFilesItemRowsItemRoundKeyMax).nullish(),
+  "entryType": zod.enum(['activity', 'opening_balance']).default(createGameImportPreviewBodyFilesItemRowsItemEntryTypeDefault)
+})).max(createGameImportPreviewBodyFilesItemRowsMax)
+})).min(1).max(createGameImportPreviewBodyFilesMax)
+})
+
+export const createGameImportPreviewResponseParticipantMappingsItemRowKeyMax = 160;
+
+export const createGameImportPreviewResponseParticipantMappingsItemParticipantIdMax = 100;
+
+export const createGameImportPreviewResponseRowDecisionsItemRowKeyMax = 160;
+
+export const createGameImportPreviewResponseRowDecisionsItemExistingEntryIdMax = 100;
+
+export const createGameImportPreviewResponseRowDecisionsItemReasonMax = 500;
+
+
+
+export const CreateGameImportPreviewResponse = zod.object({
+  "id": zod.string(),
+  "status": zod.enum(['preview', 'confirmed']),
+  "version": zod.int(),
+  "files": zod.array(zod.object({
+  "source": zod.enum(['official', 'whatsapp']),
+  "fileName": zod.string(),
+  "rowCount": zod.int()
+})),
+  "participants": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "productId": zod.string(),
+  "status": zod.string()
+})),
+  "rows": zod.array(zod.object({
+  "key": zod.string(),
+  "source": zod.enum(['official', 'whatsapp']),
+  "sourceFile": zod.string(),
+  "rowNumber": zod.int(),
+  "date": zod.coerce.date().nullable(),
+  "participantName": zod.string(),
+  "participantId": zod.string().nullish(),
+  "suggestedParticipantId": zod.string().nullish(),
+  "activity": zod.string(),
+  "points": zod.int().nullable(),
+  "reference": zod.string().nullish(),
+  "mention": zod.string().nullish(),
+  "roundKey": zod.string().nullish(),
+  "entryType": zod.enum(['activity', 'opening_balance']).optional(),
+  "status": zod.enum(['new', 'duplicate', 'conflict', 'unlinked', 'pending', 'invalid']),
+  "note": zod.string(),
+  "participantOptions": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "productId": zod.string(),
+  "status": zod.string()
+})),
+  "existingEntryId": zod.string().nullish(),
+  "existingDate": zod.coerce.date().nullish(),
+  "existingPoints": zod.int().nullish(),
+  "existingOptions": zod.array(zod.object({
+  "id": zod.string(),
+  "date": zod.coerce.date().nullable(),
+  "points": zod.int(),
+  "activity": zod.string(),
+  "origin": zod.string()
+})).optional(),
+  "approvedPoints": zod.int().nullish(),
+  "approvedDate": zod.coerce.date().nullish(),
+  "decision": zod.enum(['pending', 'accept_new', 'ignore_duplicate', 'correct_existing']).optional()
+})),
+  "summary": zod.object({
+  "totalRows": zod.int(),
+  "newRows": zod.int(),
+  "duplicates": zod.int(),
+  "conflicts": zod.int(),
+  "unlinked": zod.int(),
+  "pending": zod.int(),
+  "invalid": zod.int(),
+  "pointsToApply": zod.int(),
+  "byParticipant": zod.array(zod.object({
+  "participantId": zod.string().nullable(),
+  "participantName": zod.string(),
+  "newRows": zod.int(),
+  "points": zod.int(),
+  "pendingRows": zod.int()
+}))
+}),
+  "participantMappings": zod.array(zod.object({
+  "rowKey": zod.string().min(1).max(createGameImportPreviewResponseParticipantMappingsItemRowKeyMax),
+  "participantId": zod.string().min(1).max(createGameImportPreviewResponseParticipantMappingsItemParticipantIdMax)
+})),
+  "rowDecisions": zod.array(zod.object({
+  "rowKey": zod.string().min(1).max(createGameImportPreviewResponseRowDecisionsItemRowKeyMax),
+  "action": zod.enum(['pending', 'accept_new', 'ignore_duplicate', 'correct_existing']),
+  "existingEntryId": zod.string().max(createGameImportPreviewResponseRowDecisionsItemExistingEntryIdMax).nullish(),
+  "acceptedPoints": zod.int().nullish(),
+  "acceptedDate": zod.coerce.date().nullish(),
+  "reason": zod.string().max(createGameImportPreviewResponseRowDecisionsItemReasonMax).nullish()
+})),
+  "oncePerRoundActivities": zod.array(zod.string()),
+  "createdAt": zod.coerce.date(),
+  "confirmedAt": zod.coerce.date().nullish()
+})
+
+
+export const GetGameImportPreviewParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const getGameImportPreviewResponseParticipantMappingsItemRowKeyMax = 160;
+
+export const getGameImportPreviewResponseParticipantMappingsItemParticipantIdMax = 100;
+
+export const getGameImportPreviewResponseRowDecisionsItemRowKeyMax = 160;
+
+export const getGameImportPreviewResponseRowDecisionsItemExistingEntryIdMax = 100;
+
+export const getGameImportPreviewResponseRowDecisionsItemReasonMax = 500;
+
+
+
+export const GetGameImportPreviewResponse = zod.object({
+  "id": zod.string(),
+  "status": zod.enum(['preview', 'confirmed']),
+  "version": zod.int(),
+  "files": zod.array(zod.object({
+  "source": zod.enum(['official', 'whatsapp']),
+  "fileName": zod.string(),
+  "rowCount": zod.int()
+})),
+  "participants": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "productId": zod.string(),
+  "status": zod.string()
+})),
+  "rows": zod.array(zod.object({
+  "key": zod.string(),
+  "source": zod.enum(['official', 'whatsapp']),
+  "sourceFile": zod.string(),
+  "rowNumber": zod.int(),
+  "date": zod.coerce.date().nullable(),
+  "participantName": zod.string(),
+  "participantId": zod.string().nullish(),
+  "suggestedParticipantId": zod.string().nullish(),
+  "activity": zod.string(),
+  "points": zod.int().nullable(),
+  "reference": zod.string().nullish(),
+  "mention": zod.string().nullish(),
+  "roundKey": zod.string().nullish(),
+  "entryType": zod.enum(['activity', 'opening_balance']).optional(),
+  "status": zod.enum(['new', 'duplicate', 'conflict', 'unlinked', 'pending', 'invalid']),
+  "note": zod.string(),
+  "participantOptions": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "productId": zod.string(),
+  "status": zod.string()
+})),
+  "existingEntryId": zod.string().nullish(),
+  "existingDate": zod.coerce.date().nullish(),
+  "existingPoints": zod.int().nullish(),
+  "existingOptions": zod.array(zod.object({
+  "id": zod.string(),
+  "date": zod.coerce.date().nullable(),
+  "points": zod.int(),
+  "activity": zod.string(),
+  "origin": zod.string()
+})).optional(),
+  "approvedPoints": zod.int().nullish(),
+  "approvedDate": zod.coerce.date().nullish(),
+  "decision": zod.enum(['pending', 'accept_new', 'ignore_duplicate', 'correct_existing']).optional()
+})),
+  "summary": zod.object({
+  "totalRows": zod.int(),
+  "newRows": zod.int(),
+  "duplicates": zod.int(),
+  "conflicts": zod.int(),
+  "unlinked": zod.int(),
+  "pending": zod.int(),
+  "invalid": zod.int(),
+  "pointsToApply": zod.int(),
+  "byParticipant": zod.array(zod.object({
+  "participantId": zod.string().nullable(),
+  "participantName": zod.string(),
+  "newRows": zod.int(),
+  "points": zod.int(),
+  "pendingRows": zod.int()
+}))
+}),
+  "participantMappings": zod.array(zod.object({
+  "rowKey": zod.string().min(1).max(getGameImportPreviewResponseParticipantMappingsItemRowKeyMax),
+  "participantId": zod.string().min(1).max(getGameImportPreviewResponseParticipantMappingsItemParticipantIdMax)
+})),
+  "rowDecisions": zod.array(zod.object({
+  "rowKey": zod.string().min(1).max(getGameImportPreviewResponseRowDecisionsItemRowKeyMax),
+  "action": zod.enum(['pending', 'accept_new', 'ignore_duplicate', 'correct_existing']),
+  "existingEntryId": zod.string().max(getGameImportPreviewResponseRowDecisionsItemExistingEntryIdMax).nullish(),
+  "acceptedPoints": zod.int().nullish(),
+  "acceptedDate": zod.coerce.date().nullish(),
+  "reason": zod.string().max(getGameImportPreviewResponseRowDecisionsItemReasonMax).nullish()
+})),
+  "oncePerRoundActivities": zod.array(zod.string()),
+  "createdAt": zod.coerce.date(),
+  "confirmedAt": zod.coerce.date().nullish()
+})
+
+
+export const UpdateGameImportPreviewParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+
+export const updateGameImportPreviewBodyParticipantMappingsItemRowKeyMax = 160;
+
+export const updateGameImportPreviewBodyParticipantMappingsItemParticipantIdMax = 100;
+
+export const updateGameImportPreviewBodyRowDecisionsItemRowKeyMax = 160;
+
+export const updateGameImportPreviewBodyRowDecisionsItemExistingEntryIdMax = 100;
+
+export const updateGameImportPreviewBodyRowDecisionsItemReasonMax = 500;
+
+export const updateGameImportPreviewBodyOncePerRoundActivitiesItemMax = 200;
+
+export const updateGameImportPreviewBodyOncePerRoundActivitiesMax = 100;
+
+
+
+export const UpdateGameImportPreviewBody = zod.object({
+  "version": zod.int().min(1),
+  "participantMappings": zod.array(zod.object({
+  "rowKey": zod.string().min(1).max(updateGameImportPreviewBodyParticipantMappingsItemRowKeyMax),
+  "participantId": zod.string().min(1).max(updateGameImportPreviewBodyParticipantMappingsItemParticipantIdMax)
+})).optional(),
+  "rowDecisions": zod.array(zod.object({
+  "rowKey": zod.string().min(1).max(updateGameImportPreviewBodyRowDecisionsItemRowKeyMax),
+  "action": zod.enum(['pending', 'accept_new', 'ignore_duplicate', 'correct_existing']),
+  "existingEntryId": zod.string().max(updateGameImportPreviewBodyRowDecisionsItemExistingEntryIdMax).nullish(),
+  "acceptedPoints": zod.int().nullish(),
+  "acceptedDate": zod.coerce.date().nullish(),
+  "reason": zod.string().max(updateGameImportPreviewBodyRowDecisionsItemReasonMax).nullish()
+})).optional(),
+  "oncePerRoundActivities": zod.array(zod.string().max(updateGameImportPreviewBodyOncePerRoundActivitiesItemMax)).max(updateGameImportPreviewBodyOncePerRoundActivitiesMax).optional()
+})
+
+export const updateGameImportPreviewResponseParticipantMappingsItemRowKeyMax = 160;
+
+export const updateGameImportPreviewResponseParticipantMappingsItemParticipantIdMax = 100;
+
+export const updateGameImportPreviewResponseRowDecisionsItemRowKeyMax = 160;
+
+export const updateGameImportPreviewResponseRowDecisionsItemExistingEntryIdMax = 100;
+
+export const updateGameImportPreviewResponseRowDecisionsItemReasonMax = 500;
+
+
+
+export const UpdateGameImportPreviewResponse = zod.object({
+  "id": zod.string(),
+  "status": zod.enum(['preview', 'confirmed']),
+  "version": zod.int(),
+  "files": zod.array(zod.object({
+  "source": zod.enum(['official', 'whatsapp']),
+  "fileName": zod.string(),
+  "rowCount": zod.int()
+})),
+  "participants": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "productId": zod.string(),
+  "status": zod.string()
+})),
+  "rows": zod.array(zod.object({
+  "key": zod.string(),
+  "source": zod.enum(['official', 'whatsapp']),
+  "sourceFile": zod.string(),
+  "rowNumber": zod.int(),
+  "date": zod.coerce.date().nullable(),
+  "participantName": zod.string(),
+  "participantId": zod.string().nullish(),
+  "suggestedParticipantId": zod.string().nullish(),
+  "activity": zod.string(),
+  "points": zod.int().nullable(),
+  "reference": zod.string().nullish(),
+  "mention": zod.string().nullish(),
+  "roundKey": zod.string().nullish(),
+  "entryType": zod.enum(['activity', 'opening_balance']).optional(),
+  "status": zod.enum(['new', 'duplicate', 'conflict', 'unlinked', 'pending', 'invalid']),
+  "note": zod.string(),
+  "participantOptions": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "productId": zod.string(),
+  "status": zod.string()
+})),
+  "existingEntryId": zod.string().nullish(),
+  "existingDate": zod.coerce.date().nullish(),
+  "existingPoints": zod.int().nullish(),
+  "existingOptions": zod.array(zod.object({
+  "id": zod.string(),
+  "date": zod.coerce.date().nullable(),
+  "points": zod.int(),
+  "activity": zod.string(),
+  "origin": zod.string()
+})).optional(),
+  "approvedPoints": zod.int().nullish(),
+  "approvedDate": zod.coerce.date().nullish(),
+  "decision": zod.enum(['pending', 'accept_new', 'ignore_duplicate', 'correct_existing']).optional()
+})),
+  "summary": zod.object({
+  "totalRows": zod.int(),
+  "newRows": zod.int(),
+  "duplicates": zod.int(),
+  "conflicts": zod.int(),
+  "unlinked": zod.int(),
+  "pending": zod.int(),
+  "invalid": zod.int(),
+  "pointsToApply": zod.int(),
+  "byParticipant": zod.array(zod.object({
+  "participantId": zod.string().nullable(),
+  "participantName": zod.string(),
+  "newRows": zod.int(),
+  "points": zod.int(),
+  "pendingRows": zod.int()
+}))
+}),
+  "participantMappings": zod.array(zod.object({
+  "rowKey": zod.string().min(1).max(updateGameImportPreviewResponseParticipantMappingsItemRowKeyMax),
+  "participantId": zod.string().min(1).max(updateGameImportPreviewResponseParticipantMappingsItemParticipantIdMax)
+})),
+  "rowDecisions": zod.array(zod.object({
+  "rowKey": zod.string().min(1).max(updateGameImportPreviewResponseRowDecisionsItemRowKeyMax),
+  "action": zod.enum(['pending', 'accept_new', 'ignore_duplicate', 'correct_existing']),
+  "existingEntryId": zod.string().max(updateGameImportPreviewResponseRowDecisionsItemExistingEntryIdMax).nullish(),
+  "acceptedPoints": zod.int().nullish(),
+  "acceptedDate": zod.coerce.date().nullish(),
+  "reason": zod.string().max(updateGameImportPreviewResponseRowDecisionsItemReasonMax).nullish()
+})),
+  "oncePerRoundActivities": zod.array(zod.string()),
+  "createdAt": zod.coerce.date(),
+  "confirmedAt": zod.coerce.date().nullish()
+})
+
+
+export const ConfirmGameImportParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+
+
+
+export const ConfirmGameImportBody = zod.object({
+  "version": zod.int().min(1),
+  "acceptNew": zod.boolean()
+})
+
+export const ConfirmGameImportResponse = zod.object({
+  "batchId": zod.string(),
+  "status": zod.enum(['confirmed']),
+  "appliedRows": zod.int(),
+  "duplicates": zod.int(),
+  "pendingRows": zod.int(),
+  "pointsApplied": zod.int(),
+  "confirmedAt": zod.coerce.date()
+})
+
+

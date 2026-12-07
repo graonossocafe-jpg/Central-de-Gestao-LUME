@@ -2033,6 +2033,305 @@ export interface Game {
   migrationStatus: string;
 }
 
+export type GameImportSource = typeof GameImportSource[keyof typeof GameImportSource];
+
+
+export const GameImportSource = {
+  official: 'official',
+  whatsapp: 'whatsapp',
+} as const;
+
+export type GameImportRowInputEntryType = typeof GameImportRowInputEntryType[keyof typeof GameImportRowInputEntryType];
+
+
+export const GameImportRowInputEntryType = {
+  activity: 'activity',
+  opening_balance: 'opening_balance',
+} as const;
+
+export interface GameImportRowInput {
+  /**
+     * @minLength 1
+     * @maxLength 160
+     */
+  key: string;
+  source: GameImportSource;
+  /** @maxLength 255 */
+  sourceFile: string;
+  /** @minimum 1 */
+  rowNumber: number;
+  /** @nullable */
+  date?: string | null;
+  /** @maxLength 200 */
+  participantName: string;
+  /** @maxLength 200 */
+  activity: string;
+  /** @nullable */
+  points?: number | null;
+  /**
+     * @maxLength 200
+     * @nullable
+     */
+  reference?: string | null;
+  /**
+     * @maxLength 100
+     * @nullable
+     */
+  mention?: string | null;
+  /**
+     * @maxLength 100
+     * @nullable
+     */
+  roundKey?: string | null;
+  entryType?: GameImportRowInputEntryType;
+}
+
+export interface GameImportFileInput {
+  source: GameImportSource;
+  /** @maxLength 255 */
+  fileName: string;
+  /** @maxItems 3000 */
+  rows: GameImportRowInput[];
+}
+
+export interface GameImportFileSummary {
+  source: GameImportSource;
+  fileName: string;
+  rowCount: number;
+}
+
+export interface GameImportParticipantMapping {
+  /**
+     * @minLength 1
+     * @maxLength 160
+     */
+  rowKey: string;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  participantId: string;
+}
+
+export type GameImportRowDecisionAction = typeof GameImportRowDecisionAction[keyof typeof GameImportRowDecisionAction];
+
+
+export const GameImportRowDecisionAction = {
+  pending: 'pending',
+  accept_new: 'accept_new',
+  ignore_duplicate: 'ignore_duplicate',
+  correct_existing: 'correct_existing',
+} as const;
+
+export interface GameImportRowDecision {
+  /**
+     * @minLength 1
+     * @maxLength 160
+     */
+  rowKey: string;
+  action: GameImportRowDecisionAction;
+  /**
+     * @maxLength 100
+     * @nullable
+     */
+  existingEntryId?: string | null;
+  /** @nullable */
+  acceptedPoints?: number | null;
+  /** @nullable */
+  acceptedDate?: string | null;
+  /**
+     * @maxLength 500
+     * @nullable
+     */
+  reason?: string | null;
+}
+
+export interface GameImportPreviewInput {
+  /**
+     * @minItems 1
+     * @maxItems 4
+     */
+  files: GameImportFileInput[];
+}
+
+export interface GameImportPreviewUpdate {
+  /** @minimum 1 */
+  version: number;
+  participantMappings?: GameImportParticipantMapping[];
+  rowDecisions?: GameImportRowDecision[];
+  /**
+     * @maxItems 100
+     * @items.maxLength 200
+     */
+  oncePerRoundActivities?: string[];
+}
+
+export interface GameImportConfirmInput {
+  /** @minimum 1 */
+  version: number;
+  acceptNew: boolean;
+}
+
+export interface GameImportParticipantOption {
+  id: string;
+  name: string;
+  productId: string;
+  status: string;
+}
+
+export type GameImportPreviewRowEntryType = typeof GameImportPreviewRowEntryType[keyof typeof GameImportPreviewRowEntryType];
+
+
+export const GameImportPreviewRowEntryType = {
+  activity: 'activity',
+  opening_balance: 'opening_balance',
+} as const;
+
+export type GameImportPreviewRowStatus = typeof GameImportPreviewRowStatus[keyof typeof GameImportPreviewRowStatus];
+
+
+export const GameImportPreviewRowStatus = {
+  new: 'new',
+  duplicate: 'duplicate',
+  conflict: 'conflict',
+  unlinked: 'unlinked',
+  pending: 'pending',
+  invalid: 'invalid',
+} as const;
+
+export type GameImportPreviewRowExistingOptionsItem = {
+  id: string;
+  /** @nullable */
+  date: string | null;
+  points: number;
+  activity: string;
+  origin: string;
+};
+
+export type GameImportPreviewRowDecision = typeof GameImportPreviewRowDecision[keyof typeof GameImportPreviewRowDecision];
+
+
+export const GameImportPreviewRowDecision = {
+  pending: 'pending',
+  accept_new: 'accept_new',
+  ignore_duplicate: 'ignore_duplicate',
+  correct_existing: 'correct_existing',
+} as const;
+
+export interface GameImportPreviewRow {
+  key: string;
+  source: GameImportSource;
+  sourceFile: string;
+  rowNumber: number;
+  /** @nullable */
+  date: string | null;
+  participantName: string;
+  /** @nullable */
+  participantId?: string | null;
+  /** @nullable */
+  suggestedParticipantId?: string | null;
+  activity: string;
+  /** @nullable */
+  points: number | null;
+  /** @nullable */
+  reference?: string | null;
+  /** @nullable */
+  mention?: string | null;
+  /** @nullable */
+  roundKey?: string | null;
+  entryType?: GameImportPreviewRowEntryType;
+  status: GameImportPreviewRowStatus;
+  note: string;
+  participantOptions: GameImportParticipantOption[];
+  /** @nullable */
+  existingEntryId?: string | null;
+  /** @nullable */
+  existingDate?: string | null;
+  /** @nullable */
+  existingPoints?: number | null;
+  existingOptions?: GameImportPreviewRowExistingOptionsItem[];
+  /** @nullable */
+  approvedPoints?: number | null;
+  /** @nullable */
+  approvedDate?: string | null;
+  decision?: GameImportPreviewRowDecision;
+}
+
+export interface GameImportParticipantTotal {
+  /** @nullable */
+  participantId: string | null;
+  participantName: string;
+  newRows: number;
+  points: number;
+  pendingRows: number;
+}
+
+export interface GameImportSummary {
+  totalRows: number;
+  newRows: number;
+  duplicates: number;
+  conflicts: number;
+  unlinked: number;
+  pending: number;
+  invalid: number;
+  pointsToApply: number;
+  byParticipant: GameImportParticipantTotal[];
+}
+
+export type GameImportPreviewStatus = typeof GameImportPreviewStatus[keyof typeof GameImportPreviewStatus];
+
+
+export const GameImportPreviewStatus = {
+  preview: 'preview',
+  confirmed: 'confirmed',
+} as const;
+
+export interface GameImportPreview {
+  id: string;
+  status: GameImportPreviewStatus;
+  version: number;
+  files: GameImportFileSummary[];
+  participants: GameImportParticipantOption[];
+  rows: GameImportPreviewRow[];
+  summary: GameImportSummary;
+  participantMappings: GameImportParticipantMapping[];
+  rowDecisions: GameImportRowDecision[];
+  oncePerRoundActivities: string[];
+  createdAt: string;
+  /** @nullable */
+  confirmedAt?: string | null;
+}
+
+export interface GameImportBatch {
+  id: string;
+  status: string;
+  createdAt: string;
+  createdByName: string;
+  totalRows: number;
+  appliedRows: number;
+  pendingRows: number;
+  pointsApplied: number;
+}
+
+export type GameImportBatchList = GameImportBatch[];
+
+export type GameImportConfirmationStatus = typeof GameImportConfirmationStatus[keyof typeof GameImportConfirmationStatus];
+
+
+export const GameImportConfirmationStatus = {
+  confirmed: 'confirmed',
+} as const;
+
+export interface GameImportConfirmation {
+  batchId: string;
+  status: GameImportConfirmationStatus;
+  appliedRows: number;
+  duplicates: number;
+  pendingRows: number;
+  pointsApplied: number;
+  confirmedAt: string;
+}
+
 export type ListParticipantMessages200 = {
   messages: ParticipantMessage[];
   /** @nullable */

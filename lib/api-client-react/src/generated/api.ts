@@ -56,6 +56,12 @@ import type {
   Enrollment,
   EnrollmentInput,
   Game,
+  GameImportBatchList,
+  GameImportConfirmInput,
+  GameImportConfirmation,
+  GameImportPreview,
+  GameImportPreviewInput,
+  GameImportPreviewUpdate,
   GetGameParams,
   GoogleCalendarOAuthCallbackParams,
   GoogleCalendarStatus,
@@ -9010,4 +9016,442 @@ export function useGetGame<TData = Awaited<ReturnType<typeof getGame>>, TError =
 
 
 
+
+export const getListGameImportsUrl = () => {
+
+
+
+
+  return `/api/lume/game/imports`
+}
+
+export const listGameImports = async ( options?: Parameters<typeof customFetch>[1]): Promise<GameImportBatchList> => {
+
+  return customFetch<GameImportBatchList>(getListGameImportsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListGameImportsQueryKey = () => {
+    return [
+    `/api/lume/game/imports`
+    ] as const;
+    }
+
+
+export const getListGameImportsQueryOptions = <TData = Awaited<ReturnType<typeof listGameImports>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listGameImports>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListGameImportsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listGameImports>>> = ({ signal }) => listGameImports({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listGameImports>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListGameImportsQueryResult = NonNullable<Awaited<ReturnType<typeof listGameImports>>>
+export type ListGameImportsQueryError = ErrorType<unknown>
+
+
+export function useListGameImports<TData = Awaited<ReturnType<typeof listGameImports>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listGameImports>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listGameImports>>,
+          TError,
+          Awaited<ReturnType<typeof listGameImports>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListGameImports<TData = Awaited<ReturnType<typeof listGameImports>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listGameImports>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listGameImports>>,
+          TError,
+          Awaited<ReturnType<typeof listGameImports>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListGameImports<TData = Awaited<ReturnType<typeof listGameImports>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listGameImports>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListGameImports<TData = Awaited<ReturnType<typeof listGameImports>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listGameImports>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListGameImportsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateGameImportPreviewUrl = () => {
+
+
+
+
+  return `/api/lume/game/imports/preview`
+}
+
+export const createGameImportPreview = async (gameImportPreviewInput: GameImportPreviewInput, options?: Parameters<typeof customFetch>[1]): Promise<GameImportPreview> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<GameImportPreview>(getCreateGameImportPreviewUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(gameImportPreviewInput)
+  }
+);}
+
+
+
+
+
+export const getCreateGameImportPreviewMutationKey = () => ['createGameImportPreview'] as const;
+
+export const getCreateGameImportPreviewMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createGameImportPreview>>, TError,CreateGameImportPreviewMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createGameImportPreview>>, TError,CreateGameImportPreviewMutationVariables, TContext> => {
+
+const mutationKey = getCreateGameImportPreviewMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createGameImportPreview>>, CreateGameImportPreviewMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createGameImportPreview(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateGameImportPreviewMutationResult = NonNullable<Awaited<ReturnType<typeof createGameImportPreview>>>
+    export type CreateGameImportPreviewMutationBody = BodyType<GameImportPreviewInput>
+    export type CreateGameImportPreviewMutationError = ErrorType<unknown>
+    export type CreateGameImportPreviewMutationVariables = {data: BodyType<GameImportPreviewInput>}
+
+    export const useCreateGameImportPreview = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createGameImportPreview>>, TError,CreateGameImportPreviewMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createGameImportPreview>>,
+        TError,
+        CreateGameImportPreviewMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateGameImportPreviewMutationOptions(options), queryClient);
+    }
+
+export const getGetGameImportPreviewUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/game/imports/${id}`
+}
+
+export const getGameImportPreview = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<GameImportPreview> => {
+
+  return customFetch<GameImportPreview>(getGetGameImportPreviewUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetGameImportPreviewQueryKey = (id: string,) => {
+    return [
+    `/api/lume/game/imports/${id}`
+    ] as const;
+    }
+
+
+export const getGetGameImportPreviewQueryOptions = <TData = Awaited<ReturnType<typeof getGameImportPreview>>, TError = ErrorType<unknown>>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getGameImportPreview>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetGameImportPreviewQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getGameImportPreview>>> = ({ signal }) => getGameImportPreview(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getGameImportPreview>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetGameImportPreviewQueryResult = NonNullable<Awaited<ReturnType<typeof getGameImportPreview>>>
+export type GetGameImportPreviewQueryError = ErrorType<unknown>
+
+
+export function useGetGameImportPreview<TData = Awaited<ReturnType<typeof getGameImportPreview>>, TError = ErrorType<unknown>>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getGameImportPreview>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getGameImportPreview>>,
+          TError,
+          Awaited<ReturnType<typeof getGameImportPreview>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetGameImportPreview<TData = Awaited<ReturnType<typeof getGameImportPreview>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getGameImportPreview>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getGameImportPreview>>,
+          TError,
+          Awaited<ReturnType<typeof getGameImportPreview>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetGameImportPreview<TData = Awaited<ReturnType<typeof getGameImportPreview>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getGameImportPreview>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetGameImportPreview<TData = Awaited<ReturnType<typeof getGameImportPreview>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getGameImportPreview>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetGameImportPreviewQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateGameImportPreviewUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/game/imports/${id}/preview`
+}
+
+export const updateGameImportPreview = async (id: string,
+    gameImportPreviewUpdate: GameImportPreviewUpdate, options?: Parameters<typeof customFetch>[1]): Promise<GameImportPreview> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<GameImportPreview>(getUpdateGameImportPreviewUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(gameImportPreviewUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdateGameImportPreviewMutationKey = () => ['updateGameImportPreview'] as const;
+
+export const getUpdateGameImportPreviewMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateGameImportPreview>>, TError,UpdateGameImportPreviewMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateGameImportPreview>>, TError,UpdateGameImportPreviewMutationVariables, TContext> => {
+
+const mutationKey = getUpdateGameImportPreviewMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateGameImportPreview>>, UpdateGameImportPreviewMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateGameImportPreview(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateGameImportPreviewMutationResult = NonNullable<Awaited<ReturnType<typeof updateGameImportPreview>>>
+    export type UpdateGameImportPreviewMutationBody = BodyType<GameImportPreviewUpdate>
+    export type UpdateGameImportPreviewMutationError = ErrorType<unknown>
+    export type UpdateGameImportPreviewMutationVariables = {id: string;data: BodyType<GameImportPreviewUpdate>}
+
+    export const useUpdateGameImportPreview = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateGameImportPreview>>, TError,UpdateGameImportPreviewMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateGameImportPreview>>,
+        TError,
+        UpdateGameImportPreviewMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateGameImportPreviewMutationOptions(options), queryClient);
+    }
+
+export const getConfirmGameImportUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/game/imports/${id}/confirm`
+}
+
+export const confirmGameImport = async (id: string,
+    gameImportConfirmInput: GameImportConfirmInput, options?: Parameters<typeof customFetch>[1]): Promise<GameImportConfirmation> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<GameImportConfirmation>(getConfirmGameImportUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(gameImportConfirmInput)
+  }
+);}
+
+
+
+
+
+export const getConfirmGameImportMutationKey = () => ['confirmGameImport'] as const;
+
+export const getConfirmGameImportMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmGameImport>>, TError,ConfirmGameImportMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof confirmGameImport>>, TError,ConfirmGameImportMutationVariables, TContext> => {
+
+const mutationKey = getConfirmGameImportMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof confirmGameImport>>, ConfirmGameImportMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  confirmGameImport(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ConfirmGameImportMutationResult = NonNullable<Awaited<ReturnType<typeof confirmGameImport>>>
+    export type ConfirmGameImportMutationBody = BodyType<GameImportConfirmInput>
+    export type ConfirmGameImportMutationError = ErrorType<unknown>
+    export type ConfirmGameImportMutationVariables = {id: string;data: BodyType<GameImportConfirmInput>}
+
+    export const useConfirmGameImport = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmGameImport>>, TError,ConfirmGameImportMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof confirmGameImport>>,
+        TError,
+        ConfirmGameImportMutationVariables,
+        TContext
+      > => {
+      return useMutation(getConfirmGameImportMutationOptions(options), queryClient);
+    }
 

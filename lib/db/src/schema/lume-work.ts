@@ -156,4 +156,13 @@ export const lumeGameEntries = pgTable("lume_game_entries", {
   status: text("status").notNull(),
   origin: text("origin").notNull(),
   sourceKey: text("source_key").notNull(),
-}, (t) => [uniqueIndex("lume_game_source_unique").on(t.scope, t.sourceKey)]);
+  entryType: text("entry_type").$type<"activity" | "opening_balance" | "adjustment">().notNull().default("activity"),
+  eventKey: text("event_key"),
+  roundKey: text("round_key"),
+  createdBy: text("created_by"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("lume_game_source_unique").on(t.scope, t.sourceKey),
+  uniqueIndex("lume_game_event_unique").on(t.scope, t.eventKey).where(sql`${t.eventKey} is not null`),
+  index("lume_game_scope_participant_date_idx").on(t.scope, t.participantId, t.effectiveDate),
+]);

@@ -1342,6 +1342,72 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Game" }
+  /lume/game/imports:
+    get:
+      operationId: listGameImports
+      responses:
+        "200":
+          description: Histórico de conciliações
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GameImportBatchList" }
+  /lume/game/imports/preview:
+    post:
+      operationId: createGameImportPreview
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GameImportPreviewInput" }
+      responses:
+        "201":
+          description: Prévia criada sem aplicar pontuação
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GameImportPreview" }
+  /lume/game/imports/{id}:
+    get:
+      operationId: getGameImportPreview
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "200":
+          description: Prévia e conciliação de um lote
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GameImportPreview" }
+  /lume/game/imports/{id}/preview:
+    patch:
+      operationId: updateGameImportPreview
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GameImportPreviewUpdate" }
+      responses:
+        "200":
+          description: Prévia reavaliada com os vínculos e decisões da Gestão
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GameImportPreview" }
+  /lume/game/imports/{id}/confirm:
+    post:
+      operationId: confirmGameImport
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GameImportConfirmInput" }
+      responses:
+        "200":
+          description: Diferenças validadas aplicadas uma única vez
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GameImportConfirmation" }
 components:
   parameters:
     Id:
@@ -2526,3 +2592,211 @@ components:
           type: array
           items: { $ref: "#/components/schemas/RankEntry" }
         migrationStatus: { type: string }
+    GameImportSource:
+      type: string
+      enum: [official, whatsapp]
+    GameImportRowInput:
+      type: object
+      required: [key, source, sourceFile, rowNumber, participantName, activity]
+      properties:
+        key: { type: string, minLength: 1, maxLength: 160 }
+        source: { $ref: "#/components/schemas/GameImportSource" }
+        sourceFile: { type: string, maxLength: 255 }
+        rowNumber: { type: integer, minimum: 1 }
+        date: { type: ["string", "null"], format: date }
+        participantName: { type: string, maxLength: 200 }
+        activity: { type: string, maxLength: 200 }
+        points: { type: ["integer", "null"] }
+        reference: { type: ["string", "null"], maxLength: 200 }
+        mention: { type: ["string", "null"], maxLength: 100 }
+        roundKey: { type: ["string", "null"], maxLength: 100 }
+        entryType: { type: string, enum: [activity, opening_balance], default: activity }
+    GameImportFileInput:
+      type: object
+      required: [source, fileName, rows]
+      properties:
+        source: { $ref: "#/components/schemas/GameImportSource" }
+        fileName: { type: string, maxLength: 255 }
+        rows:
+          type: array
+          maxItems: 3000
+          items: { $ref: "#/components/schemas/GameImportRowInput" }
+    GameImportFileSummary:
+      type: object
+      required: [source, fileName, rowCount]
+      properties:
+        source: { $ref: "#/components/schemas/GameImportSource" }
+        fileName: { type: string }
+        rowCount: { type: integer }
+    GameImportParticipantMapping:
+      type: object
+      required: [rowKey, participantId]
+      properties:
+        rowKey: { type: string, minLength: 1, maxLength: 160 }
+        participantId: { type: string, minLength: 1, maxLength: 100 }
+    GameImportRowDecision:
+      type: object
+      required: [rowKey, action]
+      properties:
+        rowKey: { type: string, minLength: 1, maxLength: 160 }
+        action: { type: string, enum: [pending, accept_new, ignore_duplicate, correct_existing] }
+        existingEntryId: { type: ["string", "null"], maxLength: 100 }
+        acceptedPoints: { type: ["integer", "null"] }
+        acceptedDate: { type: ["string", "null"], format: date }
+        reason: { type: ["string", "null"], maxLength: 500 }
+    GameImportPreviewInput:
+      type: object
+      required: [files]
+      properties:
+        files:
+          type: array
+          minItems: 1
+          maxItems: 4
+          items: { $ref: "#/components/schemas/GameImportFileInput" }
+    GameImportPreviewUpdate:
+      type: object
+      required: [version]
+      properties:
+        version: { type: integer, minimum: 1 }
+        participantMappings:
+          type: array
+          items: { $ref: "#/components/schemas/GameImportParticipantMapping" }
+        rowDecisions:
+          type: array
+          items: { $ref: "#/components/schemas/GameImportRowDecision" }
+        oncePerRoundActivities:
+          type: array
+          maxItems: 100
+          items: { type: string, maxLength: 200 }
+    GameImportConfirmInput:
+      type: object
+      required: [version, acceptNew]
+      properties:
+        version: { type: integer, minimum: 1 }
+        acceptNew: { type: boolean }
+    GameImportParticipantOption:
+      type: object
+      required: [id, name, productId, status]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        productId: { type: string }
+        status: { type: string }
+    GameImportPreviewRow:
+      type: object
+      required: [key, source, sourceFile, rowNumber, date, participantName, activity, points, status, note, participantOptions]
+      properties:
+        key: { type: string }
+        source: { $ref: "#/components/schemas/GameImportSource" }
+        sourceFile: { type: string }
+        rowNumber: { type: integer }
+        date: { type: ["string", "null"], format: date }
+        participantName: { type: string }
+        participantId: { type: ["string", "null"] }
+        suggestedParticipantId: { type: ["string", "null"] }
+        activity: { type: string }
+        points: { type: ["integer", "null"] }
+        reference: { type: ["string", "null"] }
+        mention: { type: ["string", "null"] }
+        roundKey: { type: ["string", "null"] }
+        entryType: { type: string, enum: [activity, opening_balance] }
+        status: { type: string, enum: [new, duplicate, conflict, unlinked, pending, invalid] }
+        note: { type: string }
+        participantOptions:
+          type: array
+          items: { $ref: "#/components/schemas/GameImportParticipantOption" }
+        existingEntryId: { type: ["string", "null"] }
+        existingDate: { type: ["string", "null"], format: date }
+        existingPoints: { type: ["integer", "null"] }
+        existingOptions:
+          type: array
+          items:
+            type: object
+            required: [id, date, points, activity, origin]
+            properties:
+              id: { type: string }
+              date: { type: ["string", "null"], format: date }
+              points: { type: integer }
+              activity: { type: string }
+              origin: { type: string }
+        approvedPoints: { type: ["integer", "null"] }
+        approvedDate: { type: ["string", "null"], format: date }
+        decision: { type: string, enum: [pending, accept_new, ignore_duplicate, correct_existing] }
+    GameImportParticipantTotal:
+      type: object
+      required: [participantId, participantName, newRows, points, pendingRows]
+      properties:
+        participantId: { type: ["string", "null"] }
+        participantName: { type: string }
+        newRows: { type: integer }
+        points: { type: integer }
+        pendingRows: { type: integer }
+    GameImportSummary:
+      type: object
+      required: [totalRows, newRows, duplicates, conflicts, unlinked, pending, invalid, pointsToApply, byParticipant]
+      properties:
+        totalRows: { type: integer }
+        newRows: { type: integer }
+        duplicates: { type: integer }
+        conflicts: { type: integer }
+        unlinked: { type: integer }
+        pending: { type: integer }
+        invalid: { type: integer }
+        pointsToApply: { type: integer }
+        byParticipant:
+          type: array
+          items: { $ref: "#/components/schemas/GameImportParticipantTotal" }
+    GameImportPreview:
+      type: object
+      required: [id, status, version, files, participants, rows, summary, createdAt, participantMappings, rowDecisions, oncePerRoundActivities]
+      properties:
+        id: { type: string }
+        status: { type: string, enum: [preview, confirmed] }
+        version: { type: integer }
+        files:
+          type: array
+          items: { $ref: "#/components/schemas/GameImportFileSummary" }
+        participants:
+          type: array
+          items: { $ref: "#/components/schemas/GameImportParticipantOption" }
+        rows:
+          type: array
+          items: { $ref: "#/components/schemas/GameImportPreviewRow" }
+        summary: { $ref: "#/components/schemas/GameImportSummary" }
+        participantMappings:
+          type: array
+          items: { $ref: "#/components/schemas/GameImportParticipantMapping" }
+        rowDecisions:
+          type: array
+          items: { $ref: "#/components/schemas/GameImportRowDecision" }
+        oncePerRoundActivities:
+          type: array
+          items: { type: string }
+        createdAt: { type: string, format: date-time }
+        confirmedAt: { type: ["string", "null"], format: date-time }
+    GameImportBatch:
+      type: object
+      required: [id, status, createdAt, createdByName, totalRows, appliedRows, pendingRows, pointsApplied]
+      properties:
+        id: { type: string }
+        status: { type: string }
+        createdAt: { type: string, format: date-time }
+        createdByName: { type: string }
+        totalRows: { type: integer }
+        appliedRows: { type: integer }
+        pendingRows: { type: integer }
+        pointsApplied: { type: integer }
+    GameImportBatchList:
+      type: array
+      items: { $ref: "#/components/schemas/GameImportBatch" }
+    GameImportConfirmation:
+      type: object
+      required: [batchId, status, appliedRows, duplicates, pendingRows, pointsApplied, confirmedAt]
+      properties:
+        batchId: { type: string }
+        status: { type: string, enum: [confirmed] }
+        appliedRows: { type: integer }
+        duplicates: { type: integer }
+        pendingRows: { type: integer }
+        pointsApplied: { type: integer }
+        confirmedAt: { type: string, format: date-time }

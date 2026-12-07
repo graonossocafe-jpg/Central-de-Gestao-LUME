@@ -1,11 +1,12 @@
 import { Router } from "express";
 import { and, eq, sql, inArray } from "drizzle-orm";
-import { db, lumeSettings as settings, lumeGameEntries as entries, lumeWelcomeProfiles as welcomeProfiles } from "@workspace/db";
+import { db, lumeSettings as settings, lumeGameEntries as entries, lumeWelcomeProfiles as welcomeProfiles, lumeEnrollments, lumeParticipants } from "@workspace/db";
 import * as V from "@workspace/api-zod";
 import { context, requireRole, HttpError } from "../lib/lume-context";
 import { personDtos, listTasksFor, listMeetingsFor, listActivityFor, audit } from "../lib/lume-data";
 import { dependencies, businessDate } from "../lib/lume-catalog";
 import { WELCOME_TEST_DEFAULTS } from "../lib/lume-welcome-config";
+import { gameEntryIsInPeriod, publicGameParticipants } from "../lib/lume-game-reconciliation";
 const router = Router();
 router.get("/me", async (_req, res): Promise<void> => {
   const c = context(res);
@@ -80,30 +81,38 @@ router.patch("/settings", async (req, res) => {
 });
 router.get("/game", async (req, res) => {
   const c = context(res); const { period } = V.GetGameQueryParams.parse(req.query);
-  const people = await personDtos(c);
-  if (c.role === "participant" && !people.some((p) => p.status === "active")) throw new HttpError(403, "O Game será liberado após a confirmação e vigência do seu pacote.");
   requireRole(c, "admin", "mentor", "participant", "operational");
-  const eligible = people.filter((p) => p.status === "active");
+  const day = businessDate();
+  const [people, enrollments] = await Promise.all([
+    db.select({ id: lumeParticipants.id, name: lumeParticipants.name, productId: lumeParticipants.productId })
+      .from(lumeParticipants).where(eq(lumeParticipants.scope, c.scope)),
+    db.select({
+      participantId: lumeEnrollments.participantId,
+      productId: lumeEnrollments.productId,
+      ecosystemStart: lumeEnrollments.ecosystemStart,
+      ecosystemEnd: lumeEnrollments.ecosystemEnd,
+      createdAt: lumeEnrollments.createdAt,
+    }).from(lumeEnrollments).where(eq(lumeEnrollments.scope, c.scope)),
+  ]);
+  const eligible = publicGameParticipants(people, enrollments, day);
+  if (c.role === "participant" && !eligible.some((p) => p.id === c.participantId)) {
+    throw new HttpError(403, "O Game será liberado após a confirmação e vigência do seu pacote.");
+  }
   const ids = eligible.map((p) => p.id);
   const raw = ids.length ? await db.select().from(entries).where(and(eq(entries.scope, c.scope), eq(entries.status, "validated"), inArray(entries.participantId, ids))) : [];
-  const day = businessDate();
-  const filtered = raw.filter((e) => period === "perpetual" || (e.effectiveDate && (period === "yearly" ? e.effectiveDate.slice(0, 4) === day.slice(0, 4) : e.effectiveDate.slice(0, 7) === day.slice(0, 7))));
+  const filtered = raw.filter((entry) => gameEntryIsInPeriod(entry, period, day));
   const totals = new Map<string, number>();
   for (const e of filtered) totals.set(e.participantId, (totals.get(e.participantId) ?? 0) + e.points);
   const ranking = [...totals].sort((a, b) => b[1] - a[1]).map(([participantId, points], index, all) => {
     const person = eligible.find((p) => p.id === participantId)!;
-    return { participantId, points, name: person.name, productId: person.confirmedProductId ?? person.productId, position: all.findIndex((r) => r[1] === points) + 1 };
+    return { participantId, points, name: person.name, productId: person.productId, position: all.findIndex((r) => r[1] === points) + 1 };
   });
   res.json(V.GetGameResponse.parse({
-    period, reference: period === "perpetual" ? "Todo o histórico validado" : period === "yearly" ? day.slice(0, 4) : day.slice(0, 7), ranking, migrationStatus: "Aguardando dados atuais e importação revisável. Não há pontos oficiais importados.",
-    rules: [
-      { id: "morning", title: "Ritual da manhã", points: 100, description: "Pelo menos 30 minutos sem telas, conforme instruções LUME.", status: "reference" },
-      { id: "night", title: "Ritual da noite", points: 100, description: "Sem telas após 22h, conforme regra cadastrada.", status: "reference" },
-      { id: "sport", title: "Treino ou esporte", points: 100, description: "Prática conforme critério da edição; limites pendentes.", status: "pending" },
-      { id: "reading", title: "Leitura", points: 100, description: "Cinco minutos ou três páginas; limites pendentes.", status: "pending" },
-      { id: "challenge", title: "Desafio extra", points: 100, description: "Desafio oficial identificado; configuração pendente.", status: "pending" },
-      { id: "feedback", title: "Feedback da mentoria", points: 150, description: "Não confundir com avaliação institucional da LUME.", status: "pending" },
-    ],
+    period, reference: period === "perpetual" ? "Todo o histórico validado" : period === "yearly" ? day.slice(0, 4) : day.slice(0, 7), ranking,
+    migrationStatus: raw.length
+      ? "Os pontos exibidos vêm de lançamentos confirmados pela Gestão."
+      : "Aguardando lançamentos oficiais e conciliação. Nenhum ponto foi estimado.",
+    rules: [],
   }));
 });
 export default router;
