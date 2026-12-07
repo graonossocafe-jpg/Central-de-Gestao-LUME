@@ -14,4 +14,8 @@ export interface Game {
   rules: GameRule[];
   ranking: RankEntry[];
   migrationStatus: string;
+  /** @items.pattern ^[0-9]{4}-[0-9]{2}$ */
+  availableMonths: string[];
+  /** @items.pattern ^[0-9]{4}$ */
+  availableYears: string[];
 }

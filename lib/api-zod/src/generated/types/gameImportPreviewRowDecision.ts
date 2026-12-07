@@ -12,6 +12,7 @@ export type GameImportPreviewRowDecision = typeof GameImportPreviewRowDecision[k
 export const GameImportPreviewRowDecision = {
   pending: 'pending',
   accept_new: 'accept_new',
+  accept_legacy: 'accept_legacy',
   ignore_duplicate: 'ignore_duplicate',
   correct_existing: 'correct_existing',
 } as const;

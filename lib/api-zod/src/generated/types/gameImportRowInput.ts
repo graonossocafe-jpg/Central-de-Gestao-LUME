@@ -43,4 +43,10 @@ export interface GameImportRowInput {
      */
   roundKey?: string | null;
   entryType?: GameImportRowInputEntryType;
+  /**
+     * @minimum 2000
+     * @maximum 9999
+     * @nullable
+     */
+  openingYear?: number | null;
 }

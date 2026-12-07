@@ -58,6 +58,7 @@ function parseStagedRows(input: ReturnType<typeof V.CreateGameImportPreviewBody.
         mention: row.mention?.trim() || null,
         roundKey: row.roundKey?.trim() || null,
         entryType: row.entryType,
+        openingYear: row.openingYear ?? null,
       });
     }
   }
@@ -347,17 +348,24 @@ router.post("/game/imports/:id/confirm", async (req, res) => {
       const participantId = mappingsByRow.get(row.key) ?? null;
       const decision = decisionsByRow.get(row.key);
       const participant = participantId ? participantById.get(participantId) : undefined;
+      const legacyName = decision?.action === "accept_legacy"
+        ? decision.leaderboardName?.trim() || row.participantName.trim()
+        : "";
+      const leaderboardName = participant
+        ? decision?.leaderboardName?.trim() || participant.name
+        : legacyName || null;
+      const identityKey = participant ? participant.id : legacyName ? `legacy:${normalizeGameText(legacyName)}` : null;
       const acceptedDate = decision?.action === "correct_existing"
         ? isoDate(decision.acceptedDate)
         : row.entryType === "opening_balance" ? null : isoDate(row.date);
       const acceptedPoints = decision?.action === "correct_existing" || decision?.action === "accept_new"
         ? decision.acceptedPoints ?? row.points
         : row.points;
-      const eventKey = participantId && acceptedPoints !== null && acceptedPoints !== undefined
-        ? gameEventKey({ ...row, date: acceptedDate }, participantId, batch.oncePerRoundActivities)
+      const eventKey = identityKey && acceptedPoints !== null && acceptedPoints !== undefined
+        ? gameEventKey({ ...row, date: acceptedDate }, identityKey, batch.oncePerRoundActivities)
         : null;
-      const referenceKey = participantId && row.reference
-        ? `${participantId}:${normalizeGameText(row.reference)}`
+      const referenceKey = identityKey && row.reference
+        ? `${identityKey}:${normalizeGameText(row.reference)}`
         : null;
       let outcome = "pending";
       let note = previewRow.note;
@@ -371,7 +379,7 @@ router.post("/game/imports/:id/confirm", async (req, res) => {
         duplicates += 1;
         relatedEntryId = relatedEntryId ?? alreadyAppliedId ?? null;
         note = decision?.reason?.trim() || previewRow.note || "Ignorado; nenhum ponto foi reaplicado.";
-      } else if (!participant || acceptedPoints === null || acceptedPoints === undefined ||
+      } else if (!identityKey || acceptedPoints === null || acceptedPoints === undefined ||
         previewRow.status === "unlinked" || previewRow.status === "invalid" || previewRow.status === "pending" ||
         (previewRow.status === "conflict" && decision?.action === "accept_new" &&
           (previewRow.existingEntryId || (previewRow.existingOptions?.length ?? 0) > 0)) ||
@@ -380,12 +388,18 @@ router.post("/game/imports/:id/confirm", async (req, res) => {
         pendingRows += 1;
       } else if (decision?.action === "correct_existing") {
         const original = decision.existingEntryId ? entryById.get(decision.existingEntryId) : undefined;
+        const sameOriginalIdentity = participant
+          ? original?.participantId === participant.id
+          : original?.participantId === null &&
+            normalizeGameText(original.leaderboardName ?? "") === normalizeGameText(leaderboardName ?? "");
         const validOriginal = original && original.scope === c.scope && original.status === "validated" &&
-          original.participantId === participant.id && original.entryType !== "adjustment" &&
-          (row.entryType === "opening_balance") === (original.entryType === "opening_balance");
+          sameOriginalIdentity && original.entryType !== "adjustment" &&
+          original.entryType === row.entryType;
         const validCorrection = validOriginal && decision.reason?.trim() &&
           Number.isInteger(acceptedPoints) && acceptedPoints >= 0 &&
-          (row.entryType === "opening_balance" ? !decision.acceptedDate : Boolean(acceptedDate && eventKey));
+          (row.entryType === "opening_balance"
+            ? !decision.acceptedDate && original?.openingYear === row.openingYear
+            : Boolean(acceptedDate && eventKey));
         if (!validCorrection || !original || appliedEventKeys.has(eventKey ?? "")) {
           outcome = "pending";
           pendingRows += 1;
@@ -403,6 +417,7 @@ router.post("/game/imports/:id/confirm", async (req, res) => {
             id: reversalId,
             scope: c.scope,
             participantId: original.participantId,
+            leaderboardName: original.leaderboardName,
             action: `Estorno de ${original.action}`,
             ruleVersion: original.ruleVersion,
             points: -original.points,
@@ -411,12 +426,14 @@ router.post("/game/imports/:id/confirm", async (req, res) => {
             origin: "reconciliation",
             sourceKey: `game:${stableKey(`${sourceBase}:reversal`)}`,
             entryType: original.entryType === "opening_balance" ? "opening_balance" : "adjustment",
+            openingYear: original.openingYear,
             createdBy: c.userId,
           });
           await tx.insert(lumeGameEntries).values({
             id: replacementId,
             scope: c.scope,
-            participantId: participant.id,
+            participantId: participant?.id ?? null,
+            leaderboardName,
             action: row.activity,
             ruleVersion: original.ruleVersion,
             points: acceptedPoints,
@@ -425,6 +442,7 @@ router.post("/game/imports/:id/confirm", async (req, res) => {
             origin: row.source,
             sourceKey: `game:${stableKey(`${sourceBase}:replacement`)}`,
             entryType: row.entryType,
+            openingYear: row.openingYear,
             eventKey,
             roundKey: row.roundKey,
             createdBy: c.userId,
@@ -454,7 +472,7 @@ router.post("/game/imports/:id/confirm", async (req, res) => {
           acceptedPointsForAudit = acceptedPoints;
         }
       } else {
-        const isAcceptedNew = decision?.action === "accept_new" || input.acceptNew;
+        const isAcceptedNew = decision?.action === "accept_new" || decision?.action === "accept_legacy" || input.acceptNew;
         const priorEvent = eventKey ? eventEntryIds.get(eventKey) : undefined;
         const repeatedReference = referenceKey ? acceptedReferences.has(referenceKey) : false;
         if (!isAcceptedNew || !eventKey || appliedEventKeys.has(eventKey) || priorEvent || repeatedReference) {
@@ -472,7 +490,8 @@ router.post("/game/imports/:id/confirm", async (req, res) => {
           await tx.insert(lumeGameEntries).values({
             id,
             scope: c.scope,
-            participantId: participant.id,
+            participantId: participant?.id ?? null,
+            leaderboardName,
             action: row.activity,
             ruleVersion: 0,
             points: acceptedPoints,
@@ -481,6 +500,7 @@ router.post("/game/imports/:id/confirm", async (req, res) => {
             origin: row.source,
             sourceKey: `game:${stableKey(`${c.scope}:${batch.id}:${row.key}`)}`,
             entryType: row.entryType,
+            openingYear: row.openingYear,
             eventKey,
             roundKey: row.roundKey,
             createdBy: c.userId,

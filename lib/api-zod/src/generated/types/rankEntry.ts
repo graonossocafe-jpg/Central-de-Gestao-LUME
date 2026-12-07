@@ -9,7 +9,8 @@
 export interface RankEntry {
   participantId: string;
   name: string;
-  productId: string;
+  /** @nullable */
+  productId: string | null;
   points: number;
   position: number;
 }

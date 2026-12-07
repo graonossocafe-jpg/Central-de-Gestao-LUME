@@ -11,5 +11,6 @@ export type GameImportPreviewRowEntryType = typeof GameImportPreviewRowEntryType
 
 export const GameImportPreviewRowEntryType = {
   activity: 'activity',
+  official_aggregate: 'official_aggregate',
   opening_balance: 'opening_balance',
 } as const;

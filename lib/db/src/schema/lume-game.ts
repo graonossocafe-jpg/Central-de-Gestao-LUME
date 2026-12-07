@@ -9,18 +9,20 @@ export type LumeGameStagedRow = {
   sourceFile: string;
   rowNumber: number;
   date: string | null;
+  openingYear: number | null;
   participantName: string;
   activity: string;
   points: number | null;
   reference: string | null;
   mention: string | null;
   roundKey: string | null;
-  entryType: "activity" | "opening_balance";
+  entryType: "activity" | "official_aggregate" | "opening_balance";
 };
 export type LumeGameImportMapping = { rowKey: string; participantId: string };
 export type LumeGameImportDecision = {
   rowKey: string;
-  action: "pending" | "accept_new" | "ignore_duplicate" | "correct_existing";
+  action: "pending" | "accept_new" | "accept_legacy" | "ignore_duplicate" | "correct_existing";
+  leaderboardName?: string | null;
   existingEntryId?: string | null;
   acceptedPoints?: number | null;
   acceptedDate?: string | null;

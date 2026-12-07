@@ -11,5 +11,6 @@ export type GameImportRowInputEntryType = typeof GameImportRowInputEntryType[key
 
 export const GameImportRowInputEntryType = {
   activity: 'activity',
+  official_aggregate: 'official_aggregate',
   opening_balance: 'opening_balance',
 } as const;

@@ -9,4 +9,9 @@ import type { GetGamePeriod } from './getGamePeriod';
 
 export type GetGameParams = {
 period?: GetGamePeriod;
+/**
+ * @maxLength 7
+ * @pattern ^[0-9]{4}(-[0-9]{2})?$
+ */
+reference?: string;
 };

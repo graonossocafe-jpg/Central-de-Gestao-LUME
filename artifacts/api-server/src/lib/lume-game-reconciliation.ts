@@ -37,16 +37,18 @@ export function publicGameParticipants(
 }
 
 export function gameEntryIsInPeriod(
-  entry: Pick<GameEntry, "entryType" | "effectiveDate">,
+  entry: Pick<GameEntry, "entryType" | "effectiveDate" | "openingYear">,
   period: "monthly" | "yearly" | "perpetual",
-  today: string,
+  reference: string,
 ) {
   if (period === "perpetual") return true;
-  if (period === "yearly" && entry.entryType === "opening_balance") return true;
+  if (period === "yearly" && entry.entryType === "opening_balance") {
+    return String(entry.openingYear ?? 2026) === reference;
+  }
   if (!entry.effectiveDate || entry.entryType === "opening_balance") return false;
   return period === "yearly"
-    ? entry.effectiveDate.slice(0, 4) === today.slice(0, 4)
-    : entry.effectiveDate.slice(0, 7) === today.slice(0, 7);
+    ? entry.effectiveDate.slice(0, 4) === reference
+    : entry.effectiveDate.slice(0, 7) === reference;
 }
 
 export function normalizeGameText(value: string) {
@@ -63,14 +65,19 @@ function asUtcDate(value: string | null): Date | null {
   return value && isIsoCalendarDate(value) ? new Date(`${value}T00:00:00.000Z`) : null;
 }
 
-export function gameEventKey(row: LumeGameStagedRow, participantId: string, oncePerRoundActivities: string[]) {
-  if (row.entryType === "opening_balance") return `opening:${participantId}`;
+export function gameEventKey(row: LumeGameStagedRow, identityKey: string, oncePerRoundActivities: string[]) {
+  if (row.entryType === "opening_balance") {
+    return row.openingYear ? `opening:${identityKey}:${row.openingYear}` : null;
+  }
   const activity = normalizeGameText(row.activity);
+  if (row.entryType === "official_aggregate") {
+    return isIsoCalendarDate(row.date) ? `aggregate:${identityKey}:${row.date}:${activity}` : null;
+  }
   if (oncePerRoundActivities.some((item) => normalizeGameText(item) === activity)) {
-    return row.roundKey ? `round:${participantId}:${activity}:${normalizeGameText(row.roundKey)}` : null;
+    return row.roundKey ? `round:${identityKey}:${activity}:${normalizeGameText(row.roundKey)}` : null;
   }
   if (!isIsoCalendarDate(row.date)) return null;
-  return `activity:${participantId}:${row.date}:${activity}`;
+  return `activity:${identityKey}:${row.date}:${activity}`;
 }
 
 type ReconcileOptions = {
@@ -98,6 +105,13 @@ export function reconcileGameImport(options: ReconcileOptions): {
     const exactOptions = participants.filter((person) => normalizeGameText(person.name) === normalizeGameText(row.participantName));
     const mappedPerson = participantId ? participantById.get(participantId) : undefined;
     const decision = decisionByRow.get(row.key);
+    const legacyName = decision?.action === "accept_legacy"
+      ? decision.leaderboardName?.trim() || row.participantName.trim()
+      : "";
+    const identityKey = mappedPerson ? mappedPerson.id : legacyName ? `legacy:${normalizeGameText(legacyName)}` : null;
+    const leaderboardName = mappedPerson
+      ? decision?.leaderboardName?.trim() || mappedPerson.name
+      : legacyName || null;
     const normalizedActivity = normalizeGameText(row.activity);
     const roundLimited = oncePerRoundActivities.some((activity) => normalizeGameText(activity) === normalizedActivity);
     let status: GameImportPreviewRow["status"] = "new";
@@ -109,7 +123,7 @@ export function reconcileGameImport(options: ReconcileOptions): {
     } else if (!row.participantName.trim()) {
       status = "unlinked";
       note = "Informe o participante e confirme o vínculo com um cadastro existente.";
-    } else if (!mappedPerson) {
+    } else if (!mappedPerson && !legacyName) {
       status = "unlinked";
       note = exactOptions.length > 1
         ? "Há cadastros homônimos; escolha o participante correto para esta linha."
@@ -122,22 +136,25 @@ export function reconcileGameImport(options: ReconcileOptions): {
     } else if (row.points === null || !Number.isInteger(row.points) || row.points < 0) {
       status = "pending";
       note = "Pontos ausentes ou inválidos; confira a origem antes de aplicar.";
-    } else if (row.entryType === "activity" && !isIsoCalendarDate(row.date)) {
+    } else if (row.entryType === "opening_balance" && (!row.openingYear || !Number.isInteger(row.openingYear))) {
       status = "pending";
-      note = row.date ? "Data inválida; confira a origem antes de aplicar." : "Atividade sem data permanece pendente.";
+      note = "Informe o ano do saldo de abertura antes de aplicar.";
+    } else if (row.entryType !== "opening_balance" && !isIsoCalendarDate(row.date)) {
+      status = "pending";
+      note = row.date ? "Data inválida; confira a origem antes de aplicar." : "Lançamento sem data de competência permanece pendente.";
     } else if (roundLimited && !row.roundKey?.trim()) {
       status = "pending";
       note = "A regra de uma vez por rodada exige a coluna Rodada.";
     }
 
-    const eventKey = mappedPerson && status !== "unlinked" && status !== "invalid" && status !== "pending"
-      ? gameEventKey(row, mappedPerson.id, oncePerRoundActivities)
+    const eventKey = identityKey && status !== "unlinked" && status !== "invalid" && status !== "pending"
+      ? gameEventKey(row, identityKey, oncePerRoundActivities)
       : null;
-    const comparisonKey = mappedPerson
+    const comparisonKey = identityKey
       ? row.entryType === "opening_balance"
-        ? `opening:${mappedPerson.id}`
+        ? `opening:${identityKey}:${row.openingYear}`
         : row.reference?.trim()
-          ? `reference:${mappedPerson.id}:${normalizeGameText(row.reference)}`
+          ? `reference:${identityKey}:${normalizeGameText(row.reference)}`
           : eventKey
       : null;
     if (comparisonKey && status === "new") {
@@ -167,12 +184,14 @@ export function reconcileGameImport(options: ReconcileOptions): {
       participantName: row.participantName,
       participantId: mappedOption?.id ?? null,
       suggestedParticipantId: firstExact?.id ?? null,
+      leaderboardName,
       activity: row.activity,
       points: row.points,
       reference: row.reference,
       mention: row.mention,
       roundKey: row.roundKey,
       entryType: row.entryType,
+      openingYear: row.openingYear,
       status,
       note,
       participantOptions: exactOptions.map((person) => ({
@@ -194,6 +213,8 @@ export function reconcileGameImport(options: ReconcileOptions): {
       view.note = decision.reason?.trim() || "Ignorado pela Gestão; nenhum ponto será reaplicado.";
     } else if (decision?.action === "accept_new" && view.status === "new") {
       view.note = "Novo lançamento validado para inclusão.";
+    } else if (decision?.action === "accept_legacy" && view.status === "new") {
+      view.note = `O placar manterá o nome legado “${leaderboardName}”, sem vínculo com conta.`;
     } else if (decision?.action === "correct_existing") {
       view.status = "conflict";
       view.note = decision.reason?.trim() || "Correção documentada para o lançamento relacionado.";
@@ -224,32 +245,46 @@ export function reconcileGameImport(options: ReconcileOptions): {
       const first = matching[0]!.row;
       return normalizeGameText(row.activity) === normalizeGameText(first.activity) &&
         row.date === first.date && row.points === first.points && row.entryType === first.entryType &&
+        row.openingYear === first.openingYear &&
         normalizeGameText(row.roundKey ?? "") === normalizeGameText(first.roundKey ?? "");
     });
-    const personId = result[indexes[0]!]!.participantId!;
-    const lookupKey = gameEventKey(matching[0]!.row, personId, oncePerRoundActivities);
+    const firstView = result[indexes[0]!]!;
+    const personId = firstView.participantId;
+    const identityName = firstView.leaderboardName ?? matching[0]!.row.participantName;
+    const identityKey = personId ?? `legacy:${normalizeGameText(identityName)}`;
+    const lookupKey = gameEventKey(matching[0]!.row, identityKey, oncePerRoundActivities);
+    const lookupKeys = new Set([
+      lookupKey,
+      personId && matching[0]!.row.entryType === "opening_balance" ? `opening:${personId}` : null,
+    ].filter((key): key is string => Boolean(key)));
     const referencedEntryIds = new Set(matching
       .filter(({ row }) => row.reference?.trim())
       .flatMap(({ row }) => importRecords
         .filter((record) => record.participantId === personId &&
+          (personId !== null || normalizeGameText(record.participantName) === normalizeGameText(row.participantName)) &&
           normalizeGameText(record.reference ?? "") === normalizeGameText(row.reference ?? "") &&
           record.relatedEntryId)
         .map((record) => record.relatedEntryId!)));
     const historicalReferenceMatch = matching.some(({ row }) => row.reference?.trim() && importRecords.some((record) =>
       record.participantId === personId &&
+      (personId !== null || normalizeGameText(record.participantName) === normalizeGameText(row.participantName)) &&
       normalizeGameText(record.reference ?? "") === normalizeGameText(row.reference ?? "") &&
       normalizeGameText(record.activity) === normalizeGameText(row.activity) &&
       ((record.rawDate === row.date && record.points === row.points) ||
         (record.acceptedDate === row.date && record.acceptedPoints === row.points)),
     ));
     const storedMatches = entries.filter((entry) => {
-      if (entry.participantId !== personId || entry.status !== "validated") return false;
+      const sameIdentity = personId
+        ? entry.participantId === personId
+        : entry.participantId === null && normalizeGameText(entry.leaderboardName ?? "") === normalizeGameText(identityName);
+      if (!sameIdentity || entry.status !== "validated") return false;
       if (entry.entryType === "adjustment") return false;
-      if (referencedEntryIds.has(entry.id) || (lookupKey && entry.eventKey === lookupKey)) return true;
+      if (referencedEntryIds.has(entry.id) || (entry.eventKey && lookupKeys.has(entry.eventKey))) return true;
       return !entry.eventKey &&
-        entry.entryType === (matching[0]!.row.entryType === "opening_balance" ? "opening_balance" : "activity") &&
+        entry.entryType === matching[0]!.row.entryType &&
         normalizeGameText(entry.action) === normalizeGameText(matching[0]!.row.activity) &&
-        entry.effectiveDate === (matching[0]!.row.entryType === "opening_balance" ? null : matching[0]!.row.date);
+        entry.effectiveDate === (matching[0]!.row.entryType === "opening_balance" ? null : matching[0]!.row.date) &&
+        (matching[0]!.row.entryType !== "opening_balance" || entry.openingYear === matching[0]!.row.openingYear);
     });
     const existingOptions = storedMatches.map((entry) => ({
       id: entry.id,
@@ -263,7 +298,8 @@ export function reconcileGameImport(options: ReconcileOptions): {
       storedMatches.length > 1 ||
       storedMatches.some((entry) => entry.points !== matching[0]!.row.points ||
         normalizeGameText(entry.action) !== normalizeGameText(matching[0]!.row.activity) ||
-        entry.effectiveDate !== (matching[0]!.row.entryType === "opening_balance" ? null : matching[0]!.row.date))
+        entry.effectiveDate !== (matching[0]!.row.entryType === "opening_balance" ? null : matching[0]!.row.date) ||
+        (matching[0]!.row.entryType === "opening_balance" && entry.openingYear !== matching[0]!.row.openingYear))
     );
     if (importedDisagree || existingDisagree) {
       for (const index of indexes) {
@@ -337,10 +373,10 @@ export function reconcileGameImport(options: ReconcileOptions): {
   const totals = new Map<string, { participantId: string | null; participantName: string; newRows: number; points: number; pendingRows: number }>();
   for (const row of normalizedRows) {
     const decision = decisionByRow.get(row.key);
-    const key = row.participantId ?? `name:${normalizeGameText(row.participantName)}`;
+    const key = row.participantId ?? `name:${normalizeGameText(row.leaderboardName ?? row.participantName)}`;
     const total = totals.get(key) ?? {
       participantId: row.participantId ?? null,
-      participantName: row.participantId ? (participantById.get(row.participantId)?.name ?? row.participantName) : row.participantName,
+      participantName: row.leaderboardName ?? row.participantName,
       newRows: 0,
       points: 0,
       pendingRows: 0,

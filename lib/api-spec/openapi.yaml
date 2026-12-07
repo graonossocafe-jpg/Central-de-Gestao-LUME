@@ -1336,6 +1336,7 @@ paths:
       operationId: getGame
       parameters:
         - { name: period, in: query, schema: { type: string, enum: [monthly, yearly, perpetual], default: monthly } }
+        - { name: reference, in: query, schema: { type: string, pattern: "^[0-9]{4}(-[0-9]{2})?$", maxLength: 7 } }
       responses:
         "200":
           description: Pontos válidos do período
@@ -2576,12 +2577,12 @@ components:
       properties:
         participantId: { type: string }
         name: { type: string }
-        productId: { type: string }
+        productId: { type: ["string", "null"] }
         points: { type: integer }
         position: { type: integer }
     Game:
       type: object
-      required: [period, reference, rules, ranking, migrationStatus]
+      required: [period, reference, rules, ranking, migrationStatus, availableMonths, availableYears]
       properties:
         period: { type: string }
         reference: { type: string }
@@ -2592,6 +2593,12 @@ components:
           type: array
           items: { $ref: "#/components/schemas/RankEntry" }
         migrationStatus: { type: string }
+        availableMonths:
+          type: array
+          items: { type: string, pattern: "^[0-9]{4}-[0-9]{2}$" }
+        availableYears:
+          type: array
+          items: { type: string, pattern: "^[0-9]{4}$" }
     GameImportSource:
       type: string
       enum: [official, whatsapp]
@@ -2610,7 +2617,8 @@ components:
         reference: { type: ["string", "null"], maxLength: 200 }
         mention: { type: ["string", "null"], maxLength: 100 }
         roundKey: { type: ["string", "null"], maxLength: 100 }
-        entryType: { type: string, enum: [activity, opening_balance], default: activity }
+        entryType: { type: string, enum: [activity, official_aggregate, opening_balance], default: activity }
+        openingYear: { type: ["integer", "null"], minimum: 2000, maximum: 9999 }
     GameImportFileInput:
       type: object
       required: [source, fileName, rows]
@@ -2639,7 +2647,8 @@ components:
       required: [rowKey, action]
       properties:
         rowKey: { type: string, minLength: 1, maxLength: 160 }
-        action: { type: string, enum: [pending, accept_new, ignore_duplicate, correct_existing] }
+        action: { type: string, enum: [pending, accept_new, accept_legacy, ignore_duplicate, correct_existing] }
+        leaderboardName: { type: ["string", "null"], maxLength: 200 }
         existingEntryId: { type: ["string", "null"], maxLength: 100 }
         acceptedPoints: { type: ["integer", "null"] }
         acceptedDate: { type: ["string", "null"], format: date }
@@ -2694,12 +2703,14 @@ components:
         participantName: { type: string }
         participantId: { type: ["string", "null"] }
         suggestedParticipantId: { type: ["string", "null"] }
+        leaderboardName: { type: ["string", "null"] }
         activity: { type: string }
         points: { type: ["integer", "null"] }
         reference: { type: ["string", "null"] }
         mention: { type: ["string", "null"] }
         roundKey: { type: ["string", "null"] }
-        entryType: { type: string, enum: [activity, opening_balance] }
+        entryType: { type: string, enum: [activity, official_aggregate, opening_balance] }
+        openingYear: { type: ["integer", "null"], minimum: 2000, maximum: 9999 }
         status: { type: string, enum: [new, duplicate, conflict, unlinked, pending, invalid] }
         note: { type: string }
         participantOptions:
@@ -2721,7 +2732,7 @@ components:
               origin: { type: string }
         approvedPoints: { type: ["integer", "null"] }
         approvedDate: { type: ["string", "null"], format: date }
-        decision: { type: string, enum: [pending, accept_new, ignore_duplicate, correct_existing] }
+        decision: { type: string, enum: [pending, accept_new, accept_legacy, ignore_duplicate, correct_existing] }
     GameImportParticipantTotal:
       type: object
       required: [participantId, participantName, newRows, points, pendingRows]

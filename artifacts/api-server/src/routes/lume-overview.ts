@@ -1,12 +1,12 @@
 import { Router } from "express";
-import { and, eq, sql, inArray } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { db, lumeSettings as settings, lumeGameEntries as entries, lumeWelcomeProfiles as welcomeProfiles, lumeEnrollments, lumeParticipants } from "@workspace/db";
 import * as V from "@workspace/api-zod";
 import { context, requireRole, HttpError } from "../lib/lume-context";
 import { personDtos, listTasksFor, listMeetingsFor, listActivityFor, audit } from "../lib/lume-data";
 import { dependencies, businessDate } from "../lib/lume-catalog";
 import { WELCOME_TEST_DEFAULTS } from "../lib/lume-welcome-config";
-import { gameEntryIsInPeriod, publicGameParticipants } from "../lib/lume-game-reconciliation";
+import { gameEntryIsInPeriod, normalizeGameText, publicGameParticipants } from "../lib/lume-game-reconciliation";
 const router = Router();
 router.get("/me", async (_req, res): Promise<void> => {
   const c = context(res);
@@ -80,7 +80,7 @@ router.patch("/settings", async (req, res) => {
   res.json(V.UpdateSettingsResponse.parse(await settingsDto(c.scope)));
 });
 router.get("/game", async (req, res) => {
-  const c = context(res); const { period } = V.GetGameQueryParams.parse(req.query);
+  const c = context(res); const { period, reference: requestedReference } = V.GetGameQueryParams.parse(req.query);
   requireRole(c, "admin", "mentor", "participant", "operational");
   const day = businessDate();
   const [people, enrollments] = await Promise.all([
@@ -98,19 +98,66 @@ router.get("/game", async (req, res) => {
   if (c.role === "participant" && !eligible.some((p) => p.id === c.participantId)) {
     throw new HttpError(403, "O Game será liberado após a confirmação e vigência do seu pacote.");
   }
-  const ids = eligible.map((p) => p.id);
-  const raw = ids.length ? await db.select().from(entries).where(and(eq(entries.scope, c.scope), eq(entries.status, "validated"), inArray(entries.participantId, ids))) : [];
-  const filtered = raw.filter((entry) => gameEntryIsInPeriod(entry, period, day));
-  const totals = new Map<string, number>();
-  for (const e of filtered) totals.set(e.participantId, (totals.get(e.participantId) ?? 0) + e.points);
-  const ranking = [...totals].sort((a, b) => b[1] - a[1]).map(([participantId, points], index, all) => {
-    const person = eligible.find((p) => p.id === participantId)!;
-    return { participantId, points, name: person.name, productId: person.productId, position: all.findIndex((r) => r[1] === points) + 1 };
+  const currentMonth = day.slice(0, 7);
+  const currentYear = day.slice(0, 4);
+  const reference = period === "monthly"
+    ? requestedReference ?? currentMonth
+    : period === "yearly"
+      ? requestedReference ?? currentYear
+      : "Todo o histórico";
+  if ((period === "monthly" && !/^\d{4}-(0[1-9]|1[0-2])$/.test(reference)) ||
+      (period === "yearly" && !/^\d{4}$/.test(reference))) {
+    throw new HttpError(400, "A referência do ranking não corresponde ao período selecionado.");
+  }
+  const raw = await db.select().from(entries)
+    .where(and(eq(entries.scope, c.scope), eq(entries.status, "validated")));
+  const profileById = new Map(people.map((person) => [person.id, person]));
+  const filtered = raw.filter((entry) => gameEntryIsInPeriod(entry, period, reference));
+  const totals = new Map<string, { points: number; name: string; productId: string | null }>();
+  for (const entry of filtered) {
+    const person = entry.participantId ? profileById.get(entry.participantId) : undefined;
+    const displayName = entry.leaderboardName?.trim() || person?.name || "";
+    if (!displayName) continue;
+    const key = entry.participantId
+      ? `person:${entry.participantId}`
+      : `legacy:${normalizeGameText(displayName)}`;
+    const total = totals.get(key) ?? {
+      points: 0,
+      name: displayName,
+      productId: person?.productId ?? null,
+    };
+    total.points += entry.points;
+    if (entry.leaderboardName?.trim()) total.name = entry.leaderboardName.trim();
+    totals.set(key, total);
+  }
+  const ordered = [...totals.entries()]
+    .filter(([, row]) => row.points > 0)
+    .sort((a, b) => b[1].points - a[1].points || a[1].name.localeCompare(b[1].name, "pt-BR"));
+  let lastPoints: number | null = null;
+  let lastPosition = 0;
+  const ranking = ordered.map(([identity, row], index) => {
+    if (row.points !== lastPoints) {
+      lastPoints = row.points;
+      lastPosition = index + 1;
+    }
+    return { participantId: identity, name: row.name, productId: row.productId, points: row.points, position: lastPosition };
   });
+  const availableMonths = [...new Set([
+    currentMonth,
+    ...raw.flatMap((entry) => entry.effectiveDate ? [entry.effectiveDate.slice(0, 7)] : []),
+  ])].sort((a, b) => b.localeCompare(a));
+  const availableYears = [...new Set([
+    currentYear,
+    ...raw.flatMap((entry) => [
+      ...(entry.effectiveDate ? [entry.effectiveDate.slice(0, 4)] : []),
+      ...(entry.entryType === "opening_balance" ? [String(entry.openingYear ?? 2026)] : []),
+    ]),
+  ])].sort((a, b) => b.localeCompare(a));
+  const responseReference = period === "perpetual" ? "Todo o histórico" : reference;
   res.json(V.GetGameResponse.parse({
-    period, reference: period === "perpetual" ? "Todo o histórico validado" : period === "yearly" ? day.slice(0, 4) : day.slice(0, 7), ranking,
+    period, reference: responseReference, availableMonths, availableYears, ranking,
     migrationStatus: raw.length
-      ? "Os pontos exibidos vêm de lançamentos confirmados pela Gestão."
+      ? "Os pontos incluem totais oficiais agregados e atividades confirmadas pela Gestão."
       : "Aguardando lançamentos oficiais e conciliação. Nenhum ponto foi estimado.",
     rules: [],
   }));

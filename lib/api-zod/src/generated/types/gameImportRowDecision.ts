@@ -15,6 +15,11 @@ export interface GameImportRowDecision {
   rowKey: string;
   action: GameImportRowDecisionAction;
   /**
+     * @maxLength 200
+     * @nullable
+     */
+  leaderboardName?: string | null;
+  /**
      * @maxLength 100
      * @nullable
      */

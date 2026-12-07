@@ -2020,7 +2020,8 @@ export interface GameRule {
 export interface RankEntry {
   participantId: string;
   name: string;
-  productId: string;
+  /** @nullable */
+  productId: string | null;
   points: number;
   position: number;
 }
@@ -2031,6 +2032,10 @@ export interface Game {
   rules: GameRule[];
   ranking: RankEntry[];
   migrationStatus: string;
+  /** @items.pattern ^[0-9]{4}-[0-9]{2}$ */
+  availableMonths: string[];
+  /** @items.pattern ^[0-9]{4}$ */
+  availableYears: string[];
 }
 
 export type GameImportSource = typeof GameImportSource[keyof typeof GameImportSource];
@@ -2046,6 +2051,7 @@ export type GameImportRowInputEntryType = typeof GameImportRowInputEntryType[key
 
 export const GameImportRowInputEntryType = {
   activity: 'activity',
+  official_aggregate: 'official_aggregate',
   opening_balance: 'opening_balance',
 } as const;
 
@@ -2084,6 +2090,12 @@ export interface GameImportRowInput {
      */
   roundKey?: string | null;
   entryType?: GameImportRowInputEntryType;
+  /**
+     * @minimum 2000
+     * @maximum 9999
+     * @nullable
+     */
+  openingYear?: number | null;
 }
 
 export interface GameImportFileInput {
@@ -2119,6 +2131,7 @@ export type GameImportRowDecisionAction = typeof GameImportRowDecisionAction[key
 export const GameImportRowDecisionAction = {
   pending: 'pending',
   accept_new: 'accept_new',
+  accept_legacy: 'accept_legacy',
   ignore_duplicate: 'ignore_duplicate',
   correct_existing: 'correct_existing',
 } as const;
@@ -2130,6 +2143,11 @@ export interface GameImportRowDecision {
      */
   rowKey: string;
   action: GameImportRowDecisionAction;
+  /**
+     * @maxLength 200
+     * @nullable
+     */
+  leaderboardName?: string | null;
   /**
      * @maxLength 100
      * @nullable
@@ -2184,6 +2202,7 @@ export type GameImportPreviewRowEntryType = typeof GameImportPreviewRowEntryType
 
 export const GameImportPreviewRowEntryType = {
   activity: 'activity',
+  official_aggregate: 'official_aggregate',
   opening_balance: 'opening_balance',
 } as const;
 
@@ -2214,6 +2233,7 @@ export type GameImportPreviewRowDecision = typeof GameImportPreviewRowDecision[k
 export const GameImportPreviewRowDecision = {
   pending: 'pending',
   accept_new: 'accept_new',
+  accept_legacy: 'accept_legacy',
   ignore_duplicate: 'ignore_duplicate',
   correct_existing: 'correct_existing',
 } as const;
@@ -2230,6 +2250,8 @@ export interface GameImportPreviewRow {
   participantId?: string | null;
   /** @nullable */
   suggestedParticipantId?: string | null;
+  /** @nullable */
+  leaderboardName?: string | null;
   activity: string;
   /** @nullable */
   points: number | null;
@@ -2240,6 +2262,12 @@ export interface GameImportPreviewRow {
   /** @nullable */
   roundKey?: string | null;
   entryType?: GameImportPreviewRowEntryType;
+  /**
+     * @minimum 2000
+     * @maximum 9999
+     * @nullable
+     */
+  openingYear?: number | null;
   status: GameImportPreviewRowStatus;
   note: string;
   participantOptions: GameImportParticipantOption[];
@@ -2375,6 +2403,11 @@ error?: string;
 
 export type GetGameParams = {
 period?: GetGamePeriod;
+/**
+ * @maxLength 7
+ * @pattern ^[0-9]{4}(-[0-9]{2})?$
+ */
+reference?: string;
 };
 
 export type GetGamePeriod = typeof GetGamePeriod[keyof typeof GetGamePeriod];

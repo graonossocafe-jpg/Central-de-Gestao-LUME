@@ -3280,10 +3280,20 @@ export const CreateContactResponse = zod.object({
 
 
 export const getGameQueryPeriodDefault = `monthly`;
+export const getGameQueryReferenceMax = 7;
+
+
+export const getGameQueryReferenceRegExp = new RegExp('^[0-9]{4}(-[0-9]{2})?$');
+
 
 export const GetGameQueryParams = zod.object({
-  "period": zod.enum(['monthly', 'yearly', 'perpetual']).default(getGameQueryPeriodDefault)
+  "period": zod.enum(['monthly', 'yearly', 'perpetual']).default(getGameQueryPeriodDefault),
+  "reference": zod.coerce.string().max(getGameQueryReferenceMax).regex(getGameQueryReferenceRegExp).optional()
 })
+
+export const getGameResponseAvailableMonthsItemRegExp = new RegExp('^[0-9]{4}-[0-9]{2}$');
+export const getGameResponseAvailableYearsItemRegExp = new RegExp('^[0-9]{4}$');
+
 
 export const GetGameResponse = zod.object({
   "period": zod.string(),
@@ -3298,11 +3308,13 @@ export const GetGameResponse = zod.object({
   "ranking": zod.array(zod.object({
   "participantId": zod.string(),
   "name": zod.string(),
-  "productId": zod.string(),
+  "productId": zod.string().nullable(),
   "points": zod.int(),
   "position": zod.int()
 })),
-  "migrationStatus": zod.string()
+  "migrationStatus": zod.string(),
+  "availableMonths": zod.array(zod.string().regex(getGameResponseAvailableMonthsItemRegExp)),
+  "availableYears": zod.array(zod.string().regex(getGameResponseAvailableYearsItemRegExp))
 })
 
 
@@ -3337,6 +3349,9 @@ export const createGameImportPreviewBodyFilesItemRowsItemMentionMax = 100;
 export const createGameImportPreviewBodyFilesItemRowsItemRoundKeyMax = 100;
 
 export const createGameImportPreviewBodyFilesItemRowsItemEntryTypeDefault = `activity`;
+export const createGameImportPreviewBodyFilesItemRowsItemOpeningYearMin = 2000;
+export const createGameImportPreviewBodyFilesItemRowsItemOpeningYearMax = 9999;
+
 export const createGameImportPreviewBodyFilesItemRowsMax = 3000;
 
 export const createGameImportPreviewBodyFilesMax = 4;
@@ -3359,16 +3374,22 @@ export const CreateGameImportPreviewBody = zod.object({
   "reference": zod.string().max(createGameImportPreviewBodyFilesItemRowsItemReferenceMax).nullish(),
   "mention": zod.string().max(createGameImportPreviewBodyFilesItemRowsItemMentionMax).nullish(),
   "roundKey": zod.string().max(createGameImportPreviewBodyFilesItemRowsItemRoundKeyMax).nullish(),
-  "entryType": zod.enum(['activity', 'opening_balance']).default(createGameImportPreviewBodyFilesItemRowsItemEntryTypeDefault)
+  "entryType": zod.enum(['activity', 'official_aggregate', 'opening_balance']).default(createGameImportPreviewBodyFilesItemRowsItemEntryTypeDefault),
+  "openingYear": zod.int().min(createGameImportPreviewBodyFilesItemRowsItemOpeningYearMin).max(createGameImportPreviewBodyFilesItemRowsItemOpeningYearMax).nullish()
 })).max(createGameImportPreviewBodyFilesItemRowsMax)
 })).min(1).max(createGameImportPreviewBodyFilesMax)
 })
+
+export const createGameImportPreviewResponseRowsItemOpeningYearMin = 2000;
+export const createGameImportPreviewResponseRowsItemOpeningYearMax = 9999;
 
 export const createGameImportPreviewResponseParticipantMappingsItemRowKeyMax = 160;
 
 export const createGameImportPreviewResponseParticipantMappingsItemParticipantIdMax = 100;
 
 export const createGameImportPreviewResponseRowDecisionsItemRowKeyMax = 160;
+
+export const createGameImportPreviewResponseRowDecisionsItemLeaderboardNameMax = 200;
 
 export const createGameImportPreviewResponseRowDecisionsItemExistingEntryIdMax = 100;
 
@@ -3400,12 +3421,14 @@ export const CreateGameImportPreviewResponse = zod.object({
   "participantName": zod.string(),
   "participantId": zod.string().nullish(),
   "suggestedParticipantId": zod.string().nullish(),
+  "leaderboardName": zod.string().nullish(),
   "activity": zod.string(),
   "points": zod.int().nullable(),
   "reference": zod.string().nullish(),
   "mention": zod.string().nullish(),
   "roundKey": zod.string().nullish(),
-  "entryType": zod.enum(['activity', 'opening_balance']).optional(),
+  "entryType": zod.enum(['activity', 'official_aggregate', 'opening_balance']).optional(),
+  "openingYear": zod.int().min(createGameImportPreviewResponseRowsItemOpeningYearMin).max(createGameImportPreviewResponseRowsItemOpeningYearMax).nullish(),
   "status": zod.enum(['new', 'duplicate', 'conflict', 'unlinked', 'pending', 'invalid']),
   "note": zod.string(),
   "participantOptions": zod.array(zod.object({
@@ -3426,7 +3449,7 @@ export const CreateGameImportPreviewResponse = zod.object({
 })).optional(),
   "approvedPoints": zod.int().nullish(),
   "approvedDate": zod.coerce.date().nullish(),
-  "decision": zod.enum(['pending', 'accept_new', 'ignore_duplicate', 'correct_existing']).optional()
+  "decision": zod.enum(['pending', 'accept_new', 'accept_legacy', 'ignore_duplicate', 'correct_existing']).optional()
 })),
   "summary": zod.object({
   "totalRows": zod.int(),
@@ -3451,7 +3474,8 @@ export const CreateGameImportPreviewResponse = zod.object({
 })),
   "rowDecisions": zod.array(zod.object({
   "rowKey": zod.string().min(1).max(createGameImportPreviewResponseRowDecisionsItemRowKeyMax),
-  "action": zod.enum(['pending', 'accept_new', 'ignore_duplicate', 'correct_existing']),
+  "action": zod.enum(['pending', 'accept_new', 'accept_legacy', 'ignore_duplicate', 'correct_existing']),
+  "leaderboardName": zod.string().max(createGameImportPreviewResponseRowDecisionsItemLeaderboardNameMax).nullish(),
   "existingEntryId": zod.string().max(createGameImportPreviewResponseRowDecisionsItemExistingEntryIdMax).nullish(),
   "acceptedPoints": zod.int().nullish(),
   "acceptedDate": zod.coerce.date().nullish(),
@@ -3467,11 +3491,16 @@ export const GetGameImportPreviewParams = zod.object({
   "id": zod.coerce.string()
 })
 
+export const getGameImportPreviewResponseRowsItemOpeningYearMin = 2000;
+export const getGameImportPreviewResponseRowsItemOpeningYearMax = 9999;
+
 export const getGameImportPreviewResponseParticipantMappingsItemRowKeyMax = 160;
 
 export const getGameImportPreviewResponseParticipantMappingsItemParticipantIdMax = 100;
 
 export const getGameImportPreviewResponseRowDecisionsItemRowKeyMax = 160;
+
+export const getGameImportPreviewResponseRowDecisionsItemLeaderboardNameMax = 200;
 
 export const getGameImportPreviewResponseRowDecisionsItemExistingEntryIdMax = 100;
 
@@ -3503,12 +3532,14 @@ export const GetGameImportPreviewResponse = zod.object({
   "participantName": zod.string(),
   "participantId": zod.string().nullish(),
   "suggestedParticipantId": zod.string().nullish(),
+  "leaderboardName": zod.string().nullish(),
   "activity": zod.string(),
   "points": zod.int().nullable(),
   "reference": zod.string().nullish(),
   "mention": zod.string().nullish(),
   "roundKey": zod.string().nullish(),
-  "entryType": zod.enum(['activity', 'opening_balance']).optional(),
+  "entryType": zod.enum(['activity', 'official_aggregate', 'opening_balance']).optional(),
+  "openingYear": zod.int().min(getGameImportPreviewResponseRowsItemOpeningYearMin).max(getGameImportPreviewResponseRowsItemOpeningYearMax).nullish(),
   "status": zod.enum(['new', 'duplicate', 'conflict', 'unlinked', 'pending', 'invalid']),
   "note": zod.string(),
   "participantOptions": zod.array(zod.object({
@@ -3529,7 +3560,7 @@ export const GetGameImportPreviewResponse = zod.object({
 })).optional(),
   "approvedPoints": zod.int().nullish(),
   "approvedDate": zod.coerce.date().nullish(),
-  "decision": zod.enum(['pending', 'accept_new', 'ignore_duplicate', 'correct_existing']).optional()
+  "decision": zod.enum(['pending', 'accept_new', 'accept_legacy', 'ignore_duplicate', 'correct_existing']).optional()
 })),
   "summary": zod.object({
   "totalRows": zod.int(),
@@ -3554,7 +3585,8 @@ export const GetGameImportPreviewResponse = zod.object({
 })),
   "rowDecisions": zod.array(zod.object({
   "rowKey": zod.string().min(1).max(getGameImportPreviewResponseRowDecisionsItemRowKeyMax),
-  "action": zod.enum(['pending', 'accept_new', 'ignore_duplicate', 'correct_existing']),
+  "action": zod.enum(['pending', 'accept_new', 'accept_legacy', 'ignore_duplicate', 'correct_existing']),
+  "leaderboardName": zod.string().max(getGameImportPreviewResponseRowDecisionsItemLeaderboardNameMax).nullish(),
   "existingEntryId": zod.string().max(getGameImportPreviewResponseRowDecisionsItemExistingEntryIdMax).nullish(),
   "acceptedPoints": zod.int().nullish(),
   "acceptedDate": zod.coerce.date().nullish(),
@@ -3577,6 +3609,8 @@ export const updateGameImportPreviewBodyParticipantMappingsItemParticipantIdMax 
 
 export const updateGameImportPreviewBodyRowDecisionsItemRowKeyMax = 160;
 
+export const updateGameImportPreviewBodyRowDecisionsItemLeaderboardNameMax = 200;
+
 export const updateGameImportPreviewBodyRowDecisionsItemExistingEntryIdMax = 100;
 
 export const updateGameImportPreviewBodyRowDecisionsItemReasonMax = 500;
@@ -3595,7 +3629,8 @@ export const UpdateGameImportPreviewBody = zod.object({
 })).optional(),
   "rowDecisions": zod.array(zod.object({
   "rowKey": zod.string().min(1).max(updateGameImportPreviewBodyRowDecisionsItemRowKeyMax),
-  "action": zod.enum(['pending', 'accept_new', 'ignore_duplicate', 'correct_existing']),
+  "action": zod.enum(['pending', 'accept_new', 'accept_legacy', 'ignore_duplicate', 'correct_existing']),
+  "leaderboardName": zod.string().max(updateGameImportPreviewBodyRowDecisionsItemLeaderboardNameMax).nullish(),
   "existingEntryId": zod.string().max(updateGameImportPreviewBodyRowDecisionsItemExistingEntryIdMax).nullish(),
   "acceptedPoints": zod.int().nullish(),
   "acceptedDate": zod.coerce.date().nullish(),
@@ -3604,11 +3639,16 @@ export const UpdateGameImportPreviewBody = zod.object({
   "oncePerRoundActivities": zod.array(zod.string().max(updateGameImportPreviewBodyOncePerRoundActivitiesItemMax)).max(updateGameImportPreviewBodyOncePerRoundActivitiesMax).optional()
 })
 
+export const updateGameImportPreviewResponseRowsItemOpeningYearMin = 2000;
+export const updateGameImportPreviewResponseRowsItemOpeningYearMax = 9999;
+
 export const updateGameImportPreviewResponseParticipantMappingsItemRowKeyMax = 160;
 
 export const updateGameImportPreviewResponseParticipantMappingsItemParticipantIdMax = 100;
 
 export const updateGameImportPreviewResponseRowDecisionsItemRowKeyMax = 160;
+
+export const updateGameImportPreviewResponseRowDecisionsItemLeaderboardNameMax = 200;
 
 export const updateGameImportPreviewResponseRowDecisionsItemExistingEntryIdMax = 100;
 
@@ -3640,12 +3680,14 @@ export const UpdateGameImportPreviewResponse = zod.object({
   "participantName": zod.string(),
   "participantId": zod.string().nullish(),
   "suggestedParticipantId": zod.string().nullish(),
+  "leaderboardName": zod.string().nullish(),
   "activity": zod.string(),
   "points": zod.int().nullable(),
   "reference": zod.string().nullish(),
   "mention": zod.string().nullish(),
   "roundKey": zod.string().nullish(),
-  "entryType": zod.enum(['activity', 'opening_balance']).optional(),
+  "entryType": zod.enum(['activity', 'official_aggregate', 'opening_balance']).optional(),
+  "openingYear": zod.int().min(updateGameImportPreviewResponseRowsItemOpeningYearMin).max(updateGameImportPreviewResponseRowsItemOpeningYearMax).nullish(),
   "status": zod.enum(['new', 'duplicate', 'conflict', 'unlinked', 'pending', 'invalid']),
   "note": zod.string(),
   "participantOptions": zod.array(zod.object({
@@ -3666,7 +3708,7 @@ export const UpdateGameImportPreviewResponse = zod.object({
 })).optional(),
   "approvedPoints": zod.int().nullish(),
   "approvedDate": zod.coerce.date().nullish(),
-  "decision": zod.enum(['pending', 'accept_new', 'ignore_duplicate', 'correct_existing']).optional()
+  "decision": zod.enum(['pending', 'accept_new', 'accept_legacy', 'ignore_duplicate', 'correct_existing']).optional()
 })),
   "summary": zod.object({
   "totalRows": zod.int(),
@@ -3691,7 +3733,8 @@ export const UpdateGameImportPreviewResponse = zod.object({
 })),
   "rowDecisions": zod.array(zod.object({
   "rowKey": zod.string().min(1).max(updateGameImportPreviewResponseRowDecisionsItemRowKeyMax),
-  "action": zod.enum(['pending', 'accept_new', 'ignore_duplicate', 'correct_existing']),
+  "action": zod.enum(['pending', 'accept_new', 'accept_legacy', 'ignore_duplicate', 'correct_existing']),
+  "leaderboardName": zod.string().max(updateGameImportPreviewResponseRowDecisionsItemLeaderboardNameMax).nullish(),
   "existingEntryId": zod.string().max(updateGameImportPreviewResponseRowDecisionsItemExistingEntryIdMax).nullish(),
   "acceptedPoints": zod.int().nullish(),
   "acceptedDate": zod.coerce.date().nullish(),

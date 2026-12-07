@@ -24,6 +24,8 @@ export interface GameImportPreviewRow {
   participantId?: string | null;
   /** @nullable */
   suggestedParticipantId?: string | null;
+  /** @nullable */
+  leaderboardName?: string | null;
   activity: string;
   /** @nullable */
   points: number | null;
@@ -34,6 +36,12 @@ export interface GameImportPreviewRow {
   /** @nullable */
   roundKey?: string | null;
   entryType?: GameImportPreviewRowEntryType;
+  /**
+     * @minimum 2000
+     * @maximum 9999
+     * @nullable
+     */
+  openingYear?: number | null;
   status: GameImportPreviewRowStatus;
   note: string;
   participantOptions: GameImportParticipantOption[];

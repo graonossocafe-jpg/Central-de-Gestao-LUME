@@ -46,6 +46,7 @@ const row = (overrides: Partial<LumeGameStagedRow> = {}): LumeGameStagedRow => (
   mention: null,
   roundKey: null,
   entryType: "activity",
+  openingYear: null,
   ...overrides,
 });
 
@@ -53,10 +54,12 @@ const entry = (overrides: Partial<Entry> = {}): Entry => ({
   id: "entry-1",
   scope: "demo-fake",
   participantId: "person-1",
+  leaderboardName: null,
   action: "Leitura",
   ruleVersion: 0,
   points: 100,
   effectiveDate: "2026-11-05",
+  openingYear: null,
   status: "validated",
   origin: "official",
   sourceKey: "existing-source",
@@ -123,12 +126,44 @@ test("reimport of a validated event is classified as duplicate", () => {
 });
 
 test("an opening balance counts annually and cumulatively, never monthly", () => {
-  const opening = { entryType: "opening_balance", effectiveDate: null } as const;
-  assert.equal(gameEntryIsInPeriod(opening, "monthly", "2026-11-05"), false);
-  assert.equal(gameEntryIsInPeriod(opening, "yearly", "2026-11-05"), true);
-  assert.equal(gameEntryIsInPeriod(opening, "perpetual", "2026-11-05"), true);
+  const opening = { entryType: "opening_balance", effectiveDate: null, openingYear: 2026 } as const;
+  assert.equal(gameEntryIsInPeriod(opening, "monthly", "2026-11"), false);
+  assert.equal(gameEntryIsInPeriod(opening, "yearly", "2026"), true);
+  assert.equal(gameEntryIsInPeriod(opening, "yearly", "2027"), false);
+  assert.equal(gameEntryIsInPeriod(opening, "perpetual", "ignored"), true);
+  assert.equal(gameEntryIsInPeriod({ entryType: "official_aggregate", effectiveDate: "2026-10-31", openingYear: null }, "monthly", "2026-10"), true);
+  assert.equal(gameEntryIsInPeriod({ entryType: "official_aggregate", effectiveDate: "2026-10-31", openingYear: null }, "monthly", "2026-11"), false);
 });
 
+test("legacy labels require an explicit choice and stay separate from accounts", () => {
+  const candidate = row({ participantName: "Patrick Mariano" });
+  const unresolved = reconcile({ rows: [candidate], mappings: [] });
+  assert.equal(unresolved.rows[0]?.status, "unlinked");
+  const accepted = reconcile({
+    rows: [candidate],
+    mappings: [],
+    decisions: [{ rowKey: candidate.key, action: "accept_legacy", leaderboardName: "Patrick" }],
+  });
+  assert.equal(accepted.rows[0]?.status, "new");
+  assert.equal(accepted.rows[0]?.participantId, null);
+  assert.equal(accepted.rows[0]?.leaderboardName, "Patrick");
+  assert.equal(accepted.summary.byParticipant[0]?.participantName, "Patrick");
+});
+
+test("legacy aliases deduplicate by chosen leaderboard name", () => {
+  const a = row({ participantName: "Patrick Mariano" });
+  const b = row({ key: "whatsapp:alias.csv:2", source: "whatsapp", participantName: "Patrick" });
+  const result = reconcile({
+    rows: [a, b],
+    mappings: [],
+    decisions: [
+      { rowKey: a.key, action: "accept_legacy", leaderboardName: "Patrick" },
+      { rowKey: b.key, action: "accept_legacy", leaderboardName: "Patrick" },
+    ],
+  });
+  assert.deepEqual(result.rows.map((item) => item.status), ["new", "duplicate"]);
+  assert.equal(result.summary.pointsToApply, 100);
+});
 test("the participant leaderboard contains only current enrollment fields", () => {
   const profiles = [
     { id: "active", name: "Perfil Ativo", productId: "jornada", email: "private@example.test", pointA: "private" },
