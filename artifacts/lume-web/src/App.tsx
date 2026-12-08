@@ -262,7 +262,11 @@ function ClerkProviderWithRoutes() {
         <Route path="/convite">
           <QueryClientProvider client={appClient}><InvitationLanding /></QueryClientProvider>
         </Route>
-        <Route path="/demo/*?"><Redirect to="/" replace /></Route>
+        <Route path="/demo/*?">
+          {import.meta.env.DEV
+            ? <Area mode={{ base: '/demo', demo: true }}><Pages base="/demo" /></Area>
+            : <Redirect to="/" replace />}
+        </Route>
         <Route path="/app/*?" component={AppArea} />
         {/* Root SignIn owns its multi-step paths, including OAuth callbacks.
             The dedicated /sign-in and /sign-up routes above remain canonical. */}
