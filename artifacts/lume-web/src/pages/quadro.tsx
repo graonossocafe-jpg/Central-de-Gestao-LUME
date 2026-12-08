@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { motion, Reorder, useDragControls, useReducedMotion, type DragControls } from 'framer-motion';
 import { Archive, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CalendarDays, Check, ChevronRight, Flame, GripVertical, Heart, Leaf, Loader2, MoreHorizontal, Pencil, Plus, Search, Settings2, Sparkles, Star, Sun, Tag, Target, Trash2, Users, X, Zap, type LucideIcon } from 'lucide-react';
 import {
-  getGetDashboardQueryKey, getGetParticipantQueryKey, getListBoardRoomsQueryKey, getListTasksQueryKey, useAcceptBoardInvitation, useCreateBoard, useCreateBoardRoom, useCreateBoardSection, useCreateTask, useDeleteBoardStructure, useGetBoardStructureDeletePreview, useListBoardRooms, useListTasks,
+  getGetDashboardQueryKey, getGetParticipantQueryKey, getListBoardRoomsQueryKey, getListTasksQueryKey, getListTasksQueryOptions, useAcceptBoardInvitation, useCreateBoard, useCreateBoardRoom, useCreateBoardSection, useCreateTask, useDeleteBoardStructure, useGetBoardStructureDeletePreview, useListBoardRooms, useListTasks,
   useUpdateBoard, useUpdateBoardRoom, useUpdateBoardSection, useUpdateTask, useGetMe,
   useReorderBoardSectionTasks,
   type Board, type BoardRoom, type BoardSection, type BoardSectionInputStatus, type BoardStructureDeletePreview, type BoardStructureKind, type TaskInputStatus,
@@ -125,13 +125,7 @@ function taskIdsWithCardBefore(taskIds: string[], taskId: string, beforeTaskId: 
   return remaining;
 }
 
-function taskDropTargetAtPointer(event: MouseEvent | TouchEvent | PointerEvent, taskId: string): TaskDropTarget | null {
-  const pointer = event as PointerEvent;
-  const touch = (event as TouchEvent).touches?.[0] ?? (event as TouchEvent).changedTouches?.[0];
-  const x = typeof pointer.clientX === 'number' ? pointer.clientX : touch?.clientX;
-  const y = typeof pointer.clientY === 'number' ? pointer.clientY : touch?.clientY;
-  if (x === undefined || y === undefined) return null;
-
+function taskDropTargetAtPoint(x: number, y: number, taskId: string): TaskDropTarget | null {
   const draggedCardSelector = `[data-task-card-id="${taskId}"]`;
   const elements = document.elementsFromPoint(x, y);
   if (elements[0]?.closest(draggedCardSelector)) return null;
@@ -155,10 +149,37 @@ function taskDropTargetAtPointer(event: MouseEvent | TouchEvent | PointerEvent, 
   return { sectionId: section.dataset.sessionDropId, beforeTaskId };
 }
 
-function DraggableTaskCard({ task, reducedMotion, isDropTarget, onDragStart, onDragEnd, children }: {
+function taskDropTargetAtPointer(event: MouseEvent | TouchEvent | PointerEvent, taskId: string): TaskDropTarget | null {
+  const pointer = event as PointerEvent;
+  const touch = (event as TouchEvent).touches?.[0] ?? (event as TouchEvent).changedTouches?.[0];
+  const x = typeof pointer.clientX === 'number' ? pointer.clientX : touch?.clientX;
+  const y = typeof pointer.clientY === 'number' ? pointer.clientY : touch?.clientY;
+  return x === undefined || y === undefined ? null : taskDropTargetAtPoint(x, y, taskId);
+}
+
+function taskDropTargetAtElement(element: EventTarget | null, sectionId: string, y: number, taskId: string): TaskDropTarget | null {
+  const targetElement = element instanceof Element ? element : null;
+  const targetCard = targetElement?.closest<HTMLElement>('[data-task-card-id]');
+  if (targetCard?.dataset.taskCardId === taskId) return null;
+
+  let beforeTaskId: string | null = null;
+  if (targetCard && targetCard.dataset.taskCardId !== taskId) {
+    const rect = targetCard.getBoundingClientRect();
+    if (y < rect.top + rect.height / 2) {
+      beforeTaskId = targetCard.dataset.taskCardId ?? null;
+    } else {
+      let next = targetCard.nextElementSibling as HTMLElement | null;
+      while (next && !next.dataset.taskCardId) next = next.nextElementSibling as HTMLElement | null;
+      while (next?.dataset.taskCardId === taskId) next = next.nextElementSibling as HTMLElement | null;
+      beforeTaskId = next?.dataset.taskCardId ?? null;
+    }
+  }
+  return { sectionId, beforeTaskId };
+}
+
+function DraggableTaskCard({ task, reducedMotion, onDragStart, onDragEnd, children }: {
   task: Task;
   reducedMotion: boolean;
-  isDropTarget: boolean;
   onDragStart: (task: Task) => void;
   onDragEnd: (task: Task, target: TaskDropTarget | null) => void;
   children: ReactNode;
@@ -200,7 +221,7 @@ function DraggableTaskCard({ task, reducedMotion, isDropTarget, onDragStart, onD
           document.documentElement.classList.remove('task-card-dragging');
           onDragEnd(task, taskDropTargetAtPointer(event.nativeEvent, task.id));
         }}
-        className={cn('task-card lift group relative cursor-grab select-none touch-none rounded-xl border border-border bg-card p-2.5 active:cursor-grabbing', isDragging && 'opacity-35', isDropTarget && 'ring-2 ring-[hsl(var(--amber)/.8)]')}
+        className={cn('task-card lift group relative cursor-grab select-none touch-none rounded-xl border border-border bg-card p-2.5 active:cursor-grabbing', isDragging && 'opacity-35')}
       >
         {children}
       </article>
@@ -262,11 +283,10 @@ function TaskBody({ task, completion }: { task: Task; completion?: ReactNode }) 
   );
 }
 
-function QuickTaskComposer({ boardId, section, onClose, isDropTarget = false }: {
+function QuickTaskComposer({ boardId, section, onClose }: {
   boardId: string;
   section: BoardSection;
   onClose: () => void;
-  isDropTarget?: boolean;
 }) {
   const [title, setTitle] = useState('');
   const [confirmation, setConfirmation] = useState('');
@@ -338,8 +358,9 @@ function QuickTaskComposer({ boardId, section, onClose, isDropTarget = false }: 
       ref={formRef}
       aria-label={`Adicionar compromisso à sessão ${section.name}`}
       data-testid={`quick-add-task-form-${section.id}`}
+      data-task-add-to-section={section.id}
       onSubmit={(event) => { event.preventDefault(); void saveTitle(title.trim(), true); }}
-      className={cn('shrink-0 space-y-2 rounded-xl border border-[hsl(var(--amber)/.4)] bg-card p-2.5 shadow-[0_8px_24px_hsl(24_35%_3%/.18)]', isDropTarget && 'ring-2 ring-[hsl(var(--amber)/.8)]')}
+      className="shrink-0 space-y-2 rounded-xl border border-[hsl(var(--amber)/.4)] bg-card p-2.5 shadow-[0_8px_24px_hsl(24_35%_3%/.18)]"
     >
       <Input
         ref={inputRef}
@@ -782,10 +803,31 @@ export default function Quadro() {
   const [collaborating, setCollaborating] = useState<{ kind: 'room' | 'board'; id: string; name: string } | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
-  const [taskInsertionTarget, setTaskInsertionTarget] = useState<TaskDropTarget | null>(null);
   const taskDropTargetRef = useRef<TaskDropTarget | null>(null);
+  const taskDropTargetMarkerRef = useRef<HTMLElement | null>(null);
+  const dragHitTestFrameRef = useRef<number | null>(null);
+  const pendingDragPointerRef = useRef<{ taskId: string; sectionId: string; element: EventTarget | null; y: number } | null>(null);
   const [draggedTaskSectionId, setDraggedTaskSectionId] = useState<string | null>(null);
   const draggedTaskOrderRef = useRef<{ sectionId: string; taskIds: string[] } | null>(null);
+  const clearTaskDropTargetMarker = () => {
+    const marker = taskDropTargetMarkerRef.current;
+    if (!marker) return;
+    marker.style.outline = '';
+    marker.style.outlineOffset = '';
+    taskDropTargetMarkerRef.current = null;
+  };
+  const showTaskDropTargetMarker = (target: TaskDropTarget | null) => {
+    clearTaskDropTargetMarker();
+    if (!target) return;
+    const selector = target.beforeTaskId
+      ? `[data-task-card-id="${CSS.escape(target.beforeTaskId)}"] article`
+      : `[data-task-add-to-section="${CSS.escape(target.sectionId)}"]`;
+    const marker = document.querySelector<HTMLElement>(selector);
+    if (!marker) return;
+    marker.style.outline = '2px solid hsl(var(--amber) / 0.8)';
+    marker.style.outlineOffset = '2px';
+    taskDropTargetMarkerRef.current = marker;
+  };
   useEffect(() => {
     if (!forceBoardPicker) return;
     const url = new URL(window.location.href);
@@ -814,6 +856,11 @@ export default function Quadro() {
     setQuickAddSectionId(null);
     setSearch('');
     if (lastBoardStorageKey) writeLastBoard(lastBoardStorageKey, selection);
+  };
+  const warmBoardTasks = (boardId: string) => {
+    void queryClient.prefetchQuery(getListTasksQueryOptions({ boardId }, {
+      query: { staleTime: 60_000 },
+    }));
   };
   useEffect(() => {
     const canvas = boardCanvasRef.current;
@@ -846,14 +893,14 @@ export default function Quadro() {
       const detail = (event as CustomEvent<{ itemId: string; sectionId: string | null }>).detail;
       setDragId(`inbox:${detail.itemId}`);
       setOver(detail.sectionId);
-      setTaskInsertionTarget(null);
+      clearTaskDropTargetMarker();
       taskDropTargetRef.current = null;
       setDraggedTaskSectionId(null);
     };
     const clearInboxDrag = () => {
       setDragId(null);
       setOver(null);
-      setTaskInsertionTarget(null);
+      clearTaskDropTargetMarker();
       taskDropTargetRef.current = null;
       setDraggedTaskSectionId(null);
     };
@@ -1102,10 +1149,29 @@ export default function Quadro() {
     const cachedTasks = queryClient.getQueryData<Task[]>(tasksKey) ?? [];
     const previousTask = cachedTasks.find((item) => item.id === task.id);
     const destinationIds = getSectionTaskIds(section.id, cachedTasks);
-    const position = Math.max(-1, ...cachedTasks.filter((item) => item.sectionId === section.id).map((item) => item.position)) + 1;
-    queryClient.setQueryData<Task[]>(tasksKey, (current) => current?.map((item) => item.id === task.id
-      ? { ...item, boardId: section.boardId, sectionId: section.id, status: section.status, position }
-      : item));
+    const previousDestinationPositions = new Map(cachedTasks
+      .filter((item) => item.sectionId === section.id)
+      .map((item) => [item.id, item.position]));
+    const appendedIds = [...destinationIds, task.id];
+    const nextIds = beforeTaskId && destinationIds.includes(beforeTaskId)
+      ? taskIdsWithCardBefore(appendedIds, task.id, beforeTaskId)
+      : appendedIds;
+    const optimisticPositions = new Map(nextIds.map((id, position) => [id, position]));
+    queryClient.setQueryData<Task[]>(tasksKey, (current) => current?.map((item) => {
+      const position = optimisticPositions.get(item.id);
+      if (item.id === task.id) {
+        return {
+          ...item,
+          boardId: section.boardId,
+          sectionId: section.id,
+          status: section.status,
+          position: position ?? item.position,
+        };
+      }
+      return item.sectionId === section.id && position !== undefined
+        ? { ...item, position }
+        : item;
+    }));
 
     void updateTask.mutateAsync({
       id: task.id,
@@ -1115,8 +1181,6 @@ export default function Quadro() {
         current?.map((item) => item.id === updated.id ? updated : item),
       );
       if (beforeTaskId && destinationIds.includes(beforeTaskId)) {
-        const appendedIds = [...destinationIds, updated.id];
-        const nextIds = taskIdsWithCardBefore(appendedIds, updated.id, beforeTaskId);
         applyTaskOrder(section.id, nextIds);
         try {
           await reorderSectionTasks.mutateAsync({ id: section.id, data: { taskIds: nextIds } });
@@ -1130,9 +1194,11 @@ export default function Quadro() {
       }
       feedback.done(`Movida para ${section.name}`);
     }).catch(async (error: unknown) => {
-      if (previousTask) {
-        queryClient.setQueryData<Task[]>(tasksKey, (current) => current?.map((item) => item.id === previousTask.id ? previousTask : item));
-      }
+      queryClient.setQueryData<Task[]>(tasksKey, (current) => current?.map((item) => {
+        if (previousTask && item.id === previousTask.id) return previousTask;
+        const position = previousDestinationPositions.get(item.id);
+        return item.sectionId === section.id && position !== undefined ? { ...item, position } : item;
+      }));
       await queryClient.invalidateQueries({ queryKey: tasksKey, exact: true });
       feedback.fail(error);
     });
@@ -1143,7 +1209,7 @@ export default function Quadro() {
       .map((item) => item.id);
   const applyTaskOrder = (sectionId: string, taskIds: string[]) => {
     const positions = new Map(taskIds.map((taskId, position) => [taskId, position]));
-    queryClient.setQueriesData<Task[]>({ queryKey: getListTasksQueryKey() }, (current) => current?.map((item) => {
+    queryClient.setQueryData<Task[]>(taskQuery.queryKey, (current) => current?.map((item) => {
       const position = positions.get(item.id);
       return item.sectionId === sectionId && position !== undefined && item.position !== position
         ? { ...item, position }
@@ -1176,47 +1242,55 @@ export default function Quadro() {
   };
   const startTaskDrag = (task: Task) => {
     dragEndedAt.current = 0;
+    clearTaskDropTargetMarker();
+    pendingDragPointerRef.current = null;
+    if (dragHitTestFrameRef.current !== null) {
+      cancelAnimationFrame(dragHitTestFrameRef.current);
+      dragHitTestFrameRef.current = null;
+    }
     setDragId(task.id);
     setOver(null);
-    setTaskInsertionTarget(null);
     taskDropTargetRef.current = null;
     setDraggedTaskSectionId(task.sectionId);
     draggedTaskOrderRef.current = task.sectionId
       ? { sectionId: task.sectionId, taskIds: getSectionTaskIds(task.sectionId) }
       : null;
   };
-  const updateTaskDragTarget = (task: Task, target: TaskDropTarget | null) => {
+  const updateTaskDragTarget = (target: TaskDropTarget | null) => {
+    const previous = taskDropTargetRef.current;
+    if (previous?.sectionId === target?.sectionId && previous?.beforeTaskId === target?.beforeTaskId) return;
     taskDropTargetRef.current = target;
+    showTaskDropTargetMarker(target);
     const targetSectionId = target?.sectionId ?? null;
     setOver((current) => current === targetSectionId ? current : targetSectionId);
-    setTaskInsertionTarget((current) => current?.sectionId === target?.sectionId &&
-      current?.beforeTaskId === target?.beforeTaskId ? current : target);
   };
   const finishTaskDrag = (task: Task, dropTarget: TaskDropTarget | null) => {
     const original = draggedTaskOrderRef.current;
     const finalDropTarget = dropTarget ?? taskDropTargetRef.current;
+    pendingDragPointerRef.current = null;
+    if (dragHitTestFrameRef.current !== null) {
+      cancelAnimationFrame(dragHitTestFrameRef.current);
+      dragHitTestFrameRef.current = null;
+    }
+    clearTaskDropTargetMarker();
     draggedTaskOrderRef.current = null;
     taskDropTargetRef.current = null;
     dragEndedAt.current = Date.now();
     setDragId(null);
     setOver(null);
-    setTaskInsertionTarget(null);
     setDraggedTaskSectionId(null);
-    // Let the browser finish the native drag before moving the card in the list.
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      const target = activeBoard?.sections.find((section) => section.id === finalDropTarget?.sectionId);
-      if (finalDropTarget?.sectionId && finalDropTarget.sectionId !== task.sectionId && target) {
-        moveTaskToSection(task, target, finalDropTarget.beforeTaskId);
-        return;
+    const target = activeBoard?.sections.find((section) => section.id === finalDropTarget?.sectionId);
+    if (finalDropTarget?.sectionId && finalDropTarget.sectionId !== task.sectionId && target) {
+      moveTaskToSection(task, target, finalDropTarget.beforeTaskId);
+      return;
+    }
+    if (finalDropTarget?.sectionId === task.sectionId && original) {
+      const nextIds = taskIdsWithCardBefore(original.taskIds, task.id, finalDropTarget.beforeTaskId);
+      if (nextIds.some((id, index) => id !== original.taskIds[index])) {
+        applyTaskOrder(original.sectionId, nextIds);
+        persistTaskOrder(original.sectionId, nextIds, original.taskIds);
       }
-      if (finalDropTarget?.sectionId === task.sectionId && original) {
-        const nextIds = taskIdsWithCardBefore(original.taskIds, task.id, finalDropTarget.beforeTaskId);
-        if (nextIds.some((id, index) => id !== original.taskIds[index])) {
-          applyTaskOrder(original.sectionId, nextIds);
-          persistTaskOrder(original.sectionId, nextIds, original.taskIds);
-        }
-      }
-    }));
+    }
   };
   const canManageRoom = (room: BoardRoom) => room.canManage;
   const fullScreenBoardOpen = Boolean(activeBoard && activeRoom);
@@ -1267,7 +1341,14 @@ export default function Quadro() {
                           const boardManageable = manageable;
                           return (
                             <article key={board.id} data-testid={`board-tile-${board.id}`} className="group relative overflow-hidden rounded-xl border border-border bg-card/70 transition hover:-translate-y-0.5 hover:border-[hsl(var(--ember)/.35)]">
-                              <button onClick={() => openBoard({ roomId: room.id, boardId: board.id })} className="block w-full p-4 text-left" aria-label={`Abrir ${board.name}`}>
+                               <button
+                                 onPointerEnter={(event) => { if (event.pointerType !== 'touch') warmBoardTasks(board.id); }}
+                                 onPointerDown={(event) => { if (event.pointerType === 'touch') warmBoardTasks(board.id); }}
+                                 onFocus={() => warmBoardTasks(board.id)}
+                                 onClick={() => openBoard({ roomId: room.id, boardId: board.id })}
+                                 className="block w-full p-4 text-left"
+                                 aria-label={`Abrir ${board.name}`}
+                               >
                                 <div className="mb-3 flex items-center justify-between">
                                   <span className="grid h-8 w-8 place-items-center rounded-lg" style={{ backgroundColor: `${board.fireColor}1f`, color: board.fireColor }}><BoardSymbolIcon symbol={board.iconKey} className="h-4 w-4" /></span>
                                   {boardCount !== undefined && <span className="font-mono text-[10px] text-muted-foreground">{boardCount} compromissos</span>}
@@ -1368,12 +1449,23 @@ export default function Quadro() {
                       data-testid={`column-${section.id}`}
                       onDragOver={(event) => {
                         if (!dragId || dragId.startsWith('inbox:')) return;
-                        const movingTask = tasksById.get(dragId);
-                        if (!movingTask) return;
                         event.preventDefault();
                         event.dataTransfer.dropEffect = 'move';
-                        const target = taskDropTargetAtPointer(event.nativeEvent, movingTask.id);
-                        if (target) updateTaskDragTarget(movingTask, target);
+                        pendingDragPointerRef.current = {
+                          taskId: dragId,
+                          sectionId: section.id,
+                          element: event.target,
+                          y: event.clientY,
+                        };
+                        if (dragHitTestFrameRef.current !== null) return;
+                        dragHitTestFrameRef.current = requestAnimationFrame(() => {
+                          dragHitTestFrameRef.current = null;
+                          const pointer = pendingDragPointerRef.current;
+                          pendingDragPointerRef.current = null;
+                          if (!pointer) return;
+                          const target = taskDropTargetAtElement(pointer.element, pointer.sectionId, pointer.y, pointer.taskId);
+                          updateTaskDragTarget(target);
+                        });
                       }}
                       className={cn('relative flex h-full min-h-0 w-full flex-col rounded-2xl border border-border bg-card/40 p-2.5 transition-[background-color,border-color,box-shadow] duration-200', over === section.id && dragId && 'border-[hsl(var(--amber)/.75)] bg-[hsl(var(--amber)/.08)] shadow-[0_0_0_2px_hsl(var(--amber)/.12),0_14px_32px_hsl(24_55%_4%/.22)]')} style={{ borderColor: over === section.id && dragId ? undefined : `${section.color}70` }}>
                     <span className="-mx-2.5 -mt-2.5 mb-2.5 h-1.5 shrink-0 rounded-t-2xl" style={{ background: `linear-gradient(90deg, ${section.color}, ${section.color}48)` }} aria-hidden="true" />
@@ -1468,7 +1560,6 @@ export default function Quadro() {
                           key={task.id}
                           task={task}
                           reducedMotion={!!prefersReducedMotion}
-                          isDropTarget={taskInsertionTarget?.sectionId === section.id && taskInsertionTarget.beforeTaskId === task.id}
                           onDragStart={startTaskDrag}
                           onDragEnd={finishTaskDrag}
                         >
@@ -1524,11 +1615,10 @@ export default function Quadro() {
                           boardId={activeBoard.id}
                           section={section}
                           onClose={() => setQuickAddSectionId(null)}
-                          isDropTarget={taskInsertionTarget?.sectionId === section.id && taskInsertionTarget.beforeTaskId === null}
                         />
                       ) : (
-                        <button type="button" data-testid={`button-add-task-${section.id}`} onClick={() => setQuickAddSectionId(section.id)}
-                          className={cn('group/add flex w-full shrink-0 items-center gap-3 rounded-xl border border-dashed border-[hsl(var(--amber)/.35)] bg-[hsl(var(--amber)/.035)] px-3 py-3 text-left transition duration-200 hover:-translate-y-0.5 hover:border-[hsl(var(--amber)/.7)] hover:bg-[hsl(var(--amber)/.08)] hover:shadow-[0_8px_24px_hsl(24_35%_3%/.16)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber', taskInsertionTarget?.sectionId === section.id && taskInsertionTarget.beforeTaskId === null && 'ring-2 ring-[hsl(var(--amber)/.8)]')}>
+                        <button type="button" data-testid={`button-add-task-${section.id}`} data-task-add-to-section={section.id} onClick={() => setQuickAddSectionId(section.id)}
+                          className="group/add flex w-full shrink-0 items-center gap-3 rounded-xl border border-dashed border-[hsl(var(--amber)/.35)] bg-[hsl(var(--amber)/.035)] px-3 py-3 text-left transition duration-200 hover:-translate-y-0.5 hover:border-[hsl(var(--amber)/.7)] hover:bg-[hsl(var(--amber)/.08)] hover:shadow-[0_8px_24px_hsl(24_35%_3%/.16)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber">
                           <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[hsl(var(--amber)/.12)] text-amber transition group-hover/add:bg-[hsl(var(--ember)/.18)] group-hover/add:text-[hsl(var(--ember))]"><Plus className="h-4 w-4" /></span>
                           <span><span className="block text-sm font-semibold text-foreground/90">Adicionar compromisso</span><span className="mt-0.5 block text-[11px] text-muted-foreground">Digite o título e pressione Enter</span></span>
                         </button>
