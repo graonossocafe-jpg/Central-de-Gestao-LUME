@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { errMsg } from '@/lib/lume';
 
 export function TaskDetailsPanel({ taskId, children }: { taskId: string; children: (details: TaskDetails) => ReactNode }) {
-  const q = useGetTaskDetails(taskId, { query: { enabled: !!taskId, queryKey: getGetTaskDetailsQueryKey(taskId), refetchInterval: 15000 } });
+  const q = useGetTaskDetails(taskId, { query: { enabled: !!taskId, queryKey: getGetTaskDetailsQueryKey(taskId), staleTime: 30000, refetchInterval: 30000 } });
   if (q.isLoading) return (
     <div className="space-y-3" data-testid="status-task-details-loading">
       <Skeleton className="h-4 w-28" /><Skeleton className="h-8 w-full" /><Skeleton className="ml-6 h-8 w-5/6" /><Skeleton className="h-4 w-28" /><Skeleton className="h-16 w-full" />

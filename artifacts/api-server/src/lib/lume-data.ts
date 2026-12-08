@@ -28,6 +28,11 @@ export type Person = typeof people.$inferSelect;
 export type TaskRow = typeof tasks.$inferSelect;
 export const id = () => randomUUID();
 export const scoped = (c: Context, table: { scope: typeof people.scope }) => eq(table.scope, c.scope);
+export async function lockTaskSections(tx: Tx, scope: string, sectionIds: Array<string | null | undefined>) {
+  for (const sectionId of [...new Set(sectionIds.filter((value): value is string => Boolean(value)))].sort()) {
+    await tx.execute(sql`select id from lume_board_sections where scope=${scope} and id=${sectionId} for update`);
+  }
+}
 export function personFilter(c: Context): SQL {
   const base = eq(people.scope, c.scope);
   if (c.role === "admin" || c.role === "operational") return base;
@@ -98,22 +103,39 @@ export async function enrollmentDtos(c: Context, participantId: string, tx: type
   const ms = await tx.select().from(meetings).where(and(eq(meetings.scope, c.scope), eq(meetings.participantId, participantId)));
   return rows.map(({ scope, snapshot, reason, requestId, authorId, ...e }) => ({ ...e, createdAt: e.createdAt.toISOString(), sessionsDone: ms.filter((m) => m.enrollmentId === e.id && m.type === "individual" && m.status === "completed").length }));
 }
-export async function listTasksFor(c: Context) {
-  const ids = await visiblePersonIds(c);
-  const boardAccess = await db.select({ id: boards.id, room: rooms }).from(boards)
+export async function listTasksFor(
+  c: Context,
+  filters: { boardId?: string; taskId?: string; participantId?: string } = {},
+  query: typeof db | Tx = db,
+) {
+  const ids = await visiblePersonIds(c, query);
+  const boardAccess = await query.select({ id: boards.id, room: rooms }).from(boards)
     .innerJoin(rooms, and(eq(rooms.scope, c.scope), eq(rooms.id, boards.roomId)))
-    .where(eq(boards.scope, c.scope));
+    .where(and(eq(boards.scope, c.scope), filters.boardId ? eq(boards.id, filters.boardId) : undefined));
   const accessibleBoardIds = boardAccess.filter(({ id: boardId, room }) => canViewBoard(c, room, boardId)).map(({ id }) => id);
   const collaborativeBoardIds = boardAccess.filter(({ id: boardId, room }) => canCollaborateOnBoard(c, room, boardId)).map(({ id }) => id);
-  const rows = await db.select({ task: tasks, participantName: people.name }).from(tasks)
+  const selectedTaskFilter = and(
+    eq(tasks.archived, false),
+    filters.boardId ? eq(tasks.boardId, filters.boardId) : undefined,
+    filters.taskId ? eq(tasks.id, filters.taskId) : undefined,
+    filters.participantId ? eq(tasks.participantId, filters.participantId) : undefined,
+  );
+  const rows = await query.select({ task: tasks, participantName: people.name }).from(tasks)
     .leftJoin(people, eq(tasks.participantId, people.id))
-    .where(and(sharedFilter(c, ids, tasks), eq(tasks.archived, false))).orderBy(asc(tasks.position), asc(tasks.createdAt));
-  const collaborativeRows = collaborativeBoardIds.length ? await db.select({ task: tasks, participantName: people.name }).from(tasks)
+    .where(and(sharedFilter(c, ids, tasks), selectedTaskFilter)).orderBy(asc(tasks.position), asc(tasks.createdAt));
+  const collaborativeRows = collaborativeBoardIds.length ? await query.select({ task: tasks, participantName: people.name }).from(tasks)
     .leftJoin(people, eq(tasks.participantId, people.id))
-    .where(and(eq(tasks.scope, c.scope), eq(tasks.archived, false), eq(tasks.visibility, "team"), inArray(tasks.boardId, collaborativeBoardIds))) : [];
+    .where(and(
+      eq(tasks.scope, c.scope),
+      eq(tasks.archived, false),
+      eq(tasks.visibility, "team"),
+      inArray(tasks.boardId, collaborativeBoardIds),
+      filters.taskId ? eq(tasks.id, filters.taskId) : undefined,
+      filters.participantId ? eq(tasks.participantId, filters.participantId) : undefined,
+    )) : [];
   const uniqueRows = new Map([...rows, ...collaborativeRows].map((row) => [row.task.id, row]));
   const candidateTaskIds = [...uniqueRows.keys()];
-  const deliveries = candidateTaskIds.length ? await db.select().from(taskDeliveries)
+  const deliveries = candidateTaskIds.length ? await query.select().from(taskDeliveries)
     .where(and(eq(taskDeliveries.scope, c.scope), inArray(taskDeliveries.taskId, candidateTaskIds))) : [];
   const deliveryByTask = new Map(deliveries.map((delivery) => [delivery.taskId, delivery]));
   const visibleRows = [...uniqueRows.values()].filter(({ task }) => {
@@ -122,16 +144,29 @@ export async function listTasksFor(c: Context) {
     return Boolean(delivery && ids.includes(delivery.recipientId));
   });
   const taskIds = visibleRows.map(({ task }) => task.id);
-  const assigned = taskIds.length ? await db.select().from(taskAssignees)
+  const assigned = taskIds.length ? await query.select().from(taskAssignees)
     .where(and(eq(taskAssignees.scope, c.scope), inArray(taskAssignees.taskId, taskIds))) : [];
   const assignedUserIds = [...new Set(assigned.map((row) => row.userId))];
-  const assignedUsers = assignedUserIds.length ? await db.select().from(users).where(inArray(users.id, assignedUserIds)) : [];
-  const labeled = taskIds.length ? await db.select({
+  const assignedUsers = assignedUserIds.length ? await query.select().from(users).where(inArray(users.id, assignedUserIds)) : [];
+  const labeled = taskIds.length ? await query.select({
     taskId: taskLabels.taskId, id: boardLabels.id, name: boardLabels.name, color: boardLabels.color,
   }).from(taskLabels).innerJoin(boardLabels, and(eq(boardLabels.scope, c.scope), eq(boardLabels.id, taskLabels.labelId)))
     .where(and(eq(taskLabels.scope, c.scope), inArray(taskLabels.taskId, taskIds))) : [];
+  const assignedByTask = new Map<string, typeof assigned>();
+  for (const row of assigned) {
+    const current = assignedByTask.get(row.taskId) ?? [];
+    current.push(row);
+    assignedByTask.set(row.taskId, current);
+  }
+  const usersById = new Map(assignedUsers.map((user) => [user.id, user]));
+  const labelsByTask = new Map<string, typeof labeled>();
+  for (const label of labeled) {
+    const current = labelsByTask.get(label.taskId) ?? [];
+    current.push(label);
+    labelsByTask.set(label.taskId, current);
+  }
   return visibleRows.map(({ task: { scope, ownerId, archived, triggerKey, ...t }, participantName }) => {
-    const taskAssignees = assigned.filter((row) => row.taskId === t.id);
+    const taskAssignees = assignedByTask.get(t.id) ?? [];
     const delivery = deliveryByTask.get(t.id);
     return {
       ...t,
@@ -141,13 +176,48 @@ export async function listTasksFor(c: Context) {
       participantName,
       assigneeIds: taskAssignees.map((row) => row.userId),
       assignees: taskAssignees.flatMap((row) => {
-        const user = assignedUsers.find((candidate) => candidate.id === row.userId);
+        const user = usersById.get(row.userId);
         return user ? [{ id: user.id, name: user.name, nickname: user.nickname?.trim() || null }] : [];
       }),
-      labels: labeled.filter((label) => label.taskId === t.id).map(({ id, name, color }) => ({ id, name, color })),
+      labels: (labelsByTask.get(t.id) ?? []).map(({ id, name, color }) => ({ id, name, color })),
       createdAt: t.createdAt.toISOString(),
     };
   });
+}
+/**
+ * Minimal rows needed by the section-order transaction. The caller must first
+ * verify board contribution access; this avoids loading descriptions, labels,
+ * assignees, and delivery metadata merely to validate an order.
+ */
+export async function taskOrderRowsForSection(
+  c: Context,
+  boardId: string,
+  sectionId: string,
+  query: typeof db | Tx = db,
+) {
+  const visibleParticipants = new Set(await visiblePersonIds(c, query));
+  const allRows = await query.select({
+    id: tasks.id,
+    boardId: tasks.boardId,
+    sectionId: tasks.sectionId,
+    position: tasks.position,
+    version: tasks.version,
+    createdAt: tasks.createdAt,
+    visibility: tasks.visibility,
+    ownerId: tasks.ownerId,
+    participantId: tasks.participantId,
+  }).from(tasks).where(and(
+    eq(tasks.scope, c.scope),
+    eq(tasks.boardId, boardId),
+    eq(tasks.sectionId, sectionId),
+    eq(tasks.archived, false),
+  ));
+  const visibleRows = allRows.filter((task) =>
+    (task.visibility === "private" && task.ownerId === c.userId) ||
+    (task.visibility === "shared" && Boolean(task.participantId && visibleParticipants.has(task.participantId))) ||
+    task.visibility === "team",
+  );
+  return { allRows, visibleRows };
 }
 export async function mustTask(c: Context, taskId: string, query: typeof db | Tx = db) {
   const ids = await visiblePersonIds(c, query);

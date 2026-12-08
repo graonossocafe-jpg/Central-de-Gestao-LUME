@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Board, Task, TaskUpdatePriority, TaskUpdateStatus } from "@workspace/api-client-react";
-import { getGetTaskDetailsQueryKey, getListTasksQueryKey, useUpdateTask } from "@workspace/api-client-react";
+import { getGetDashboardQueryKey, getGetTaskDetailsQueryKey, getListTasksQueryKey, useUpdateTask } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   CalendarDays, CheckSquare2, MessageSquare, Paperclip, Pencil, Plus,
@@ -21,6 +21,12 @@ import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover"
 import { PRIORITY, TASK_STATUS, VISIBILITY, fDate, useMutationFeedback } from "@/lib/lume";
 
 type AddAction = TaskQuickAction | "checklist" | "attachment" | "custom-fields";
+
+function patchTaskLists(queryClient: ReturnType<typeof useQueryClient>, updated: Task) {
+  queryClient.setQueriesData<Task[]>({ queryKey: getListTasksQueryKey() }, (current) =>
+    current?.map((task) => task.id === updated.id ? updated : task),
+  );
+}
 
 function TaskTitleEditor({ task }: { task: Task }) {
   const [editing, setEditing] = useState(false);
@@ -73,8 +79,8 @@ function TaskTitleEditor({ task }: { task: Task }) {
       savedTitleRef.current = cleanTitle;
       setTitle(cleanTitle);
       setEditing(false);
+      patchTaskLists(queryClient, updated);
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() }),
         queryClient.invalidateQueries({ queryKey: getGetTaskDetailsQueryKey(task.id) }),
       ]);
     } catch (error) {
@@ -158,9 +164,10 @@ function TaskInlineSelect({ task, field, label, options }: {
       });
       versionRef.current = updated.version;
       savedValueRef.current = nextValue as Task["status"] | Task["priority"];
+      patchTaskLists(queryClient, updated);
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() }),
         queryClient.invalidateQueries({ queryKey: getGetTaskDetailsQueryKey(task.id) }),
+        queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() }),
       ]);
     } catch (error) {
       setValue(savedValueRef.current);

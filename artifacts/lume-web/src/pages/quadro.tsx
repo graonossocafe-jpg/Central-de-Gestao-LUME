@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { motion, Reorder, useDragControls, useReducedMotion, type DragControls } from 'framer-motion';
 import { Archive, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CalendarDays, Check, ChevronRight, Flame, GripVertical, Heart, Leaf, Loader2, MoreHorizontal, Pencil, Plus, Search, Settings2, Sparkles, Star, Sun, Tag, Target, Trash2, Users, X, Zap, type LucideIcon } from 'lucide-react';
 import {
-  getGetParticipantQueryKey, getListBoardRoomsQueryKey, getListTasksQueryKey, useAcceptBoardInvitation, useCreateBoard, useCreateBoardRoom, useCreateBoardSection, useCreateTask, useDeleteBoardStructure, useGetBoardStructureDeletePreview, useListBoardRooms, useListTasks,
+  getGetDashboardQueryKey, getGetParticipantQueryKey, getListBoardRoomsQueryKey, getListTasksQueryKey, useAcceptBoardInvitation, useCreateBoard, useCreateBoardRoom, useCreateBoardSection, useCreateTask, useDeleteBoardStructure, useGetBoardStructureDeletePreview, useListBoardRooms, useListTasks,
   useUpdateBoard, useUpdateBoardRoom, useUpdateBoardSection, useUpdateTask, useGetMe,
   useReorderBoardSectionTasks,
   type Board, type BoardRoom, type BoardSection, type BoardSectionInputStatus, type BoardStructureDeletePreview, type BoardStructureKind, type TaskInputStatus,
@@ -29,13 +29,21 @@ function useTaskActions() {
   const fb = useMutationFeedback();
   const queryClient = useQueryClient();
   const update = useUpdateTask();
-  const refreshTask = (task: Task) => Promise.all([
-    queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() }),
-    ...(task.participantId ? [queryClient.invalidateQueries({ queryKey: getGetParticipantQueryKey(task.participantId) })] : []),
-  ]);
+  const patchTaskCaches = (updated: Task, remove = false) => {
+    queryClient.setQueriesData<Task[]>({ queryKey: getListTasksQueryKey() }, (current) => current?.flatMap((task) =>
+      task.id !== updated.id ? [task] : remove ? [] : [updated],
+    ));
+  };
+  const refreshTask = async (updated: Task, remove = false) => {
+    patchTaskCaches(updated, remove);
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() }),
+      ...(updated.participantId ? [queryClient.invalidateQueries({ queryKey: getGetParticipantQueryKey(updated.participantId) })] : []),
+    ]);
+  };
   return {
-    move: (t: Task, status: TaskUpdateStatus) => status !== t.status && update.mutate({ id: t.id, data: { version: t.version, status } }, { onSuccess: async () => { await refreshTask(t); fb.done(`Movida para ${TASK_STATUS[status]}`); }, onError: fb.fail }),
-    archive: (t: Task) => update.mutate({ id: t.id, data: { version: t.version, archived: true } }, { onSuccess: async () => { await refreshTask(t); fb.done('Tarefa arquivada', 'Ela sai do quadro, mas o histórico permanece.'); }, onError: fb.fail }),
+    move: (t: Task, status: TaskUpdateStatus) => status !== t.status && update.mutate({ id: t.id, data: { version: t.version, status } }, { onSuccess: async (updated) => { await refreshTask(updated); fb.done(`Movida para ${TASK_STATUS[status]}`); }, onError: fb.fail }),
+    archive: (t: Task) => update.mutate({ id: t.id, data: { version: t.version, archived: true } }, { onSuccess: async (updated) => { await refreshTask(updated, true); fb.done('Tarefa arquivada', 'Ela sai do quadro, mas o histórico permanece.'); }, onError: fb.fail }),
   };
 }
 
@@ -125,24 +133,33 @@ function taskDropTargetAtPointer(event: MouseEvent | TouchEvent | PointerEvent, 
   if (x === undefined || y === undefined) return null;
 
   const draggedCardSelector = `[data-task-card-id="${taskId}"]`;
-  const target = document.elementsFromPoint(x, y).find((element) => !element.closest(draggedCardSelector));
-  const section = target?.closest<HTMLElement>('[data-session-drop-id]');
+  const elements = document.elementsFromPoint(x, y);
+  if (elements[0]?.closest(draggedCardSelector)) return null;
+  const target = elements.find((element) => !element.closest(draggedCardSelector));
+  const section = elements.map((element) => element.closest<HTMLElement>('[data-session-drop-id]'))
+    .find((candidate) => Boolean(candidate?.dataset.sessionDropId));
   if (!section?.dataset.sessionDropId) return null;
-  const cards = Array.from(section.querySelectorAll<HTMLElement>('[data-task-card-id]'))
-    .filter((card) => card.dataset.taskCardId !== taskId);
-  const beforeTaskId = cards.find((card) => {
-    const rect = card.getBoundingClientRect();
-    return y < rect.top + rect.height / 2;
-  })?.dataset.taskCardId ?? null;
+  const targetCard = target?.closest<HTMLElement>('[data-task-card-id]');
+  let beforeTaskId: string | null = null;
+  if (targetCard && targetCard.dataset.taskCardId !== taskId && section.contains(targetCard)) {
+    const rect = targetCard.getBoundingClientRect();
+    if (y < rect.top + rect.height / 2) {
+      beforeTaskId = targetCard.dataset.taskCardId ?? null;
+    } else {
+      let next = targetCard.nextElementSibling as HTMLElement | null;
+      while (next && !next.dataset.taskCardId) next = next.nextElementSibling as HTMLElement | null;
+      while (next?.dataset.taskCardId === taskId) next = next.nextElementSibling as HTMLElement | null;
+      beforeTaskId = next?.dataset.taskCardId ?? null;
+    }
+  }
   return { sectionId: section.dataset.sessionDropId, beforeTaskId };
 }
 
-function DraggableTaskCard({ task, reducedMotion, isDropTarget, onDragStart, onDragTarget, onDragEnd, children }: {
+function DraggableTaskCard({ task, reducedMotion, isDropTarget, onDragStart, onDragEnd, children }: {
   task: Task;
   reducedMotion: boolean;
   isDropTarget: boolean;
   onDragStart: (task: Task) => void;
-  onDragTarget: (task: Task, target: TaskDropTarget | null) => void;
   onDragEnd: (task: Task, target: TaskDropTarget | null) => void;
   children: ReactNode;
 }) {
@@ -153,7 +170,7 @@ function DraggableTaskCard({ task, reducedMotion, isDropTarget, onDragStart, onD
 
   return (
     <motion.div
-      layout
+      layout="position"
       transition={reducedMotion
         ? { layout: { duration: 0 } }
         : { layout: { type: 'spring', stiffness: 420, damping: 30 } }}
@@ -178,7 +195,6 @@ function DraggableTaskCard({ task, reducedMotion, isDropTarget, onDragStart, onD
           document.documentElement.classList.add('task-card-dragging');
           onDragStart(task);
         }}
-        onDrag={(event) => onDragTarget(task, taskDropTargetAtPointer(event.nativeEvent, task.id))}
         onDragEnd={(event) => {
           setIsDragging(false);
           document.documentElement.classList.remove('task-card-dragging');
@@ -736,11 +752,12 @@ export default function Quadro() {
   const acceptInvitation = useAcceptBoardInvitation();
   const handledInvite = useRef<string | null>(null);
   const handledTaskLink = useRef<string | null>(null);
+  const taskLinkId = useRef<string | null>(new URLSearchParams(window.location.search).get('tarefa')).current;
   const { data: me } = useGetMe();
-  const { data: workspace, isLoading: roomsLoading, isError: roomsError, refetch } = useListBoardRooms();
+  const { data: workspace, isLoading: roomsLoading, isError: roomsError, refetch } = useListBoardRooms({
+    query: { staleTime: 60_000, refetchInterval: 60_000 },
+  });
   const rooms = workspace?.rooms ?? [];
-  const { data: allTasks, isLoading: tasksLoading, isError: tasksError } = useListTasks();
-  const tasks = allTasks ?? [];
   const [deleteTarget, setDeleteTarget] = useState<StructureDeleteTarget>(null);
   const deletePreviewQuery = useGetBoardStructureDeletePreview(deleteTarget?.kind ?? 'room', deleteTarget?.id ?? '', {
     query: { enabled: !!deleteTarget },
@@ -754,6 +771,7 @@ export default function Quadro() {
   const [forceBoardPicker, setForceBoardPicker] = useState(() => new URLSearchParams(window.location.search).get('seletor') === '1');
   const [editor, setEditor] = useState<StructureEditor>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
+  const [linkedTask, setLinkedTask] = useState<Task | null>(null);
   const [detailQuickAction, setDetailQuickAction] = useState<TaskQuickAction | 'checklist' | null>(null);
   const dragEndedAt = useRef(0);
   const boardCanvasRef = useRef<HTMLDivElement>(null);
@@ -861,6 +879,23 @@ export default function Quadro() {
   const isManager = me?.role === 'admin' || me?.role === 'operational';
   const activeRoom = active ? rooms.find((room) => room.id === active.roomId) : undefined;
   const activeBoard = activeRoom?.boards.find((board) => board.id === active?.boardId);
+  const taskQueryParams = activeBoard
+    ? { boardId: activeBoard.id }
+    : taskLinkId
+      ? { taskId: taskLinkId }
+      : undefined;
+  const taskQueryEnabled = Boolean(activeBoard || taskLinkId || search.trim());
+  const taskQuery = useListTasks(taskQueryParams, {
+    query: {
+      enabled: taskQueryEnabled,
+      queryKey: getListTasksQueryKey(taskQueryParams),
+      staleTime: 60_000,
+      refetchInterval: 60_000,
+    },
+  });
+  const { data: allTasks, isLoading: tasksLoading, isError: tasksError } = taskQuery;
+  const tasks = allTasks ?? [];
+  const tasksById = useMemo(() => new Map(tasks.map((task) => [task.id, task])), [tasks]);
   const sectionsSignature = activeBoard?.sections.map((section) => `${section.id}:${section.position}:${section.version}`).join('|') ?? '';
   const orderedSections = activeBoard && sessionOrderIds.length === activeBoard.sections.length &&
     sessionOrderIds.every((id) => activeBoard.sections.some((section) => section.id === id))
@@ -876,8 +911,20 @@ export default function Quadro() {
     ...room,
     boards: room.boards.filter((board) => !roomSearch || `${room.name} ${board.name}`.toLocaleLowerCase('pt-BR').includes(roomSearch)),
   })).filter((room) => !roomSearch || room.name.toLocaleLowerCase('pt-BR').includes(roomSearch) || room.boards.length), [rooms, roomSearch]);
-  const boardTasks = activeBoard ? tasks.filter((task) => task.boardId === activeBoard.id && matchesTaskSearch(task)) : [];
-  const detailTask = tasks.find((task) => task.id === detailId) ?? null;
+  const sectionTasksById = useMemo(() => {
+    const grouped = new Map<string, Task[]>();
+    for (const section of activeBoard?.sections ?? []) grouped.set(section.id, []);
+    for (const task of tasks) {
+      if (task.boardId !== activeBoard?.id || !task.sectionId) continue;
+      grouped.get(task.sectionId)?.push(task);
+    }
+    for (const sectionTasks of grouped.values()) {
+      sectionTasks.sort((a, b) => a.position - b.position || a.createdAt.localeCompare(b.createdAt));
+    }
+    return grouped;
+  }, [activeBoard?.id, activeBoard?.sections, tasks]);
+  const boardTasks = useMemo(() => [...sectionTasksById.values()].flat().filter(matchesTaskSearch), [sectionTasksById, roomSearch]);
+  const detailTask = tasks.find((task) => task.id === detailId) ?? (linkedTask?.id === detailId ? linkedTask : null);
   const { archive } = useTaskActions();
   const openTaskDetails = (task: Task, action: TaskQuickAction | 'checklist' | null = null) => {
     setDetailQuickAction(action);
@@ -888,10 +935,12 @@ export default function Quadro() {
     data: { version: task.version, isDeterminant: !task.isDeterminant },
   }, {
     onSuccess: async (updated) => {
-      queryClient.setQueryData<Task[]>(getListTasksQueryKey(), (current) => current?.map((item) => item.id === updated.id ? updated : item));
+      queryClient.setQueriesData<Task[]>({ queryKey: getListTasksQueryKey() }, (current) =>
+        current?.map((item) => item.id === updated.id ? updated : item),
+      );
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() }),
-        ...(task.participantId ? [queryClient.invalidateQueries({ queryKey: getGetParticipantQueryKey(task.participantId) })] : []),
+        queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() }),
+        ...(updated.participantId ? [queryClient.invalidateQueries({ queryKey: getGetParticipantQueryKey(updated.participantId) })] : []),
       ]);
       feedback.done(task.isDeterminant ? 'Destaque removido' : 'Tarefa marcada como determinante');
     },
@@ -899,11 +948,12 @@ export default function Quadro() {
   });
   useEffect(() => {
     const url = new URL(window.location.href);
-    const taskId = url.searchParams.get('tarefa');
+    const taskId = taskLinkId;
     if (!taskId || handledTaskLink.current === taskId || !me?.id || roomsLoading || roomsError || tasksLoading || tasksError) return;
     handledTaskLink.current = taskId;
 
     const task = tasks.find((item) => item.id === taskId);
+    if (task) setLinkedTask(task);
     if (task?.boardId) {
       const room = rooms.find((item) => item.boards.some((board) => board.id === task.boardId));
       const board = room?.boards.find((item) => item.id === task.boardId);
@@ -913,7 +963,7 @@ export default function Quadro() {
 
     url.searchParams.delete('tarefa');
     window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
-  }, [me?.id, rooms, roomsError, roomsLoading, tasks, tasksError, tasksLoading]);
+  }, [me?.id, rooms, roomsError, roomsLoading, taskLinkId, tasks, tasksError, tasksLoading]);
   const canCreateTeamRoom = isManager;
   const confirmStructureDelete = () => {
     const target = deleteTarget;
@@ -1048,7 +1098,7 @@ export default function Quadro() {
   };
   const moveTaskToSection = (task: Task, section: BoardSection, beforeTaskId: string | null = null) => {
     if (task.sectionId === section.id) return;
-    const tasksKey = getListTasksQueryKey();
+    const tasksKey = taskQuery.queryKey;
     const cachedTasks = queryClient.getQueryData<Task[]>(tasksKey) ?? [];
     const previousTask = cachedTasks.find((item) => item.id === task.id);
     const destinationIds = getSectionTaskIds(section.id, cachedTasks);
@@ -1061,7 +1111,9 @@ export default function Quadro() {
       id: task.id,
       data: { version: task.version, boardId: section.boardId, sectionId: section.id },
     }).then(async (updated) => {
-      queryClient.setQueryData<Task[]>(tasksKey, (current) => current?.map((item) => item.id === updated.id ? updated : item));
+      queryClient.setQueriesData<Task[]>({ queryKey: getListTasksQueryKey() }, (current) =>
+        current?.map((item) => item.id === updated.id ? updated : item),
+      );
       if (beforeTaskId && destinationIds.includes(beforeTaskId)) {
         const appendedIds = [...destinationIds, updated.id];
         const nextIds = taskIdsWithCardBefore(appendedIds, updated.id, beforeTaskId);
@@ -1070,28 +1122,28 @@ export default function Quadro() {
           await reorderSectionTasks.mutateAsync({ id: section.id, data: { taskIds: nextIds } });
         } catch (error) {
           applyTaskOrder(section.id, appendedIds);
-          await queryClient.invalidateQueries({ queryKey: tasksKey });
+          await queryClient.invalidateQueries({ queryKey: tasksKey, exact: true });
           feedback.fail(error);
           return;
         }
+        await queryClient.invalidateQueries({ queryKey: tasksKey, exact: true });
       }
-      await queryClient.invalidateQueries({ queryKey: tasksKey });
       feedback.done(`Movida para ${section.name}`);
     }).catch(async (error: unknown) => {
       if (previousTask) {
         queryClient.setQueryData<Task[]>(tasksKey, (current) => current?.map((item) => item.id === previousTask.id ? previousTask : item));
       }
-      await queryClient.invalidateQueries({ queryKey: tasksKey });
+      await queryClient.invalidateQueries({ queryKey: tasksKey, exact: true });
       feedback.fail(error);
     });
   };
-  const getSectionTaskIds = (sectionId: string, current = queryClient.getQueryData<Task[]>(getListTasksQueryKey()) ?? tasks) =>
+  const getSectionTaskIds = (sectionId: string, current = queryClient.getQueryData<Task[]>(taskQuery.queryKey) ?? tasks) =>
     current.filter((item) => item.sectionId === sectionId)
       .sort((a, b) => a.position - b.position || a.createdAt.localeCompare(b.createdAt))
       .map((item) => item.id);
   const applyTaskOrder = (sectionId: string, taskIds: string[]) => {
     const positions = new Map(taskIds.map((taskId, position) => [taskId, position]));
-    queryClient.setQueryData<Task[]>(getListTasksQueryKey(), (current) => current?.map((item) => {
+    queryClient.setQueriesData<Task[]>({ queryKey: getListTasksQueryKey() }, (current) => current?.map((item) => {
       const position = positions.get(item.id);
       return item.sectionId === sectionId && position !== undefined && item.position !== position
         ? { ...item, position }
@@ -1101,12 +1153,12 @@ export default function Quadro() {
   const persistTaskOrder = (sectionId: string, taskIds: string[], rollbackIds: string[]) => {
     reorderSectionTasks.mutate({ id: sectionId, data: { taskIds } }, {
       onSuccess: async () => {
-        await queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() });
+        await queryClient.invalidateQueries({ queryKey: taskQuery.queryKey, exact: true });
         feedback.done('Ordem dos cartões atualizada');
       },
       onError: async (error) => {
         applyTaskOrder(sectionId, rollbackIds);
-        await queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() });
+        await queryClient.invalidateQueries({ queryKey: taskQuery.queryKey, exact: true });
         feedback.fail(error);
       },
     });
@@ -1186,7 +1238,7 @@ export default function Quadro() {
             <div className="relative min-w-[230px] flex-1 sm:max-w-sm"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input data-testid="input-search-boards" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar salas e quadros" className="bg-card pl-9" /></div>
             <div className="rounded-full border border-border px-3 py-2 text-xs text-muted-foreground"><span className="font-mono text-foreground">{workspace?.roomCount ?? 0}/4</span> salas <span className="mx-1.5">·</span><span className="font-mono text-foreground">{rooms.reduce((sum, room) => sum + room.boards.length, 0)}</span> quadros</div>
           </div>
-          {roomsLoading || tasksLoading ? <ListSkeleton rows={5} /> : roomsError ? <ErrorState onRetry={() => refetch()} /> : filteredRooms.length === 0 ? (
+          {roomsLoading ? <ListSkeleton rows={5} /> : roomsError ? <ErrorState onRetry={() => refetch()} /> : filteredRooms.length === 0 ? (
             <EmptyState title={roomSearch ? 'Nada encontrado' : 'Nenhuma sala disponível'}>{roomSearch ? 'Tente outro termo de busca.' : 'Crie uma sala para organizar seus quadros.'}</EmptyState>
           ) : (
             <div className="space-y-5">
@@ -1211,14 +1263,14 @@ export default function Quadro() {
                     {room.boards.length ? (
                       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,320px),1fr))] gap-4 p-3 md:p-4">
                         {room.boards.map((board, index) => {
-                          const boardCount = tasks.filter((task) => task.boardId === board.id).length;
+                          const boardCount = allTasks?.filter((task) => task.boardId === board.id).length;
                           const boardManageable = manageable;
                           return (
                             <article key={board.id} data-testid={`board-tile-${board.id}`} className="group relative overflow-hidden rounded-xl border border-border bg-card/70 transition hover:-translate-y-0.5 hover:border-[hsl(var(--ember)/.35)]">
                               <button onClick={() => openBoard({ roomId: room.id, boardId: board.id })} className="block w-full p-4 text-left" aria-label={`Abrir ${board.name}`}>
                                 <div className="mb-3 flex items-center justify-between">
                                   <span className="grid h-8 w-8 place-items-center rounded-lg" style={{ backgroundColor: `${board.fireColor}1f`, color: board.fireColor }}><BoardSymbolIcon symbol={board.iconKey} className="h-4 w-4" /></span>
-                                  <span className="font-mono text-[10px] text-muted-foreground">{boardCount} compromissos</span>
+                                  {boardCount !== undefined && <span className="font-mono text-[10px] text-muted-foreground">{boardCount} compromissos</span>}
                                 </div>
                                 <h3 className="font-medium">{board.name}</h3>
                                 <div className="mt-2 flex min-h-5 flex-wrap gap-1.5">{board.sections.slice(0, 4).map((section) => <span key={section.id} className="inline-flex items-center gap-1.5 rounded-full border border-border px-2 py-0.5 text-[10px] text-muted-foreground"><span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: section.color }} aria-hidden="true" />{section.name}</span>)}{board.sections.length > 4 && <span className="px-1 py-0.5 text-[10px] text-muted-foreground">+{board.sections.length - 4}</span>}</div>
@@ -1299,8 +1351,7 @@ export default function Quadro() {
             <div data-testid="board-session-strip" className="flex w-max min-h-0 min-w-full flex-1 items-stretch gap-3 px-0.5 pb-3 pt-4">
             <Reorder.Group axis="x" values={orderedSections.map((section) => section.id)} onReorder={handleSessionReorder} role="list" aria-label="Sessões do quadro" className="flex w-max min-h-0 shrink-0 items-stretch gap-3">
               {orderedSections.map((section, index) => {
-                const sectionTasks = tasks.filter((task) => task.sectionId === section.id)
-                  .sort((a, b) => a.position - b.position || a.createdAt.localeCompare(b.createdAt));
+                const sectionTasks = sectionTasksById.get(section.id) ?? [];
                 const columnTasks = sectionTasks.filter(matchesTaskSearch);
                 return (
                   <ReorderableSession
@@ -1317,11 +1368,12 @@ export default function Quadro() {
                       data-testid={`column-${section.id}`}
                       onDragOver={(event) => {
                         if (!dragId || dragId.startsWith('inbox:')) return;
-                        const movingTask = tasks.find((item) => item.id === dragId);
+                        const movingTask = tasksById.get(dragId);
                         if (!movingTask) return;
                         event.preventDefault();
                         event.dataTransfer.dropEffect = 'move';
-                        updateTaskDragTarget(movingTask, taskDropTargetAtPointer(event.nativeEvent, movingTask.id));
+                        const target = taskDropTargetAtPointer(event.nativeEvent, movingTask.id);
+                        if (target) updateTaskDragTarget(movingTask, target);
                       }}
                       className={cn('relative flex h-full min-h-0 w-full flex-col rounded-2xl border border-border bg-card/40 p-2.5 transition-[background-color,border-color,box-shadow] duration-200', over === section.id && dragId && 'border-[hsl(var(--amber)/.75)] bg-[hsl(var(--amber)/.08)] shadow-[0_0_0_2px_hsl(var(--amber)/.12),0_14px_32px_hsl(24_55%_4%/.22)]')} style={{ borderColor: over === section.id && dragId ? undefined : `${section.color}70` }}>
                     <span className="-mx-2.5 -mt-2.5 mb-2.5 h-1.5 shrink-0 rounded-t-2xl" style={{ background: `linear-gradient(90deg, ${section.color}, ${section.color}48)` }} aria-hidden="true" />
@@ -1418,7 +1470,6 @@ export default function Quadro() {
                           reducedMotion={!!prefersReducedMotion}
                           isDropTarget={taskInsertionTarget?.sectionId === section.id && taskInsertionTarget.beforeTaskId === task.id}
                           onDragStart={startTaskDrag}
-                          onDragTarget={updateTaskDragTarget}
                           onDragEnd={finishTaskDrag}
                         >
                           <div className="float-right -mr-1 -mt-1 ml-2 flex items-center gap-0.5">
@@ -1452,11 +1503,13 @@ export default function Quadro() {
                               data-testid={`button-complete-task-${task.id}`}
                               disabled={updateTask.isPending}
                               onClick={(event) => { event.stopPropagation(); updateTask.mutate({ id: task.id, data: { version: task.version, completed: !task.completed } }, { onSuccess: async (updated) => {
-                                queryClient.setQueryData<Task[]>(getListTasksQueryKey(), (current) => current?.map((item) => item.id === updated.id ? updated : item));
-                                await Promise.all([
-                                  queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() }),
-                                  ...(task.participantId ? [queryClient.invalidateQueries({ queryKey: getGetParticipantQueryKey(task.participantId) })] : []),
-                                ]);
+                                 queryClient.setQueriesData<Task[]>({ queryKey: getListTasksQueryKey() }, (current) =>
+                                   current?.map((item) => item.id === updated.id ? updated : item),
+                                 );
+                                 await Promise.all([
+                                   queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() }),
+                                   ...(updated.participantId ? [queryClient.invalidateQueries({ queryKey: getGetParticipantQueryKey(updated.participantId) })] : []),
+                                 ]);
                                 feedback.done(updated.completed ? 'Tarefa concluída' : 'Tarefa reaberta', 'Ela permaneceu na mesma coluna.');
                               }, onError: feedback.fail }); }}
                                className={cn('task-completion-control grid h-6 w-6 shrink-0 place-items-center rounded-full border border-amber/70 text-amber hover:border-emerald-400 hover:bg-emerald-500/20 hover:text-emerald-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-default', task.completed && 'border-emerald-400 bg-emerald-500/20 text-emerald-300')}>

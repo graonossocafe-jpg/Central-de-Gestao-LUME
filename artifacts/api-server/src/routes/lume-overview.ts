@@ -41,7 +41,7 @@ router.get("/dashboard", async (_req, res) => {
     productCounts: [{ id: "jornada", name: "Jornada de Ascensão" }, { id: "circulo", name: "Círculo dos Iluminados" }, { id: "black", name: "LUME Black" }].map((p) => ({ ...p, count: ps.filter((person) => person.status === "active" && person.confirmedProductId === p.id).length })),
     priorities: open.sort((a, b) => ({ high: 0, medium: 1, low: 2 }[a.priority as "high" | "medium" | "low"] - { high: 0, medium: 1, low: 2 }[b.priority as "high" | "medium" | "low"])).slice(0, 6),
     upcomingMeetings: meetings.filter((m) => ["scheduled", "rescheduled"].includes(m.status) && m.startsAt.slice(0, 10) >= today).slice(0, 5),
-    attention: attention.slice(0, 5), activity: activity.slice(0, 6), dose: null,
+     attention: attention.slice(0, 5), activity: activity.slice(0, 8), dose: null,
   }));
 });
 router.get("/activity", async (_req, res) => {

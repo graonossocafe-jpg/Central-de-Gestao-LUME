@@ -167,8 +167,10 @@ export function TaskDescriptionEditor({ task }: { task: Task }) {
       savedDescriptionRef.current = nextDescription;
       setDescription(nextDescription);
       setEditing(false);
+      queryClient.setQueriesData<Task[]>({ queryKey: getListTasksQueryKey() }, (current) =>
+        current?.map((item) => item.id === updated.id ? updated : item),
+      );
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() }),
         queryClient.invalidateQueries({ queryKey: getGetTaskDetailsQueryKey(task.id) }),
       ]);
     } catch (error) {

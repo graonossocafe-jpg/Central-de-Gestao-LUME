@@ -556,6 +556,7 @@ paths:
         - { name: participantId, in: query, schema: { type: string } }
         - { name: search, in: query, schema: { type: string } }
         - { name: boardId, in: query, schema: { type: string } }
+        - { name: taskId, in: query, schema: { type: string } }
       responses:
         "200":
           description: Quadro autorizado

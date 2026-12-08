@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { addDays, addMonths, format, startOfMonth } from 'date-fns';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  getGetTaskDetailsQueryKey, getListTasksQueryKey, useCreateTask, useUpdateTask, useCreateMeeting, useUpdateMeeting, useCreateParticipant, useUpdateParticipant,
+  getGetDashboardQueryKey, getGetTaskDetailsQueryKey, getListTasksQueryKey, useCreateTask, useUpdateTask, useCreateMeeting, useUpdateMeeting, useCreateParticipant, useUpdateParticipant,
   useCreateEnrollment, useCreateContact, useListParticipants, useGetParticipant, useListProducts, useGetMe, getListParticipantsQueryKey,
   useListBoardMembers, useListBoardLabels,
   getGetParticipantQueryKey,
@@ -88,6 +88,11 @@ export function TaskDialog({ open, onOpenChange, task, participantId, participan
   const isDeliveredTask = !!task?.deliveryState;
   const create = useCreateTask();
   const update = useUpdateTask();
+  const patchTaskCaches = useCallback((updated: Task) => {
+    queryClient.setQueriesData<Task[]>({ queryKey: getListTasksQueryKey() }, (current) =>
+      current?.map((item) => item.id === updated.id ? updated : item),
+    );
+  }, [queryClient]);
   const currentBoardId = boardId ?? task?.boardId ?? '';
   const boardMembers = useListBoardMembers(currentBoardId, { query: { enabled: open && !!currentBoardId } });
   const boardLabels = useListBoardLabels(currentBoardId, { query: { enabled: open && !!currentBoardId } });
@@ -149,21 +154,25 @@ export function TaskDialog({ open, onOpenChange, task, participantId, participan
     if (!f.title.trim()) return;
     const close = () => onOpenChange(false);
     if (task) {
+      const dashboardNeedsRefresh = f.status !== task.status || f.priority !== task.priority ||
+        f.dueDate !== dOnly(task.dueDate) || f.dueTime !== (task.dueTime ?? "");
       update.mutate({ id: task.id, data: { version: task.version, title: f.title.trim(), description: f.description, ...(f.status !== task.status ? { status: f.status as TaskInputStatus } : {}), priority: f.priority as TaskInputPriority, ...(f.visibility !== task.visibility ? { visibility: f.visibility as TaskInputVisibility } : {}), dueDate: f.dueDate || null, dueTime: f.dueTime || null, plannedDate: f.plannedDate || null, plannedTime: f.plannedTime || null, ...(!assigneesChanged ? {} : { assigneeIds: f.assigneeIds }), labelIds: f.labelIds } },
-         { onSuccess: async () => {
+          { onSuccess: async (updated) => {
+            patchTaskCaches(updated);
            await Promise.all([
-             queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() }),
              queryClient.invalidateQueries({ queryKey: getGetTaskDetailsQueryKey(task.id) }),
-             ...(task.participantId ? [queryClient.invalidateQueries({ queryKey: getGetParticipantQueryKey(task.participantId) })] : []),
+              ...(dashboardNeedsRefresh ? [queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() })] : []),
+              ...(updated.participantId ? [queryClient.invalidateQueries({ queryKey: getGetParticipantQueryKey(updated.participantId) })] : []),
            ]);
            fb.done('Tarefa atualizada');
            close();
          }, onError: fb.fail });
     } else {
-       create.mutate({ data: { title: f.title.trim(), description: f.description, status: f.status as TaskInputStatus, priority: f.priority as TaskInputPriority, dueDate: f.dueDate || null, dueTime: f.dueTime || null, plannedDate: f.plannedDate || null, plannedTime: f.plannedTime || null, assigneeIds: f.assigneeIds, labelIds: f.labelIds, visibility: f.visibility as TaskInputVisibility, participantId: f.participantId || null, ...(sendToInbox ? { sendToInbox: true, deliveryRequestId: deliveryRequestId.current } : {}), ...(!sendToInbox && boardId ? { boardId } : {}), ...(!sendToInbox && sectionId ? { sectionId } : {}) } },
-         { onSuccess: async () => {
+        create.mutate({ data: { title: f.title.trim(), description: f.description, status: f.status as TaskInputStatus, priority: f.priority as TaskInputPriority, dueDate: f.dueDate || null, dueTime: f.dueTime || null, plannedDate: f.plannedDate || null, plannedTime: f.plannedTime || null, assigneeIds: f.assigneeIds, labelIds: f.labelIds, visibility: f.visibility as TaskInputVisibility, participantId: f.participantId || null, ...(sendToInbox ? { sendToInbox: true, deliveryRequestId: deliveryRequestId.current } : {}), ...(!sendToInbox && boardId ? { boardId } : {}), ...(!sendToInbox && sectionId ? { sectionId } : {}) } },
+          { onSuccess: async () => {
            await Promise.all([
              queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() }),
+              queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() }),
              ...(participantId ? [queryClient.invalidateQueries({ queryKey: getGetParticipantQueryKey(participantId) })] : []),
            ]);
            fb.done(sendToInbox ? `Tarefa enviada para a Entrada de ${participantName ?? 'quem recebe'}` : 'Tarefa criada');
@@ -198,13 +207,16 @@ export function TaskDialog({ open, onOpenChange, task, participantId, participan
       }
       setSaveState('saving');
       try {
-        const updated = await update.mutateAsync({ id: task.id, data });
+         const updated = await update.mutateAsync({ id: task.id, data });
         versionRef.current = updated.version;
+         patchTaskCaches(updated);
         const nextSaved = { ...draft, title: draft.title.trim() || saved.title };
         savedDraftRef.current = nextSaved;
-        void Promise.all([
-          queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() }),
+       const dashboardNeedsRefresh = draft.status !== saved.status || draft.priority !== saved.priority ||
+         draft.dueDate !== saved.dueDate || draft.dueTime !== saved.dueTime;
+       void Promise.all([
           queryClient.invalidateQueries({ queryKey: getGetTaskDetailsQueryKey(task.id) }),
+          ...(dashboardNeedsRefresh ? [queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() })] : []),
         ]).catch(() => undefined);
         setSaveState(hasTaskDraftChanges(draftRef.current, nextSaved) ? 'pending' : 'saved');
         return true;
@@ -215,7 +227,7 @@ export function TaskDialog({ open, onOpenChange, task, participantId, participan
     });
     saveQueueRef.current = operation.then(() => undefined, () => undefined);
     return operation;
-  }, [embedded, queryClient, task, update.mutateAsync]);
+  }, [embedded, patchTaskCaches, queryClient, task, update.mutateAsync]);
   saveDraftRef.current = saveDraft;
   useEffect(() => {
     if (!embedded || !open || !task) return;

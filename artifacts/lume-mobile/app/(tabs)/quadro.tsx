@@ -290,8 +290,7 @@ export default function Board() {
   const client = useQueryClient();
   const { isSignedIn, userId } = useAuth();
   const viewer = useGetMe();
-  const workspace = useListBoardRooms({ query: { refetchInterval: 30000 } });
-  const taskQuery = useListTasks(undefined, { query: { refetchInterval: 30000 } });
+  const workspace = useListBoardRooms({ query: { staleTime: 60000, refetchInterval: 60000 } });
   const updateTask = useUpdateTask();
   const updateRoom = useUpdateBoardRoom();
   const updateBoard = useUpdateBoard();
@@ -304,11 +303,20 @@ export default function Board() {
   const [editor, setEditor] = useState<Editor>(null);
   const [notice, setNotice] = useState("");
   const rooms = workspace.data?.rooms ?? [];
-  const tasks = taskQuery.data ?? [];
   const searchTerm = taskSearch.trim().toLocaleLowerCase("pt-BR");
   const selectionReady = !isSignedIn || (!!userId && selectionReadyFor === userId);
   const activeRoom = active ? rooms.find((room) => room.id === active.roomId) : undefined;
   const activeBoard = activeRoom?.boards.find((board) => board.id === active?.boardId);
+  const taskQueryParams = activeBoard ? { boardId: activeBoard.id } : undefined;
+  const taskQuery = useListTasks(taskQueryParams, {
+    query: {
+      enabled: Boolean(activeBoard || searchTerm),
+      queryKey: getListTasksQueryKey(taskQueryParams),
+      staleTime: 60000,
+      refetchInterval: 60000,
+    },
+  });
+  const tasks = taskQuery.data ?? [];
   const isManager = viewer.data?.role === "admin" || viewer.data?.role === "operational";
   const isParticipant = viewer.data?.role === "participant";
   const defaultBoard = useMemo(() => rooms.flatMap((room) => room.boards).find((board) => board.isDefault), [rooms]);
@@ -453,10 +461,19 @@ export default function Board() {
   };
   const moveTask = (task: Task, section: BoardSection) => {
     if (!task.boardId || task.sectionId === section.id) return;
-    void run(
-      () => updateTask.mutateAsync({ id: task.id, data: { version: task.version, boardId: section.boardId, sectionId: section.id } }),
-      `Tarefa movida para ${section.name}.`,
-    );
+    setNotice("");
+    void updateTask.mutateAsync({
+      id: task.id,
+      data: { version: task.version, boardId: section.boardId, sectionId: section.id },
+    }).then((updated) => {
+      client.setQueriesData<Task[]>({ queryKey: getListTasksQueryKey() }, (current) =>
+        current?.map((item) => item.id === updated.id ? updated : item),
+      );
+      setNotice(`Tarefa movida para ${section.name}.`);
+    }).catch(async (cause: unknown) => {
+      setNotice(message(cause));
+      await client.invalidateQueries({ queryKey: taskQuery.queryKey, exact: true });
+    });
   };
 
   return (
@@ -464,7 +481,10 @@ export default function Board() {
       eyebrow="Intenção em ação"
       title={searchTerm ? "Buscar tarefas" : activeBoard ? activeBoard.name : "Quadros"}
       refreshing={workspace.isRefetching || taskQuery.isRefetching}
-      onRefresh={() => { void Promise.all([workspace.refetch(), taskQuery.refetch()]); }}
+      onRefresh={() => {
+        void workspace.refetch();
+        if (activeBoard || searchTerm) void taskQuery.refetch();
+      }}
     >
       {editor && (
         <StructureEditor
@@ -591,7 +611,7 @@ export default function Board() {
                       <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: board.fireColor }} />
                       <View style={{ flex: 1, gap: 3 }}>
                         <Text style={{ color: c.foreground, fontFamily: "Manrope_600SemiBold", fontSize: 15 }}>{board.name}</Text>
-                        <Body muted>{`${board.sections.length}/10 sessões · ${tasks.filter((task) => task.boardId === board.id).length} tarefas`}</Body>
+                        <Body muted>{`${board.sections.length}/10 sessões`}</Body>
                       </View>
                       <Text style={{ color: c.primary, fontSize: 20 }}>›</Text>
                     </Pressable>
@@ -623,7 +643,7 @@ export default function Board() {
             <CompactAction label="‹ Todas as salas" onPress={() => { setActive(null); setNotice(""); }} />
             <Panel>
               <Body muted>{activeRoom.name}</Body>
-              <Body muted>{`${activeBoard.sections.length} sessões · ${tasks.filter((task) => task.boardId === activeBoard.id).length} tarefas`}</Body>
+              <Body muted>{`${activeBoard.sections.length} sessões · ${tasks.length} tarefas`}</Body>
               {activeRoom.canManage && (
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
                   <CompactAction label="Editar quadro" onPress={() => setEditor({ kind: "board", roomId: activeRoom.id, board: activeBoard })} />

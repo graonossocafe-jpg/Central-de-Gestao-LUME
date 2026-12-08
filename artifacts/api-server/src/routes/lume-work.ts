@@ -3,11 +3,11 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { db, lumeTasks as tasks, lumeTaskDeliveries as taskDeliveries, lumeMeetings as meetings, lumeEnrollments as enrollments, lumeTaskAssignees as taskAssignees, lumeTaskLabels as taskLabels, lumeBoardLabels as boardLabels, lumeBoards as boards, lumeBoardSections as sections, lumeUsers as users, lumeGoogleCalendarEvents as googleEvents } from "@workspace/db";
 import * as V from "@workspace/api-zod";
 import { context, HttpError, requireRole } from "../lib/lume-context";
-import { id, audit, mustPerson, mustTask, listTasksFor, listMeetingsFor, meetingRowDto } from "../lib/lume-data";
+import { id, audit, mustPerson, mustTask, listTasksFor, listMeetingsFor, meetingRowDto, lockTaskSections, taskOrderRowsForSection } from "../lib/lume-data";
 import { resolveTaskPlacement } from "./lume-boards";
 import { writeMentorComment } from "../lib/lume-followup";
 import { requireIndividualCredit } from "../lib/lume-mentoring";
-import { syncCircleSessionSchedulingTasks } from "../lib/lume-scheduling-tasks";
+import { syncCircleSessionSchedulingTasks, syncCircleSessionSchedulingTasksFromTaskList } from "../lib/lume-scheduling-tasks";
 import { syncMeetingToGoogle } from "../lib/lume-google-calendar-sync";
 import { getBoardCollaboration, validateBoardPeople } from "../lib/lume-collaboration-access";
 const router = Router();
@@ -64,10 +64,12 @@ async function replaceTaskRelations(
 
 router.get("/tasks", async (req, res) => {
   const c = context(res); const query = V.ListTasksQueryParams.parse(req.query);
-  await db.transaction(tx => syncCircleSessionSchedulingTasks(tx, c, query.participantId));
-  let rows = await listTasksFor(c);
-  if (query.participantId) rows = rows.filter((r) => r.participantId === query.participantId);
-  if (query.boardId) rows = rows.filter((r) => r.boardId === query.boardId);
+  await syncCircleSessionSchedulingTasksFromTaskList(c, query.participantId);
+  let rows = await listTasksFor(c, {
+    participantId: query.participantId,
+    boardId: query.boardId,
+    taskId: query.taskId,
+  });
   if (query.search) rows = rows.filter((r) => `${r.title} ${r.description}`.toLocaleLowerCase("pt-BR").includes(query.search!.toLocaleLowerCase("pt-BR")));
   res.json(V.ListTasksResponse.parse(rows));
 });
@@ -139,6 +141,7 @@ router.post("/tasks", async (req, res) => {
       }
     }
     const taskId = id();
+    if (placement?.sectionId) await lockTaskSections(tx, c.scope, [placement.sectionId]);
     const [lastTask] = placement?.sectionId
       ? await tx.select({ position: sql<number>`coalesce(max(${tasks.position}), -1)::int` }).from(tasks)
         .where(and(eq(tasks.scope, c.scope), eq(tasks.sectionId, placement.sectionId), eq(tasks.archived, false)))
@@ -179,7 +182,7 @@ router.post("/tasks", async (req, res) => {
     });
     return taskId;
   });
-  res.status(201).json(V.CreateTaskResponse.parse((await listTasksFor(c)).find((t) => t.id === rowId)));
+  res.status(201).json(V.CreateTaskResponse.parse((await listTasksFor(c, { taskId: rowId })).find((t) => t.id === rowId)));
 });
 router.patch("/tasks/:id", async (req, res) => {
   const c = context(res); requireRole(c, "admin", "mentor", "professional", "operational", "participant");
@@ -261,6 +264,13 @@ router.patch("/tasks/:id", async (req, res) => {
   }
   if (targetVisibility === "shared" && !before.participantId) throw new HttpError(400, "Uma tarefa compartilhada precisa estar vinculada a um participante.");
   const row = await db.transaction(async (tx) => {
+    const taskListMembershipChanged =
+      placement.sectionId !== before.sectionId ||
+      (data.archived !== undefined && data.archived !== before.archived) ||
+      targetVisibility !== before.visibility;
+    if (taskListMembershipChanged) {
+      await lockTaskSections(tx, c.scope, [before.sectionId, placement.sectionId]);
+    }
     if (placement.boardId && placement.boardId !== before.boardId && (assigneeIds === undefined || labelIds === undefined)) {
       const [currentAssignees] = await tx.select({ total: sql<number>`count(*)::int` }).from(taskAssignees)
         .where(and(eq(taskAssignees.scope, c.scope), eq(taskAssignees.taskId, key)));
@@ -284,7 +294,7 @@ router.patch("/tasks/:id", async (req, res) => {
     });
     return r;
   });
-  let updated = (await listTasksFor(c)).find((task) => task.id === row.id);
+  let updated = (await listTasksFor(c, { taskId: row.id })).find((task) => task.id === row.id);
   if (!updated) {
     if (!row.archived) throw new HttpError(404, "Tarefa não encontrada ou sem acesso.");
     const assignmentRows = await db.select().from(taskAssignees).where(and(eq(taskAssignees.scope, c.scope), eq(taskAssignees.taskId, row.id)));
@@ -323,35 +333,33 @@ router.patch("/board-sections/:id/tasks/order", async (req, res): Promise<void> 
   if (!section) throw new HttpError(404, "Sessão não encontrada ou sem acesso.");
   const collaboration = await getBoardCollaboration(c, section.boardId);
   if (!collaboration.canContribute) throw new HttpError(403, "Você não tem permissão para reorganizar os cartões desta sessão.");
-
-  const visibleTasks = (await listTasksFor(c)).filter((task) => task.sectionId === sectionId);
-  const currentIds = new Set(visibleTasks.map((task) => task.id));
-  if (taskIds.length !== currentIds.size || taskIds.some((taskId) => !currentIds.has(taskId))) {
-    throw new HttpError(409, "Os cartões desta sessão mudaram. Atualize o quadro antes de reorganizar.");
-  }
-  const visibleById = new Map(visibleTasks.map((task) => [task.id, task]));
   await db.transaction(async (tx) => {
-    await tx.execute(sql`select id from lume_board_sections where scope=${c.scope} and id=${sectionId} for update`);
-    const currentRows = await tx.select({
-      id: tasks.id,
-      sectionId: tasks.sectionId,
-      position: tasks.position,
-      version: tasks.version,
-    }).from(tasks).where(and(
-      eq(tasks.scope, c.scope),
-      eq(tasks.sectionId, sectionId),
-      eq(tasks.archived, false),
-      inArray(tasks.id, taskIds),
-    ));
-    if (currentRows.length !== taskIds.length) {
-      throw new HttpError(409, "Um cartão mudou durante a reorganização. Atualize o quadro e tente novamente.");
+    await lockTaskSections(tx, c.scope, [sectionId]);
+    const [currentSection] = await tx.select({ boardId: sections.boardId }).from(sections)
+      .where(and(eq(sections.scope, c.scope), eq(sections.id, sectionId)));
+    if (!currentSection) throw new HttpError(404, "Sessão não encontrada ou sem acesso.");
+    const { allRows, visibleRows: visibleTasks } = await taskOrderRowsForSection(c, currentSection.boardId, sectionId, tx);
+    const currentIds = new Set(visibleTasks.map((task) => task.id));
+    if (taskIds.length !== currentIds.size || taskIds.some((taskId) => !currentIds.has(taskId))) {
+      throw new HttpError(409, "Os cartões desta sessão mudaram. Atualize o quadro antes de reorganizar.");
     }
-    const currentById = new Map(currentRows.map((task) => [task.id, task]));
-    for (const [position, taskId] of taskIds.entries()) {
-      const current = currentById.get(taskId);
+    const visibleById = new Map(visibleTasks.map((task) => [task.id, task]));
+    const visiblePositions = new Set(visibleTasks.map((task) => task.position));
+    const reservedPositions = new Set(allRows.filter((task) => !currentIds.has(task.id)).map((task) => task.position));
+    let nextFreePosition = Math.max(-1, ...allRows.map((task) => task.position)) + 1;
+    const availablePositions = [...visiblePositions].filter((position) => !reservedPositions.has(position)).sort((a, b) => a - b);
+    const availablePositionSet = new Set(availablePositions);
+    while (availablePositions.length < taskIds.length) {
+      while (reservedPositions.has(nextFreePosition) || availablePositionSet.has(nextFreePosition)) nextFreePosition++;
+      availablePositions.push(nextFreePosition++);
+      availablePositionSet.add(availablePositions.at(-1)!);
+    }
+    for (const [index, taskId] of taskIds.entries()) {
+      const current = visibleById.get(taskId);
       if (!current || current.sectionId !== sectionId) {
         throw new HttpError(409, "Atualize o quadro antes de reorganizar os cartões.");
       }
+      const position = availablePositions[index]!;
       if (current.position === position) continue;
       const [updated] = await tx.update(tasks).set({
         position,

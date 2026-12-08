@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
+  getGetDashboardQueryKey,
   getGetTaskDetailsQueryKey,
   getListBoardMembersQueryKey,
   getListBoardLabelsQueryKey,
@@ -92,10 +93,17 @@ export function TaskQuickActions({ action, task, boardId }: {
     }
   }, [action, task.id]);
 
-  const invalidateTaskViews = async () => {
+  const refreshTaskViews = async (updated?: Task) => {
+    if (updated) {
+      queryClient.setQueriesData<Task[]>({ queryKey: getListTasksQueryKey() }, (current) =>
+        current?.map((item) => item.id === updated.id ? updated : item),
+      );
+    } else {
+      await queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() });
+    }
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() }),
       queryClient.invalidateQueries({ queryKey: getGetTaskDetailsQueryKey(task.id) }),
+      ...(updated && action === "dates" ? [queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() })] : []),
     ]);
   };
 
@@ -117,7 +125,7 @@ export function TaskQuickActions({ action, task, boardId }: {
     saveQueueRef.current = operation.then(() => undefined, () => undefined);
 
     return operation.then(async (updated) => {
-      await invalidateTaskViews();
+      await refreshTaskViews(updated);
       pendingSavesRef.current -= 1;
       if (pendingSavesRef.current === 0) setSaveState("saved");
       return updated;
@@ -129,7 +137,7 @@ export function TaskQuickActions({ action, task, boardId }: {
         assigneeIdsRef.current = confirmed;
         setAssigneeIds(confirmed);
       }
-      await invalidateTaskViews();
+      await refreshTaskViews();
       feedback.fail(error);
       throw error;
     });

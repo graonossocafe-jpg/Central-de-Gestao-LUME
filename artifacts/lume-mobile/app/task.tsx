@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { View, Alert, Platform, Text } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import { getListTaskAttachmentsQueryKey, getListTasksQueryKey, useListTaskAttachments, useListTasks, useGetMe, useCreateTask, useUpdateTask, type Task } from "@workspace/api-client-react";
+import { getGetDashboardQueryKey, getGetParticipantQueryKey, getListTaskAttachmentsQueryKey, getListTasksQueryKey, useListTaskAttachments, useListTasks, useGetMe, useCreateTask, useUpdateTask, type Task } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
 import { useColors } from "@/hooks/useColors";
@@ -23,9 +23,17 @@ function TaskForm({ task, boardId, sectionId, initialStatus }: { task?: Task; bo
   const [plannedDate, setPlannedDate] = useState<string>(task?.plannedDate ?? "");
   const [status, setStatus] = useState<Task["status"]>(task?.status ?? initialStatus ?? "week");
   const [error, setError] = useState<string>("");
-  const done = () => { void client.invalidateQueries(); if (Platform.OS !== "web") void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); router.back(); };
+  const done = (saved?: Task) => {
+    void Promise.all([
+      client.invalidateQueries({ queryKey: getListTasksQueryKey() }),
+      client.invalidateQueries({ queryKey: getGetDashboardQueryKey() }),
+      ...(saved?.participantId ? [client.invalidateQueries({ queryKey: getGetParticipantQueryKey(saved.participantId) })] : []),
+    ]);
+    if (Platform.OS !== "web") void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    router.back();
+  };
   const create = useCreateTask({ mutation: { onSuccess: done, onError: (e) => setError(message(e)) } });
-  const update = useUpdateTask({ mutation: { onSuccess: done, onError: (e) => { setError(message(e)); void client.invalidateQueries(); } } });
+  const update = useUpdateTask({ mutation: { onSuccess: done, onError: (e) => { setError(message(e)); void client.invalidateQueries({ queryKey: getListTasksQueryKey() }); } } });
   const toggleDeterminant = useUpdateTask({ mutation: {
     onSuccess: async () => { await client.invalidateQueries({ queryKey: getListTasksQueryKey() }); },
     onError: (e) => setError(message(e)),
@@ -90,7 +98,11 @@ function TaskForm({ task, boardId, sectionId, initialStatus }: { task?: Task; bo
   </KeyboardAwareScrollViewCompat>;
 }
 export default function TaskScreen() {
-  const { id, boardId, sectionId, initialStatus } = useLocalSearchParams<{ id?: string; boardId?: string; sectionId?: string; initialStatus?: Task["status"] }>(); const q = useListTasks();
+  const { id, boardId, sectionId, initialStatus } = useLocalSearchParams<{ id?: string; boardId?: string; sectionId?: string; initialStatus?: Task["status"] }>();
+  const taskParams = id ? { taskId: id } : undefined;
+  const q = useListTasks(taskParams, {
+    query: { enabled: Boolean(id), queryKey: getListTasksQueryKey(taskParams), staleTime: 60000 },
+  });
   if (!id) return <TaskForm boardId={boardId} sectionId={sectionId} initialStatus={initialStatus} />;
   const task = q.data?.find((t) => t.id === id);
   if (!task) return <View style={{ flex: 1 }}><Status loading={q.isLoading} error={q.error ?? (!q.isLoading ? new Error("Tarefa não encontrada.") : undefined)} retry={() => { void q.refetch(); }} /></View>;

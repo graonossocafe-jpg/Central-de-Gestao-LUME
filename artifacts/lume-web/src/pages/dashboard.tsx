@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'wouter';
 import { ArrowUpRight, CalendarClock, Plus, Sparkles } from 'lucide-react';
-import { useGetDashboard, useGetMe, useGetParticipant, useListActivity, useListTasks, useUpdateParticipant, useListWelcomeSubmissions, getGetParticipantQueryKey, getListTasksQueryKey, getListWelcomeSubmissionsQueryKey, type ParticipantInputProductId } from '@workspace/api-client-react';
+import { useGetDashboard, useGetMe, useGetParticipant, useListTasks, useUpdateParticipant, useListWelcomeSubmissions, getGetParticipantQueryKey, getListTasksQueryKey, getListWelcomeSubmissionsQueryKey, type ParticipantInputProductId } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState, ErrorState, Flame, Initials, PageHeader, Pill, ProductBadge, Section, Stat } from '@/components/lume-ui';
@@ -33,7 +33,6 @@ function StaffHome() {
   const { base } = useMode();
   const { data: me } = useGetMe();
   const { data, isLoading, isError, refetch } = useGetDashboard();
-  const { data: activity } = useListActivity();
   const welcomeSubmissions = useListWelcomeSubmissions({
     query: { enabled: isAdmin(me), queryKey: getListWelcomeSubmissionsQueryKey() },
   });
@@ -41,7 +40,7 @@ function StaffHome() {
   if (isLoading) return <DashSkeleton />;
   if (isError || !data) return <ErrorState onRetry={() => refetch()} />;
   const totalProducts = data.productCounts.reduce((a, p) => a + p.count, 0) || 1;
-  const feed = (activity ?? data.activity).slice(0, 8);
+  const feed = data.activity.slice(0, 8);
   const pendingWelcome = (welcomeSubmissions.data ?? []).filter((submission) =>
     !submission.profile.completedAt || !submission.profile.participantId || !submission.profile.planReviewedAt,
   );

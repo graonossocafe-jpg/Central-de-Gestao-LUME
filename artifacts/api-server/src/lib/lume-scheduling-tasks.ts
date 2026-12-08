@@ -8,6 +8,8 @@ import { resolveTaskPlacement } from "../routes/lume-boards";
 const triggerPrefix = (participantId: string) => `circle-session:${participantId}:`;
 const triggerFor = (participantId: string, enrollmentId: string, sessionNumber: number) =>
   `${triggerPrefix(participantId)}${enrollmentId}:${sessionNumber}`;
+const taskListBackfillTtlMs = 5 * 60_000;
+const taskListBackfills = new Map<string, { completedAt: number; pending?: Promise<void> }>();
 
 /** Keeps one owned, team-visible scheduling reminder at a time per eligible
  * Círculo participant. It lives in the default board's "later"/"Depois" lane.
@@ -113,6 +115,43 @@ export async function syncCircleSessionSchedulingTasks(tx: Tx, c: Context, parti
     }).onConflictDoNothing().returning({ id: tasks.id });
     if (created) {
       await audit(tx, c, { title: "Agendamento individual pendente", kind: "task", description: `Sessão ${completed + 1} de ${active.sessionsTotal} · Círculo dos Iluminados`, participantId: person.id, visibility: "team" });
+    }
+  }
+}
+
+/**
+ * The task list is polled by clients. Keep the legacy safety backfill available,
+ * but coalesce concurrent reads and avoid rerunning its participant-wide scan
+ * on every poll. Enrollment and meeting mutations still call the synchronous
+ * function directly, so their reminders remain current.
+ */
+export async function syncCircleSessionSchedulingTasksFromTaskList(c: Context, participantId?: string): Promise<void> {
+  if (c.demo || !["admin", "mentor"].includes(c.role)) return;
+  const key = `${c.scope}:${participantId ?? "*"}`;
+  const now = Date.now();
+  const current = taskListBackfills.get(key);
+  if (current?.pending) return current.pending;
+  if (current && now - current.completedAt < taskListBackfillTtlMs) return;
+
+  const pending = db.transaction((tx) => syncCircleSessionSchedulingTasks(tx, c, participantId));
+  taskListBackfills.set(key, { completedAt: current?.completedAt ?? 0, pending });
+  try {
+    await pending;
+    taskListBackfills.set(key, { completedAt: Date.now() });
+  } catch (error) {
+    taskListBackfills.delete(key);
+    throw error;
+  } finally {
+    if (taskListBackfills.size > 500) {
+      const cutoff = Date.now() - taskListBackfillTtlMs * 2;
+      for (const [entryKey, entry] of taskListBackfills) {
+        if (!entry.pending && entry.completedAt < cutoff) taskListBackfills.delete(entryKey);
+      }
+      while (taskListBackfills.size > 500) {
+        const oldest = [...taskListBackfills].find(([, entry]) => !entry.pending);
+        if (!oldest) break;
+        taskListBackfills.delete(oldest[0]);
+      }
     }
   }
 }

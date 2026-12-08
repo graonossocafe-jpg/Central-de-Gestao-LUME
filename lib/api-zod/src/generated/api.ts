@@ -1413,7 +1413,8 @@ export const CreateEnrollmentResponse = zod.object({
 export const ListTasksQueryParams = zod.object({
   "participantId": zod.coerce.string().optional(),
   "search": zod.coerce.string().optional(),
-  "boardId": zod.coerce.string().optional()
+  "boardId": zod.coerce.string().optional(),
+  "taskId": zod.coerce.string().optional()
 })
 
 export const listTasksResponseDueTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');

@@ -10,4 +10,5 @@ export type ListTasksParams = {
 participantId?: string;
 search?: string;
 boardId?: string;
+taskId?: string;
 };

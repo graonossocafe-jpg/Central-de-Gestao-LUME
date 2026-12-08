@@ -808,6 +808,12 @@ test("board API preserves task placement and enforces room, board, and section c
   assert.equal(moved.sectionId, doneSection.id);
   const filteredTasks = expectStatus(await api(`/lume/tasks?boardId=${encodeURIComponent(defaultBoard.id)}`), 200, "filter tasks by board");
   assert.ok(filteredTasks.some((item: any) => item.id === task.id));
+  assert.ok(filteredTasks.every((item: any) => item.boardId === defaultBoard.id), "board filtering is applied before returning task rows");
+  const singleTask = expectStatus(await api(`/lume/tasks?taskId=${encodeURIComponent(task.id)}`), 200, "load one accessible task");
+  assert.equal(singleTask.length, 1);
+  assert.equal(singleTask[0].id, task.id);
+  const hiddenTask = expectStatus(await api(`/lume/tasks?taskId=${encodeURIComponent(randomUUID())}`), 200, "hide inaccessible task IDs");
+  assert.equal(hiddenTask.length, 0);
 
   const roomAttempts = await Promise.all(Array.from({ length: 12 }, (_, index) =>
     api("/lume/board-rooms", "POST", {
