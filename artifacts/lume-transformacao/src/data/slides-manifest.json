@@ -1,0 +1,66 @@
+[
+  {
+    "id": "84eb1533-4e11-4114-89cc-4a535c5806d0",
+    "position": 1,
+    "filepath": "src/pages/slides/Inicio.tsx",
+    "title": "A transformação começa no ponto em que você está.",
+    "description": "Um percurso LUME construído com você, a partir do que importa agora.",
+    "speakerNotes": ""
+  },
+  {
+    "id": "84eb1533-4e11-4114-89cc-4a535c5806d1",
+    "position": 2,
+    "filepath": "src/pages/slides/PontoA.tsx",
+    "title": "O Ponto A dá clareza ao ponto de partida.",
+    "description": "O que está acontecendo hoje, o que já ajuda, o que precisa de atenção e sem comparação.",
+    "speakerNotes": ""
+  },
+  {
+    "id": "84eb1533-4e11-4114-89cc-4a535c5806d2",
+    "position": 3,
+    "filepath": "src/pages/slides/PontoB.tsx",
+    "title": "O Ponto B define a mudança desejada.",
+    "description": "Objetivo pessoal, profissional ou de projeto, combinado e revisitado conforme o contexto.",
+    "speakerNotes": ""
+  },
+  {
+    "id": "84eb1533-4e11-4114-89cc-4a535c5806d3",
+    "position": 4,
+    "filepath": "src/pages/slides/Prioridade.tsx",
+    "title": "Uma prioridade aponta o próximo passo.",
+    "description": "Escolher o que vem primeiro, separar o essencial e definir uma ação possível.",
+    "speakerNotes": ""
+  },
+  {
+    "id": "84eb1533-4e11-4114-89cc-4a535c5806d4",
+    "position": 5,
+    "filepath": "src/pages/slides/Acao.tsx",
+    "title": "A ação transforma intenção em prática.",
+    "description": "Praticar, testar e executar; construir estrutura e ajustar o plano.",
+    "speakerNotes": ""
+  },
+  {
+    "id": "84eb1533-4e11-4114-89cc-4a535c5806d5",
+    "position": 6,
+    "filepath": "src/pages/slides/Acompanhamento.tsx",
+    "title": "Acompanhamento ajuda a revisar o percurso.",
+    "description": "Conversar sobre dificuldades, observar evidências e ajustar os próximos passos.",
+    "speakerNotes": ""
+  },
+  {
+    "id": "84eb1533-4e11-4114-89cc-4a535c5806d6",
+    "position": 7,
+    "filepath": "src/pages/slides/Contexto.tsx",
+    "title": "O percurso se adapta ao seu contexto.",
+    "description": "Cada caminho parte da necessidade real, sem roteiro rígido para todos.",
+    "speakerNotes": ""
+  },
+  {
+    "id": "84eb1533-4e11-4114-89cc-4a535c5806d7",
+    "position": 8,
+    "filepath": "src/pages/slides/Continuidade.tsx",
+    "title": "A jornada busca sustentar autonomia e continuidade.",
+    "description": "Acompanhamento conforme a oferta contratada; resultado depende do contexto e do trabalho conjunto.",
+    "speakerNotes": ""
+  }
+]

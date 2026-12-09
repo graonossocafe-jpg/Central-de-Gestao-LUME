@@ -1,0 +1,28 @@
+kind = "slides"
+previewPath = "/lume-transformacao/"
+title = "LUME · Jornada de Transformação"
+description = "Apresentação para Iluminados sobre a jornada LUME do Ponto A a um objetivo acordado, com prioridades, passos possíveis, acompanhamento e autonomia."
+version = "1.0.0"
+id = "artifacts/lume-transformacao"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/lume-transformacao/" ]
+localPort = 19071
+
+[services.development]
+run = "pnpm --filter @workspace/lume-transformacao run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/lume-transformacao", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/lume-transformacao/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "19071"
+BASE_PATH = "/lume-transformacao/"
