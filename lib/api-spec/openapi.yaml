@@ -578,6 +578,19 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Task" }
+  /lume/tasks/{id}/occurrences:
+    get:
+      operationId: listTaskOccurrences
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "200":
+          description: Histórico autorizado de ocorrências concluídas
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/TaskOccurrence" }
   /lume/lua/status:
     get:
       operationId: getLuaStatus
@@ -1904,6 +1917,16 @@ components:
         dueTime: { type: [string, "null"], pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
         plannedDate: { type: [string, "null"], format: date }
         plannedTime: { type: [string, "null"], pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
+        agendaDate: { type: [string, "null"], format: date }
+        agendaTime: { type: [string, "null"], pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
+        agendaFrequency: { type: string, enum: [none, daily, weekly, fortnightly, monthly, custom], default: none }
+        agendaInterval: { type: integer, minimum: 1, maximum: 999, default: 1 }
+        agendaUnit: { type: string, enum: [days, weeks, months], default: days }
+        agendaWeekdays:
+          type: array
+          uniqueItems: true
+          maxItems: 7
+          items: { type: integer, minimum: 0, maximum: 6 }
         assignee: { type: string, maxLength: 120 }
         assigneeIds:
           type: array
@@ -1939,6 +1962,16 @@ components:
         dueTime: { type: [string, "null"], pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
         plannedDate: { type: [string, "null"], format: date }
         plannedTime: { type: [string, "null"], pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
+        agendaDate: { type: [string, "null"], format: date }
+        agendaTime: { type: [string, "null"], pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
+        agendaFrequency: { type: string, enum: [none, daily, weekly, fortnightly, monthly, custom] }
+        agendaInterval: { type: integer, minimum: 1, maximum: 999 }
+        agendaUnit: { type: string, enum: [days, weeks, months] }
+        agendaWeekdays:
+          type: array
+          uniqueItems: true
+          maxItems: 7
+          items: { type: integer, minimum: 0, maximum: 6 }
         assigneeIds:
           type: array
           maxItems: 20
@@ -2045,7 +2078,7 @@ components:
         sectionId: { type: string }
     Task:
       type: object
-      required: [id, boardId, sectionId, title, description, position, participantId, participantName, status, completed, priority, isDeterminant, dueDate, dueTime, plannedDate, plannedTime, customFieldValues, assignee, assigneeIds, assignees, labels, area, visibility, origin, version, createdAt, deliveryState, sentByName]
+      required: [id, boardId, sectionId, title, description, position, participantId, participantName, status, completed, priority, isDeterminant, agendaConfigured, agendaDate, agendaTime, agendaFrequency, agendaInterval, agendaUnit, agendaWeekdays, agendaStartDate, dueDate, dueTime, plannedDate, plannedTime, customFieldValues, assignee, assigneeIds, assignees, labels, area, visibility, origin, version, createdAt, deliveryState, sentByName]
       properties:
         id: { type: string }
         boardId: { type: [string, "null"] }
@@ -2059,6 +2092,18 @@ components:
         completed: { type: boolean }
         priority: { type: string, enum: [low, medium, high] }
         isDeterminant: { type: boolean }
+        agendaConfigured: { type: boolean }
+        agendaDate: { type: [string, "null"] }
+        agendaTime: { type: [string, "null"], pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
+        agendaFrequency: { type: string, enum: [none, daily, weekly, fortnightly, monthly, custom] }
+        agendaInterval: { type: integer, minimum: 1, maximum: 999 }
+        agendaUnit: { type: string, enum: [days, weeks, months] }
+        agendaWeekdays:
+          type: array
+          uniqueItems: true
+          maxItems: 7
+          items: { type: integer, minimum: 0, maximum: 6 }
+        agendaStartDate: { type: [string, "null"] }
         dueDate: { type: [string, "null"] }
         dueTime: { type: [string, "null"], pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
         plannedDate: { type: [string, "null"] }
@@ -2081,6 +2126,15 @@ components:
         createdAt: { type: string }
         deliveryState: { type: [string, "null"], enum: [inbox, organized, null] }
         sentByName: { type: [string, "null"] }
+    TaskOccurrence:
+      type: object
+      required: [id, occurrenceDate, occurrenceTime, completedAt, reopenedAt]
+      properties:
+        id: { type: string }
+        occurrenceDate: { type: string }
+        occurrenceTime: { type: [string, "null"], pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
+        completedAt: { type: string }
+        reopenedAt: { type: [string, "null"] }
     TaskOrderInput:
       type: object
       required: [taskIds]

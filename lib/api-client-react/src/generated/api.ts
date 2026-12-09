@@ -116,6 +116,7 @@ import type {
   TaskCommentInput,
   TaskDetails,
   TaskInput,
+  TaskOccurrence,
   TaskOrder,
   TaskOrderInput,
   TaskOrganizeInput,
@@ -3987,6 +3988,101 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getCreateTaskMutationOptions(options), queryClient);
     }
+
+export const getListTaskOccurrencesUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/tasks/${id}/occurrences`
+}
+
+export const listTaskOccurrences = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<TaskOccurrence[]> => {
+
+  return customFetch<TaskOccurrence[]>(getListTaskOccurrencesUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListTaskOccurrencesQueryKey = (id: string,) => {
+    return [
+    `/api/lume/tasks/${id}/occurrences`
+    ] as const;
+    }
+
+
+export const getListTaskOccurrencesQueryOptions = <TData = Awaited<ReturnType<typeof listTaskOccurrences>>, TError = ErrorType<unknown>>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTaskOccurrences>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListTaskOccurrencesQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listTaskOccurrences>>> = ({ signal }) => listTaskOccurrences(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listTaskOccurrences>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListTaskOccurrencesQueryResult = NonNullable<Awaited<ReturnType<typeof listTaskOccurrences>>>
+export type ListTaskOccurrencesQueryError = ErrorType<unknown>
+
+
+export function useListTaskOccurrences<TData = Awaited<ReturnType<typeof listTaskOccurrences>>, TError = ErrorType<unknown>>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTaskOccurrences>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listTaskOccurrences>>,
+          TError,
+          Awaited<ReturnType<typeof listTaskOccurrences>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListTaskOccurrences<TData = Awaited<ReturnType<typeof listTaskOccurrences>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTaskOccurrences>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listTaskOccurrences>>,
+          TError,
+          Awaited<ReturnType<typeof listTaskOccurrences>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListTaskOccurrences<TData = Awaited<ReturnType<typeof listTaskOccurrences>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTaskOccurrences>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListTaskOccurrences<TData = Awaited<ReturnType<typeof listTaskOccurrences>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTaskOccurrences>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListTaskOccurrencesQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getGetLuaStatusUrl = () => {
 

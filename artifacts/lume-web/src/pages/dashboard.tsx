@@ -11,6 +11,7 @@ import { useMode, isAdmin, isStaff, fAgo, fDateTime, fDate, isOverdue, PRIORITY,
 import { cn } from '@/lib/utils';
 import { saoPauloToday, sortActiveDeterminants } from '@/lib/determinant-tasks';
 import { LuaDemoHome, LuaExperience } from '@/components/lua-experience';
+import { taskAgendaLabel, taskAgendaValue } from '@/lib/task-agenda';
 
 function greeting() { const h = new Date().getHours(); return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'; }
 
@@ -97,16 +98,22 @@ function StaffHome() {
             <ul className="divide-y divide-border">
               {data.priorities.map((t) => (
                 <li key={t.id} className="flex items-start gap-3 py-3" data-testid={`row-priority-${t.id}`}>
+                  {(() => {
+                    const agenda = taskAgendaValue(t);
+                    const overdue = isOverdue(agenda.date || null, t.status, t.completed);
+                    return <>
                   <span className={cn('mt-1.5 h-2 w-2 shrink-0 rounded-full', t.priority === 'high' ? 'bg-[hsl(var(--ember))]' : t.priority === 'medium' ? 'bg-[hsl(var(--amber))]' : 'bg-muted-foreground/50')} />
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm font-medium">{t.title}</div>
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                       <span>{TASK_STATUS[t.status]}</span><span>{PRIORITY[t.priority]}</span>
                       {t.participantName && t.participantId && <Link href={`${base}/iluminados/${t.participantId}`} className="hover:text-amber">{t.participantName}</Link>}
-                      {t.dueDate && <span className={isOverdue(t.dueDate, t.status, t.completed) ? 'text-[hsl(24_95%_66%)]' : ''}>prazo {fDate(t.dueDate, 'd MMM')}</span>}
+                      {agenda.date && <span className={overdue ? 'text-[hsl(24_95%_66%)]' : ''}>{taskAgendaLabel(t, (date) => fDate(date, 'd MMM'))}</span>}
                     </div>
                   </div>
-                  {isOverdue(t.dueDate, t.status, t.completed) && <Pill tone="ember">vencida</Pill>}
+                  {overdue && <Pill tone="ember">vencida</Pill>}
+                    </>;
+                  })()}
                 </li>
               ))}
             </ul>
@@ -217,9 +224,9 @@ function DeterminantsSection({ determinants, isLoading, isError, onRetry, pointB
             <li key={task.id} data-testid={`determinant-task-${task.id}`} className="flex flex-col gap-3 rounded-xl border border-[hsl(var(--amber)/.35)] bg-[hsl(var(--amber)/.035)] p-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0">
                 <div className="break-words text-sm font-semibold">{task.title}</div>
-                {task.dueDate && (
+                {taskAgendaValue(task).date && (
                   <div className="mt-1 text-xs text-muted-foreground">
-                    Prazo · {fDate(task.dueDate)}{task.dueTime ? ` · ${task.dueTime}` : ''}
+                    {taskAgendaLabel(task, (date) => fDate(date))}
                   </div>
                 )}
                 {pointB?.trim() && (

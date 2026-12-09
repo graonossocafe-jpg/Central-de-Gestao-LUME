@@ -25,6 +25,7 @@ import { BoardCollaborationDialog } from '@/components/board-collaboration-dialo
 import { BoardBulkActions } from '@/components/board-bulk-actions';
 import { useMode, TASK_STATUS, TASK_ORDER, fDate, isOverdue, useMutationFeedback } from '@/lib/lume';
 import { cn } from '@/lib/utils';
+import { taskAgendaLabel, taskAgendaValue } from '@/lib/task-agenda';
 
 function useTaskActions() {
   const fb = useMutationFeedback();
@@ -249,7 +250,8 @@ function TaskMenu({ task, onEdit, onArchive, canMove = true }: { task: Task; onE
 }
 
 function TaskBody({ task, completion }: { task: Task; completion?: ReactNode }) {
-  const overdue = isOverdue(task.dueDate, task.status, task.completed);
+  const agenda = taskAgendaValue(task);
+  const overdue = isOverdue(agenda.date || null, task.status, task.completed);
   const assignees = task.assignees.flatMap((person) => {
     const nickname = person.nickname?.trim();
     return nickname ? [{ id: person.id, nickname }] : [];
@@ -273,10 +275,10 @@ function TaskBody({ task, completion }: { task: Task; completion?: ReactNode }) 
         <span aria-hidden="true" className="grid h-5 w-5 shrink-0 place-items-center rounded-full border border-[hsl(var(--amber)/.3)] bg-[hsl(var(--amber)/.08)] text-[8px] font-semibold text-amber">{senderInitials || 'L'}</span>
         <span>Enviado por {task.sentByName}</span>
       </div>}
-      {task.dueDate && <div className="mt-2">
+      {agenda.date && <div className="mt-2">
         <span className={cn('inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium leading-tight', overdue ? 'border-[hsl(var(--ember)/.5)] bg-[hsl(var(--ember)/.11)] text-[hsl(24_95%_72%)]' : 'border-[hsl(var(--amber)/.35)] bg-[hsl(var(--amber)/.10)] text-amber')}>
           <CalendarDays className="h-3.5 w-3.5 shrink-0" />
-          <span>{overdue ? 'Vencido' : 'Prazo'} · {fDate(task.dueDate, 'd MMM')}{task.dueTime ? ` · ${task.dueTime}` : ''}</span>
+          <span>{overdue ? 'Vencido' : ''}{overdue ? ' · ' : ''}{taskAgendaLabel(task, (date) => fDate(date, 'd MMM'))}</span>
         </span>
       </div>}
       {assignees.length > 0 && <div className="mt-2 flex flex-wrap justify-end gap-1" aria-label="Membros responsáveis">
@@ -659,7 +661,7 @@ function TaskCardEditMenu({ task, boardId, sections, positionIndex, taskCount, i
   const quickActionTitle: Record<TaskQuickAction | 'checklist', string> = {
     labels: 'Editar etiquetas',
     members: 'Alterar membros',
-    dates: 'Editar datas',
+    dates: 'Editar Agenda',
     checklist: 'Criar checklist',
   };
   return (
@@ -713,7 +715,7 @@ function TaskCardEditMenu({ task, boardId, sections, positionIndex, taskCount, i
             <Users className="h-3.5 w-3.5" />Alterar membros
           </button>
           <button type="button" data-testid={`menu-edit-dates-${task.id}`} className={menuItemClass} onClick={() => setView('dates')}>
-            <CalendarDays className="h-3.5 w-3.5" />Editar datas
+            <CalendarDays className="h-3.5 w-3.5" />Editar Agenda
           </button>
           <button type="button" data-testid={`menu-reorder-task-${task.id}`} className={menuItemClass} onClick={() => setView('reorder')}>
             <GripVertical className="h-3.5 w-3.5" />Ordenar nesta sessão<ChevronRight className="ml-auto h-3.5 w-3.5" />

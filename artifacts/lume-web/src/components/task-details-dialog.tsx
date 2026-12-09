@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Board, Task, TaskUpdatePriority, TaskUpdateStatus } from "@workspace/api-client-react";
-import { getGetDashboardQueryKey, getGetTaskDetailsQueryKey, getListTasksQueryKey, useUpdateTask } from "@workspace/api-client-react";
+import { getGetDashboardQueryKey, getGetTaskDetailsQueryKey, getListTasksQueryKey, useListTaskOccurrences, useUpdateTask } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   CalendarDays, CheckSquare2, MessageSquare, Paperclip, Pencil, Plus,
@@ -19,6 +19,7 @@ import { TaskCustomFields } from "@/components/task-details/custom-fields";
 import { TaskQuickActions, type TaskQuickAction } from "@/components/task-details/quick-actions";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { PRIORITY, TASK_STATUS, VISIBILITY, fDate, useMutationFeedback } from "@/lib/lume";
+import { AGENDA_FREQUENCY_LABELS, taskAgendaLabel } from "@/lib/task-agenda";
 
 type AddAction = TaskQuickAction | "checklist" | "attachment" | "custom-fields";
 
@@ -194,6 +195,26 @@ function TaskInlineSelect({ task, field, label, options }: {
   );
 }
 
+function TaskAgendaHistory({ task }: { task: Task }) {
+  const [open, setOpen] = useState(false);
+  const history = useListTaskOccurrences(task.id, { query: { enabled: open } });
+  return (
+    <section className="rounded-lg border border-border/70 bg-background/20 px-3 py-2">
+      <button type="button" className="text-left text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline" onClick={() => setOpen((value) => !value)}>
+        {open ? "Ocultar histórico da Agenda" : "Ver histórico da Agenda"}
+      </button>
+      {open && (history.isLoading ? <p className="mt-2 text-xs text-muted-foreground">Carregando histórico…</p>
+        : history.isError ? <p role="alert" className="mt-2 text-xs text-destructive">Não foi possível carregar o histórico.</p>
+          : history.data?.length ? <ol className="mt-2 space-y-1.5">
+            {history.data.map((occurrence) => <li key={occurrence.id} className="flex flex-wrap justify-between gap-x-3 text-xs">
+              <span>{fDate(occurrence.occurrenceDate)}{occurrence.occurrenceTime ? ` às ${occurrence.occurrenceTime}` : ""}</span>
+              <span className="text-muted-foreground">{occurrence.reopenedAt ? "Reaberta" : "Concluída"}</span>
+            </li>)}
+          </ol> : <p className="mt-2 text-xs text-muted-foreground">Nenhuma ocorrência concluída.</p>)}
+    </section>
+  );
+}
+
 export function TaskDetailsDialog({ task, board, boardName, sectionName, initialAction = null, onClose }: {
   task: Task | null;
   board?: Board | null;
@@ -266,7 +287,7 @@ export function TaskDetailsDialog({ task, board, boardName, sectionName, initial
                             <DropdownMenuLabel className="text-center font-medium">Adicionar ao cartão</DropdownMenuLabel>
                             <DropdownMenuSeparator />
                             {board && <DropdownMenuItem onSelect={() => add("labels")}><Tag className="mr-2 h-4 w-4" /><span className="flex-1">Etiquetas</span><span className="text-[11px] text-muted-foreground">Marcar ou criar</span></DropdownMenuItem>}
-                            <DropdownMenuItem onSelect={() => add("dates")}><CalendarDays className="mr-2 h-4 w-4" /><span className="flex-1">Datas</span><span className="text-[11px] text-muted-foreground">Calendário e horário</span></DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => add("dates")}><CalendarDays className="mr-2 h-4 w-4" /><span className="flex-1">Agenda</span><span className="text-[11px] text-muted-foreground">Data e frequência</span></DropdownMenuItem>
                             <DropdownMenuItem onSelect={() => add("checklist")}><CheckSquare2 className="mr-2 h-4 w-4" /><span className="flex-1">Checklist</span><span className="text-[11px] text-muted-foreground">Adicionar subtarefas</span></DropdownMenuItem>
                             {board && <DropdownMenuItem onSelect={() => add("members")}><Users className="mr-2 h-4 w-4" /><span className="flex-1">Membros</span><span className="text-[11px] text-muted-foreground">Escolher responsáveis</span></DropdownMenuItem>}
                             <DropdownMenuItem onSelect={() => add("attachment")}><Paperclip className="mr-2 h-4 w-4" /><span className="flex-1">Anexo</span><span className="text-[11px] text-muted-foreground">Arquivo ou documento</span></DropdownMenuItem>
@@ -274,7 +295,7 @@ export function TaskDetailsDialog({ task, board, boardName, sectionName, initial
                           </DropdownMenuContent>
                         </DropdownMenu>
                         {board && <Button size="sm" variant={quickAction === "labels" ? "secondary" : "outline"} className="h-8" onClick={() => toggleQuickAction("labels")}><Tag className="mr-1.5 h-3.5 w-3.5" />Etiquetas</Button>}
-                        <Button size="sm" variant={quickAction === "dates" ? "secondary" : "outline"} className="h-8" onClick={() => toggleQuickAction("dates")}><CalendarDays className="mr-1.5 h-3.5 w-3.5" />Datas</Button>
+                        <Button size="sm" variant={quickAction === "dates" ? "secondary" : "outline"} className="h-8" onClick={() => toggleQuickAction("dates")}><CalendarDays className="mr-1.5 h-3.5 w-3.5" />Agenda</Button>
                         <Button size="sm" variant="outline" className="h-8" onClick={() => add("checklist")}><CheckSquare2 className="mr-1.5 h-3.5 w-3.5" />Checklist</Button>
                         {board && <Button size="sm" variant={quickAction === "members" ? "secondary" : "outline"} className="h-8" onClick={() => toggleQuickAction("members")}><Users className="mr-1.5 h-3.5 w-3.5" />Membros</Button>}
                       </div>
@@ -282,7 +303,9 @@ export function TaskDetailsDialog({ task, board, boardName, sectionName, initial
                     {quickAction && <PopoverContent
                       align="start"
                       side="bottom"
-                      className={quickAction === "dates" ? "w-[min(38rem,calc(100vw-2rem))] p-4" : "w-[min(24rem,calc(100vw-2rem))] p-4"}
+                      className={quickAction === "dates"
+                        ? "max-h-[calc(100dvh-3rem)] w-[min(38rem,calc(100vw-4rem))] overflow-y-auto overscroll-contain p-4 md:w-[min(38rem,calc(100vw-2rem))]"
+                        : "max-h-[calc(100dvh-3rem)] w-[min(24rem,calc(100vw-4rem))] overflow-y-auto overscroll-contain p-4 md:w-[min(24rem,calc(100vw-2rem))]"}
                     >
                       {task && <TaskQuickActions action={quickAction} task={task} boardId={board?.id ?? task.boardId ?? ""} />}
                     </PopoverContent>}
@@ -304,19 +327,12 @@ export function TaskDetailsDialog({ task, board, boardName, sectionName, initial
                       <dt className="mb-1 text-xs text-muted-foreground">Prioridade</dt>
                       <dd><TaskInlineSelect task={task} field="priority" label="Prioridade" options={PRIORITY} /></dd>
                     </div>
-                    <div className="min-w-0">
-                      <dt className="text-xs text-muted-foreground">Prazo</dt>
+                    <div className="col-span-2 min-w-0">
+                      <dt className="text-xs text-muted-foreground">Agenda</dt>
                       <dd className="mt-1">
-                        <button type="button" data-testid="button-edit-task-due-date" onClick={() => setQuickAction("dates")} className="break-words text-left hover:text-amber">
-                          {task.dueDate ? `${fDate(task.dueDate)}${task.dueTime ? ` às ${task.dueTime}` : ""}` : <span className="text-muted-foreground">Adicionar prazo</span>}
-                        </button>
-                      </dd>
-                    </div>
-                    <div className="min-w-0">
-                      <dt className="text-xs text-muted-foreground">Data planejada</dt>
-                      <dd className="mt-1">
-                        <button type="button" data-testid="button-edit-task-planned-date" onClick={() => setQuickAction("dates")} className="break-words text-left hover:text-amber">
-                          {task.plannedDate ? `${fDate(task.plannedDate)}${task.plannedTime ? ` às ${task.plannedTime}` : ""}` : <span className="text-muted-foreground">Adicionar data</span>}
+                        <button type="button" data-testid="button-edit-task-agenda" onClick={() => setQuickAction("dates")} className="break-words text-left hover:text-amber">
+                          {taskAgendaLabel(task, (date) => fDate(date)) ?? <span className="text-muted-foreground">Adicionar data</span>}
+                          {task.agendaFrequency !== "none" && <span className="ml-2 text-xs text-muted-foreground">· {AGENDA_FREQUENCY_LABELS[task.agendaFrequency]}</span>}
                         </button>
                       </dd>
                     </div>
@@ -333,6 +349,7 @@ export function TaskDetailsDialog({ task, board, boardName, sectionName, initial
                       <dd className="mt-1 break-words">{VISIBILITY[task.visibility] ?? task.visibility}</dd>
                     </div>
                   </dl>
+                  <TaskAgendaHistory task={task} />
 
                   <TaskChecklists taskId={task.id} items={details.checklistItems} addToken={checklistToken} />
                   <TaskAttachments taskId={task.id} />

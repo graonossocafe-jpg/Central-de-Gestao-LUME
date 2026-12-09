@@ -890,6 +890,27 @@ export const TaskPriority = {
   high: 'high',
 } as const;
 
+export type TaskAgendaFrequency = typeof TaskAgendaFrequency[keyof typeof TaskAgendaFrequency];
+
+
+export const TaskAgendaFrequency = {
+  none: 'none',
+  daily: 'daily',
+  weekly: 'weekly',
+  fortnightly: 'fortnightly',
+  monthly: 'monthly',
+  custom: 'custom',
+} as const;
+
+export type TaskAgendaUnit = typeof TaskAgendaUnit[keyof typeof TaskAgendaUnit];
+
+
+export const TaskAgendaUnit = {
+  days: 'days',
+  weeks: 'weeks',
+  months: 'months',
+} as const;
+
 export interface TaskCustomFieldValues {[key: string]: string | number | boolean | null}
 
 export interface TaskAssignee {
@@ -937,6 +958,29 @@ export interface Task {
   completed: boolean;
   priority: TaskPriority;
   isDeterminant: boolean;
+  agendaConfigured: boolean;
+  /** @nullable */
+  agendaDate: string | null;
+  /**
+     * @nullable
+     * @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$
+     */
+  agendaTime: string | null;
+  agendaFrequency: TaskAgendaFrequency;
+  /**
+     * @minimum 1
+     * @maximum 999
+     */
+  agendaInterval: number;
+  agendaUnit: TaskAgendaUnit;
+  /**
+     * @maxItems 7
+     * @items.minimum 0
+     * @items.maximum 6
+     */
+  agendaWeekdays: number[];
+  /** @nullable */
+  agendaStartDate: string | null;
   /** @nullable */
   dueDate: string | null;
   /**
@@ -1045,6 +1089,27 @@ export const TaskInputPriority = {
   high: 'high',
 } as const;
 
+export type TaskInputAgendaFrequency = typeof TaskInputAgendaFrequency[keyof typeof TaskInputAgendaFrequency];
+
+
+export const TaskInputAgendaFrequency = {
+  none: 'none',
+  daily: 'daily',
+  weekly: 'weekly',
+  fortnightly: 'fortnightly',
+  monthly: 'monthly',
+  custom: 'custom',
+} as const;
+
+export type TaskInputAgendaUnit = typeof TaskInputAgendaUnit[keyof typeof TaskInputAgendaUnit];
+
+
+export const TaskInputAgendaUnit = {
+  days: 'days',
+  weeks: 'weeks',
+  months: 'months',
+} as const;
+
 export type TaskInputVisibility = typeof TaskInputVisibility[keyof typeof TaskInputVisibility];
 
 
@@ -1085,6 +1150,26 @@ export interface TaskInput {
      * @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$
      */
   plannedTime?: string | null;
+  /** @nullable */
+  agendaDate?: string | null;
+  /**
+     * @nullable
+     * @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$
+     */
+  agendaTime?: string | null;
+  agendaFrequency?: TaskInputAgendaFrequency;
+  /**
+     * @minimum 1
+     * @maximum 999
+     */
+  agendaInterval?: number;
+  agendaUnit?: TaskInputAgendaUnit;
+  /**
+     * @maxItems 7
+     * @items.minimum 0
+     * @items.maximum 6
+     */
+  agendaWeekdays?: number[];
   /** @maxLength 120 */
   assignee?: string;
   /** @maxItems 20 */
@@ -1136,6 +1221,27 @@ export const TaskUpdateVisibility = {
   team: 'team',
 } as const;
 
+export type TaskUpdateAgendaFrequency = typeof TaskUpdateAgendaFrequency[keyof typeof TaskUpdateAgendaFrequency];
+
+
+export const TaskUpdateAgendaFrequency = {
+  none: 'none',
+  daily: 'daily',
+  weekly: 'weekly',
+  fortnightly: 'fortnightly',
+  monthly: 'monthly',
+  custom: 'custom',
+} as const;
+
+export type TaskUpdateAgendaUnit = typeof TaskUpdateAgendaUnit[keyof typeof TaskUpdateAgendaUnit];
+
+
+export const TaskUpdateAgendaUnit = {
+  days: 'days',
+  weeks: 'weeks',
+  months: 'months',
+} as const;
+
 export interface TaskUpdate {
   version: number;
   boardId?: string;
@@ -1167,6 +1273,26 @@ export interface TaskUpdate {
      * @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$
      */
   plannedTime?: string | null;
+  /** @nullable */
+  agendaDate?: string | null;
+  /**
+     * @nullable
+     * @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$
+     */
+  agendaTime?: string | null;
+  agendaFrequency?: TaskUpdateAgendaFrequency;
+  /**
+     * @minimum 1
+     * @maximum 999
+     */
+  agendaInterval?: number;
+  agendaUnit?: TaskUpdateAgendaUnit;
+  /**
+     * @maxItems 7
+     * @items.minimum 0
+     * @items.maximum 6
+     */
+  agendaWeekdays?: number[];
   /** @maxItems 20 */
   assigneeIds?: string[];
   /** @maxItems 20 */
@@ -1338,6 +1464,19 @@ export interface InboxItemMoveInput {
   version: number;
   boardId: string;
   sectionId: string;
+}
+
+export interface TaskOccurrence {
+  id: string;
+  occurrenceDate: string;
+  /**
+     * @nullable
+     * @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$
+     */
+  occurrenceTime: string | null;
+  completedAt: string;
+  /** @nullable */
+  reopenedAt: string | null;
 }
 
 export interface TaskOrderInput {

@@ -36,7 +36,10 @@ router.get("/dashboard", async (_req, res) => {
     updatedAt: new Date().toISOString(), activeParticipants: ps.filter((p) => p.status === "active").length,
     pendingApprovals: ps.filter((p) => p.status === "pending").length,
     meetingsThisWeek: ms.length, completedMeetings: ms.filter((m) => m.status === "completed").length,
-    openTasks: open.length, overdueTasks: open.filter((t) => t.dueDate && t.dueDate < today).length,
+     openTasks: open.length, overdueTasks: open.filter((t) => {
+       const agendaDate = t.agendaConfigured ? t.agendaDate : t.plannedDate ?? t.dueDate;
+       return agendaDate !== null && agendaDate !== undefined && agendaDate < today;
+     }).length,
     needsContact: ps.filter((p) => p.status === "active" && !p.lastContact).length,
     productCounts: [{ id: "jornada", name: "Jornada de Ascensão" }, { id: "circulo", name: "Círculo dos Iluminados" }, { id: "black", name: "LUME Black" }].map((p) => ({ ...p, count: ps.filter((person) => person.status === "active" && person.confirmedProductId === p.id).length })),
     priorities: open.sort((a, b) => ({ high: 0, medium: 1, low: 2 }[a.priority as "high" | "medium" | "low"] - { high: 0, medium: 1, low: 2 }[b.priority as "high" | "medium" | "low"])).slice(0, 6),

@@ -69,6 +69,14 @@ export const lumeTasks = pgTable("lume_tasks", {
   completed: boolean("completed"),
   priority: text("priority").notNull().default("medium"),
   isDeterminant: boolean("is_determinant").notNull().default(false),
+  agendaConfigured: boolean("agenda_configured").notNull().default(false),
+  agendaDate: date("agenda_date", { mode: "string" }),
+  agendaTime: text("agenda_time"),
+  agendaFrequency: text("agenda_frequency").notNull().default("none"),
+  agendaInterval: integer("agenda_interval").notNull().default(1),
+  agendaUnit: text("agenda_unit").notNull().default("days"),
+  agendaWeekdays: jsonb("agenda_weekdays").$type<number[]>().notNull().default([]),
+  agendaStartDate: date("agenda_start_date", { mode: "string" }),
   dueDate: date("due_date", { mode: "string" }),
   dueTime: text("due_time"),
   plannedDate: date("planned_date", { mode: "string" }),
@@ -85,6 +93,30 @@ export const lumeTasks = pgTable("lume_tasks", {
 }, (t) => [
   uniqueIndex("lume_task_trigger_unique").on(t.scope, t.triggerKey),
   index("lume_tasks_scope_board_section_idx").on(t.scope, t.boardId, t.sectionId),
+  check("lume_tasks_agenda_frequency_check", sql`${t.agendaFrequency} in ('none', 'daily', 'weekly', 'fortnightly', 'monthly', 'custom')`),
+  check("lume_tasks_agenda_interval_check", sql`${t.agendaInterval} > 0`),
+  check("lume_tasks_agenda_unit_check", sql`${t.agendaUnit} in ('days', 'weeks', 'months')`),
+]);
+
+export const lumeTaskOccurrences = pgTable("lume_task_occurrences", {
+  id: text("id").primaryKey(),
+  scope: text("scope").notNull(),
+  taskId: text("task_id").notNull().references(() => lumeTasks.id, { onDelete: "cascade" }),
+  occurrenceDate: date("occurrence_date", { mode: "string" }).notNull(),
+  occurrenceTime: text("occurrence_time"),
+  completedAt: timestamp("completed_at", { withTimezone: true }).notNull().defaultNow(),
+  completedBy: text("completed_by").notNull(),
+  reopenedAt: timestamp("reopened_at", { withTimezone: true }),
+  recurrenceSnapshot: jsonb("recurrence_snapshot").$type<{
+    frequency: string;
+    interval: number;
+    unit: string;
+    weekdays: number[];
+    startDate: string | null;
+  }>().notNull(),
+}, (t) => [
+  uniqueIndex("lume_task_occurrences_unique").on(t.scope, t.taskId, t.occurrenceDate),
+  index("lume_task_occurrences_task_date_idx").on(t.scope, t.taskId, t.occurrenceDate),
 ]);
 
 export const lumeMeetings = pgTable("lume_meetings", {

@@ -6,6 +6,8 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { TaskCustomFieldValues } from './taskCustomFieldValues';
+import type { TaskUpdateAgendaFrequency } from './taskUpdateAgendaFrequency';
+import type { TaskUpdateAgendaUnit } from './taskUpdateAgendaUnit';
 import type { TaskUpdatePriority } from './taskUpdatePriority';
 import type { TaskUpdateStatus } from './taskUpdateStatus';
 import type { TaskUpdateVisibility } from './taskUpdateVisibility';
@@ -41,6 +43,26 @@ export interface TaskUpdate {
      * @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$
      */
   plannedTime?: string | null;
+  /** @nullable */
+  agendaDate?: Date | null;
+  /**
+     * @nullable
+     * @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$
+     */
+  agendaTime?: string | null;
+  agendaFrequency?: TaskUpdateAgendaFrequency;
+  /**
+     * @minimum 1
+     * @maximum 999
+     */
+  agendaInterval?: number;
+  agendaUnit?: TaskUpdateAgendaUnit;
+  /**
+     * @maxItems 7
+     * @items.minimum 0
+     * @items.maximum 6
+     */
+  agendaWeekdays?: number[];
   /** @maxItems 20 */
   assigneeIds?: string[];
   /** @maxItems 20 */

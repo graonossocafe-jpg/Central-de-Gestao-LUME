@@ -27,11 +27,13 @@ import {
   lumeAccessCodes,
   lumeBoardLabels,
   lumeTaskLabels,
+  lumeTaskOccurrences,
   lumeUsers,
 } from "@workspace/db";
 import type { Context, Role } from "../lib/lume-context";
 import { HttpError, requireRole } from "../lib/lume-context";
 import { canCollaborateOnBoard, canManageRoom, canViewBoard, canViewRoom } from "../lib/lume-board-access";
+import { businessDate } from "../lib/lume-catalog";
 import { listTasksFor, mustTask } from "../lib/lume-data";
 import type { lumeBoardRooms as BoardRoomsTable } from "@workspace/db";
 import { ensureWorkspace } from "../lib/lume-seed";
@@ -351,6 +353,125 @@ test("determinant marker defaults off, persists through moves and completion, an
   const afterArchive = expectStatus(await authenticatedApi("participant", "/tasks"), 200, "owner can refresh the board");
   assert.equal(afterArchive.some((task: { id: string }) => task.id === created.id), false, "archived task disappears from the active list");
   await db.delete(lumeTasks).where(eq(lumeTasks.id, created.id));
+});
+
+test("recurring agenda reuses the card, records one occurrence, reopens it, and enforces access", async () => {
+  const [board] = await db.select().from(lumeBoards).where(and(
+    eq(lumeBoards.scope, authenticatedScope), eq(lumeBoards.isDefault, true),
+  ));
+  assert.ok(board, "fixture board is available");
+  const sections = await db.select().from(lumeBoardSections).where(eq(lumeBoardSections.boardId, board.id));
+  const section = sections.find((item) => item.status === "week");
+  assert.ok(section, "fixture board has a week column");
+
+  const created = expectStatus(await authenticatedApi("participant", "/tasks", "POST", {
+    title: "Agenda recorrente fictícia",
+    boardId: board.id,
+    sectionId: section.id,
+    status: "week",
+    visibility: "private",
+    agendaDate: "2027-01-30",
+    agendaTime: "08:15",
+    agendaFrequency: "daily",
+    agendaInterval: 1,
+    agendaUnit: "days",
+    agendaWeekdays: [],
+  }), 201, "participant creates a recurring card");
+  assert.equal(created.agendaDate, "2027-01-30");
+  assert.equal(created.agendaTime, "08:15");
+  assert.equal(created.agendaConfigured, true);
+
+  const completionAttempts = await Promise.all([
+    authenticatedApi("participant", `/tasks/${created.id}`, "PATCH", { version: created.version, completed: true }),
+    authenticatedApi("participant", `/tasks/${created.id}`, "PATCH", { version: created.version, completed: true }),
+  ]);
+  assert.deepEqual(completionAttempts.map((attempt) => attempt.status).sort(), [200, 409], "concurrent taps allow one completion only");
+  const completed = completionAttempts.find((attempt) => attempt.status === 200)!.data;
+  assert.equal(completed.id, created.id, "recurrence keeps the same task");
+  assert.equal(completed.status, created.status);
+  assert.equal(completed.sectionId, section.id, "completion does not move the card");
+  assert.equal(completed.agendaDate, "2027-01-31", "completion schedules the next calendar day");
+
+  let history = expectStatus(await authenticatedApi("participant", `/tasks/${created.id}/occurrences`), 200, "owner reads occurrence history");
+  assert.equal(history.length, 1, "one completion creates exactly one occurrence");
+  assert.equal(history[0].occurrenceDate, "2027-01-30");
+  assert.equal(history[0].occurrenceTime, "08:15");
+
+  const reopened = expectStatus(await authenticatedApi("participant", `/tasks/${created.id}`, "PATCH", {
+    version: completed.version,
+    completed: false,
+  }), 200, "reopen the completed occurrence");
+  assert.equal(reopened.agendaDate, "2027-01-30", "reopening restores the current occurrence");
+  history = expectStatus(await authenticatedApi("participant", `/tasks/${created.id}/occurrences`), 200, "reopened history remains visible");
+  assert.ok(history[0].reopenedAt, "reopening is recorded without deleting the occurrence");
+
+  const anotherProfile = await authenticatedApi("owner", `/tasks/${created.id}/occurrences`);
+  assert.equal(anotherProfile.status, 404, "another profile cannot read private occurrence history");
+  const otherEdit = await authenticatedApi("owner", `/tasks/${created.id}`, "PATCH", {
+    version: reopened.version,
+    agendaFrequency: "none",
+    agendaDate: null,
+  });
+  assert.equal(otherEdit.status, 404, "another profile cannot change a private Agenda");
+
+  const legacy = expectStatus(await authenticatedApi("participant", "/tasks", "POST", {
+    title: "Cartão legado fictício",
+    visibility: "private",
+    dueDate: "2026-12-18",
+    dueTime: "14:00",
+    plannedDate: "2026-12-20",
+    plannedTime: "09:30",
+  }), 201, "legacy client can create a task using the previous date fields");
+  assert.equal(legacy.agendaConfigured, false);
+  const titleOnly = expectStatus(await authenticatedApi("participant", `/tasks/${legacy.id}`, "PATCH", {
+    version: legacy.version,
+    title: "Cartão legado preservado",
+  }), 200, "editing unrelated fields leaves the old dates untouched");
+  assert.equal(titleOnly.dueDate, "2026-12-18");
+  assert.equal(titleOnly.dueTime, "14:00");
+  assert.equal(titleOnly.plannedDate, "2026-12-20");
+  assert.equal(titleOnly.plannedTime, "09:30");
+  const agendaEdited = expectStatus(await authenticatedApi("participant", `/tasks/${legacy.id}`, "PATCH", {
+    version: titleOnly.version,
+    agendaDate: "2027-02-01",
+    agendaTime: "10:00",
+    agendaFrequency: "none",
+    agendaInterval: 1,
+    agendaUnit: "days",
+    agendaWeekdays: [],
+  }), 200, "editing Agenda stores the new value without deleting legacy values");
+  assert.equal(agendaEdited.agendaDate, "2027-02-01");
+  assert.equal(agendaEdited.dueDate, "2026-12-18");
+  assert.equal(agendaEdited.dueTime, "14:00");
+  assert.equal(agendaEdited.plannedDate, "2026-12-20");
+  assert.equal(agendaEdited.plannedTime, "09:30");
+
+  const overdueDate = new Date(`${businessDate()}T00:00:00.000Z`);
+  overdueDate.setUTCDate(overdueDate.getUTCDate() - 1);
+  const yesterday = overdueDate.toISOString().slice(0, 10);
+  const dueTask = expectStatus(await authenticatedApi("participant", "/tasks", "POST", {
+    title: "Próxima ocorrência fictícia",
+    boardId: board.id,
+    sectionId: section.id,
+    status: "week",
+    visibility: "private",
+    agendaDate: yesterday,
+    agendaFrequency: "daily",
+  }), 201, "create an already-due recurring card");
+  const dueCompleted = expectStatus(await authenticatedApi("participant", `/tasks/${dueTask.id}`, "PATCH", {
+    version: dueTask.version,
+    completed: true,
+  }), 200, "complete the overdue occurrence");
+  assert.equal(dueCompleted.agendaDate, businessDate(), "the overdue task schedules its next date in the Central timezone");
+  const refreshed = expectStatus(await authenticatedApi("participant", "/tasks"), 200, "list makes the next due occurrence pending");
+  const released = refreshed.find((task: { id: string }) => task.id === dueTask.id);
+  assert.equal(released?.completed, false, "a due next occurrence becomes pending after a fresh list request");
+  assert.equal(released?.id, dueTask.id, "releasing an occurrence does not create another card");
+  assert.equal(released?.sectionId, section.id);
+  await db.delete(lumeTasks).where(eq(lumeTasks.id, created.id));
+  await db.delete(lumeTasks).where(eq(lumeTasks.id, dueTask.id));
+  await db.delete(lumeTasks).where(eq(lumeTasks.id, legacy.id));
+  assert.equal((await db.select().from(lumeTaskOccurrences).where(eq(lumeTaskOccurrences.taskId, created.id))).length, 0, "task cleanup cascades its occurrence history");
 });
 
 test("board access policies restrict private and team rooms by role", () => {

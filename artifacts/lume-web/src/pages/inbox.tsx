@@ -15,6 +15,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { EmptyState, ErrorState } from '@/components/lume-ui';
 import { fAgo, useMutationFeedback } from '@/lib/lume';
+import { taskAgendaLabel } from '@/lib/task-agenda';
 import { TaskDetailsDialog } from '@/components/task-details-dialog';
 
 type Destination = { board: Board; section: BoardSection; roomName: string };
@@ -253,7 +254,7 @@ function DeliveryTaskCard({ task, onOpen, onMove, onToggle, pending }: {
           </button>
           <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground"><UserRound className="h-3 w-3 shrink-0" />Enviado por {sender}</p>
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-            {task.dueDate && <span className="inline-flex items-center gap-1"><CalendarDays className="h-3 w-3" />Prazo {new Date(`${task.dueDate}T12:00:00`).toLocaleDateString('pt-BR')}</span>}
+            {taskAgendaLabel(task, (date) => new Date(`${date}T12:00:00`).toLocaleDateString('pt-BR')) && <span className="inline-flex items-center gap-1"><CalendarDays className="h-3 w-3" />{taskAgendaLabel(task, (date) => new Date(`${date}T12:00:00`).toLocaleDateString('pt-BR'))}</span>}
             {task.isDeterminant && <span className="rounded-full border border-[hsl(var(--amber)/.35)] px-2 py-0.5 text-amber">Determinante</span>}
             <span>{task.completed ? 'Concluída' : 'A fazer'}</span>
           </div>

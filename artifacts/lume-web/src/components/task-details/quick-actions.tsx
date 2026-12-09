@@ -17,9 +17,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Check, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { TaskDateTimeField } from "@/components/task-date-time-field";
+import { TaskAgendaField } from "@/components/task-agenda-field";
 import { LABEL_COLORS } from "@/lib/board-label-colors";
 import { useMutationFeedback } from "@/lib/lume";
+import { isTaskAgendaValid, taskAgendaValue, type TaskAgendaValue } from "@/lib/task-agenda";
 
 export type TaskQuickAction = "labels" | "dates" | "members";
 
@@ -40,13 +41,13 @@ export function TaskQuickActions({ action, task, boardId }: {
   const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
   const [newLabel, setNewLabel] = useState("");
   const [newLabelColor, setNewLabelColor] = useState<string>(LABEL_COLORS[0]);
-  const [dates, setDates] = useState({ dueDate: "", dueTime: "", plannedDate: "", plannedTime: "" });
+  const [agenda, setAgenda] = useState<TaskAgendaValue>(() => taskAgendaValue(task));
   const [saveState, setSaveState] = useState<"saved" | "saving" | "error">("saved");
 
   const labelIdsRef = useRef<string[]>([]);
   const assigneeIdsRef = useRef<string[]>([]);
   const confirmedAssigneeIdsRef = useRef(task.assigneeIds ?? []);
-  const datesRef = useRef(dates);
+  const agendaRef = useRef(agenda);
   const versionRef = useRef(task.version);
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
   const pendingSavesRef = useRef(0);
@@ -82,14 +83,9 @@ export function TaskQuickActions({ action, task, boardId }: {
       setAssigneeIds(next);
     }
     if (action === "dates") {
-      const next = {
-        dueDate: task.dueDate ?? "",
-        dueTime: task.dueTime ?? "",
-        plannedDate: task.plannedDate ?? "",
-        plannedTime: task.plannedTime ?? "",
-      };
-      datesRef.current = next;
-      setDates(next);
+      const next = taskAgendaValue(task);
+      agendaRef.current = next;
+      setAgenda(next);
     }
   }, [action, task.id]);
 
@@ -197,36 +193,32 @@ export function TaskQuickActions({ action, task, boardId }: {
     await persist({ labelIds: next }).catch(() => undefined);
   };
 
-  const changeDueDate = (value: string) => {
-    const next = { ...datesRef.current, dueDate: value, dueTime: value ? datesRef.current.dueTime : "" };
-    datesRef.current = next;
-    setDates(next);
-    void persist({ dueDate: value || null, dueTime: next.dueTime || null }).catch(() => undefined);
+  const changeAgenda = (next: TaskAgendaValue) => {
+    agendaRef.current = next;
+    setAgenda(next);
+    setSaveState("saved");
   };
-  const changeDueTime = (value: string) => {
-    if (value === datesRef.current.dueTime) return;
-    const next = { ...datesRef.current, dueTime: value };
-    datesRef.current = next;
-    setDates(next);
-    void persist({ dueTime: value || null }).catch(() => undefined);
+
+  const saveAgenda = async () => {
+    const updated = await persist({
+      agendaDate: agenda.date || null,
+      agendaTime: agenda.time || null,
+      agendaFrequency: agenda.frequency,
+      agendaInterval: agenda.interval,
+      agendaUnit: agenda.unit,
+      agendaWeekdays: agenda.weekdays,
+    });
+    const confirmed = taskAgendaValue(updated);
+    agendaRef.current = confirmed;
+    setAgenda(confirmed);
+    return updated;
   };
-  const changePlannedDate = (value: string) => {
-    const next = { ...datesRef.current, plannedDate: value, plannedTime: value ? datesRef.current.plannedTime : "" };
-    datesRef.current = next;
-    setDates(next);
-    void persist({ plannedDate: value || null, plannedTime: next.plannedTime || null }).catch(() => undefined);
-  };
-  const changePlannedTime = (value: string) => {
-    if (value === datesRef.current.plannedTime) return;
-    const next = { ...datesRef.current, plannedTime: value };
-    datesRef.current = next;
-    setDates(next);
-    void persist({ plannedTime: value || null }).catch(() => undefined);
-  };
+
+  const agendaDirty = JSON.stringify(agenda) !== JSON.stringify(taskAgendaValue(task));
 
   const saveStatus = (
     <p role="status" aria-live="polite" className="border-t border-border pt-2 text-xs text-muted-foreground">
-      {saveState === "saving" ? "Salvando automaticamente…" : saveState === "error" ? "Não foi possível salvar. Tente novamente." : "Alterações salvas"}
+      {saveState === "saving" ? action === "dates" ? "Salvando Agenda…" : "Salvando automaticamente…" : saveState === "error" ? "Não foi possível salvar. Tente novamente." : action === "dates" ? agendaDirty ? "Há alterações sem salvar." : "Agenda salva" : "Alterações salvas"}
     </p>
   );
 
@@ -333,35 +325,20 @@ export function TaskQuickActions({ action, task, boardId }: {
   }
 
   return (
-    <section className="space-y-4" aria-label="Datas do cartão">
+    <section className="space-y-4" aria-label="Agenda do cartão">
       <div>
-        <h3 className="text-sm font-semibold">Datas do cartão</h3>
-        <p className="mt-0.5 text-xs text-muted-foreground">Escolha a data e, se quiser, o horário. As alterações são salvas automaticamente.</p>
+        <h3 className="text-sm font-semibold">Agenda</h3>
+        <p className="mt-0.5 text-xs text-muted-foreground">Ajuste a data e a frequência; salve quando terminar.</p>
       </div>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="space-y-2">
-          <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Prazo</h4>
-          <TaskDateTimeField
-            testId={`quick-due-${task.id}`}
-            value={dates.dueDate}
-            time={dates.dueTime}
-            inlineCalendar
-            onChange={changeDueDate}
-            onTimeChange={changeDueTime}
-          />
-        </div>
-        <div className="space-y-2">
-          <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Data planejada</h4>
-          <TaskDateTimeField
-            testId={`quick-planned-${task.id}`}
-            value={dates.plannedDate}
-            time={dates.plannedTime}
-            inlineCalendar
-            onChange={changePlannedDate}
-            onTimeChange={changePlannedTime}
-          />
-        </div>
-      </div>
+      <TaskAgendaField value={agenda} onChange={changeAgenda} testId={`quick-agenda-${task.id}`} />
+      <Button
+        type="button"
+        className="w-full"
+        disabled={!agendaDirty || !isTaskAgendaValid(agenda) || saveState === "saving"}
+        onClick={() => void saveAgenda().catch(() => undefined)}
+      >
+        {saveState === "saving" ? "Salvando…" : "Salvar Agenda"}
+      </Button>
       {saveStatus}
     </section>
   );

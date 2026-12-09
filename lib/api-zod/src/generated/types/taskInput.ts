@@ -6,6 +6,8 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { TaskCustomFieldValues } from './taskCustomFieldValues';
+import type { TaskInputAgendaFrequency } from './taskInputAgendaFrequency';
+import type { TaskInputAgendaUnit } from './taskInputAgendaUnit';
 import type { TaskInputPriority } from './taskInputPriority';
 import type { TaskInputStatus } from './taskInputStatus';
 import type { TaskInputVisibility } from './taskInputVisibility';
@@ -41,6 +43,26 @@ export interface TaskInput {
      * @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$
      */
   plannedTime?: string | null;
+  /** @nullable */
+  agendaDate?: Date | null;
+  /**
+     * @nullable
+     * @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$
+     */
+  agendaTime?: string | null;
+  agendaFrequency?: TaskInputAgendaFrequency;
+  /**
+     * @minimum 1
+     * @maximum 999
+     */
+  agendaInterval?: number;
+  agendaUnit?: TaskInputAgendaUnit;
+  /**
+     * @maxItems 7
+     * @items.minimum 0
+     * @items.maximum 6
+     */
+  agendaWeekdays?: number[];
   /** @maxLength 120 */
   assignee?: string;
   /** @maxItems 20 */

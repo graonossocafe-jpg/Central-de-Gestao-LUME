@@ -15,7 +15,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Field } from '@/components/lume-ui';
-import { TaskDateTimeField } from '@/components/task-date-time-field';
+import { TaskAgendaField } from '@/components/task-agenda-field';
+import { isTaskAgendaValid, taskAgendaValue, type TaskAgendaValue } from '@/lib/task-agenda';
 import { RichDescriptionField } from '@/components/task-details/rich-description-field';
 import { ChannelPicker } from '@/components/follow-up/audience';
 import type { Channel } from '@/lib/follow-up';
@@ -58,6 +59,12 @@ type TaskDraft = {
   dueTime: string;
   plannedDate: string;
   plannedTime: string;
+  agendaDate: string;
+  agendaTime: string;
+  agendaFrequency: TaskAgendaValue['frequency'];
+  agendaInterval: number;
+  agendaUnit: TaskAgendaValue['unit'];
+  agendaWeekdays: number[];
   visibility: string;
   participantId: string;
   assigneeIds: string[];
@@ -73,6 +80,12 @@ const hasTaskDraftChanges = (draft: TaskDraft, saved: TaskDraft) =>
   draft.dueTime !== saved.dueTime ||
   draft.plannedDate !== saved.plannedDate ||
   draft.plannedTime !== saved.plannedTime ||
+  draft.agendaDate !== saved.agendaDate ||
+  draft.agendaTime !== saved.agendaTime ||
+  draft.agendaFrequency !== saved.agendaFrequency ||
+  draft.agendaInterval !== saved.agendaInterval ||
+  draft.agendaUnit !== saved.agendaUnit ||
+  !sameIds(draft.agendaWeekdays.map(String), saved.agendaWeekdays.map(String)) ||
   draft.visibility !== saved.visibility ||
   draft.participantId !== saved.participantId ||
   !sameIds(draft.assigneeIds, saved.assigneeIds) ||
@@ -96,7 +109,7 @@ export function TaskDialog({ open, onOpenChange, task, participantId, participan
   const currentBoardId = boardId ?? task?.boardId ?? '';
   const boardMembers = useListBoardMembers(currentBoardId, { query: { enabled: open && !!currentBoardId } });
   const boardLabels = useListBoardLabels(currentBoardId, { query: { enabled: open && !!currentBoardId } });
-  const [f, setF] = useState<TaskDraft>({ title: '', description: '', status: 'week', priority: 'medium', dueDate: '', dueTime: '', plannedDate: '', plannedTime: '', visibility: 'private', participantId: '', assigneeIds: [], labelIds: [] });
+  const [f, setF] = useState<TaskDraft>({ title: '', description: '', status: 'week', priority: 'medium', dueDate: '', dueTime: '', plannedDate: '', plannedTime: '', agendaDate: '', agendaTime: '', agendaFrequency: 'none', agendaInterval: 1, agendaUnit: 'days', agendaWeekdays: [], visibility: 'private', participantId: '', assigneeIds: [], labelIds: [] });
   const [sendToInbox, setSendToInbox] = useState(false);
   const deliveryRequestId = useRef('');
   const [assigneesChanged, setAssigneesChanged] = useState(false);
@@ -112,9 +125,10 @@ export function TaskDialog({ open, onOpenChange, task, participantId, participan
     deliveryRequestId.current = typeof crypto !== 'undefined' && 'randomUUID' in crypto
       ? crypto.randomUUID()
       : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const agenda = task ? taskAgendaValue(task) : { date: '', time: '', frequency: 'none' as const, interval: 1, unit: 'days' as const, weekdays: [] };
     const initial: TaskDraft = task
-      ? { title: task.title, description: task.description, status: task.status, priority: task.priority, dueDate: dOnly(task.dueDate), dueTime: task.dueTime ?? '', plannedDate: dOnly(task.plannedDate), plannedTime: task.plannedTime ?? '', visibility: task.visibility, participantId: task.participantId ?? '', assigneeIds: task.assigneeIds ?? [], labelIds: task.labels?.map((label) => label.id) ?? [] }
-      : { title: '', description: '', status: initialStatus ?? 'week', priority: 'medium', dueDate: '', dueTime: '', plannedDate: '', plannedTime: '', visibility: 'private', participantId: participantId ?? (!staff && me?.participantId ? me.participantId : ''), assigneeIds: [], labelIds: [] };
+      ? { title: task.title, description: task.description, status: task.status, priority: task.priority, dueDate: dOnly(task.dueDate), dueTime: task.dueTime ?? '', plannedDate: dOnly(task.plannedDate), plannedTime: task.plannedTime ?? '', agendaDate: agenda.date, agendaTime: agenda.time, agendaFrequency: agenda.frequency, agendaInterval: agenda.interval, agendaUnit: agenda.unit, agendaWeekdays: agenda.weekdays, visibility: task.visibility, participantId: task.participantId ?? '', assigneeIds: task.assigneeIds ?? [], labelIds: task.labels?.map((label) => label.id) ?? [] }
+      : { title: '', description: '', status: initialStatus ?? 'week', priority: 'medium', dueDate: '', dueTime: '', plannedDate: '', plannedTime: '', agendaDate: '', agendaTime: '', agendaFrequency: 'none', agendaInterval: 1, agendaUnit: 'days', agendaWeekdays: [], visibility: 'private', participantId: participantId ?? (!staff && me?.participantId ? me.participantId : ''), assigneeIds: [], labelIds: [] };
     setAssigneesChanged(false);
     draftRef.current = initial;
     savedDraftRef.current = initial;
@@ -127,7 +141,16 @@ export function TaskDialog({ open, onOpenChange, task, participantId, participan
     setF(next);
     if (embedded && task) setSaveState('pending');
   };
-  const set = (k: Exclude<keyof TaskDraft, 'assigneeIds' | 'labelIds'>) => (v: string) => applyDraft({ ...draftRef.current, [k]: v });
+  const set = (k: 'title' | 'description' | 'status' | 'priority' | 'dueDate' | 'dueTime' | 'plannedDate' | 'plannedTime' | 'visibility' | 'participantId') => (v: string) => applyDraft({ ...draftRef.current, [k]: v });
+  const setAgenda = (agenda: TaskAgendaValue) => applyDraft({
+    ...draftRef.current,
+    agendaDate: agenda.date,
+    agendaTime: agenda.time,
+    agendaFrequency: agenda.frequency,
+    agendaInterval: agenda.interval,
+    agendaUnit: agenda.unit,
+    agendaWeekdays: agenda.weekdays,
+  });
   const canShareToBoard = staff || !!boardMembers.data?.members.some((member) => member.userId === me?.id);
   const roomMembers = boardMembers.data?.members.filter((member) => member.source === 'room' || member.isOwner) ?? [];
   const roomMemberIds = new Set(roomMembers.map((member) => member.userId));
@@ -149,14 +172,35 @@ export function TaskDialog({ open, onOpenChange, task, participantId, participan
       });
   };
   const pending = create.isPending || update.isPending;
+  const draftAgenda = (draft: TaskDraft): TaskAgendaValue => ({
+    date: draft.agendaDate,
+    time: draft.agendaTime,
+    frequency: draft.agendaFrequency,
+    interval: draft.agendaInterval,
+    unit: draft.agendaUnit,
+    weekdays: draft.agendaWeekdays,
+  });
+  const agendaValid = isTaskAgendaValid(draftAgenda(f));
+  const agendaChangedFrom = (left: TaskDraft, right: TaskDraft) =>
+    left.agendaDate !== right.agendaDate || left.agendaTime !== right.agendaTime ||
+    left.agendaFrequency !== right.agendaFrequency || left.agendaInterval !== right.agendaInterval ||
+    left.agendaUnit !== right.agendaUnit || !sameIds(left.agendaWeekdays.map(String), right.agendaWeekdays.map(String));
 
   const submit = () => {
-    if (!f.title.trim()) return;
+    if (!f.title.trim() || !agendaValid) return;
     const close = () => onOpenChange(false);
     if (task) {
       const dashboardNeedsRefresh = f.status !== task.status || f.priority !== task.priority ||
-        f.dueDate !== dOnly(task.dueDate) || f.dueTime !== (task.dueTime ?? "");
-      update.mutate({ id: task.id, data: { version: task.version, title: f.title.trim(), description: f.description, ...(f.status !== task.status ? { status: f.status as TaskInputStatus } : {}), priority: f.priority as TaskInputPriority, ...(f.visibility !== task.visibility ? { visibility: f.visibility as TaskInputVisibility } : {}), dueDate: f.dueDate || null, dueTime: f.dueTime || null, plannedDate: f.plannedDate || null, plannedTime: f.plannedTime || null, ...(!assigneesChanged ? {} : { assigneeIds: f.assigneeIds }), labelIds: f.labelIds } },
+        f.agendaDate !== taskAgendaValue(task).date;
+      const agendaPatch = agendaChangedFrom(f, savedDraftRef.current) ? {
+        agendaDate: f.agendaDate || null,
+        agendaTime: f.agendaTime || null,
+        agendaFrequency: f.agendaFrequency,
+        agendaInterval: f.agendaInterval,
+        agendaUnit: f.agendaUnit,
+        agendaWeekdays: f.agendaWeekdays,
+      } : {};
+      update.mutate({ id: task.id, data: { version: task.version, title: f.title.trim(), description: f.description, ...(f.status !== task.status ? { status: f.status as TaskInputStatus } : {}), priority: f.priority as TaskInputPriority, ...(f.visibility !== task.visibility ? { visibility: f.visibility as TaskInputVisibility } : {}), ...agendaPatch, ...(!assigneesChanged ? {} : { assigneeIds: f.assigneeIds }), labelIds: f.labelIds } },
           { onSuccess: async (updated) => {
             patchTaskCaches(updated);
            await Promise.all([
@@ -168,7 +212,7 @@ export function TaskDialog({ open, onOpenChange, task, participantId, participan
            close();
          }, onError: fb.fail });
     } else {
-        create.mutate({ data: { title: f.title.trim(), description: f.description, status: f.status as TaskInputStatus, priority: f.priority as TaskInputPriority, dueDate: f.dueDate || null, dueTime: f.dueTime || null, plannedDate: f.plannedDate || null, plannedTime: f.plannedTime || null, assigneeIds: f.assigneeIds, labelIds: f.labelIds, visibility: f.visibility as TaskInputVisibility, participantId: f.participantId || null, ...(sendToInbox ? { sendToInbox: true, deliveryRequestId: deliveryRequestId.current } : {}), ...(!sendToInbox && boardId ? { boardId } : {}), ...(!sendToInbox && sectionId ? { sectionId } : {}) } },
+         create.mutate({ data: { title: f.title.trim(), description: f.description, status: f.status as TaskInputStatus, priority: f.priority as TaskInputPriority, agendaDate: f.agendaDate || null, agendaTime: f.agendaTime || null, agendaFrequency: f.agendaFrequency, agendaInterval: f.agendaInterval, agendaUnit: f.agendaUnit, agendaWeekdays: f.agendaWeekdays, assigneeIds: f.assigneeIds, labelIds: f.labelIds, visibility: f.visibility as TaskInputVisibility, participantId: f.participantId || null, ...(sendToInbox ? { sendToInbox: true, deliveryRequestId: deliveryRequestId.current } : {}), ...(!sendToInbox && boardId ? { boardId } : {}), ...(!sendToInbox && sectionId ? { sectionId } : {}) } },
           { onSuccess: async () => {
            await Promise.all([
              queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() }),
@@ -189,6 +233,10 @@ export function TaskDialog({ open, onOpenChange, task, participantId, participan
         setSaveState('saved');
         return true;
       }
+       if (!isTaskAgendaValid(draftAgenda(draft))) {
+         setSaveState('pending');
+         return false;
+       }
       const data = {
         version: versionRef.current ?? task.version,
         ...(draft.title.trim() && draft.title.trim() !== saved.title ? { title: draft.title.trim() } : {}),
@@ -196,8 +244,14 @@ export function TaskDialog({ open, onOpenChange, task, participantId, participan
         ...(draft.status !== saved.status ? { status: draft.status as TaskInputStatus } : {}),
         ...(draft.priority !== saved.priority ? { priority: draft.priority as TaskInputPriority } : {}),
         ...(draft.visibility !== saved.visibility ? { visibility: draft.visibility as TaskInputVisibility } : {}),
-        ...(draft.dueDate !== saved.dueDate || draft.dueTime !== saved.dueTime ? { dueDate: draft.dueDate || null, dueTime: draft.dueTime || null } : {}),
-        ...(draft.plannedDate !== saved.plannedDate || draft.plannedTime !== saved.plannedTime ? { plannedDate: draft.plannedDate || null, plannedTime: draft.plannedTime || null } : {}),
+        ...(agendaChangedFrom(draft, saved) ? {
+          agendaDate: draft.agendaDate || null,
+          agendaTime: draft.agendaTime || null,
+          agendaFrequency: draft.agendaFrequency,
+          agendaInterval: draft.agendaInterval,
+          agendaUnit: draft.agendaUnit,
+          agendaWeekdays: draft.agendaWeekdays,
+        } : {}),
         ...(!sameIds(draft.assigneeIds, saved.assigneeIds) ? { assigneeIds: draft.assigneeIds } : {}),
         ...(!sameIds(draft.labelIds, saved.labelIds) ? { labelIds: draft.labelIds } : {}),
       };
@@ -213,7 +267,7 @@ export function TaskDialog({ open, onOpenChange, task, participantId, participan
         const nextSaved = { ...draft, title: draft.title.trim() || saved.title };
         savedDraftRef.current = nextSaved;
        const dashboardNeedsRefresh = draft.status !== saved.status || draft.priority !== saved.priority ||
-         draft.dueDate !== saved.dueDate || draft.dueTime !== saved.dueTime;
+          draft.agendaDate !== saved.agendaDate;
        void Promise.all([
           queryClient.invalidateQueries({ queryKey: getGetTaskDetailsQueryKey(task.id) }),
           ...(dashboardNeedsRefresh ? [queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() })] : []),
@@ -246,24 +300,11 @@ export function TaskDialog({ open, onOpenChange, task, participantId, participan
   const formFields = <>
       <Field label="Título"><Input data-testid="input-task-title" value={f.title} onChange={(e) => set('title')(e.target.value)} maxLength={250} placeholder="Ex.: Enviar plano de 30 dias" /></Field>
       <RichDescriptionField key={`${open}:${task?.id ?? 'new'}`} testId="input-task-description" value={f.description} onChange={set('description')} />
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {!(sectionId && !task) && !isParticipant && !isDeliveredTask && <Field label="Etapa"><Sel testId="select-task-status" value={f.status} onChange={set('status')} options={TASK_STATUS} /></Field>}
         <Field label="Prioridade"><Sel testId="select-task-priority" value={f.priority} onChange={set('priority')} options={PRIORITY} /></Field>
-        <Field label="Prazo"><TaskDateTimeField
-          testId="task-due"
-          value={f.dueDate}
-          time={f.dueTime}
-          onChange={(value) => applyDraft({ ...draftRef.current, dueDate: value, dueTime: value ? draftRef.current.dueTime : '' })}
-          onTimeChange={set('dueTime')}
-        /></Field>
-        <Field label="Data planejada"><TaskDateTimeField
-          testId="task-planned"
-          value={f.plannedDate}
-          time={f.plannedTime}
-          onChange={(value) => applyDraft({ ...draftRef.current, plannedDate: value, plannedTime: value ? draftRef.current.plannedTime : '' })}
-          onTimeChange={set('plannedTime')}
-        /></Field>
       </div>
+       <TaskAgendaField value={draftAgenda(f)} onChange={setAgenda} testId="task-agenda-editor" />
       {currentBoardId && <div className="grid gap-4 md:grid-cols-2">
         <fieldset className="min-w-0 space-y-2 rounded-xl border border-border p-3">
           <legend className="px-1 text-sm font-medium">Responsáveis pela tarefa</legend>
@@ -319,11 +360,13 @@ export function TaskDialog({ open, onOpenChange, task, participantId, participan
         </div>
       )}
     </>;
-  const footer = <><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button><Button data-testid="button-save-task" disabled={pending || !f.title.trim()} onClick={submit}>{pending ? 'Salvando…' : 'Salvar tarefa'}</Button></>;
+  const footer = <><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button><Button data-testid="button-save-task" disabled={pending || !f.title.trim() || !agendaValid} onClick={submit}>{pending ? 'Salvando…' : 'Salvar tarefa'}</Button></>;
 
   if (embedded) {
     if (!open) return null;
-    const statusText = !f.title.trim() && savedDraftRef.current.title
+    const statusText = !agendaValid
+      ? 'Escolha a data inicial e complete a frequência da Agenda.'
+      : !f.title.trim() && savedDraftRef.current.title
       ? 'O título não pode ficar vazio; o anterior será mantido.'
       : {
       saved: 'Todas as alterações estão salvas',
@@ -350,7 +393,7 @@ export function TaskDialog({ open, onOpenChange, task, participantId, participan
   }
 
   return (
-    <Shell open={open} onOpenChange={onOpenChange} title={task ? 'Editar tarefa' : 'Nova tarefa'} desc="Prazo e data planejada são coisas diferentes: o prazo é o compromisso, a data planejada é quando você pretende agir." footer={footer}>
+    <Shell open={open} onOpenChange={onOpenChange} title={task ? 'Editar tarefa' : 'Nova tarefa'} desc="A Agenda reúne a data e a frequência deste cartão." footer={footer}>
       {formFields}
     </Shell>
   );

@@ -948,6 +948,14 @@ export const RevokeWorkspaceAdminParams = zod.object({
 export const RevokeWorkspaceAdminResponse = zod.void()
 
 
+export const getDashboardResponsePrioritiesItemAgendaTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const getDashboardResponsePrioritiesItemAgendaIntervalMax = 999;
+
+export const getDashboardResponsePrioritiesItemAgendaWeekdaysItemMin = 0;
+export const getDashboardResponsePrioritiesItemAgendaWeekdaysItemMax = 6;
+
+export const getDashboardResponsePrioritiesItemAgendaWeekdaysMax = 7;
+
 export const getDashboardResponsePrioritiesItemDueTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const getDashboardResponsePrioritiesItemPlannedTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const getDashboardResponsePrioritiesItemAssigneesItemNicknameMax = 40;
@@ -982,6 +990,14 @@ export const GetDashboardResponse = zod.object({
   "completed": zod.boolean(),
   "priority": zod.enum(['low', 'medium', 'high']),
   "isDeterminant": zod.boolean(),
+  "agendaConfigured": zod.boolean(),
+  "agendaDate": zod.string().nullable(),
+  "agendaTime": zod.string().regex(getDashboardResponsePrioritiesItemAgendaTimeRegExp).nullable(),
+  "agendaFrequency": zod.enum(['none', 'daily', 'weekly', 'fortnightly', 'monthly', 'custom']),
+  "agendaInterval": zod.int().min(1).max(getDashboardResponsePrioritiesItemAgendaIntervalMax),
+  "agendaUnit": zod.enum(['days', 'weeks', 'months']),
+  "agendaWeekdays": zod.array(zod.int().min(getDashboardResponsePrioritiesItemAgendaWeekdaysItemMin).max(getDashboardResponsePrioritiesItemAgendaWeekdaysItemMax)).max(getDashboardResponsePrioritiesItemAgendaWeekdaysMax),
+  "agendaStartDate": zod.string().nullable(),
   "dueDate": zod.string().nullable(),
   "dueTime": zod.string().regex(getDashboardResponsePrioritiesItemDueTimeRegExp).nullable(),
   "plannedDate": zod.string().nullable(),
@@ -1188,6 +1204,14 @@ export const GetParticipantParams = zod.object({
   "id": zod.coerce.string()
 })
 
+export const getParticipantResponseTasksItemAgendaTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const getParticipantResponseTasksItemAgendaIntervalMax = 999;
+
+export const getParticipantResponseTasksItemAgendaWeekdaysItemMin = 0;
+export const getParticipantResponseTasksItemAgendaWeekdaysItemMax = 6;
+
+export const getParticipantResponseTasksItemAgendaWeekdaysMax = 7;
+
 export const getParticipantResponseTasksItemDueTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const getParticipantResponseTasksItemPlannedTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const getParticipantResponseTasksItemAssigneesItemNicknameMax = 40;
@@ -1251,6 +1275,14 @@ export const GetParticipantResponse = zod.object({
   "completed": zod.boolean(),
   "priority": zod.enum(['low', 'medium', 'high']),
   "isDeterminant": zod.boolean(),
+  "agendaConfigured": zod.boolean(),
+  "agendaDate": zod.string().nullable(),
+  "agendaTime": zod.string().regex(getParticipantResponseTasksItemAgendaTimeRegExp).nullable(),
+  "agendaFrequency": zod.enum(['none', 'daily', 'weekly', 'fortnightly', 'monthly', 'custom']),
+  "agendaInterval": zod.int().min(1).max(getParticipantResponseTasksItemAgendaIntervalMax),
+  "agendaUnit": zod.enum(['days', 'weeks', 'months']),
+  "agendaWeekdays": zod.array(zod.int().min(getParticipantResponseTasksItemAgendaWeekdaysItemMin).max(getParticipantResponseTasksItemAgendaWeekdaysItemMax)).max(getParticipantResponseTasksItemAgendaWeekdaysMax),
+  "agendaStartDate": zod.string().nullable(),
   "dueDate": zod.string().nullable(),
   "dueTime": zod.string().regex(getParticipantResponseTasksItemDueTimeRegExp).nullable(),
   "plannedDate": zod.string().nullable(),
@@ -1417,6 +1449,14 @@ export const ListTasksQueryParams = zod.object({
   "taskId": zod.coerce.string().optional()
 })
 
+export const listTasksResponseAgendaTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const listTasksResponseAgendaIntervalMax = 999;
+
+export const listTasksResponseAgendaWeekdaysItemMin = 0;
+export const listTasksResponseAgendaWeekdaysItemMax = 6;
+
+export const listTasksResponseAgendaWeekdaysMax = 7;
+
 export const listTasksResponseDueTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const listTasksResponsePlannedTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const listTasksResponseAssigneesItemNicknameMax = 40;
@@ -1437,6 +1477,14 @@ export const ListTasksResponseItem = zod.object({
   "completed": zod.boolean(),
   "priority": zod.enum(['low', 'medium', 'high']),
   "isDeterminant": zod.boolean(),
+  "agendaConfigured": zod.boolean(),
+  "agendaDate": zod.string().nullable(),
+  "agendaTime": zod.string().regex(listTasksResponseAgendaTimeRegExp).nullable(),
+  "agendaFrequency": zod.enum(['none', 'daily', 'weekly', 'fortnightly', 'monthly', 'custom']),
+  "agendaInterval": zod.int().min(1).max(listTasksResponseAgendaIntervalMax),
+  "agendaUnit": zod.enum(['days', 'weeks', 'months']),
+  "agendaWeekdays": zod.array(zod.int().min(listTasksResponseAgendaWeekdaysItemMin).max(listTasksResponseAgendaWeekdaysItemMax)).max(listTasksResponseAgendaWeekdaysMax),
+  "agendaStartDate": zod.string().nullable(),
   "dueDate": zod.string().nullable(),
   "dueTime": zod.string().regex(listTasksResponseDueTimeRegExp).nullable(),
   "plannedDate": zod.string().nullable(),
@@ -1473,6 +1521,17 @@ export const createTaskBodyStatusDefault = `week`;
 export const createTaskBodyPriorityDefault = `medium`;
 export const createTaskBodyDueTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const createTaskBodyPlannedTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const createTaskBodyAgendaTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const createTaskBodyAgendaFrequencyDefault = `none`;
+export const createTaskBodyAgendaIntervalDefault = 1;
+export const createTaskBodyAgendaIntervalMax = 999;
+
+export const createTaskBodyAgendaUnitDefault = `days`;
+export const createTaskBodyAgendaWeekdaysItemMin = 0;
+export const createTaskBodyAgendaWeekdaysItemMax = 6;
+
+export const createTaskBodyAgendaWeekdaysMax = 7;
+
 export const createTaskBodyAssigneeMax = 120;
 
 export const createTaskBodyAssigneeIdsMax = 20;
@@ -1503,6 +1562,12 @@ export const CreateTaskBody = zod.object({
   "dueTime": zod.string().regex(createTaskBodyDueTimeRegExp).nullish(),
   "plannedDate": zod.coerce.date().nullish(),
   "plannedTime": zod.string().regex(createTaskBodyPlannedTimeRegExp).nullish(),
+  "agendaDate": zod.coerce.date().nullish(),
+  "agendaTime": zod.string().regex(createTaskBodyAgendaTimeRegExp).nullish(),
+  "agendaFrequency": zod.enum(['none', 'daily', 'weekly', 'fortnightly', 'monthly', 'custom']).default(createTaskBodyAgendaFrequencyDefault),
+  "agendaInterval": zod.int().min(1).max(createTaskBodyAgendaIntervalMax).default(createTaskBodyAgendaIntervalDefault),
+  "agendaUnit": zod.enum(['days', 'weeks', 'months']).default(createTaskBodyAgendaUnitDefault),
+  "agendaWeekdays": zod.array(zod.int().min(createTaskBodyAgendaWeekdaysItemMin).max(createTaskBodyAgendaWeekdaysItemMax)).max(createTaskBodyAgendaWeekdaysMax).optional(),
   "assignee": zod.string().max(createTaskBodyAssigneeMax).optional(),
   "assigneeIds": zod.array(zod.string()).max(createTaskBodyAssigneeIdsMax).optional(),
   "labelIds": zod.array(zod.string()).max(createTaskBodyLabelIdsMax).optional(),
@@ -1512,6 +1577,14 @@ export const CreateTaskBody = zod.object({
   "deliveryRequestId": zod.string().min(1).max(createTaskBodyDeliveryRequestIdMax).optional(),
   "idempotencyKey": zod.string().min(createTaskBodyIdempotencyKeyMin).max(createTaskBodyIdempotencyKeyMax).optional()
 })
+
+export const createTaskResponseAgendaTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const createTaskResponseAgendaIntervalMax = 999;
+
+export const createTaskResponseAgendaWeekdaysItemMin = 0;
+export const createTaskResponseAgendaWeekdaysItemMax = 6;
+
+export const createTaskResponseAgendaWeekdaysMax = 7;
 
 export const createTaskResponseDueTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const createTaskResponsePlannedTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
@@ -1533,6 +1606,14 @@ export const CreateTaskResponse = zod.object({
   "completed": zod.boolean(),
   "priority": zod.enum(['low', 'medium', 'high']),
   "isDeterminant": zod.boolean(),
+  "agendaConfigured": zod.boolean(),
+  "agendaDate": zod.string().nullable(),
+  "agendaTime": zod.string().regex(createTaskResponseAgendaTimeRegExp).nullable(),
+  "agendaFrequency": zod.enum(['none', 'daily', 'weekly', 'fortnightly', 'monthly', 'custom']),
+  "agendaInterval": zod.int().min(1).max(createTaskResponseAgendaIntervalMax),
+  "agendaUnit": zod.enum(['days', 'weeks', 'months']),
+  "agendaWeekdays": zod.array(zod.int().min(createTaskResponseAgendaWeekdaysItemMin).max(createTaskResponseAgendaWeekdaysItemMax)).max(createTaskResponseAgendaWeekdaysMax),
+  "agendaStartDate": zod.string().nullable(),
   "dueDate": zod.string().nullable(),
   "dueTime": zod.string().regex(createTaskResponseDueTimeRegExp).nullable(),
   "plannedDate": zod.string().nullable(),
@@ -1558,6 +1639,23 @@ export const CreateTaskResponse = zod.object({
   "deliveryState": zod.union([zod.literal('inbox'),zod.literal('organized'),zod.literal(null)]).nullable(),
   "sentByName": zod.string().nullable()
 })
+
+
+export const ListTaskOccurrencesParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const listTaskOccurrencesResponseOccurrenceTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+
+
+export const ListTaskOccurrencesResponseItem = zod.object({
+  "id": zod.string(),
+  "occurrenceDate": zod.string(),
+  "occurrenceTime": zod.string().regex(listTaskOccurrencesResponseOccurrenceTimeRegExp).nullable(),
+  "completedAt": zod.string(),
+  "reopenedAt": zod.string().nullable()
+})
+export const ListTaskOccurrencesResponse = zod.array(ListTaskOccurrencesResponseItem)
 
 
 export const GetLuaStatusResponse = zod.object({
@@ -1619,6 +1717,14 @@ export const SendLuaMessageResponse = zod.object({
 })
 
 
+export const listInboxDeliveriesResponseAgendaTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const listInboxDeliveriesResponseAgendaIntervalMax = 999;
+
+export const listInboxDeliveriesResponseAgendaWeekdaysItemMin = 0;
+export const listInboxDeliveriesResponseAgendaWeekdaysItemMax = 6;
+
+export const listInboxDeliveriesResponseAgendaWeekdaysMax = 7;
+
 export const listInboxDeliveriesResponseDueTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const listInboxDeliveriesResponsePlannedTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const listInboxDeliveriesResponseAssigneesItemNicknameMax = 40;
@@ -1639,6 +1745,14 @@ export const ListInboxDeliveriesResponseItem = zod.object({
   "completed": zod.boolean(),
   "priority": zod.enum(['low', 'medium', 'high']),
   "isDeterminant": zod.boolean(),
+  "agendaConfigured": zod.boolean(),
+  "agendaDate": zod.string().nullable(),
+  "agendaTime": zod.string().regex(listInboxDeliveriesResponseAgendaTimeRegExp).nullable(),
+  "agendaFrequency": zod.enum(['none', 'daily', 'weekly', 'fortnightly', 'monthly', 'custom']),
+  "agendaInterval": zod.int().min(1).max(listInboxDeliveriesResponseAgendaIntervalMax),
+  "agendaUnit": zod.enum(['days', 'weeks', 'months']),
+  "agendaWeekdays": zod.array(zod.int().min(listInboxDeliveriesResponseAgendaWeekdaysItemMin).max(listInboxDeliveriesResponseAgendaWeekdaysItemMax)).max(listInboxDeliveriesResponseAgendaWeekdaysMax),
+  "agendaStartDate": zod.string().nullable(),
   "dueDate": zod.string().nullable(),
   "dueTime": zod.string().regex(listInboxDeliveriesResponseDueTimeRegExp).nullable(),
   "plannedDate": zod.string().nullable(),
@@ -1691,6 +1805,14 @@ export const OrganizeInboxDeliveryBody = zod.object({
   "sectionId": zod.string()
 })
 
+export const organizeInboxDeliveryResponseAgendaTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const organizeInboxDeliveryResponseAgendaIntervalMax = 999;
+
+export const organizeInboxDeliveryResponseAgendaWeekdaysItemMin = 0;
+export const organizeInboxDeliveryResponseAgendaWeekdaysItemMax = 6;
+
+export const organizeInboxDeliveryResponseAgendaWeekdaysMax = 7;
+
 export const organizeInboxDeliveryResponseDueTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const organizeInboxDeliveryResponsePlannedTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const organizeInboxDeliveryResponseAssigneesItemNicknameMax = 40;
@@ -1711,6 +1833,14 @@ export const OrganizeInboxDeliveryResponse = zod.object({
   "completed": zod.boolean(),
   "priority": zod.enum(['low', 'medium', 'high']),
   "isDeterminant": zod.boolean(),
+  "agendaConfigured": zod.boolean(),
+  "agendaDate": zod.string().nullable(),
+  "agendaTime": zod.string().regex(organizeInboxDeliveryResponseAgendaTimeRegExp).nullable(),
+  "agendaFrequency": zod.enum(['none', 'daily', 'weekly', 'fortnightly', 'monthly', 'custom']),
+  "agendaInterval": zod.int().min(1).max(organizeInboxDeliveryResponseAgendaIntervalMax),
+  "agendaUnit": zod.enum(['days', 'weeks', 'months']),
+  "agendaWeekdays": zod.array(zod.int().min(organizeInboxDeliveryResponseAgendaWeekdaysItemMin).max(organizeInboxDeliveryResponseAgendaWeekdaysItemMax)).max(organizeInboxDeliveryResponseAgendaWeekdaysMax),
+  "agendaStartDate": zod.string().nullable(),
   "dueDate": zod.string().nullable(),
   "dueTime": zod.string().regex(organizeInboxDeliveryResponseDueTimeRegExp).nullable(),
   "plannedDate": zod.string().nullable(),
@@ -1805,6 +1935,14 @@ export const MoveInboxItemToBoardBody = zod.object({
   "sectionId": zod.string()
 })
 
+export const moveInboxItemToBoardResponseAgendaTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const moveInboxItemToBoardResponseAgendaIntervalMax = 999;
+
+export const moveInboxItemToBoardResponseAgendaWeekdaysItemMin = 0;
+export const moveInboxItemToBoardResponseAgendaWeekdaysItemMax = 6;
+
+export const moveInboxItemToBoardResponseAgendaWeekdaysMax = 7;
+
 export const moveInboxItemToBoardResponseDueTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const moveInboxItemToBoardResponsePlannedTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const moveInboxItemToBoardResponseAssigneesItemNicknameMax = 40;
@@ -1825,6 +1963,14 @@ export const MoveInboxItemToBoardResponse = zod.object({
   "completed": zod.boolean(),
   "priority": zod.enum(['low', 'medium', 'high']),
   "isDeterminant": zod.boolean(),
+  "agendaConfigured": zod.boolean(),
+  "agendaDate": zod.string().nullable(),
+  "agendaTime": zod.string().regex(moveInboxItemToBoardResponseAgendaTimeRegExp).nullable(),
+  "agendaFrequency": zod.enum(['none', 'daily', 'weekly', 'fortnightly', 'monthly', 'custom']),
+  "agendaInterval": zod.int().min(1).max(moveInboxItemToBoardResponseAgendaIntervalMax),
+  "agendaUnit": zod.enum(['days', 'weeks', 'months']),
+  "agendaWeekdays": zod.array(zod.int().min(moveInboxItemToBoardResponseAgendaWeekdaysItemMin).max(moveInboxItemToBoardResponseAgendaWeekdaysItemMax)).max(moveInboxItemToBoardResponseAgendaWeekdaysMax),
+  "agendaStartDate": zod.string().nullable(),
   "dueDate": zod.string().nullable(),
   "dueTime": zod.string().regex(moveInboxItemToBoardResponseDueTimeRegExp).nullable(),
   "plannedDate": zod.string().nullable(),
@@ -2804,6 +2950,14 @@ export const updateTaskBodyDescriptionMax = 5000;
 
 export const updateTaskBodyDueTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const updateTaskBodyPlannedTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const updateTaskBodyAgendaTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const updateTaskBodyAgendaIntervalMax = 999;
+
+export const updateTaskBodyAgendaWeekdaysItemMin = 0;
+export const updateTaskBodyAgendaWeekdaysItemMax = 6;
+
+export const updateTaskBodyAgendaWeekdaysMax = 7;
+
 export const updateTaskBodyAssigneeIdsMax = 20;
 
 export const updateTaskBodyLabelIdsMax = 20;
@@ -2826,10 +2980,24 @@ export const UpdateTaskBody = zod.object({
   "dueTime": zod.string().regex(updateTaskBodyDueTimeRegExp).nullish(),
   "plannedDate": zod.coerce.date().nullish(),
   "plannedTime": zod.string().regex(updateTaskBodyPlannedTimeRegExp).nullish(),
+  "agendaDate": zod.coerce.date().nullish(),
+  "agendaTime": zod.string().regex(updateTaskBodyAgendaTimeRegExp).nullish(),
+  "agendaFrequency": zod.enum(['none', 'daily', 'weekly', 'fortnightly', 'monthly', 'custom']).optional(),
+  "agendaInterval": zod.int().min(1).max(updateTaskBodyAgendaIntervalMax).optional(),
+  "agendaUnit": zod.enum(['days', 'weeks', 'months']).optional(),
+  "agendaWeekdays": zod.array(zod.int().min(updateTaskBodyAgendaWeekdaysItemMin).max(updateTaskBodyAgendaWeekdaysItemMax)).max(updateTaskBodyAgendaWeekdaysMax).optional(),
   "assigneeIds": zod.array(zod.string()).max(updateTaskBodyAssigneeIdsMax).optional(),
   "labelIds": zod.array(zod.string()).max(updateTaskBodyLabelIdsMax).optional(),
   "archived": zod.boolean().optional()
 })
+
+export const updateTaskResponseAgendaTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const updateTaskResponseAgendaIntervalMax = 999;
+
+export const updateTaskResponseAgendaWeekdaysItemMin = 0;
+export const updateTaskResponseAgendaWeekdaysItemMax = 6;
+
+export const updateTaskResponseAgendaWeekdaysMax = 7;
 
 export const updateTaskResponseDueTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const updateTaskResponsePlannedTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
@@ -2851,6 +3019,14 @@ export const UpdateTaskResponse = zod.object({
   "completed": zod.boolean(),
   "priority": zod.enum(['low', 'medium', 'high']),
   "isDeterminant": zod.boolean(),
+  "agendaConfigured": zod.boolean(),
+  "agendaDate": zod.string().nullable(),
+  "agendaTime": zod.string().regex(updateTaskResponseAgendaTimeRegExp).nullable(),
+  "agendaFrequency": zod.enum(['none', 'daily', 'weekly', 'fortnightly', 'monthly', 'custom']),
+  "agendaInterval": zod.int().min(1).max(updateTaskResponseAgendaIntervalMax),
+  "agendaUnit": zod.enum(['days', 'weeks', 'months']),
+  "agendaWeekdays": zod.array(zod.int().min(updateTaskResponseAgendaWeekdaysItemMin).max(updateTaskResponseAgendaWeekdaysItemMax)).max(updateTaskResponseAgendaWeekdaysMax),
+  "agendaStartDate": zod.string().nullable(),
   "dueDate": zod.string().nullable(),
   "dueTime": zod.string().regex(updateTaskResponseDueTimeRegExp).nullable(),
   "plannedDate": zod.string().nullable(),

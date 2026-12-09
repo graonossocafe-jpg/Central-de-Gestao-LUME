@@ -4,6 +4,7 @@ import { useGetDashboard, useGetMe, useListParticipants, useListTasks, getListPa
 import { ErrorState, Initials, ListSkeleton, PageHeader, ProductBadge, Section, Stat } from '@/components/lume-ui';
 import { NoAccess } from '@/pages/states';
 import { useMode, isStaff, isOverdue, PARTICIPANT_STATUS, TASK_STATUS, TASK_ORDER, fAgo } from '@/lib/lume';
+import { taskAgendaValue } from '@/lib/task-agenda';
 
 export default function Pulse() {
   const { base } = useMode();
@@ -20,7 +21,7 @@ export default function Pulse() {
   const ts = tasks.data ?? [];
   const byStatus = Object.keys(PARTICIPANT_STATUS).map((s) => [s, ps.filter((p) => p.status === s).length] as const);
   const unconfirmed = ps.filter((p) => !p.confirmedProductId);
-  const overdue = ts.filter((t) => isOverdue(t.dueDate, t.status, t.completed));
+  const overdue = ts.filter((t) => isOverdue(taskAgendaValue(t).date || null, t.status, t.completed));
 
   return (
     <div>
@@ -36,7 +37,7 @@ export default function Pulse() {
                 <div className="h-2 flex-1 overflow-hidden rounded-full bg-secondary"><div className="h-full bg-[hsl(var(--amber))]" style={{ width: `${ts.length ? (n / ts.length) * 100 : 0}%` }} /></div>
                 <span className="w-8 text-right font-mono text-xs tabular-nums">{n}</span></div>); })}
           </div>
-          <div className="mt-4 text-xs text-muted-foreground">{overdue.length} com prazo vencido · {d.openTasks} abertas</div>
+          <div className="mt-4 text-xs text-muted-foreground">{overdue.length} com Agenda vencida · {d.openTasks} abertas</div>
         </Section>
         <Section title="Encontros">
           <div className="grid grid-cols-2 gap-3"><Stat label="Nesta semana" value={d.meetingsThisWeek} /><Stat label="Realizados" value={d.completedMeetings} tone="gold" /></div>

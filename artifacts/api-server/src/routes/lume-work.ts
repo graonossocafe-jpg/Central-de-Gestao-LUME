@@ -1,12 +1,14 @@
 import { Router } from "express";
-import { and, eq, inArray, sql } from "drizzle-orm";
-import { db, lumeTasks as tasks, lumeTaskDeliveries as taskDeliveries, lumeMeetings as meetings, lumeEnrollments as enrollments, lumeTaskAssignees as taskAssignees, lumeTaskLabels as taskLabels, lumeBoardLabels as boardLabels, lumeBoards as boards, lumeBoardSections as sections, lumeUsers as users, lumeGoogleCalendarEvents as googleEvents } from "@workspace/db";
+import { and, eq, inArray, or, sql } from "drizzle-orm";
+import { db, lumeTasks as tasks, lumeTaskOccurrences as taskOccurrences, lumeTaskDeliveries as taskDeliveries, lumeMeetings as meetings, lumeEnrollments as enrollments, lumeTaskAssignees as taskAssignees, lumeTaskLabels as taskLabels, lumeBoardLabels as boardLabels, lumeBoards as boards, lumeBoardSections as sections, lumeUsers as users, lumeGoogleCalendarEvents as googleEvents } from "@workspace/db";
 import * as V from "@workspace/api-zod";
 import { context, HttpError, requireRole } from "../lib/lume-context";
 import { id, audit, mustPerson, mustTask, listTasksFor, listMeetingsFor, meetingRowDto, lockTaskSections, taskOrderRowsForSection } from "../lib/lume-data";
 import { resolveTaskPlacement } from "./lume-boards";
 import { writeMentorComment } from "../lib/lume-followup";
 import { requireIndividualCredit } from "../lib/lume-mentoring";
+import { businessDate } from "../lib/lume-catalog";
+import { nextAgendaOccurrence, type AgendaFrequency, type AgendaUnit } from "../lib/lume-task-recurrence";
 import { syncCircleSessionSchedulingTasks, syncCircleSessionSchedulingTasksFromTaskList } from "../lib/lume-scheduling-tasks";
 import { syncMeetingToGoogle } from "../lib/lume-google-calendar-sync";
 import { getBoardCollaboration, validateBoardPeople } from "../lib/lume-collaboration-access";
@@ -31,6 +33,29 @@ function validateCustomFieldValues(
     if (!valid) throw new HttpError(400, "Confira o tipo do valor do campo personalizado.");
   }
   return values;
+}
+
+function dateOnly(value: Date | string | null | undefined) {
+  if (value == null) return null;
+  const date = value instanceof Date ? value.toISOString().slice(0, 10) : value;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new HttpError(400, "Informe uma data válida para a Agenda.");
+  const parsed = new Date(`${date}T00:00:00.000Z`);
+  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) throw new HttpError(400, "Informe uma data válida para a Agenda.");
+  return date;
+}
+
+function validateAgenda(
+  agenda: { date: string | null; time: string | null; frequency: AgendaFrequency; interval: number; unit: AgendaUnit; weekdays: number[] },
+) {
+  if (agenda.time && !agenda.date) throw new HttpError(400, "Defina a data da Agenda antes do horário.");
+  if (agenda.frequency !== "none" && !agenda.date) throw new HttpError(400, "Escolha a data inicial da Agenda para ativar a frequência.");
+  if (!Number.isInteger(agenda.interval) || agenda.interval < 1 || agenda.interval > 999) throw new HttpError(400, "O intervalo deve ser um número positivo de até 999.");
+  if (agenda.weekdays.some((day) => !Number.isInteger(day) || day < 0 || day > 6) || new Set(agenda.weekdays).size !== agenda.weekdays.length) {
+    throw new HttpError(400, "Confira os dias da semana selecionados.");
+  }
+  if (agenda.frequency === "custom" && agenda.unit === "weeks" && agenda.weekdays.length === 0) {
+    throw new HttpError(400, "Escolha pelo menos um dia da semana.");
+  }
 }
 
 async function replaceTaskRelations(
@@ -62,24 +87,81 @@ async function replaceTaskRelations(
   }
 }
 
+async function releaseDueAgendaOccurrences(c: ReturnType<typeof context>, visibleTasks: Awaited<ReturnType<typeof listTasksFor>>) {
+  const today = businessDate();
+  const candidates = visibleTasks.filter((task) =>
+    task.agendaConfigured && task.agendaFrequency !== "none" && task.completed && task.agendaDate && task.agendaDate <= today,
+  );
+  if (!candidates.length) return false;
+  const previousById = new Map(candidates.map((task) => [task.id, task]));
+  const released = await db.transaction(async (tx) => {
+    const changed = await tx.update(tasks).set({
+        completed: false,
+        version: sql`${tasks.version} + 1`,
+      }).where(and(
+        eq(tasks.scope, c.scope),
+        eq(tasks.archived, false),
+        eq(tasks.completed, true),
+        eq(tasks.agendaConfigured, true),
+        sql`${tasks.agendaFrequency} <> 'none'`,
+        sql`${tasks.agendaDate} <= ${today}`,
+        or(...candidates.map((task) => and(eq(tasks.id, task.id), eq(tasks.version, task.version)))),
+      )).returning();
+    for (const row of changed) {
+      const previous = previousById.get(row.id);
+      await audit(tx, c, {
+        title: "Nova ocorrência da Agenda disponível",
+        kind: "task",
+        description: row.title,
+        participantId: row.participantId,
+        visibility: row.visibility,
+        previous,
+      });
+    }
+    return changed;
+    });
+  return released.length > 0;
+}
+
 router.get("/tasks", async (req, res) => {
   const c = context(res); const query = V.ListTasksQueryParams.parse(req.query);
   await syncCircleSessionSchedulingTasksFromTaskList(c, query.participantId);
-  let rows = await listTasksFor(c, {
+  const filters = {
     participantId: query.participantId,
     boardId: query.boardId,
     taskId: query.taskId,
-  });
+  };
+  let rows = await listTasksFor(c, filters);
+  if (await releaseDueAgendaOccurrences(c, rows)) rows = await listTasksFor(c, filters);
   if (query.search) rows = rows.filter((r) => `${r.title} ${r.description}`.toLocaleLowerCase("pt-BR").includes(query.search!.toLocaleLowerCase("pt-BR")));
   res.json(V.ListTasksResponse.parse(rows));
 });
 router.post("/tasks", async (req, res) => {
   const c = context(res); requireRole(c, "admin", "mentor", "professional", "operational", "participant");
+  const agendaWasProvided = ["agendaDate", "agendaTime", "agendaFrequency", "agendaInterval", "agendaUnit", "agendaWeekdays"]
+    .some((key) => Object.prototype.hasOwnProperty.call(req.body ?? {}, key));
   const parsed = V.CreateTaskBody.parse(req.body);
-  const { assigneeIds, labelIds, customFieldValues, sendToInbox, deliveryRequestId, idempotencyKey, ...input } = parsed;
+  const { assigneeIds, labelIds, customFieldValues, sendToInbox, deliveryRequestId, idempotencyKey, agendaDate, agendaTime, agendaFrequency, agendaInterval, agendaUnit, agendaWeekdays, ...input } = parsed;
+  const agenda = {
+    date: dateOnly(agendaDate),
+    time: agendaTime ?? null,
+    frequency: agendaFrequency ?? "none" as AgendaFrequency,
+    interval: agendaInterval ?? 1,
+    unit: agendaUnit ?? "days" as AgendaUnit,
+    weekdays: agendaWeekdays ?? [],
+  };
+  validateAgenda(agenda);
   const data = {
     ...input,
     visibility: sendToInbox ? "shared" as const : input.visibility,
+    agendaConfigured: agendaWasProvided,
+    agendaDate: agendaWasProvided ? agenda.date : null,
+    agendaTime: agendaWasProvided ? agenda.time : null,
+    agendaFrequency: agendaWasProvided ? agenda.frequency : "none" as const,
+    agendaInterval: agendaWasProvided ? agenda.interval : 1,
+    agendaUnit: agendaWasProvided ? agenda.unit : "days" as const,
+    agendaWeekdays: agendaWasProvided ? agenda.weekdays : [],
+    agendaStartDate: agendaWasProvided && agenda.frequency !== "none" ? agenda.date : null,
     dueDate: input.dueDate?.toISOString().slice(0, 10) ?? null,
     dueTime: input.dueTime ?? null,
     plannedDate: input.plannedDate?.toISOString().slice(0, 10) ?? null,
@@ -140,7 +222,13 @@ router.post("/tasks", async (req, res) => {
             existing.dueDate === data.dueDate &&
             existing.dueTime === data.dueTime &&
             existing.plannedDate === data.plannedDate &&
-            existing.plannedTime === data.plannedTime;
+            existing.plannedTime === data.plannedTime &&
+            existing.agendaDate === data.agendaDate &&
+            existing.agendaTime === data.agendaTime &&
+            existing.agendaFrequency === data.agendaFrequency &&
+            existing.agendaInterval === data.agendaInterval &&
+            existing.agendaUnit === data.agendaUnit &&
+            JSON.stringify(existing.agendaWeekdays) === JSON.stringify(data.agendaWeekdays);
           if (!sameRequest) {
             throw new HttpError(409, "Esta entrega já foi usada para outra tarefa. Reabra a ficha e inicie um novo envio.");
           }
@@ -194,11 +282,43 @@ router.post("/tasks", async (req, res) => {
   });
   res.status(201).json(V.CreateTaskResponse.parse((await listTasksFor(c, { taskId: rowId })).find((t) => t.id === rowId)));
 });
+router.get("/tasks/:id/occurrences", async (req, res): Promise<void> => {
+  const c = context(res);
+  const { id: taskId } = V.ListTaskOccurrencesParams.parse(req.params);
+  await mustTask(c, taskId);
+  const rows = await db.select().from(taskOccurrences)
+    .where(and(eq(taskOccurrences.scope, c.scope), eq(taskOccurrences.taskId, taskId)))
+    .orderBy(sql`${taskOccurrences.occurrenceDate} desc`);
+  res.json(V.ListTaskOccurrencesResponse.parse(rows.map((row) => ({
+    id: row.id,
+    occurrenceDate: row.occurrenceDate,
+    occurrenceTime: row.occurrenceTime,
+    completedAt: row.completedAt.toISOString(),
+    reopenedAt: row.reopenedAt?.toISOString() ?? null,
+  }))));
+});
 router.patch("/tasks/:id", async (req, res) => {
   const c = context(res); requireRole(c, "admin", "mentor", "professional", "operational", "participant");
   const { id: key } = V.UpdateTaskParams.parse(req.params);
   const before = await mustTask(c, key);
-  const { version, dueDate, dueTime, plannedDate, plannedTime, assigneeIds, labelIds, customFieldValues, ...parsed } = V.UpdateTaskBody.parse(req.body);
+  const {
+    version, dueDate, dueTime, plannedDate, plannedTime, agendaDate, agendaTime,
+    agendaFrequency, agendaInterval, agendaUnit, agendaWeekdays,
+    assigneeIds, labelIds, customFieldValues, ...parsed
+  } = V.UpdateTaskBody.parse(req.body);
+  const agendaTouched = agendaDate !== undefined || agendaTime !== undefined || agendaFrequency !== undefined ||
+    agendaInterval !== undefined || agendaUnit !== undefined || agendaWeekdays !== undefined;
+  const previousAgendaDate = before.agendaConfigured ? before.agendaDate : before.plannedDate ?? before.dueDate;
+  const previousAgendaTime = before.agendaConfigured ? before.agendaTime : before.plannedDate ? before.plannedTime : before.dueTime;
+  const nextAgenda = agendaTouched ? {
+    date: agendaDate !== undefined ? dateOnly(agendaDate) : previousAgendaDate,
+    time: agendaTime !== undefined ? agendaTime : previousAgendaTime,
+    frequency: (agendaFrequency ?? before.agendaFrequency ?? "none") as AgendaFrequency,
+    interval: agendaInterval ?? before.agendaInterval ?? 1,
+    unit: (agendaUnit ?? before.agendaUnit ?? "days") as AgendaUnit,
+    weekdays: agendaWeekdays ?? before.agendaWeekdays ?? [],
+  } : null;
+  if (nextAgenda) validateAgenda(nextAgenda);
   const [delivery] = await db.select().from(taskDeliveries).where(and(
     eq(taskDeliveries.scope, c.scope),
     eq(taskDeliveries.taskId, key),
@@ -252,6 +372,18 @@ router.patch("/tasks/:id", async (req, res) => {
     ...(dueTime !== undefined ? { dueTime } : {}),
     ...(plannedDate !== undefined ? { plannedDate: plannedDate?.toISOString().slice(0, 10) ?? null } : {}),
     ...(plannedTime !== undefined ? { plannedTime } : {}),
+    ...(nextAgenda ? {
+      agendaConfigured: true,
+      agendaDate: nextAgenda.date,
+      agendaTime: nextAgenda.time,
+      agendaFrequency: nextAgenda.frequency,
+      agendaInterval: nextAgenda.interval,
+      agendaUnit: nextAgenda.unit,
+      agendaWeekdays: nextAgenda.weekdays,
+      agendaStartDate: nextAgenda.frequency === "none" ? null
+        : (agendaDate !== undefined || agendaFrequency !== undefined || agendaInterval !== undefined || agendaUnit !== undefined ||
+          agendaWeekdays !== undefined || !before.agendaStartDate ? nextAgenda.date : before.agendaStartDate),
+    } : {}),
     ...(safeCustomFieldValues !== undefined ? { customFieldValues: safeCustomFieldValues } : {}),
   };
   if (data.title !== undefined && !data.title.trim()) throw new HttpError(400, "Informe um título.");
@@ -261,6 +393,47 @@ router.patch("/tasks/:id", async (req, res) => {
   const nextPlannedTime = plannedTime !== undefined ? plannedTime : before.plannedTime;
   if (nextDueTime && !nextDueDate) throw new HttpError(400, "Defina uma data para o horário do prazo.");
   if (nextPlannedTime && !nextPlannedDate) throw new HttpError(400, "Defina uma data para o horário planejado.");
+  const effectiveFrequency = (data.agendaFrequency ?? before.agendaFrequency ?? "none") as AgendaFrequency;
+  const effectiveAgendaDate = (data.agendaDate ?? before.agendaDate) as string | null;
+  const effectiveAgendaStart = (data.agendaStartDate ?? before.agendaStartDate) as string | null;
+  const wasCompleted = before.completed ?? before.status === "done";
+  let occurrenceToComplete: {
+    date: string;
+    time: string | null;
+    snapshot: { frequency: AgendaFrequency; interval: number; unit: AgendaUnit; weekdays: number[]; startDate: string };
+  } | null = null;
+  let occurrenceToReopenId: string | null = null;
+  if (parsed.completed === true && !wasCompleted && effectiveFrequency !== "none") {
+    if (!effectiveAgendaDate || !effectiveAgendaStart) throw new HttpError(400, "Uma tarefa recorrente precisa de data inicial.");
+    const recurrence = {
+      frequency: effectiveFrequency,
+      interval: Number(data.agendaInterval ?? before.agendaInterval ?? 1),
+      unit: (data.agendaUnit ?? before.agendaUnit ?? "days") as AgendaUnit,
+      weekdays: (data.agendaWeekdays ?? before.agendaWeekdays ?? []) as number[],
+    };
+    const nextDate = nextAgendaOccurrence(effectiveAgendaDate, effectiveAgendaStart, recurrence);
+    if (!nextDate) throw new HttpError(400, "Não foi possível calcular a próxima ocorrência.");
+    occurrenceToComplete = {
+      date: effectiveAgendaDate,
+      time: (data.agendaTime ?? before.agendaTime) as string | null,
+      snapshot: { ...recurrence, startDate: effectiveAgendaStart },
+    };
+    data.agendaConfigured = true;
+    data.agendaDate = nextDate;
+    data.agendaStartDate = effectiveAgendaStart;
+  } else if (parsed.completed === false && wasCompleted && effectiveFrequency !== "none" && effectiveAgendaDate && effectiveAgendaDate > businessDate()) {
+    const [lastOccurrence] = await db.select().from(taskOccurrences).where(and(
+      eq(taskOccurrences.scope, c.scope), eq(taskOccurrences.taskId, key),
+    )).orderBy(sql`${taskOccurrences.occurrenceDate} desc`).limit(1);
+    if (lastOccurrence) {
+      data.agendaDate = lastOccurrence.occurrenceDate;
+      data.agendaConfigured = true;
+      occurrenceToReopenId = lastOccurrence.id;
+    }
+  }
+  if (nextAgenda && nextAgenda.frequency !== "none" && nextAgenda.date && nextAgenda.date <= businessDate() && wasCompleted) {
+    data.completed = false;
+  }
   const targetVisibility = data.visibility ?? before.visibility;
   if (assigneeIds?.some((userId) => userId !== c.userId) && targetVisibility !== "team") {
     throw new HttpError(400, "Uma tarefa delegada a outra pessoa precisa estar visível à equipe do quadro.");
@@ -288,6 +461,34 @@ router.patch("/tasks/:id", async (req, res) => {
         .where(and(eq(taskLabels.scope, c.scope), eq(taskLabels.taskId, key)));
       if ((currentAssignees?.total ?? 0) > 0 && assigneeIds === undefined) throw new HttpError(400, "Revise os responsáveis antes de mover esta tarefa para outro quadro.");
       if ((currentLabels?.total ?? 0) > 0 && labelIds === undefined) throw new HttpError(400, "Revise as etiquetas antes de mover esta tarefa para outro quadro.");
+    }
+    if (occurrenceToComplete) {
+      await tx.insert(taskOccurrences).values({
+        id: id(),
+        scope: c.scope,
+        taskId: key,
+        occurrenceDate: occurrenceToComplete.date,
+        occurrenceTime: occurrenceToComplete.time,
+        completedBy: c.userId,
+        recurrenceSnapshot: occurrenceToComplete.snapshot,
+      }).onConflictDoUpdate({
+        target: [taskOccurrences.scope, taskOccurrences.taskId, taskOccurrences.occurrenceDate],
+        set: {
+          occurrenceTime: occurrenceToComplete.time,
+          completedAt: new Date(),
+          completedBy: c.userId,
+          reopenedAt: null,
+          recurrenceSnapshot: occurrenceToComplete.snapshot,
+        },
+      });
+    }
+    if (occurrenceToReopenId) {
+      await tx.update(taskOccurrences).set({ reopenedAt: new Date() }).where(and(
+        eq(taskOccurrences.scope, c.scope),
+        eq(taskOccurrences.taskId, key),
+        eq(taskOccurrences.id, occurrenceToReopenId),
+        sql`${taskOccurrences.reopenedAt} is null`,
+      ));
     }
     let position = before.position;
     if (placement.sectionId !== before.sectionId && placement.sectionId) {

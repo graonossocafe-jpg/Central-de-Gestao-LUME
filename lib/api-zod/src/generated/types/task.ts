@@ -5,6 +5,8 @@
  * Serviços compartilhados da Central LUME para web e mobile.
  * OpenAPI spec version: 0.1.0
  */
+import type { TaskAgendaFrequency } from './taskAgendaFrequency';
+import type { TaskAgendaUnit } from './taskAgendaUnit';
 import type { TaskAssignee } from './taskAssignee';
 import type { TaskCustomFieldValues } from './taskCustomFieldValues';
 import type { TaskDeliveryState } from './taskDeliveryState';
@@ -29,6 +31,29 @@ export interface Task {
   completed: boolean;
   priority: TaskPriority;
   isDeterminant: boolean;
+  agendaConfigured: boolean;
+  /** @nullable */
+  agendaDate: string | null;
+  /**
+     * @nullable
+     * @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$
+     */
+  agendaTime: string | null;
+  agendaFrequency: TaskAgendaFrequency;
+  /**
+     * @minimum 1
+     * @maximum 999
+     */
+  agendaInterval: number;
+  agendaUnit: TaskAgendaUnit;
+  /**
+     * @maxItems 7
+     * @items.minimum 0
+     * @items.maximum 6
+     */
+  agendaWeekdays: number[];
+  /** @nullable */
+  agendaStartDate: string | null;
   /** @nullable */
   dueDate: string | null;
   /**

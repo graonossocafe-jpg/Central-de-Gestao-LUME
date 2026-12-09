@@ -16,6 +16,14 @@ const makeTask = (overrides: Partial<Task>): Task => ({
   completed: false,
   priority: "medium",
   isDeterminant: true,
+  agendaConfigured: false,
+  agendaDate: null,
+  agendaTime: null,
+  agendaFrequency: "none",
+  agendaInterval: 1,
+  agendaUnit: "days",
+  agendaWeekdays: [],
+  agendaStartDate: null,
   dueDate: null,
   dueTime: null,
   plannedDate: null,
@@ -35,7 +43,7 @@ const makeTask = (overrides: Partial<Task>): Task => ({
   ...overrides,
 });
 
-test("sorts active determinants by overdue, today, future, then no deadline", () => {
+test("sorts active determinants by overdue, today, future, then no agenda date", () => {
   const tasks = [
     makeTask({ id: "none", dueDate: null }),
     makeTask({ id: "future", dueDate: "2026-12-08" }),
@@ -52,6 +60,15 @@ test("sorts active determinants by overdue, today, future, then no deadline", ()
     sortActiveDeterminants(tasks, "2026-12-06").map(({ id }) => id),
     ["overdue", "today-early", "today-late", "future", "none", "reopened"],
   );
+});
+
+test("uses the configured Agenda, otherwise planned date before legacy due date", () => {
+  const tasks = [
+    makeTask({ id: "due-only", dueDate: "2026-12-02" }),
+    makeTask({ id: "planned-wins", dueDate: "2026-12-01", plannedDate: "2026-12-06", plannedTime: "08:00" }),
+    makeTask({ id: "agenda-wins", agendaConfigured: true, agendaDate: "2026-12-05", agendaTime: "09:00", dueDate: "2026-12-01", plannedDate: "2026-12-04" }),
+  ];
+  assert.deepEqual(sortActiveDeterminants(tasks, "2026-12-06").map(({ id }) => id), ["due-only", "agenda-wins", "planned-wins"]);
 });
 
 test("uses the Sao Paulo calendar date for deadline grouping", () => {
