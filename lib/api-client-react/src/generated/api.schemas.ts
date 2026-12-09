@@ -238,6 +238,36 @@ export interface Viewer {
   participantId: string | null;
   /** @nullable */
   workspaceRole: ViewerWorkspaceRole;
+  /** @nullable */
+  trialStartedAt: string | null;
+  /** @nullable */
+  trialExpiresAt: string | null;
+  trialExpired: boolean;
+}
+
+export interface PublicTrialSignupInput {
+  /**
+     * @minLength 2
+     * @maxLength 160
+     */
+  name: string;
+  /** @maxLength 254 */
+  email: string;
+  /**
+     * @minLength 10
+     * @maxLength 24
+     */
+  whatsapp: string;
+}
+
+export interface PublicTrialSignupResult {
+  sessionId: string;
+  trialStartedAt: string;
+  trialExpiresAt: string;
+}
+
+export interface PublicTrialSignupError {
+  error: string;
 }
 
 /**

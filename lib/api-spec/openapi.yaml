@@ -176,6 +176,26 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Viewer" }
+  /lume/public-signup:
+    post:
+      operationId: createPublicTrialSignup
+      description: Cria uma identidade nova e isolada para o teste público de 15 dias. Não associa cadastros existentes por e-mail.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PublicTrialSignupInput" }
+      responses:
+        "201":
+          description: Sessão da conta nova e período de teste iniciado.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PublicTrialSignupResult" }
+        "409":
+          description: Dados não puderam criar uma conta nova.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PublicTrialSignupError" }
   /lume/welcome:
     get:
       operationId: getWelcome
@@ -1563,7 +1583,7 @@ components:
         status: { type: string }
     Viewer:
       type: object
-      required: [id, name, role, demo, participantId, workspaceRole]
+      required: [id, name, role, demo, participantId, workspaceRole, trialStartedAt, trialExpiresAt, trialExpired]
       properties:
         id: { type: string }
         name: { type: string }
@@ -1571,6 +1591,29 @@ components:
         demo: { type: boolean }
         participantId: { type: [string, "null"] }
         workspaceRole: { type: [string, "null"], enum: [owner, admin, member] }
+        trialStartedAt: { type: [string, "null"], format: date-time }
+        trialExpiresAt: { type: [string, "null"], format: date-time }
+        trialExpired: { type: boolean }
+    PublicTrialSignupInput:
+      type: object
+      required: [name, email, whatsapp]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 2, maxLength: 160 }
+        email: { type: string, format: email, maxLength: 254 }
+        whatsapp: { type: string, minLength: 10, maxLength: 24 }
+    PublicTrialSignupResult:
+      type: object
+      required: [sessionId, trialStartedAt, trialExpiresAt]
+      properties:
+        sessionId: { type: string }
+        trialStartedAt: { type: string, format: date-time }
+        trialExpiresAt: { type: string, format: date-time }
+    PublicTrialSignupError:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
     WelcomeProfile:
       type: object
       required: [id, userId, participantId, name, preferredName, age, profession, identityField, phone, reportedProductId, planUnsure, reviewedProductId, planReviewedAt, invitedByType, invitedByMentorId, invitedByMentorName, source, sourceDetails, referrerName, currentStep, bigFiveCompletedAt, predominanceCompletedAt, completedAt, linkedAt, createdAt, updatedAt]

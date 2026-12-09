@@ -135,7 +135,7 @@ export function Shell({ children }: { children: ReactNode }) {
               <span className="hidden text-xs text-muted-foreground sm:inline">Tudo aqui é fictício e isolado neste navegador. Nenhuma operação real é afetada.</span>
               <div className="ml-auto flex items-center gap-2">
                 <Link href="/sign-in" data-testid="link-sign-in" className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1 text-xs hover:border-[hsl(var(--ember)/.5)]"><LogIn className="h-3.5 w-3.5" />Entrar</Link>
-                <Link href="/sign-up" data-testid="link-sign-up" className="rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground hover:brightness-110">Criar conta</Link>
+                 <Link href="/cadastro" data-testid="link-sign-up" className="rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground hover:brightness-110">Criar conta</Link>
               </div>
             </div>
           </div>

@@ -17,4 +17,9 @@ export interface Viewer {
   participantId: string | null;
   /** @nullable */
   workspaceRole: ViewerWorkspaceRole;
+  /** @nullable */
+  trialStartedAt: Date | null;
+  /** @nullable */
+  trialExpiresAt: Date | null;
+  trialExpired: boolean;
 }

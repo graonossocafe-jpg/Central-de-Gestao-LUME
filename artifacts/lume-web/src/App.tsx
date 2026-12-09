@@ -27,6 +27,7 @@ import Perfil from '@/pages/perfil';
 import { InvitationLanding, RedeemInvitation } from '@/pages/invitation';
 import BoasVindas from '@/pages/boas-vindas';
 import BoasVindasAdmin from '@/pages/boas-vindas-admin';
+import PublicSignup from '@/pages/public-signup';
 
 const clerkPubKey = publishableKeyFromHost(
   window.location.hostname,
@@ -117,7 +118,7 @@ function AuthFrame({ children }: { children: ReactNode }) {
         <Flame className="mx-auto h-10 w-10" />
         <p className="font-display mt-3 text-xl">Central <span className="text-amber">LUME</span></p>
         <p className="mx-auto mt-2 max-w-sm text-sm text-muted-foreground">Gerencie iluminados, quadros e mentorias em um só lugar. Entre com sua conta para continuar.</p>
-        <p className="mt-1 text-xs text-muted-foreground">Contas novas entram como pendentes. A equipe confirma seu acesso.</p>
+        <p className="mt-1 text-xs text-muted-foreground">Crie sua conta Iluminado e comece um teste grátis de 15 dias.</p>
       </div>
       <div className="relative w-full">{children}</div>
       <LinkToInvitation />
@@ -132,7 +133,10 @@ function LinkToInvitation() {
 
 function SignInPage() {
   const redirect = invitationRedirectTarget();
-  return <AuthFrame><SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up${redirect ? `?redirect_url=${encodeURIComponent(redirect)}` : ''}`} forceRedirectUrl={redirect} /></AuthFrame>;
+  const signUpUrl = redirect
+    ? `${basePath}/sign-up?redirect_url=${encodeURIComponent(redirect)}`
+    : `${basePath}/cadastro`;
+  return <AuthFrame><SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={signUpUrl} forceRedirectUrl={redirect} /></AuthFrame>;
 }
 
 function SignUpPage() {
@@ -178,8 +182,9 @@ function Area({ mode, children }: { mode: Mode; children: ReactNode }) {
 function AuthenticatedArea({ children, location }: { children: ReactNode; location: string }) {
   const me = useGetMe();
   const isParticipant = me.data?.role === 'participant';
+  const trialExpired = me.data?.trialExpired ?? false;
   const welcome = useGetWelcome({
-    query: { enabled: isParticipant, queryKey: getGetWelcomeQueryKey() },
+    query: { enabled: isParticipant && !trialExpired, queryKey: getGetWelcomeQueryKey() },
   });
 
   if (me.isLoading || (isParticipant && welcome.isLoading)) {
@@ -188,6 +193,7 @@ function AuthenticatedArea({ children, location }: { children: ReactNode; locati
   if (me.isError || !me.data) {
     return <main className="mx-auto flex min-h-[100dvh] max-w-xl items-center px-4"><ErrorState message="Não foi possível confirmar sua conta." onRetry={() => me.refetch()} /></main>;
   }
+  if (trialExpired) return <TrialEndedPage />;
   if (isParticipant && welcome.isError) {
     return <main className="mx-auto flex min-h-[100dvh] max-w-xl items-center px-4"><ErrorState message="Não foi possível conferir seu cadastro de chegada." onRetry={() => welcome.refetch()} /></main>;
   }
@@ -195,6 +201,20 @@ function AuthenticatedArea({ children, location }: { children: ReactNode; locati
     return <main className="min-h-[100dvh] bg-background"><ErrorBoundary resetKey={location}><BoasVindas /></ErrorBoundary></main>;
   }
   return <Shell><ErrorBoundary resetKey={location}>{children}</ErrorBoundary></Shell>;
+}
+
+function TrialEndedPage() {
+  const { signOut } = useClerk();
+  return (
+    <main className="grid min-h-[100dvh] place-items-center bg-background px-4 py-8">
+      <section className="w-full max-w-lg rounded-3xl border border-border bg-card p-6 text-center shadow-2xl shadow-black/25 sm:p-9">
+        <Flame className="mx-auto h-10 w-10 text-amber" />
+        <h1 className="font-display mt-4 text-3xl" data-testid="text-trial-ended">Seu teste grátis terminou</h1>
+        <p className="mt-3 text-sm leading-relaxed text-muted-foreground">Seus dados continuam preservados. A Central não fará cobranças automáticas.</p>
+        <button type="button" onClick={() => void signOut()} className="mt-6 min-h-11 rounded-xl border border-border px-5 text-sm font-medium hover:bg-secondary" data-testid="button-trial-signout">Sair da conta</button>
+      </section>
+    </main>
+  );
 }
 
 function Pages({ base }: { base: '/demo' | '/app' }) {
@@ -224,7 +244,7 @@ function HomeRedirect() {
     <>
       <Show when="signed-in"><Redirect to="/app" /></Show>
       <Show when="signed-out">
-        <AuthFrame><SignIn routing="path" path={`${basePath}/`} signUpUrl={`${basePath}/sign-up`} forceRedirectUrl={`${basePath}/app`} /></AuthFrame>
+        <AuthFrame><SignIn routing="path" path={`${basePath}/`} signUpUrl={`${basePath}/cadastro`} forceRedirectUrl={`${basePath}/app`} /></AuthFrame>
       </Show>
     </>
   );
@@ -259,6 +279,9 @@ function ClerkProviderWithRoutes() {
       <ClerkQueryClientCacheInvalidator />
       <Switch>
         <Route path="/" component={HomeRedirect} />
+        <Route path="/cadastro">
+          <QueryClientProvider client={appClient}><PublicSignup /></QueryClientProvider>
+        </Route>
         <Route path="/sign-in/*?" component={SignInPage} />
         <Route path="/sign-up/*?" component={SignUpPage} />
         <Route path="/convite">

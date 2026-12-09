@@ -96,3 +96,40 @@ test("normal authenticated reads use fresh provider roles without a redundant bo
   await assignLumeRole(fixture.client, id, "participant");
   assert.equal((await resolveLumeIdentity(id, { client: fixture.client, initialAdminEmail: "owner@example.com" })).role, "participant");
 });
+
+test("an unverified email is accepted only for a server-marked public trial identity", async () => {
+  const publicTrial = {
+    ...identity("trial@example.invalid", false),
+    id: "trial-user",
+    privateMetadata: { lumePublicTrialSignup: true },
+  } as unknown as IdentityUser;
+  const unmarked = {
+    ...identity("unverified@example.invalid", false),
+    id: "unmarked-user",
+  } as unknown as IdentityUser;
+  const records = new Map([[publicTrial.id, publicTrial], [unmarked.id, unmarked]]);
+  const client: RoleClient = {
+    users: {
+      getUser: async (id) => records.get(id)!,
+      getUserList: async () => ({ data: [...records.values()], totalCount: records.size }),
+      updateUserMetadata: async (id, patch) => {
+        const current = records.get(id)!;
+        const updated = {
+          ...current,
+          publicMetadata: { ...current.publicMetadata, ...patch.publicMetadata },
+          privateMetadata: { ...current.privateMetadata, ...patch.privateMetadata },
+        } as IdentityUser;
+        records.set(id, updated);
+        return updated;
+      },
+    },
+  };
+
+  const allowed = await resolveLumeIdentity(publicTrial.id, { client, initialAdminEmail: undefined });
+  assert.equal(allowed.publicTrialSignup, true);
+  assert.equal(allowed.role, "participant");
+  await assert.rejects(
+    () => resolveLumeIdentity(unmarked.id, { client, initialAdminEmail: undefined }),
+    (error: unknown) => (error as { status?: number }).status === 403,
+  );
+});

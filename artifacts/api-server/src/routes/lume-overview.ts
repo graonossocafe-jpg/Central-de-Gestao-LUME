@@ -19,6 +19,9 @@ router.get("/me", async (_req, res): Promise<void> => {
   res.json(V.GetMeResponse.parse({
     id: c.userId, name: displayName, role: c.role, demo: c.demo, participantId: c.participantId,
     workspaceRole: c.workspaceRole ?? null,
+    trialStartedAt: c.trialStartedAt ?? null,
+    trialExpiresAt: c.trialExpiresAt ?? null,
+    trialExpired: c.trialExpired ?? false,
   }));
 });
 router.get("/dashboard", async (_req, res) => {

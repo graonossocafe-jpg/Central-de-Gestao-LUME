@@ -29,5 +29,6 @@ export * from "./lume-workspace-authorities";
 export * from "./lume-access-codes";
 export * from "./lume-access-code-resources";
 export * from "./lume-welcome";
+export * from "./lume-trials";
 export * from "./lume-inbox";
 export * from "./lume-game";

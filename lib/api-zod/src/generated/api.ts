@@ -275,7 +275,36 @@ export const GetMeResponse = zod.object({
   "role": zod.enum(['admin', 'mentor', 'professional', 'operational', 'participant']),
   "demo": zod.boolean(),
   "participantId": zod.string().nullable(),
-  "workspaceRole": zod.union([zod.literal('owner'),zod.literal('admin'),zod.literal('member'),zod.literal(null)]).nullable()
+  "workspaceRole": zod.union([zod.literal('owner'),zod.literal('admin'),zod.literal('member'),zod.literal(null)]).nullable(),
+  "trialStartedAt": zod.coerce.date().nullable(),
+  "trialExpiresAt": zod.coerce.date().nullable(),
+  "trialExpired": zod.boolean()
+})
+
+
+/**
+ * Cria uma identidade nova e isolada para o teste público de 15 dias. Não associa cadastros existentes por e-mail.
+ */
+export const createPublicTrialSignupBodyNameMin = 2;
+export const createPublicTrialSignupBodyNameMax = 160;
+
+export const createPublicTrialSignupBodyEmailMax = 254;
+
+export const createPublicTrialSignupBodyWhatsappMin = 10;
+export const createPublicTrialSignupBodyWhatsappMax = 24;
+
+
+
+export const CreatePublicTrialSignupBody = zod.object({
+  "name": zod.string().min(createPublicTrialSignupBodyNameMin).max(createPublicTrialSignupBodyNameMax),
+  "email": zod.email().max(createPublicTrialSignupBodyEmailMax),
+  "whatsapp": zod.string().min(createPublicTrialSignupBodyWhatsappMin).max(createPublicTrialSignupBodyWhatsappMax)
+})
+
+export const CreatePublicTrialSignupResponse = zod.object({
+  "sessionId": zod.string(),
+  "trialStartedAt": zod.coerce.date(),
+  "trialExpiresAt": zod.coerce.date()
 })
 
 

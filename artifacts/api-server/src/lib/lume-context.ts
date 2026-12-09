@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { getAuth, clerkClient } from "@clerk/express";
 import type { Request, Response, NextFunction } from "express";
-import { db, lumeAccessCodes, lumeBoardGuestUsers, lumeBoardInvitations, lumeBoardMemberships, lumeParticipants, lumeUsers, lumeAssignments, lumeWorkspaceAuthorities, lumeWelcomeProfiles } from "@workspace/db";
+import { db, lumeAccessCodes, lumeBoardGuestUsers, lumeBoardInvitations, lumeBoardMemberships, lumeParticipants, lumeUsers, lumeAssignments, lumeWorkspaceAuthorities, lumeWelcomeProfiles, lumeTrialAccounts } from "@workspace/db";
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { ensureWorkspace } from "./lume-seed";
 import { grantInitialAdmin } from "./initial-admin";
@@ -22,6 +22,9 @@ export type Context = {
   boardGuest?: boolean;
   workspaceRole?: "owner" | "admin" | "member" | null;
   welcomeEligible?: boolean;
+  trialStartedAt?: Date | null;
+  trialExpiresAt?: Date | null;
+  trialExpired?: boolean;
 };
 
 export class HttpError extends Error {
@@ -55,11 +58,24 @@ export async function resolveLumeIdentity(userId: string, options?: { client: Ro
   const role: Role = LUME_ROLES.includes(metadataRole) ? metadataRole : "participant";
   const name = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.username || "Iluminado";
   const primaryEmail = user.emailAddresses.find(e => e.id === user.primaryEmailAddressId);
-  if (!primaryEmail || primaryEmail.verification?.status !== "verified") throw new HttpError(403, "Confirme seu e-mail antes de continuar.");
+  const publicTrialSignup = user.privateMetadata?.lumePublicTrialSignup === true;
+  if (!primaryEmail || (primaryEmail.verification?.status !== "verified" && !publicTrialSignup)) {
+    throw new HttpError(403, "Confirme seu e-mail antes de continuar.");
+  }
   return {
     role, name, email: primaryEmail.emailAddress.toLowerCase(),
     initialAdminGranted: user.privateMetadata[INITIAL_ADMIN_MARKER] === true,
+    publicTrialSignup,
   };
+}
+
+export function requireActiveTrial(req: Request, res: Response, next: NextFunction) {
+  const c = context(res);
+  if (c.trialExpired && !(req.method === "GET" && req.path === "/me")) {
+    next(new HttpError(403, "Seu teste grátis terminou."));
+    return;
+  }
+  next();
 }
 
 export async function lumeContext(req: Request, res: Response, next: NextFunction) {
@@ -77,7 +93,14 @@ export async function lumeContext(req: Request, res: Response, next: NextFunctio
     } else {
       const { userId } = getAuth(req);
       if (!userId) throw new HttpError(401, "Entre na sua conta para continuar.");
-      const { role: providerRole, name, email, initialAdminGranted } = await resolveLumeIdentity(userId);
+      const { role: providerRole, name, email, initialAdminGranted, publicTrialSignup } = await resolveLumeIdentity(userId);
+      const [trialAccount] = await db.select().from(lumeTrialAccounts).where(and(
+        eq(lumeTrialAccounts.scope, "live"),
+        eq(lumeTrialAccounts.userId, userId),
+      )).limit(1);
+      if (publicTrialSignup && !trialAccount) {
+        throw new HttpError(403, "Esta sessão de teste não está ativa.");
+      }
       const [knownUser] = await db.select({ id: lumeUsers.id, welcomeEligible: lumeUsers.welcomeEligible }).from(lumeUsers).where(eq(lumeUsers.id, userId)).limit(1);
       await db.insert(lumeUsers).values({
         id: userId, name, email, welcomeEligible: !knownUser && providerRole === "participant",
@@ -155,6 +178,9 @@ export async function lumeContext(req: Request, res: Response, next: NextFunctio
         boardIds: memberships.flatMap((membership) => membership.boardId ? [membership.boardId] : []),
         boardGuest,
         welcomeEligible,
+        trialStartedAt: trialAccount?.startedAt ?? null,
+        trialExpiresAt: trialAccount?.expiresAt ?? null,
+        trialExpired: Boolean(trialAccount && trialAccount.expiresAt.getTime() <= Date.now()),
         workspaceRole: (authority?.role as "owner" | "admin" | undefined) ??
           (boardGuest || memberships.length ? "member" : null),
       } satisfies Context;
