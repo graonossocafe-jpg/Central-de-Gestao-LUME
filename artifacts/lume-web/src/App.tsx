@@ -37,6 +37,9 @@ const clerkPubKey = publishableKeyFromHost(
 const clerkProxyUrl = import.meta.env.VITE_CLERK_PROXY_URL;
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, '');
+// Temporariamente, não bloqueie a entrada na Central por testes ou capturas de boas-vindas.
+// O fluxo e os dados já salvos continuam disponíveis para retomada futura.
+const WELCOME_ENTRY_GATE_ENABLED = false;
 const invitationRedirectTarget = () => {
   const target = new URLSearchParams(window.location.search).get('redirect_url');
   return target === `${basePath}/app/convite` ? target : undefined;
@@ -184,20 +187,20 @@ function AuthenticatedArea({ children, location }: { children: ReactNode; locati
   const isParticipant = me.data?.role === 'participant';
   const trialExpired = me.data?.trialExpired ?? false;
   const welcome = useGetWelcome({
-    query: { enabled: isParticipant && !trialExpired, queryKey: getGetWelcomeQueryKey() },
+    query: { enabled: WELCOME_ENTRY_GATE_ENABLED && isParticipant && !trialExpired, queryKey: getGetWelcomeQueryKey() },
   });
 
-  if (me.isLoading || (isParticipant && welcome.isLoading)) {
+  if (me.isLoading || (WELCOME_ENTRY_GATE_ENABLED && isParticipant && welcome.isLoading)) {
     return <main className="grid min-h-[100dvh] place-items-center bg-background px-4"><div className="text-center"><Flame className="mx-auto h-10 w-10 animate-pulse text-amber" /><p className="mt-3 text-sm text-muted-foreground">Preparando sua Central…</p></div></main>;
   }
   if (me.isError || !me.data) {
     return <main className="mx-auto flex min-h-[100dvh] max-w-xl items-center px-4"><ErrorState message="Não foi possível confirmar sua conta." onRetry={() => me.refetch()} /></main>;
   }
   if (trialExpired) return <TrialEndedPage />;
-  if (isParticipant && welcome.isError) {
+  if (WELCOME_ENTRY_GATE_ENABLED && isParticipant && welcome.isError) {
     return <main className="mx-auto flex min-h-[100dvh] max-w-xl items-center px-4"><ErrorState message="Não foi possível conferir seu cadastro de chegada." onRetry={() => welcome.refetch()} /></main>;
   }
-  if (isParticipant && welcome.data?.required) {
+  if (WELCOME_ENTRY_GATE_ENABLED && isParticipant && welcome.data?.required) {
     return <main className="min-h-[100dvh] bg-background"><ErrorBoundary resetKey={location}><BoasVindas /></ErrorBoundary></main>;
   }
   return <Shell><ErrorBoundary resetKey={location}>{children}</ErrorBoundary></Shell>;
