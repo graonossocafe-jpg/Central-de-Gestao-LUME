@@ -4,6 +4,7 @@ import type { Request, Response, NextFunction } from "express";
 import { db, lumeAccessCodes, lumeBoardGuestUsers, lumeBoardInvitations, lumeBoardMemberships, lumeParticipants, lumeUsers, lumeAssignments, lumeWorkspaceAuthorities, lumeWelcomeProfiles, lumeTrialAccounts } from "@workspace/db";
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { ensureWorkspace } from "./lume-seed";
+import { ensureParticipantStarterBoard } from "./lume-board-data";
 import { grantInitialAdmin } from "./initial-admin";
 import { INITIAL_ADMIN_MARKER, LUME_ROLES, type LumeRole, type RoleClient } from "./lume-role-writes";
 
@@ -143,17 +144,34 @@ export async function lumeContext(req: Request, res: Response, next: NextFunctio
         eq(lumeBoardGuestUsers.scope, "live"),
         eq(lumeBoardGuestUsers.userId, userId),
       )).limit(1);
-      let [person] = await db.select().from(lumeParticipants).where(and(eq(lumeParticipants.scope, "live"), eq(lumeParticipants.ownerId, userId)));
+      let person: typeof lumeParticipants.$inferSelect | undefined = (await db.select().from(lumeParticipants)
+        .where(and(eq(lumeParticipants.scope, "live"), eq(lumeParticipants.ownerId, userId))))[0];
        const boardGuest = Boolean(guestUser) || (!person && (
          Boolean(pendingInvitation || pendingCode) || memberships.some((membership) => membership.memberType === "guest")
        ));
       if (!person && role === "participant" && !boardGuest) {
         // Do not attach an existing profile by email alone. The onboarding review
         // lets administration link the account explicitly without blocking signup.
-         const [existing] = await db.select().from(lumeParticipants).where(and(eq(lumeParticipants.scope, "live"), sql`lower(${lumeParticipants.email}) = ${email}`));
+        const [existing] = await db.select().from(lumeParticipants).where(and(eq(lumeParticipants.scope, "live"), sql`lower(${lumeParticipants.email}) = ${email}`));
         if (!existing) {
-          [person] = await db.insert(lumeParticipants).values({ id: randomUUID(), scope: "live", ownerId: userId, name, email }).onConflictDoNothing().returning();
-          if (!person) [person] = await db.select().from(lumeParticipants).where(and(eq(lumeParticipants.scope, "live"), eq(lumeParticipants.ownerId, userId)));
+          person = await db.transaction(async (tx) => {
+            await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`participant-profile:${userId}`}))`);
+            const [alreadyOwned] = await tx.select().from(lumeParticipants).where(and(
+              eq(lumeParticipants.scope, "live"),
+              eq(lumeParticipants.ownerId, userId),
+            )).limit(1);
+            if (alreadyOwned) return alreadyOwned;
+            const [emailMatch] = await tx.select({ id: lumeParticipants.id }).from(lumeParticipants)
+              .where(and(eq(lumeParticipants.scope, "live"), sql`lower(${lumeParticipants.email}) = ${email}`))
+              .limit(1);
+            if (emailMatch) return undefined;
+            const [created] = await tx.insert(lumeParticipants).values({
+              id: randomUUID(), scope: "live", ownerId: userId, name, email,
+            }).onConflictDoNothing().returning();
+            if (!created) return undefined;
+            await ensureParticipantStarterBoard(tx, "live", userId);
+            return created;
+          });
         }
       }
       const hasWorkspaceMembership = Boolean(boardGuest || memberships.length || authority);

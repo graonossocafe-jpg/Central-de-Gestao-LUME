@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, or } from "drizzle-orm";
+import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { lumeBoardRooms, lumeBoards, lumeBoardSections, lumeBoardLabels, lumeTasks } from "@workspace/db";
 import type { Tx } from "./lume-data";
@@ -90,6 +90,47 @@ export async function ensureDefaultBoard(tx: Tx, scope: string) {
     .orderBy(asc(lumeBoardSections.position));
   await ensureDefaultBoardLabels(tx, scope, board.id);
   return { room, board, sections };
+}
+
+export async function ensureParticipantStarterBoard(tx: Tx, scope: string, ownerId: string) {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`${scope}:participant-starter-board:${ownerId}`}))`);
+  const [existingRoom] = await tx.select().from(lumeBoardRooms)
+    .where(and(eq(lumeBoardRooms.scope, scope), eq(lumeBoardRooms.ownerId, ownerId), eq(lumeBoardRooms.isPersonal, true)))
+    .limit(1);
+  if (existingRoom) {
+    const [existingBoard] = await tx.select().from(lumeBoards)
+      .where(and(eq(lumeBoards.scope, scope), eq(lumeBoards.roomId, existingRoom.id), eq(lumeBoards.isDefault, true)))
+      .limit(1);
+    return { room: existingRoom, board: existingBoard ?? null };
+  }
+  const [otherOwnedRoom] = await tx.select({ id: lumeBoardRooms.id }).from(lumeBoardRooms)
+    .where(and(eq(lumeBoardRooms.scope, scope), eq(lumeBoardRooms.ownerId, ownerId)))
+    .limit(1);
+  if (otherOwnedRoom) return null;
+
+  const [room] = await tx.insert(lumeBoardRooms).values({
+    id: randomUUID(),
+    scope,
+    ownerId,
+    name: "Pessoal",
+    visibility: "private",
+    position: 0,
+    isPersonal: true,
+  }).returning();
+  if (!room) throw new Error("Não foi possível criar o espaço pessoal do Iluminado.");
+
+  const [board] = await tx.insert(lumeBoards).values({
+    id: randomUUID(),
+    scope,
+    roomId: room.id,
+    name: "Quadro atual",
+    fireColor: "#E8641E",
+    position: 0,
+    isDefault: true,
+  }).returning();
+  if (!board) throw new Error("Não foi possível criar o quadro pessoal do Iluminado.");
+  await ensureDefaultBoardLabels(tx, scope, board.id);
+  return { room, board };
 }
 
 export async function backfillTasksIntoDefaultBoard(tx: Tx, scope: string, boardId: string, defaultSections: typeof lumeBoardSections.$inferSelect[]) {

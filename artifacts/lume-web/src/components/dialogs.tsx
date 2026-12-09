@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { addDays, addMonths, format, startOfMonth } from 'date-fns';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  getGetDashboardQueryKey, getGetTaskDetailsQueryKey, getListTasksQueryKey, useCreateTask, useUpdateTask, useCreateMeeting, useUpdateMeeting, useCreateParticipant, useUpdateParticipant,
+  getGetDashboardQueryKey, getGetTaskDetailsQueryKey, getListBoardRoomsQueryKey, getListTasksQueryKey, useCreateTask, useUpdateTask, useCreateMeeting, useUpdateMeeting, useCreateParticipant, useUpdateParticipant,
   useCreateEnrollment, useCreateContact, useListParticipants, useGetParticipant, useListProducts, useGetMe, getListParticipantsQueryKey,
   useListBoardMembers, useListBoardLabels,
   getGetParticipantQueryKey,
@@ -92,7 +92,7 @@ const hasTaskDraftChanges = (draft: TaskDraft, saved: TaskDraft) =>
   !sameIds(draft.labelIds, saved.labelIds);
 
 /* ---------------- Task ---------------- */
-export function TaskDialog({ open, onOpenChange, task, participantId, participantName, boardId, sectionId, initialStatus, embedded = false }: { open: boolean; onOpenChange: (o: boolean) => void; task?: Task | null; participantId?: string; participantName?: string; boardId?: string; sectionId?: string; initialStatus?: TaskInputStatus; embedded?: boolean }) {
+export function TaskDialog({ open, onOpenChange, task, participantId, participantName, boardId, sectionId, initialStatus, requestInitialSectionName = false, embedded = false }: { open: boolean; onOpenChange: (o: boolean) => void; task?: Task | null; participantId?: string; participantName?: string; boardId?: string; sectionId?: string; initialStatus?: TaskInputStatus; requestInitialSectionName?: boolean; embedded?: boolean }) {
   const fb = useMutationFeedback();
   const queryClient = useQueryClient();
   const { data: me } = useGetMe();
@@ -111,6 +111,7 @@ export function TaskDialog({ open, onOpenChange, task, participantId, participan
   const boardLabels = useListBoardLabels(currentBoardId, { query: { enabled: open && !!currentBoardId } });
   const [f, setF] = useState<TaskDraft>({ title: '', description: '', status: 'week', priority: 'medium', dueDate: '', dueTime: '', plannedDate: '', plannedTime: '', agendaDate: '', agendaTime: '', agendaFrequency: 'none', agendaInterval: 1, agendaUnit: 'days', agendaWeekdays: [], visibility: 'private', participantId: '', assigneeIds: [], labelIds: [] });
   const [sendToInbox, setSendToInbox] = useState(false);
+  const [initialSectionName, setInitialSectionName] = useState('');
   const deliveryRequestId = useRef('');
   const [assigneesChanged, setAssigneesChanged] = useState(false);
   const [saveState, setSaveState] = useState<'saved' | 'pending' | 'saving' | 'error'>('saved');
@@ -122,6 +123,7 @@ export function TaskDialog({ open, onOpenChange, task, participantId, participan
   useEffect(() => {
     if (!open) return;
     setSendToInbox(false);
+    setInitialSectionName('');
     deliveryRequestId.current = typeof crypto !== 'undefined' && 'randomUUID' in crypto
       ? crypto.randomUUID()
       : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -135,7 +137,7 @@ export function TaskDialog({ open, onOpenChange, task, participantId, participan
     versionRef.current = task?.version;
     setSaveState('saved');
     setF(initial);
-  }, [open, task?.id, participantId, staff, me?.participantId, initialStatus]);
+  }, [open, task?.id, participantId, staff, me?.participantId, initialStatus, requestInitialSectionName]);
   const applyDraft = (next: TaskDraft) => {
     draftRef.current = next;
     setF(next);
@@ -187,7 +189,7 @@ export function TaskDialog({ open, onOpenChange, task, participantId, participan
     left.agendaUnit !== right.agendaUnit || !sameIds(left.agendaWeekdays.map(String), right.agendaWeekdays.map(String));
 
   const submit = () => {
-    if (!f.title.trim() || !agendaValid) return;
+    if (!f.title.trim() || !agendaValid || (requestInitialSectionName && !initialSectionName.trim())) return;
     const close = () => onOpenChange(false);
     if (task) {
       const dashboardNeedsRefresh = f.status !== task.status || f.priority !== task.priority ||
@@ -212,11 +214,12 @@ export function TaskDialog({ open, onOpenChange, task, participantId, participan
            close();
          }, onError: fb.fail });
     } else {
-         create.mutate({ data: { title: f.title.trim(), description: f.description, status: f.status as TaskInputStatus, priority: f.priority as TaskInputPriority, agendaDate: f.agendaDate || null, agendaTime: f.agendaTime || null, agendaFrequency: f.agendaFrequency, agendaInterval: f.agendaInterval, agendaUnit: f.agendaUnit, agendaWeekdays: f.agendaWeekdays, assigneeIds: f.assigneeIds, labelIds: f.labelIds, visibility: f.visibility as TaskInputVisibility, participantId: f.participantId || null, ...(sendToInbox ? { sendToInbox: true, deliveryRequestId: deliveryRequestId.current } : {}), ...(!sendToInbox && boardId ? { boardId } : {}), ...(!sendToInbox && sectionId ? { sectionId } : {}) } },
+          create.mutate({ data: { title: f.title.trim(), description: f.description, status: f.status as TaskInputStatus, priority: f.priority as TaskInputPriority, agendaDate: f.agendaDate || null, agendaTime: f.agendaTime || null, agendaFrequency: f.agendaFrequency, agendaInterval: f.agendaInterval, agendaUnit: f.agendaUnit, agendaWeekdays: f.agendaWeekdays, assigneeIds: f.assigneeIds, labelIds: f.labelIds, visibility: f.visibility as TaskInputVisibility, participantId: f.participantId || null, ...(requestInitialSectionName ? { initialSectionName: initialSectionName.trim() } : {}), ...(sendToInbox ? { sendToInbox: true, deliveryRequestId: deliveryRequestId.current } : {}), ...(!sendToInbox && boardId ? { boardId } : {}), ...(!sendToInbox && sectionId ? { sectionId } : {}) } },
           { onSuccess: async () => {
            await Promise.all([
              queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() }),
               queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() }),
+              ...(requestInitialSectionName ? [queryClient.invalidateQueries({ queryKey: getListBoardRoomsQueryKey() })] : []),
              ...(participantId ? [queryClient.invalidateQueries({ queryKey: getGetParticipantQueryKey(participantId) })] : []),
            ]);
            fb.done(sendToInbox ? `Tarefa enviada para a Entrada de ${participantName ?? 'quem recebe'}` : 'Tarefa criada');
@@ -299,6 +302,17 @@ export function TaskDialog({ open, onOpenChange, task, participantId, participan
 
   const formFields = <>
       <Field label="Título"><Input data-testid="input-task-title" value={f.title} onChange={(e) => set('title')(e.target.value)} maxLength={250} placeholder="Ex.: Enviar plano de 30 dias" /></Field>
+      {!task && requestInitialSectionName && (
+        <Field label="Nome da primeira sessão" hint="A sessão e o card só serão criados ao salvar esta tarefa.">
+          <Input
+            data-testid="input-initial-section-name"
+            value={initialSectionName}
+            onChange={(event) => setInitialSectionName(event.target.value)}
+            maxLength={80}
+            placeholder="Dê um nome para organizar seus cards"
+          />
+        </Field>
+      )}
       <RichDescriptionField key={`${open}:${task?.id ?? 'new'}`} testId="input-task-description" value={f.description} onChange={set('description')} />
        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {!(sectionId && !task) && !isParticipant && !isDeliveredTask && <Field label="Etapa"><Sel testId="select-task-status" value={f.status} onChange={set('status')} options={TASK_STATUS} /></Field>}
@@ -360,7 +374,7 @@ export function TaskDialog({ open, onOpenChange, task, participantId, participan
         </div>
       )}
     </>;
-  const footer = <><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button><Button data-testid="button-save-task" disabled={pending || !f.title.trim() || !agendaValid} onClick={submit}>{pending ? 'Salvando…' : 'Salvar tarefa'}</Button></>;
+  const footer = <><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button><Button data-testid="button-save-task" disabled={pending || !f.title.trim() || !agendaValid || (requestInitialSectionName && !initialSectionName.trim())} onClick={submit}>{pending ? 'Salvando…' : 'Salvar tarefa'}</Button></>;
 
   if (embedded) {
     if (!open) return null;

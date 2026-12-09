@@ -4,7 +4,10 @@ import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import express, { type ErrorRequestHandler } from "express";
 import { and, eq } from "drizzle-orm";
-import { db, pool, lumeParticipants, lumeTrialAccounts, lumeUsers } from "@workspace/db";
+import {
+  db, pool, lumeParticipants, lumeTrialAccounts, lumeUsers, lumeBoardRooms, lumeBoards,
+  lumeBoardSections, lumeBoardLabels, lumeTasks,
+} from "@workspace/db";
 import type { clerkClient } from "@clerk/express";
 import { HttpError, requireActiveTrial } from "../lib/lume-context";
 import { createPublicSignupRouter, normalizeWhatsApp } from "../routes/lume-public-signup";
@@ -73,6 +76,11 @@ after(async () => {
     await db.delete(lumeParticipants).where(and(eq(lumeParticipants.scope, scope), eq(lumeParticipants.ownerId, id)));
     await db.delete(lumeUsers).where(eq(lumeUsers.id, id));
   }
+  await db.delete(lumeTasks).where(eq(lumeTasks.scope, scope));
+  await db.delete(lumeBoardSections).where(eq(lumeBoardSections.scope, scope));
+  await db.delete(lumeBoardLabels).where(eq(lumeBoardLabels.scope, scope));
+  await db.delete(lumeBoards).where(eq(lumeBoards.scope, scope));
+  await db.delete(lumeBoardRooms).where(eq(lumeBoardRooms.scope, scope));
   await db.delete(lumeParticipants).where(and(eq(lumeParticipants.scope, scope), eq(lumeParticipants.id, existingPerson)));
   await pool.end();
 });
@@ -122,12 +130,33 @@ test("creates an isolated participant session with a fixed 15-day trial", async 
     eq(lumeParticipants.ownerId, userId),
   ));
   const [trial] = await db.select().from(lumeTrialAccounts).where(eq(lumeTrialAccounts.userId, userId));
+  const rooms = await db.select().from(lumeBoardRooms).where(and(
+    eq(lumeBoardRooms.scope, scope),
+    eq(lumeBoardRooms.ownerId, userId),
+  ));
+  const boards = rooms.length
+    ? await db.select().from(lumeBoards).where(eq(lumeBoards.roomId, rooms[0]!.id))
+    : [];
+  const sections = boards.length
+    ? await db.select().from(lumeBoardSections).where(eq(lumeBoardSections.boardId, boards[0]!.id))
+    : [];
+  const tasks = boards.length
+    ? await db.select().from(lumeTasks).where(eq(lumeTasks.boardId, boards[0]!.id))
+    : [];
   assert.equal(user?.welcomeEligible, false);
   assert.equal(user?.email, "trial.example@example.com");
   assert.equal(participant?.status, "active");
   assert.equal(participant?.email, user?.email);
   assert.equal(trial?.whatsapp, "+5511999991234");
   assert.equal(trial?.expiresAt.getTime() - trial?.startedAt.getTime(), 15 * 24 * 60 * 60 * 1000);
+  assert.equal(rooms.length, 1, "the new Iluminado receives one personal room");
+  assert.equal(rooms[0]?.name, "Pessoal");
+  assert.equal(rooms[0]?.visibility, "private");
+  assert.equal(rooms[0]?.isPersonal, true);
+  assert.equal(boards.length, 1, "the personal room starts with one board");
+  assert.equal(boards[0]?.name, "Quadro atual");
+  assert.equal(sections.length, 0, "new personal board starts without sections");
+  assert.equal(tasks.length, 0, "new personal board starts without cards");
 });
 
 test("repeat signup does not create or reset a trial, and existing profiles are never claimed", async () => {

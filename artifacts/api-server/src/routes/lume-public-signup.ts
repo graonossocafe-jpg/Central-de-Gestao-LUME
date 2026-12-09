@@ -5,6 +5,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { clerkClient } from "@clerk/express";
 import { db, lumeParticipants, lumeTrialAccounts, lumeUsers } from "@workspace/db";
 import * as V from "@workspace/api-zod";
+import { ensureParticipantStarterBoard } from "../lib/lume-board-data";
 
 const TRIAL_LENGTH_MS = 15 * 24 * 60 * 60 * 1000;
 const DUPLICATE_MESSAGE = "Não foi possível criar a conta. Se você já tem acesso, entre; caso contrário, confira os dados e tente novamente.";
@@ -119,6 +120,7 @@ export function createPublicSignupRouter(deps: SignupDeps = {}) {
               email,
               status: "active",
             });
+            await ensureParticipantStarterBoard(tx, scope, identity.id);
             await tx.insert(lumeTrialAccounts).values({
               userId: identity.id,
               scope,

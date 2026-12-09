@@ -14,10 +14,12 @@ export const lumeBoardRooms = pgTable("lume_board_rooms", {
   visibility: text("visibility").notNull().default("private"),
   position: integer("position").notNull().default(0),
   isDefault: boolean("is_default").notNull().default(false),
+  isPersonal: boolean("is_personal").notNull().default(false),
   version: integer("version").notNull().default(1),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   uniqueIndex("lume_board_room_default_unique").on(t.scope).where(sql`${t.isDefault} = true`),
+  uniqueIndex("lume_board_room_personal_unique").on(t.scope, t.ownerId).where(sql`${t.isPersonal} = true`),
   index("lume_board_rooms_scope_position_idx").on(t.scope, t.position),
 ]);
 

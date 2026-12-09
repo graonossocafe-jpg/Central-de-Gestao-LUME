@@ -1952,6 +1952,7 @@ components:
         description: { type: string, maxLength: 5000 }
         boardId: { type: [string, "null"] }
         sectionId: { type: [string, "null"] }
+        initialSectionName: { type: string, minLength: 1, maxLength: 80 }
         participantId: { type: [string, "null"] }
         customFieldValues: { $ref: "#/components/schemas/TaskCustomFieldValues" }
         status: { type: string, enum: [later, week, progress, done, not_done], default: week }

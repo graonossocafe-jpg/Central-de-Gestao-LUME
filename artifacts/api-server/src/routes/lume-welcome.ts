@@ -13,6 +13,7 @@ import {
 } from "@workspace/db";
 import * as V from "@workspace/api-zod";
 import { context, HttpError, requireRole } from "../lib/lume-context";
+import { ensureParticipantStarterBoard } from "../lib/lume-board-data";
 import { audit } from "../lib/lume-data";
 import { WELCOME_TEST_DEFAULTS, WELCOME_TEST_IMAGE_MAX_BYTES, WELCOME_TEST_IMAGE_TYPES } from "../lib/lume-welcome-config";
 import { ObjectStorageService } from "../lib/objectStorage";
@@ -454,6 +455,7 @@ router.patch("/welcome/submissions/:id", async (req, res): Promise<void> => {
     if (!person.ownerId) {
       await tx.update(participants).set({ ownerId: profile.userId, version: sql`${participants.version} + 1` })
         .where(and(eq(participants.scope, c.scope), eq(participants.id, person.id)));
+      await ensureParticipantStarterBoard(tx, c.scope, profile.userId);
     }
     const [saved] = await tx.update(profiles).set({
       participantId: person.id,

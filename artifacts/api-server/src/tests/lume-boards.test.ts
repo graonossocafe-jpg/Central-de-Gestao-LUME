@@ -36,6 +36,7 @@ import { canCollaborateOnBoard, canManageRoom, canViewBoard, canViewRoom } from 
 import { businessDate } from "../lib/lume-catalog";
 import { listTasksFor, mustTask } from "../lib/lume-data";
 import type { lumeBoardRooms as BoardRoomsTable } from "@workspace/db";
+import { ensureParticipantStarterBoard } from "../lib/lume-board-data";
 import { ensureWorkspace } from "../lib/lume-seed";
 import app from "../app";
 import boardsRouter from "../routes/lume-boards";
@@ -61,6 +62,7 @@ const makeRoom = (overrides: Partial<Room> = {}): Room => ({
   visibility: "private",
   position: 0,
   isDefault: false,
+  isPersonal: false,
   version: 1,
   createdAt: new Date("2026-01-01T00:00:00.000Z"),
   ...overrides,
@@ -1347,4 +1349,190 @@ test("task comments and nested checklists persist safely within task access", as
   }
   await api(path, "PATCH", { version: task.version, archived: true });
   expectStatus(await api(`${path}/details`), 404, "archived details hidden");
+});
+
+test("new participant gets one private empty board and can atomically create the first session, task, and Agenda", async () => {
+  const scope = `test:participant-starter:${randomUUID()}`;
+  const ownerId = `participant-owner-${randomUUID()}`;
+  const ownerParticipantId = randomUUID();
+  const outsiderId = `participant-outsider-${randomUUID()}`;
+  const outsiderParticipantId = randomUUID();
+  const legacyOwnerId = `legacy-owner-${randomUUID()}`;
+  const legacyRoomId = randomUUID();
+  const legacyBoardId = randomUUID();
+  const legacySectionId = randomUUID();
+  const legacyTaskId = randomUUID();
+  const http = express();
+  http.use(express.json());
+  http.use((req, res, next) => {
+    const isOwner = req.get("x-participant-test-user") === ownerId;
+    const userId = isOwner ? ownerId : outsiderId;
+    res.locals.lume = {
+      scope,
+      userId,
+      name: isOwner ? "Novo Iluminado" : "Outro Iluminado",
+      role: "participant",
+      demo: false,
+      participantId: isOwner ? ownerParticipantId : outsiderParticipantId,
+      assignedIds: [],
+      boardRoomIds: [],
+      boardIds: [],
+      boardGuest: false,
+    } satisfies Context;
+    next();
+  }, boardsRouter, tasksRouter);
+  const localErrors: ErrorRequestHandler = (error, _req, res, _next) => {
+    res.status(error instanceof HttpError ? error.status : 500).json({
+      error: error instanceof Error ? error.message : "Unexpected participant fixture error.",
+    });
+  };
+  http.use(localErrors);
+  const localServer = http.listen(0, "127.0.0.1");
+  await new Promise<void>((resolve, reject) => {
+    localServer.once("listening", resolve);
+    localServer.once("error", reject);
+  });
+  const base = `http://127.0.0.1:${(localServer.address() as AddressInfo).port}`;
+
+  const request = async (userId: string, path: string, method = "GET", body?: unknown) => {
+    const response = await fetch(`${base}${path}`, {
+      method,
+      headers: {
+        "x-participant-test-user": userId,
+        ...(body !== undefined ? { "content-type": "application/json" } : {}),
+      },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+    const text = await response.text();
+    return { status: response.status, data: text ? JSON.parse(text) as any : null };
+  };
+  const ok = (result: { status: number; data: any }, status: number, message: string) => {
+    assert.equal(result.status, status, `${message}: ${JSON.stringify(result.data)}`);
+    return result.data;
+  };
+
+  try {
+    await db.insert(lumeUsers).values([
+      { id: ownerId, name: "Novo Iluminado", email: `${ownerId}@example.invalid` },
+      { id: outsiderId, name: "Outro Iluminado", email: `${outsiderId}@example.invalid` },
+      { id: legacyOwnerId, name: "Conta antiga", email: `${legacyOwnerId}@example.invalid` },
+    ]);
+    await db.insert(lumeParticipants).values([
+      { id: ownerParticipantId, scope, ownerId, name: "Novo Iluminado", email: `${ownerId}@example.invalid`, status: "active" },
+      { id: outsiderParticipantId, scope, ownerId: outsiderId, name: "Outro Iluminado", email: `${outsiderId}@example.invalid`, status: "active" },
+    ]);
+
+    await Promise.all(Array.from({ length: 8 }, () =>
+      db.transaction((tx) => ensureParticipantStarterBoard(tx, scope, ownerId)),
+    ));
+    const starterRooms = await db.select().from(lumeBoardRooms).where(and(
+      eq(lumeBoardRooms.scope, scope),
+      eq(lumeBoardRooms.ownerId, ownerId),
+      eq(lumeBoardRooms.isPersonal, true),
+    ));
+    assert.equal(starterRooms.length, 1, "concurrent account initialization creates one personal room");
+    const starterBoards = await db.select().from(lumeBoards).where(eq(lumeBoards.roomId, starterRooms[0]!.id));
+    assert.equal(starterBoards.length, 1);
+    assert.equal(starterBoards[0]?.name, "Quadro atual");
+    assert.equal(starterBoards[0]?.isDefault, true);
+    assert.equal((await db.select().from(lumeBoardSections).where(eq(lumeBoardSections.boardId, starterBoards[0]!.id))).length, 0);
+    assert.equal((await db.select().from(lumeTasks).where(eq(lumeTasks.boardId, starterBoards[0]!.id))).length, 0);
+
+    await db.insert(lumeBoardRooms).values({
+      id: legacyRoomId, scope, ownerId: legacyOwnerId, name: "Quadro legado",
+      visibility: "private", position: 0,
+    });
+    await db.insert(lumeBoards).values({ id: legacyBoardId, scope, roomId: legacyRoomId, name: "Registro legado" });
+    await db.insert(lumeBoardSections).values({
+      id: legacySectionId, scope, boardId: legacyBoardId, name: "Manter",
+      status: "week", position: 0,
+    });
+    await db.insert(lumeTasks).values({
+      id: legacyTaskId, scope, ownerId: legacyOwnerId, boardId: legacyBoardId,
+      sectionId: legacySectionId, title: "Card antigo", visibility: "private",
+    });
+    const skippedLegacyBootstrap = await db.transaction((tx) => ensureParticipantStarterBoard(tx, scope, legacyOwnerId));
+    assert.equal(skippedLegacyBootstrap, null, "an account with existing owned rooms is not reinitialized");
+    assert.equal((await db.select().from(lumeTasks).where(eq(lumeTasks.id, legacyTaskId))).length, 1);
+    assert.equal((await db.select().from(lumeBoardSections).where(eq(lumeBoardSections.id, legacySectionId))).length, 1);
+
+    const ownerRooms = ok(await request(ownerId, "/board-rooms"), 200, "new participant opens Quadros");
+    assert.equal(ownerRooms.rooms.length, 1);
+    assert.equal(ownerRooms.rooms[0].name, "Pessoal");
+    assert.equal(ownerRooms.rooms[0].boards.length, 1);
+    assert.equal(ownerRooms.rooms[0].boards[0].sections.length, 0);
+    assert.equal(ownerRooms.roomCount, 0, "the personal starter room does not consume the user-created room allowance");
+    const boardId = ownerRooms.rooms[0].boards[0].id;
+
+    const untouchedTasks = ok(await request(ownerId, `/tasks?boardId=${encodeURIComponent(boardId)}`), 200, "confirm cancelled form has no server-side effect");
+    assert.equal(untouchedTasks.length, 0);
+    const firstTask = ok(await request(ownerId, "/tasks", "POST", {
+      title: "Primeira tarefa",
+      boardId,
+      status: "week",
+      priority: "medium",
+      visibility: "private",
+      initialSectionName: "Minha primeira sessão",
+      agendaDate: "2026-12-10",
+      agendaFrequency: "daily",
+    }), 201, "save the first task and session together");
+    assert.equal(firstTask.boardId, boardId);
+    assert.equal(firstTask.agendaDate, "2026-12-10");
+    assert.equal(firstTask.agendaFrequency, "daily");
+
+    const reloadedRooms = ok(await request(ownerId, "/board-rooms"), 200, "reload the board structure");
+    const reloadedBoard = reloadedRooms.rooms[0].boards[0];
+    assert.equal(reloadedRooms.rooms.length, 1);
+    assert.equal(reloadedBoard.sections.length, 1);
+    assert.equal(reloadedBoard.sections[0].name, "Minha primeira sessão");
+    assert.equal(firstTask.sectionId, reloadedBoard.sections[0].id);
+    const reloadedTasks = ok(await request(ownerId, `/tasks?boardId=${encodeURIComponent(boardId)}`), 200, "reload the first card");
+    assert.equal(reloadedTasks.length, 1);
+    assert.equal(reloadedTasks[0].id, firstTask.id);
+    assert.equal(reloadedTasks[0].agendaFrequency, "daily");
+
+    const secondSection = ok(await request(ownerId, `/boards/${boardId}/sections`, "POST", {
+      name: "Próximos passos",
+      status: "later",
+    }), 201, "create another section on the existing board");
+    const secondTask = ok(await request(ownerId, "/tasks", "POST", {
+      title: "Tarefa em seção existente",
+      boardId,
+      sectionId: secondSection.id,
+      status: secondSection.status,
+      visibility: "private",
+    }), 201, "create a task in an existing section");
+    assert.equal(secondTask.sectionId, secondSection.id);
+
+    const newBoard = ok(await request(ownerId, `/board-rooms/${starterRooms[0]!.id}/boards`, "POST", {
+      name: "Outro quadro",
+      fireColor: "#E8641E",
+    }), 201, "Iluminado creates another board in the personal room");
+    assert.equal(newBoard.name, "Outro quadro");
+    assert.equal(newBoard.sections.length, 0, "new boards remain empty until the user adds their own sections");
+
+    const outsiderRooms = ok(await request(outsiderId, "/board-rooms"), 200, "another Iluminado lists only authorized rooms");
+    assert.equal(outsiderRooms.rooms.length, 0);
+    const outsiderTasks = ok(await request(outsiderId, `/tasks?boardId=${encodeURIComponent(boardId)}`), 200, "another Iluminado cannot read the private board's cards");
+    assert.equal(outsiderTasks.length, 0);
+    assert.equal((await request(outsiderId, "/tasks", "POST", {
+      title: "Acesso negado",
+      boardId,
+      visibility: "private",
+    })).status, 404);
+  } finally {
+    await new Promise<void>((resolve, reject) => localServer.close((error) => error ? reject(error) : resolve()));
+    await db.transaction(async (tx) => {
+      await tx.delete(lumeTasks).where(eq(lumeTasks.scope, scope));
+      await tx.delete(lumeBoardSections).where(eq(lumeBoardSections.scope, scope));
+      await tx.delete(lumeBoardLabels).where(eq(lumeBoardLabels.scope, scope));
+      await tx.delete(lumeBoards).where(eq(lumeBoards.scope, scope));
+      await tx.delete(lumeBoardRooms).where(eq(lumeBoardRooms.scope, scope));
+      await tx.delete(lumeActivity).where(eq(lumeActivity.scope, scope));
+      await tx.delete(lumeParticipants).where(eq(lumeParticipants.scope, scope));
+      await tx.delete(lumeUsers).where(eq(lumeUsers.id, ownerId));
+      await tx.delete(lumeUsers).where(eq(lumeUsers.id, outsiderId));
+      await tx.delete(lumeUsers).where(eq(lumeUsers.id, legacyOwnerId));
+    });
+  }
 });

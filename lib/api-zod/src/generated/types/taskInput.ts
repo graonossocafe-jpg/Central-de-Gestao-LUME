@@ -24,6 +24,11 @@ export interface TaskInput {
   boardId?: string | null;
   /** @nullable */
   sectionId?: string | null;
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  initialSectionName?: string;
   /** @nullable */
   participantId?: string | null;
   customFieldValues?: TaskCustomFieldValues;

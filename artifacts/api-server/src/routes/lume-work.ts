@@ -5,6 +5,7 @@ import * as V from "@workspace/api-zod";
 import { context, HttpError, requireRole } from "../lib/lume-context";
 import { id, audit, mustPerson, mustTask, listTasksFor, listMeetingsFor, meetingRowDto, lockTaskSections, taskOrderRowsForSection } from "../lib/lume-data";
 import { resolveTaskPlacement } from "./lume-boards";
+import { canManageRoom } from "../lib/lume-board-access";
 import { writeMentorComment } from "../lib/lume-followup";
 import { requireIndividualCredit } from "../lib/lume-mentoring";
 import { businessDate } from "../lib/lume-catalog";
@@ -141,7 +142,11 @@ router.post("/tasks", async (req, res) => {
   const agendaWasProvided = ["agendaDate", "agendaTime", "agendaFrequency", "agendaInterval", "agendaUnit", "agendaWeekdays"]
     .some((key) => Object.prototype.hasOwnProperty.call(req.body ?? {}, key));
   const parsed = V.CreateTaskBody.parse(req.body);
-  const { assigneeIds, labelIds, customFieldValues, sendToInbox, deliveryRequestId, idempotencyKey, agendaDate, agendaTime, agendaFrequency, agendaInterval, agendaUnit, agendaWeekdays, ...input } = parsed;
+  const { assigneeIds, labelIds, customFieldValues, sendToInbox, deliveryRequestId, idempotencyKey, agendaDate, agendaTime, agendaFrequency, agendaInterval, agendaUnit, agendaWeekdays, initialSectionName: rawInitialSectionName, ...input } = parsed;
+  const initialSectionName = rawInitialSectionName?.trim();
+  if (rawInitialSectionName !== undefined && !initialSectionName) {
+    throw new HttpError(400, "Dê um nome para a primeira sessão do quadro.");
+  }
   const agenda = {
     date: dateOnly(agendaDate),
     time: agendaTime ?? null,
@@ -172,6 +177,7 @@ router.post("/tasks", async (req, res) => {
   if (data.plannedTime && !data.plannedDate) throw new HttpError(400, "Defina uma data para o horário planejado.");
   if (sendToInbox) {
     requireRole(c, "admin", "mentor");
+    if (initialSectionName) throw new HttpError(400, "A primeira sessão só pode ser criada em um quadro.");
     if (idempotencyKey) throw new HttpError(400, "Use o identificador de entrega para tarefas enviadas à Entrada.");
     if (!deliveryRequestId) throw new HttpError(400, "Reenvie a tarefa para concluir a entrega.");
     if (!data.participantId) throw new HttpError(400, "Escolha o Iluminado que receberá a tarefa.");
@@ -185,9 +191,20 @@ router.post("/tasks", async (req, res) => {
   }
   if (data.visibility === "shared" && !data.participantId) throw new HttpError(400, "Uma tarefa compartilhada precisa de participante.");
   if (c.role === "participant" && data.participantId && data.participantId !== c.participantId) throw new HttpError(403, "Não é possível vincular outra pessoa.");
-  const placement = sendToInbox ? null : await resolveTaskPlacement(
-    c, data.boardId, data.sectionId, data.sectionId ? (data.status ?? null) : (data.status ?? "later"),
-  );
+  if (initialSectionName && (!data.boardId || data.sectionId != null)) {
+    throw new HttpError(400, "Escolha um quadro vazio para criar a primeira sessão.");
+  }
+  let placement = sendToInbox ? null : initialSectionName
+    ? { boardId: data.boardId!, sectionId: null, status: data.status ?? "week" }
+    : await resolveTaskPlacement(
+      c, data.boardId, data.sectionId, data.sectionId ? (data.status ?? null) : (data.status ?? "later"),
+    );
+  if (initialSectionName && data.boardId) {
+    const initialBoard = await getBoardCollaboration(c, data.boardId);
+    if (!canManageRoom(c, initialBoard.room)) {
+      throw new HttpError(403, "Você não pode criar a primeira sessão deste quadro.");
+    }
+  }
   const [targetBoard] = placement
     ? await db.select({ customFields: boards.customFields }).from(boards).where(and(eq(boards.scope, c.scope), eq(boards.id, placement.boardId)))
     : [];
@@ -238,29 +255,51 @@ router.post("/tasks", async (req, res) => {
         return existing.id;
       }
     }
+    let taskPlacement = placement;
+    if (initialSectionName && data.boardId) {
+      await tx.execute(sql`select id from lume_boards where scope=${c.scope} and id=${data.boardId} for update`);
+      const initialBoard = await getBoardCollaboration(c, data.boardId, tx);
+      if (!canManageRoom(c, initialBoard.room)) {
+        throw new HttpError(403, "Você não pode criar a primeira sessão deste quadro.");
+      }
+      const [{ total }] = await tx.select({ total: sql<number>`count(*)::int` }).from(sections)
+        .where(and(eq(sections.scope, c.scope), eq(sections.boardId, data.boardId)));
+      if (total > 0) throw new HttpError(409, "Este quadro já tem uma sessão. Reabra a tarefa e escolha uma existente.");
+      const [createdSection] = await tx.insert(sections).values({
+        id: id(),
+        scope: c.scope,
+        boardId: data.boardId,
+        name: initialSectionName,
+        color: "#E8641E",
+        status: data.status ?? "week",
+        position: 0,
+      }).returning();
+      if (!createdSection) throw new HttpError(500, "Não foi possível criar a primeira sessão.");
+      taskPlacement = { boardId: data.boardId, sectionId: createdSection.id, status: createdSection.status };
+    }
     const taskId = id();
-    if (placement?.sectionId) await lockTaskSections(tx, c.scope, [placement.sectionId]);
-    const [lastTask] = placement?.sectionId
+    if (taskPlacement?.sectionId) await lockTaskSections(tx, c.scope, [taskPlacement.sectionId]);
+    const [lastTask] = taskPlacement?.sectionId
       ? await tx.select({ position: sql<number>`coalesce(max(${tasks.position}), -1)::int` }).from(tasks)
-        .where(and(eq(tasks.scope, c.scope), eq(tasks.sectionId, placement.sectionId), eq(tasks.archived, false)))
+        .where(and(eq(tasks.scope, c.scope), eq(tasks.sectionId, taskPlacement.sectionId), eq(tasks.archived, false)))
       : [{ position: -1 }];
     await tx.insert(tasks).values({
       ...data,
       title: data.title.trim(),
-      position: placement ? lastTask.position + 1 : 0,
+      position: taskPlacement ? lastTask.position + 1 : 0,
       id: taskId,
       scope: c.scope,
       ownerId: c.userId,
-      boardId: placement?.boardId ?? null,
-      sectionId: placement?.sectionId ?? null,
-      status: placement?.status ?? data.status ?? "week",
+      boardId: taskPlacement?.boardId ?? null,
+      sectionId: taskPlacement?.sectionId ?? null,
+      status: taskPlacement?.status ?? data.status ?? "week",
       completed: false,
       triggerKey,
       customFieldValues: safeCustomFieldValues,
       assignee: assigneeIds !== undefined ? "" : data.assignee ?? c.name,
       participantId: recipientId,
     });
-    if (placement) await replaceTaskRelations(tx, c, taskId, placement.boardId, assigneeIds, labelIds);
+    if (taskPlacement) await replaceTaskRelations(tx, c, taskId, taskPlacement.boardId, assigneeIds, labelIds);
     if (sendToInbox && recipientId) {
       await tx.insert(taskDeliveries).values({
         taskId,

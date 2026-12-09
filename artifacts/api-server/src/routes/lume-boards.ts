@@ -425,7 +425,7 @@ router.get("/board-rooms", async (_req, res) => {
     !hiddenDefaultRoomIds.has(room.id) && (canViewRoom(c, room) || visibleBoards.some((board) => board.roomId === room.id)),
   );
   const workspace = {
-    roomCount: visible.length,
+    roomCount: visible.filter((room) => !room.isPersonal).length,
     rooms: visible.map((room) => ({
       id: room.id,
       name: room.name,
@@ -458,7 +458,8 @@ router.post("/board-rooms", async (req, res) => {
   if (data.visibility === "team") requireRole(c, ...managers);
   const room = await db.transaction(async (tx) => {
     await tx.execute(sql`select scope from lume_settings where scope=${c.scope} for update`);
-    const [{ total }] = await tx.select({ total: count() }).from(rooms).where(eq(rooms.scope, c.scope));
+    const [{ total }] = await tx.select({ total: count() }).from(rooms)
+      .where(and(eq(rooms.scope, c.scope), eq(rooms.isPersonal, false)));
     if (total >= 4) throw new HttpError(409, "O limite de 4 salas deste espaço foi atingido.");
     const [created] = await tx.insert(rooms).values({
       id: id(),

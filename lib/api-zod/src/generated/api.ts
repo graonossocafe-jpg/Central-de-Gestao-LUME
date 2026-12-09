@@ -1546,6 +1546,8 @@ export const createTaskBodyTitleMax = 250;
 
 export const createTaskBodyDescriptionMax = 5000;
 
+export const createTaskBodyInitialSectionNameMax = 80;
+
 export const createTaskBodyStatusDefault = `week`;
 export const createTaskBodyPriorityDefault = `medium`;
 export const createTaskBodyDueTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
@@ -1583,6 +1585,7 @@ export const CreateTaskBody = zod.object({
   "description": zod.string().max(createTaskBodyDescriptionMax).optional(),
   "boardId": zod.string().nullish(),
   "sectionId": zod.string().nullish(),
+  "initialSectionName": zod.string().min(1).max(createTaskBodyInitialSectionNameMax).optional(),
   "participantId": zod.string().nullish(),
   "customFieldValues": zod.record(zod.string(), zod.union([zod.string(),zod.number(),zod.boolean()]).nullable()).optional(),
   "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done']).default(createTaskBodyStatusDefault),

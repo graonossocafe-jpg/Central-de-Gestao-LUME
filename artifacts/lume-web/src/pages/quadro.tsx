@@ -288,9 +288,10 @@ function TaskBody({ task, completion }: { task: Task; completion?: ReactNode }) 
   );
 }
 
-function QuickTaskComposer({ boardId, section, onClose }: {
+function QuickTaskComposer({ boardId, section, isParticipant, onClose }: {
   boardId: string;
   section: BoardSection;
+  isParticipant: boolean;
   onClose: () => void;
 }) {
   const [title, setTitle] = useState('');
@@ -325,7 +326,7 @@ function QuickTaskComposer({ boardId, section, onClose }: {
         dueTime: null,
         plannedDate: null,
         plannedTime: null,
-        visibility: 'team',
+        visibility: isParticipant ? 'private' : 'team',
         participantId: null,
         assigneeIds: [],
         labelIds: [],
@@ -803,7 +804,7 @@ export default function Quadro() {
   const boardCanvasRef = useRef<HTMLDivElement>(null);
   const boardPan = useRef<{ pointerId: number; startX: number; startScrollLeft: number } | null>(null);
   const [isBoardPanning, setIsBoardPanning] = useState(false);
-  const [creating, setCreating] = useState<{ boardId?: string; section?: BoardSection } | null>(null);
+  const [creating, setCreating] = useState<{ boardId?: string; section?: BoardSection; needsInitialSectionName?: boolean } | null>(null);
   const [quickAddSectionId, setQuickAddSectionId] = useState<string | null>(null);
   const [collaborating, setCollaborating] = useState<{ kind: 'room' | 'board'; id: string; name: string } | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
@@ -1420,8 +1421,15 @@ export default function Quadro() {
         <>
           <PageHeader eyebrow="Intenção em movimento" title="Quadros" lead="Organize seus compromissos em salas e abra cada quadro para acompanhar os próximos passos.">
             <Button data-testid="button-new-task" variant="outline" onClick={() => {
-              const defaultBoard = rooms.flatMap((room) => room.boards).find((board) => board.isDefault);
-              setCreating({ boardId: defaultBoard?.id });
+              const available = rooms.flatMap((room) => room.boards.map((board) => ({ room, board })));
+              const target = available.find(({ room, board }) => room.visibility === 'private' && room.canManage && board.isDefault)
+                ?? available.find(({ board }) => board.isDefault)
+                ?? available.find(({ room }) => room.canManage)
+                ?? available[0];
+              setCreating({
+                boardId: target?.board.id,
+                needsInitialSectionName: Boolean(target && target.board.sections.length === 0),
+              });
             }}><Plus className="mr-1.5 h-4 w-4" />Nova tarefa</Button>
             <Button data-testid="button-new-room" onClick={() => setEditor({ kind: 'room' })} disabled={(workspace?.roomCount ?? 0) >= 4} title={(workspace?.roomCount ?? 0) >= 4 ? 'Limite de quatro salas atingido' : undefined}><Plus className="mr-1.5 h-4 w-4" />Nova sala</Button>
           </PageHeader>
@@ -1537,6 +1545,10 @@ export default function Quadro() {
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <div className="relative"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input data-testid="input-search-tasks" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar tarefas" className="w-52 bg-card pl-9" /></div>
+                <Button data-testid="button-new-task-board" size="sm" variant="outline" onClick={() => setCreating({
+                  boardId: activeBoard.id,
+                  needsInitialSectionName: activeBoard.sections.length === 0,
+                })}><Plus className="mr-1.5 h-4 w-4" />Nova tarefa</Button>
                 <Button size="sm" variant="outline" onClick={() => setCollaborating({ kind: 'board', id: activeBoard.id, name: activeBoard.name })}><Users className="mr-1.5 h-4 w-4" />Pessoas e etiquetas</Button>
                 {canManageRoom(activeRoom) && <Button size="sm" variant="outline" onClick={() => setEditor({ kind: 'board', roomId: activeRoom.id, board: activeBoard })}><Settings2 className="mr-1.5 h-4 w-4" />Personalizar</Button>}
               </div>
@@ -1764,6 +1776,7 @@ export default function Quadro() {
                         <QuickTaskComposer
                           boardId={activeBoard.id}
                           section={section}
+                          isParticipant={me?.role === 'participant' || !me}
                           onClose={() => setQuickAddSectionId(null)}
                         />
                       ) : (
@@ -1826,7 +1839,14 @@ export default function Quadro() {
         sectionName={activeBoard?.sections.find((section) => section.id === detailTask?.sectionId)?.name}
         onClose={() => { setDetailId(null); setDetailQuickAction(null); }}
       />
-      <TaskDialog open={!!creating} onOpenChange={(open) => !open && setCreating(null)} boardId={creating?.boardId} sectionId={creating?.section?.id} initialStatus={creating?.section?.status} />
+      <TaskDialog
+        open={!!creating}
+        onOpenChange={(open) => !open && setCreating(null)}
+        boardId={creating?.boardId}
+        sectionId={creating?.section?.id}
+        initialStatus={creating?.section?.status}
+        requestInitialSectionName={creating?.needsInitialSectionName}
+      />
     </div>
   );
 }
