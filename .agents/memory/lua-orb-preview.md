@@ -1,10 +1,10 @@
 ---
-name: Escopo da orbe Lua
-description: Escopo de produto definido para a prévia interativa da orbe na Central LUME.
+name: Escopo da Lua
+description: Limites de execução do demo local e do assistente real da Lua na Central LUME.
 ---
 
-A orbe interativa da Lua é apenas uma demonstração isolada no ambiente de desenvolvimento. Ela não pertence à home normal ou à versão de lançamento, não chama um serviço de IA e não altera tarefas. A home móvel pode usar a apresentação “Hoje” sem aviso fixo de IA inativa.
+A prévia da Lua em `/demo?lua-demo=1` é exclusiva do desenvolvimento: usa uma identidade e tarefas fictícias, aplica efeitos apenas ao estado local da página e nunca consulta ou grava no servidor. O chat real da Lua existe atrás do controle de status e só pode operar quando o servidor for ativado explicitamente com `LUME_AI_ENABLED=true` e uma credencial de servidor válida; não habilitar, testar com provedor pago ou expor essa credencial sem autorização específica. O assistente real prepara ações para confirmação explícita e continua sujeito às permissões existentes. A orbe usa a imagem lunar servida localmente, com crédito NASA/GSFC/SVS.
 
-**Why:** O usuário pediu explicitamente que a orbe fosse uma prévia interativa separada da home de lançamento, usando dados fictícios e sem serviço de IA ou mudanças em tarefas.
+**Why:** O usuário pediu uma demonstração interativa com dados inventados, sem chamadas pagas nem publicação, mantendo a integração real preparada, mas desativada por configuração até autorização futura.
 
-**How to apply:** Mantenha a orbe atrás da rota demonstrativa de desenvolvimento, use apenas dados fictícios e ações de leitura/abertura de cards, e não a inclua em publicações de produto sem uma nova autorização.
+**How to apply:** Preserve o isolamento do demo e não reutilize sua simulação como prova de autorização ou gravação real. Mantenha a API real fechada quando a configuração estiver ausente e valide permissões no servidor antes de preparar ou aplicar qualquer mudança.

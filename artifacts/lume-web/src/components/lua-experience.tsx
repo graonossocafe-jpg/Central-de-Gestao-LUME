@@ -41,6 +41,18 @@ function demoDateLabel(value: string | null) {
   });
 }
 
+function normalizeDemoText(value: string) {
+  return value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('pt-BR').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+
+function taskNamedInDemoRequest(text: string, tasks: DemoTask[]) {
+  const normalized = normalizeDemoText(text);
+  return tasks
+    .map((task) => ({ task, title: normalizeDemoText(task.title) }))
+    .filter(({ title }) => title.length > 0 && normalized.includes(title))
+    .sort((a, b) => b.title.length - a.title.length)[0]?.task;
+}
+
 function requestedDemoDeadline(text: string) {
   const iso = text.match(/\b(20\d{2})-(\d{2})-(\d{2})\b/)?.[0];
   const br = text.match(/\b(\d{1,2})\/(\d{1,2})\/(20\d{2})\b/);
@@ -112,7 +124,7 @@ export function LuaDemoHome() {
     setOpen(true);
   };
   return (
-    <main className="min-h-[72dvh] space-y-5 px-4 py-4 sm:px-6" data-testid="lua-demo-home">
+    <main className="min-h-[72dvh] space-y-5 px-4 py-4 pb-28 sm:px-6 sm:pb-6" data-testid="lua-demo-home">
       <div className="lua-demo-hero">
         <div className="flex items-start gap-4"><Orb size="large" /><div>
           <p className="lua-kicker">Preview isolado · desenvolvimento</p>
@@ -145,7 +157,7 @@ export function LuaDemoHome() {
           </div>
           {!hasDeterminant && <p className="mt-4 border-t border-border pt-3 text-sm text-muted-foreground" data-testid="demo-no-determinant">Nenhuma Determinante ativa neste quadro fictício.</p>}
         </section>
-        <section className="lua-demo-explainer">
+        <section className="lua-demo-explainer hidden md:block">
           <span className="lua-kicker">Explorar o chat</span>
           <p className="mt-3 text-sm leading-relaxed text-muted-foreground">Use os atalhos ou peça para criar, editar e mover cards fictícios. Revise antes de confirmar.</p>
           <p className="mt-4 border-t border-border pt-3 text-xs leading-relaxed text-muted-foreground">As alterações ficam só nesta página e somem ao recarregar.</p>
@@ -280,9 +292,14 @@ function DemoLua({
     if (!message) return;
     setLines((old) => [...old, { role: 'user', content: message }]);
     const text = message.toLocaleLowerCase('pt-BR');
+    const normalizedText = normalizeDemoText(message);
     const twoSteps = text.includes('duas etapas') || text.includes('dois passos');
     const createsTwoCards = twoSteps && /(cria|criar|cards?|tarefas?)/.test(text);
-    const target = activeTask ?? tasks[0] ?? fixtureTask;
+    const move = /\b(?:mover|mova|move)\b/.test(normalizedText);
+    const namedTask = taskNamedInDemoRequest(normalizedText, tasks);
+    const determinantTask = hasDeterminant ? tasks.find((task) => task.determinant) : undefined;
+    const asksForDeterminant = move && /\bdeterminante\b/.test(normalizedText);
+    const target = namedTask ?? (asksForDeterminant ? determinantTask : undefined) ?? activeTask ?? determinantTask ?? tasks[0] ?? fixtureTask;
     const dueDate = requestedDemoDeadline(text);
     let reply: string;
     if (createsTwoCards) reply = 'Separei a Determinante em dois cards independentes para “Esta semana”. Revise ambos e confirme uma única vez.';
@@ -291,14 +308,13 @@ function DemoLua({
       ? `Sua Determinante é “${activeTask.title}”, em ${activeTask.section}. Abra o card e comece por um primeiro rascunho curto.`
       : 'Não há Determinante ativa neste cenário. Você pode abrir Quadros ou escolher um card fictício.';
     else if (text.includes('travei') || text.includes('bloque')) reply = `Vamos reduzir o passo de “${target.title}”: escreva três tópicos imperfeitos, sem tentar resolver tudo agora.`;
-    else if (text.includes('mover')) reply = `Posso mover “${target.title}” para ${target.section === 'Esta semana' ? 'Em andamento' : 'Esta semana'}. Revise antes de confirmar.`;
+    else if (move) reply = `Posso mover “${target.title}” para ${target.section === 'Esta semana' ? 'Em andamento' : 'Esta semana'}. Revise antes de confirmar.`;
     else if (text.includes('editar')) reply = `Preparei uma edição de “${target.title}”. Confira os detalhes antes de aplicar.`;
     else if (text.includes('criar') || text.includes('tarefa') || text.includes('prazo')) reply = 'Preparei um card fictício. Nada muda até você revisar e confirmar.';
     else reply = 'Estou com você. Pela rotina fictícia de Marina, podemos começar pelo Ponto B, destravar um passo ou organizar uma tarefa. O que faria diferença hoje?';
-    const hasAction = /criar|tarefa|prazo|mover|editar/.test(text) || createsTwoCards;
+    const hasAction = /criar|crie|tarefa|prazo|mover|mova|move|editar/.test(normalizedText) || createsTwoCards;
     setLines((old) => [...old, { role: 'assistant', content: reply }]);
     if (hasAction) {
-      const move = text.includes('mover');
       const edit = text.includes('editar');
       const proposalId = `demo-proposal-${lines.length}-${move ? 'move' : edit ? 'edit' : 'create'}`;
       if (createsTwoCards) {
@@ -347,7 +363,7 @@ function DemoLua({
       </button>
       <ChatTranscript
         lines={lines}
-        card={activeTask ? <button type="button" className="lua-task-card" onClick={() => { setSelectedTaskId(activeTask.id); setCardOpen(true); }}><span>{activeTask.title}</span><small>{activeTask.board} · {activeTask.section}</small></button> : undefined}
+        card={activeTask && !batch ? <button type="button" className="lua-task-card" onClick={() => { setSelectedTaskId(activeTask.id); setCardOpen(true); }}><span>{activeTask.title}</span><small>{activeTask.board} · {activeTask.section}</small></button> : undefined}
         onOpenCard={() => { if (activeTask) { setSelectedTaskId(activeTask.id); setCardOpen(true); } }}
       />
       {!hasDeterminant && <div className="lua-empty-determinant" data-testid="lua-no-determinant"><p>Nenhuma Determinante ativa neste cenário.</p><button type="button" onClick={onOpenBoards} className="lua-text-button mt-2">Abrir Quadros</button></div>}
@@ -389,7 +405,7 @@ function DemoLua({
           <p className="text-sm font-semibold">{task.title}</p><p className="mt-1 text-xs text-muted-foreground">{batch.dueDate ? `Prazo ${demoDateLabel(batch.dueDate)}` : 'Sem prazo'}</p>
         </div>)}</div>
         {batchDone
-          ? <div className="mt-3 space-y-2" role="status"><p className="flex items-center gap-2 text-xs text-emerald-300"><Check className="h-4 w-4" />Dois cards adicionados ao quadro fictício.</p><button type="button" data-testid="button-demo-view-batch" onClick={onOpenBoards} className="lua-text-button">Ver no quadro</button><button type="button" onClick={() => { setSelectedTaskId(batch.tasks[0].id); setCardOpen(true); }} className="lua-text-button">Abrir primeiro card</button></div>
+          ? <div className="mt-3 space-y-2" role="status"><p className="flex items-center gap-2 text-xs text-emerald-300"><Check className="h-4 w-4" />Dois cards adicionados ao quadro fictício.</p><button type="button" data-testid="button-demo-view-batch" onClick={onOpenBoards} className="lua-text-button block">Ver no quadro</button><button type="button" onClick={() => { if (batch.tasks[0]) { setSelectedTaskId(batch.tasks[0].id); setCardOpen(true); } }} className="lua-text-button block">Abrir primeiro card</button></div>
           : batchPrepared
             ? <div className="mt-3 flex flex-wrap gap-2"><button type="button" data-testid="button-lua-confirm-batch" onClick={() => {
                 setTasks((current) => {

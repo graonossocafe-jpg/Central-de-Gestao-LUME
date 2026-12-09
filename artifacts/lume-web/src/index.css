@@ -678,16 +678,16 @@ html.task-card-dragging * {
 .lua-shortcuts { display: grid; grid-template-columns: 1fr 1fr; gap: .45rem; }
 .lua-shortcuts button { min-height: 2.65rem; border: 1px solid hsl(var(--border)); border-radius: .7rem; padding: .4rem .55rem; color: hsl(var(--foreground)); text-align: left; font-size: .7rem; font-weight: 650; transition: border-color .16s, background .16s; }
 .lua-shortcuts button:hover { border-color: hsl(var(--amber) / .5); background: hsl(var(--amber) / .05); }
-.lua-transcript { display: flex; min-height: 5rem; flex-direction: column; gap: .55rem; }
+.lua-transcript { display: flex; height: max-content; min-height: max-content; flex: 0 0 auto; flex-direction: column; gap: .55rem; }
 .lua-welcome { padding: .55rem .1rem .25rem; }
-.lua-message { max-width: 94%; border: 1px solid hsl(var(--border) / .72); border-radius: .8rem; padding: .55rem .7rem; }
+.lua-message { max-width: 94%; flex: none; border: 1px solid hsl(var(--border) / .72); border-radius: .8rem; padding: .55rem .7rem; }
 .lua-message p { overflow-wrap: anywhere; white-space: pre-wrap; font-size: .75rem; line-height: 1.55; }
 .lua-message-by { display: block; margin-bottom: .2rem; color: hsl(var(--muted-foreground)); font: 9px var(--app-font-mono); letter-spacing: .07em; text-transform: uppercase; }
 .lua-message-assistant { align-self: flex-start; background: hsl(24 9% 17% / .75); }
 .lua-message-user { align-self: flex-end; border-color: hsl(var(--amber) / .2); background: hsl(var(--amber) / .07); }
 .lua-wait-pip { width: .45rem; height: .45rem; border-radius: 50%; background: hsl(var(--amber)); animation: lua-breathe 1.3s ease-in-out infinite; }
 @keyframes lua-breathe { 50% { opacity: .35; transform: scale(.8); } }
-.lua-card-link { display: flex; align-items: center; justify-content: space-between; gap: .5rem; border-top: 1px solid hsl(var(--border)); padding-top: .6rem; }
+.lua-card-link { display: flex; flex: none; align-items: center; justify-content: space-between; gap: .5rem; border-top: 1px solid hsl(var(--border)); padding-top: .6rem; }
 .lua-task-card { display: flex; width: 100%; flex-direction: column; align-items: flex-start; gap: .15rem; padding-top: .2rem; text-align: left; }
 .lua-task-card span { font-size: .72rem; font-weight: 650; line-height: 1.4; }
 .lua-task-card small { color: hsl(var(--muted-foreground)); font-size: .62rem; line-height: 1.4; }
