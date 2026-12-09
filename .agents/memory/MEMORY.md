@@ -15,3 +15,4 @@
 - [Responsáveis reais nas tarefas](task-assignees.md) — opções de responsáveis precisam corresponder a contas LUME existentes; o proprietário técnico `system` não é uma pessoa atribuível.
 - [Ciclos do LUME Game](lume-game-rounds.md) — dia inicial exclusivo e final inclusivo; agregados não viram check-ins nem contas legadas são fundidas.
 - [Escopo da Lua](lua-orb-preview.md) — demo local usa apenas dados fictícios; assistente real exige ativação explícita no servidor e segue desativado por padrão.
+- [Autocadastro e teste LUME](illuminado-trial-signup.md) — novo Iluminado deve entrar direto com teste de 15 dias, sem herdar conta ou dados por coincidência de e-mail.
