@@ -7,7 +7,7 @@ import {
   useUpdateBoard, useUpdateBoardRoom, useUpdateBoardSection, useUpdateTask, useGetMe,
   useReorderBoardSectionTasks,
   type Board, type BoardRoom, type BoardSection, type BoardSectionInputStatus, type BoardStructureDeletePreview, type BoardStructureKind, type TaskInputStatus,
-  type BoardRoomInputVisibility, type Task, type TaskUpdateStatus,
+  type BoardRoomInputVisibility, type Task, type TaskUpdate, type TaskUpdateStatus,
 } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -22,6 +22,7 @@ import { TaskDetailsPanel } from '@/components/task-details/details-panel';
 import { TaskQuickActions, type TaskQuickAction } from '@/components/task-details/quick-actions';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { BoardCollaborationDialog } from '@/components/board-collaboration-dialog';
+import { BoardBulkActions } from '@/components/board-bulk-actions';
 import { useMode, TASK_STATUS, TASK_ORDER, fDate, isOverdue, useMutationFeedback } from '@/lib/lume';
 import { cn } from '@/lib/utils';
 
@@ -74,6 +75,7 @@ function ReorderableSession({ id, reducedMotion, taskBeingDragged, onDragEnd, ch
 
 type TaskDropTarget = { sectionId: string; beforeTaskId: string | null };
 type BoardSelection = { roomId: string; boardId: string };
+type BulkTaskPatch = Omit<TaskUpdate, 'version'>;
 
 function readLastBoard(storageKey: string): BoardSelection | null {
   try {
@@ -177,9 +179,10 @@ function taskDropTargetAtElement(element: EventTarget | null, sectionId: string,
   return { sectionId, beforeTaskId };
 }
 
-function DraggableTaskCard({ task, reducedMotion, onDragStart, onDragEnd, children }: {
+function DraggableTaskCard({ task, reducedMotion, selectionMode = false, onDragStart, onDragEnd, children }: {
   task: Task;
   reducedMotion: boolean;
+  selectionMode?: boolean;
   onDragStart: (task: Task) => void;
   onDragEnd: (task: Task, target: TaskDropTarget | null) => void;
   children: ReactNode;
@@ -201,7 +204,7 @@ function DraggableTaskCard({ task, reducedMotion, onDragStart, onDragEnd, childr
       className="relative"
     >
       <article
-        draggable
+        draggable={!selectionMode}
         onDragStart={(event) => {
           if ((event.target as HTMLElement).closest('button,a,input,textarea,select,[role="checkbox"]')) {
             event.preventDefault();
@@ -803,6 +806,11 @@ export default function Quadro() {
   const [collaborating, setCollaborating] = useState<{ kind: 'room' | 'board'; id: string; name: string } | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedTaskIds, setSelectedTaskIds] = useState<Set<string>>(() => new Set());
+  const [bulkPending, setBulkPending] = useState(false);
+  const [bulkProgress, setBulkProgress] = useState('');
+  const [bulkResult, setBulkResult] = useState('');
   const taskDropTargetRef = useRef<TaskDropTarget | null>(null);
   const taskDropTargetMarkerRef = useRef<HTMLElement | null>(null);
   const dragHitTestFrameRef = useRef<number | null>(null);
@@ -970,6 +978,12 @@ export default function Quadro() {
     }
     return grouped;
   }, [activeBoard?.id, activeBoard?.sections, tasks]);
+  const allBoardTasks = useMemo(() => [...sectionTasksById.values()].flat(), [sectionTasksById]);
+  const selectedTasks = useMemo(
+    () => allBoardTasks.filter((task) => selectedTaskIds.has(task.id)),
+    [allBoardTasks, selectedTaskIds],
+  );
+  const allBoardTasksSelected = allBoardTasks.length > 0 && selectedTasks.length === allBoardTasks.length;
   const boardTasks = useMemo(() => [...sectionTasksById.values()].flat().filter(matchesTaskSearch), [sectionTasksById, roomSearch]);
   const detailTask = tasks.find((task) => task.id === detailId) ?? (linkedTask?.id === detailId ? linkedTask : null);
   const { archive } = useTaskActions();
@@ -993,6 +1007,101 @@ export default function Quadro() {
     },
     onError: feedback.fail,
   });
+  const toggleSelectedTask = (taskId: string) => {
+    setBulkResult('');
+    setSelectedTaskIds((current) => {
+      const next = new Set(current);
+      if (next.has(taskId)) next.delete(taskId);
+      else next.add(taskId);
+      return next;
+    });
+  };
+  const toggleAllBoardTasks = () => {
+    setBulkResult('');
+    setSelectedTaskIds(allBoardTasksSelected
+      ? new Set()
+      : new Set(allBoardTasks.map((task) => task.id)));
+  };
+  const runBulkTaskUpdates = async (
+    progressLabel: string,
+    successLabel: string,
+    getPatch: (task: Task) => BulkTaskPatch | null,
+    removeArchived = false,
+  ) => {
+    if (bulkPending) return;
+    const requests = selectedTasks.flatMap((task) => {
+      const patch = getPatch(task);
+      return patch ? [{ task, patch }] : [];
+    });
+    if (!requests.length) {
+      setBulkResult('Nenhuma alteração necessária.');
+      feedback.done('Nenhuma alteração necessária');
+      return;
+    }
+
+    setBulkPending(true);
+    setBulkResult('');
+    setBulkProgress(`${progressLabel} 0/${requests.length}…`);
+    const succeeded: { task: Task; updated: Task }[] = [];
+    const failures: { task: Task; error: unknown }[] = [];
+
+    for (const [index, request] of requests.entries()) {
+      try {
+        const updated = await updateTask.mutateAsync({
+          id: request.task.id,
+          data: { version: request.task.version, ...request.patch },
+        });
+        succeeded.push({ task: request.task, updated });
+      } catch (error) {
+        failures.push({ task: request.task, error });
+      }
+      setBulkProgress(`${progressLabel} ${index + 1}/${requests.length}…`);
+    }
+
+    const successfulById = new Map(succeeded.map(({ task, updated }) => [task.id, updated]));
+    queryClient.setQueriesData<Task[]>({ queryKey: getListTasksQueryKey() }, (current) => current?.flatMap((task) => {
+      const updated = successfulById.get(task.id);
+      if (!updated) return [task];
+      return removeArchived ? [] : [updated];
+    }));
+    const participantIds = [...new Set(succeeded
+      .map(({ updated }) => updated.participantId)
+      .filter((id): id is string => Boolean(id)))];
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() }),
+      queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() }),
+      ...participantIds.map((id) => queryClient.invalidateQueries({ queryKey: getGetParticipantQueryKey(id) })),
+    ]);
+
+    setSelectedTaskIds(new Set(failures.map(({ task }) => task.id)));
+    setSelectionMode(failures.length > 0);
+    setBulkProgress('');
+    const result = failures.length
+      ? `${succeeded.length} concluídos; ${failures.length} falharam. Os que falharam continuam selecionados.`
+      : `${successLabel}: ${succeeded.length} ${succeeded.length === 1 ? 'card' : 'cards'}.`;
+    setBulkResult(result);
+    setBulkPending(false);
+    if (failures.length) feedback.fail(failures[0]!.error);
+    else feedback.done(successLabel, result);
+  };
+  const applyBulkEdit = (change: { status?: TaskUpdateStatus; priority?: TaskUpdate['priority'] }) => {
+    void runBulkTaskUpdates('Alterando cards', 'Cards alterados', (task) => {
+      const patch: BulkTaskPatch = {};
+      if (change.status && task.status !== change.status) patch.status = change.status;
+      if (change.priority && task.priority !== change.priority) patch.priority = change.priority;
+      return Object.keys(patch).length ? patch : null;
+    });
+  };
+  const applyBulkMove = (sectionId: string) => {
+    const destination = activeBoard?.sections.find((section) => section.id === sectionId);
+    if (!activeBoard || !destination) return;
+    void runBulkTaskUpdates('Movendo cards', `Cards movidos para ${destination.name}`, (task) =>
+      task.sectionId === destination.id ? null : { boardId: activeBoard.id, sectionId: destination.id },
+    );
+  };
+  const archiveBulkSelection = () => {
+    void runBulkTaskUpdates('Arquivando cards', 'Cards arquivados', () => ({ archived: true }), true);
+  };
   useEffect(() => {
     const url = new URL(window.location.href);
     const taskId = taskLinkId;
@@ -1294,6 +1403,12 @@ export default function Quadro() {
   };
   const canManageRoom = (room: BoardRoom) => room.canManage;
   const fullScreenBoardOpen = Boolean(activeBoard && activeRoom);
+  useEffect(() => {
+    setSelectionMode(false);
+    setSelectedTaskIds(new Set());
+    setBulkProgress('');
+    setBulkResult('');
+  }, [activeBoard?.id]);
 
   return (
     <div className={fullScreenBoardOpen
@@ -1560,36 +1675,69 @@ export default function Quadro() {
                           key={task.id}
                           task={task}
                           reducedMotion={!!prefersReducedMotion}
+                          selectionMode={selectionMode}
                           onDragStart={startTaskDrag}
                           onDragEnd={finishTaskDrag}
                         >
                           <div className="float-right -mr-1 -mt-1 ml-2 flex items-center gap-0.5">
-                            <span data-task-drag-handle title="Segure e arraste para outra sessão" aria-hidden="true" className="grid h-6 w-6 shrink-0 cursor-grab touch-none place-items-center rounded-md text-muted-foreground/70 transition hover:bg-secondary hover:text-amber active:cursor-grabbing"><GripVertical className="h-4 w-4" /></span>
-                            <TaskCardEditMenu
-                              task={task}
-                              boardId={activeBoard.id}
-                              sections={activeBoard.sections}
-                              positionIndex={sectionTasks.findIndex((sectionTask) => sectionTask.id === task.id)}
-                              taskCount={sectionTasks.length}
-                              isReordering={reorderSectionTasks.isPending}
-                              onMove={moveTaskToSection}
-                              onMovePosition={moveTaskWithinSection}
-                              onArchive={() => archive(task)}
-                              onOpen={openTaskDetails}
-                              onToggleDeterminant={toggleTaskDeterminant}
-                              isUpdating={updateTask.isPending && updateTask.variables?.id === task.id}
-                            />
+                            {selectionMode ? (
+                              <button
+                                type="button"
+                                role="checkbox"
+                                aria-checked={selectedTaskIds.has(task.id)}
+                                aria-label={`${selectedTaskIds.has(task.id) ? 'Desmarcar' : 'Selecionar'} card: ${task.title}`}
+                                title={selectedTaskIds.has(task.id) ? 'Desmarcar card' : 'Selecionar card'}
+                                data-testid={`button-select-task-${task.id}`}
+                                onClick={(event) => { event.stopPropagation(); toggleSelectedTask(task.id); }}
+                                className={cn(
+                                  'grid h-11 w-11 shrink-0 place-items-center rounded-lg border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-8 sm:w-8',
+                                  selectedTaskIds.has(task.id)
+                                    ? 'border-amber bg-[hsl(var(--amber)/.16)] text-amber'
+                                    : 'border-border text-muted-foreground hover:border-amber hover:text-amber',
+                                )}
+                              >{selectedTaskIds.has(task.id) && <Check className="h-4 w-4" />}</button>
+                            ) : <>
+                              <span data-task-drag-handle title="Segure e arraste para outra sessão" aria-hidden="true" className="grid h-6 w-6 shrink-0 cursor-grab touch-none place-items-center rounded-md text-muted-foreground/70 transition hover:bg-secondary hover:text-amber active:cursor-grabbing"><GripVertical className="h-4 w-4" /></span>
+                              <TaskCardEditMenu
+                                task={task}
+                                boardId={activeBoard.id}
+                                sections={activeBoard.sections}
+                                positionIndex={sectionTasks.findIndex((sectionTask) => sectionTask.id === task.id)}
+                                taskCount={sectionTasks.length}
+                                isReordering={reorderSectionTasks.isPending}
+                                onMove={moveTaskToSection}
+                                onMovePosition={moveTaskWithinSection}
+                                onArchive={() => archive(task)}
+                                onOpen={openTaskDetails}
+                                onToggleDeterminant={toggleTaskDeterminant}
+                                isUpdating={updateTask.isPending && updateTask.variables?.id === task.id}
+                              />
+                            </>}
                           </div>
                           {task.completed && <span className="mb-2 block text-[11px] font-medium text-emerald-300">Concluída</span>}
-                          <div role="button" tabIndex={0} aria-label={`Ver detalhes de ${task.title}`} data-testid={`button-task-details-${task.id}`}
+                          <div
+                            role="button"
+                            tabIndex={0}
+                            aria-label={selectionMode
+                              ? `${selectedTaskIds.has(task.id) ? 'Desmarcar' : 'Selecionar'} card: ${task.title}`
+                              : `Ver detalhes de ${task.title}`}
+                            aria-pressed={selectionMode ? selectedTaskIds.has(task.id) : undefined}
+                            data-testid={selectionMode ? `button-select-card-body-${task.id}` : `button-task-details-${task.id}`}
                             className="cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
                             onClick={(event) => {
                               if (!(event.target as HTMLElement).closest('a,button') && Date.now() - dragEndedAt.current > 250) {
-                                 openTaskDetails(task);
+                                if (selectionMode) toggleSelectedTask(task.id);
+                                else openTaskDetails(task);
                               }
                             }}
-                             onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); openTaskDetails(task); } }}>
-                            <TaskBody task={task} completion={<button type="button" role="checkbox" aria-checked={task.completed}
+                            onKeyDown={(event) => {
+                              if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return;
+                              event.preventDefault();
+                              if (selectionMode) toggleSelectedTask(task.id);
+                              else openTaskDetails(task);
+                            }}
+                          >
+                            <TaskBody task={task} completion={!selectionMode ? <button type="button" role="checkbox" aria-checked={task.completed}
                               aria-label={task.completed ? `Reabrir tarefa: ${task.title}` : `Concluir tarefa: ${task.title}`}
                               data-testid={`button-complete-task-${task.id}`}
                               disabled={updateTask.isPending}
@@ -1605,7 +1753,7 @@ export default function Quadro() {
                               }, onError: feedback.fail }); }}
                                className={cn('task-completion-control grid h-6 w-6 shrink-0 place-items-center rounded-full border border-amber/70 text-amber hover:border-emerald-400 hover:bg-emerald-500/20 hover:text-emerald-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-default', task.completed && 'border-emerald-400 bg-emerald-500/20 text-emerald-300')}>
                               {updateTask.isPending && updateTask.variables?.id === task.id ? <Loader2 className="h-4 w-4 animate-spin" /> : task.completed ? <Check className="h-4 w-4" /> : null}
-                            </button>} />
+                            </button> : null} />
                           </div>
                         </DraggableTaskCard>
                       ))}
@@ -1633,6 +1781,27 @@ export default function Quadro() {
             </div>
           )}
           </div>
+        </div>
+      )}
+      {activeBoard && activeRoom && allBoardTasks.length > 0 && (
+        <div className="-mx-4 mt-2 flex shrink-0 border-t border-border/60 bg-background/95 px-4 py-2 backdrop-blur-md md:-mx-6 md:px-6" data-testid="board-bulk-actions-dock">
+          <BoardBulkActions
+            key={activeBoard.id}
+            active={selectionMode}
+            selectedCount={selectedTasks.length}
+            totalCount={allBoardTasks.length}
+            allSelected={allBoardTasksSelected}
+            sections={activeBoard.sections}
+            pending={bulkPending}
+            progress={bulkProgress}
+            result={bulkResult}
+            onStart={() => { setSelectionMode(true); setBulkResult(''); }}
+            onCancel={() => { setSelectionMode(false); setSelectedTaskIds(new Set()); }}
+            onToggleAll={toggleAllBoardTasks}
+            onApplyChange={applyBulkEdit}
+            onApplyMove={applyBulkMove}
+            onArchive={archiveBulkSelection}
+          />
         </div>
       )}
       <StructureDialog key={editorKey} editor={editor} rooms={rooms} canCreateTeamRoom={canCreateTeamRoom} onClose={() => setEditor(null)} />
