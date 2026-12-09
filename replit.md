@@ -44,7 +44,7 @@ Fonte integral: `docs/lume/LUME_Documento_Mestre_Replit.docx`. Continuidade, cob
 
 Initial operational web: people, versioned catalog, enrollment snapshots, tasks, contacts, internal meetings, real counts and dependencies. Mobile shares the same services with a smaller interface.
 
-Guided entry, forms, kits, projects/comments, collective presence, Google synchronization, full Pulse/reports, Lua IA, Game/migration, community, dose, feedback, events, neuropsychology, verified restore and store releases remain pending as documented.
+Guided entry, forms, kits, projects/comments, collective presence, Google synchronization, full Pulse/reports, Game/migration, community, dose, feedback, events, neuropsychology, verified restore and store releases remain pending as documented. Lua's server integration is gated and remains off until an administrator explicitly configures it; its preview demo uses only local fictitious state.
 
 ## User preferences
 
@@ -52,7 +52,7 @@ Guided entry, forms, kits, projects/comments, collective presence, Google synchr
 - Founder/mentor: Vitor. Operations: **Gean**, with G.
 - Jornada: no individual sessions or mandatory individual onboarding. Círculo/Black: 12 individual sessions plus separate extra onboarding.
 - Ecosystem: 15 calendar months initially, 12 on upgrade with dates confirmed by Gean; never silently add remaining time.
-- Dark graphite/black, warm light text, ember/amber. Black gold, Círculo silver. Lua is a flame, not an astronomical moon. Logo provisional.
+- Dark graphite/black, warm light text, ember/amber. Black gold, Círculo silver. Lua's preview uses a locally served lunar mosaic; the real assistant remains opt-in and server-gated. Logo provisional.
 
 ## Gotchas
 
