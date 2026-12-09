@@ -18,11 +18,11 @@ export default function Home() {
   const visibleTasks = useListTasks(undefined, { query: { enabled: isIlluminado && !!participantId, queryKey: getListTasksQueryKey() } });
   const determinants = sortActiveDeterminants(visibleTasks.data ?? [], saoPauloToday());
   const mutation = useUpdateTask({ mutation: { onSuccess: () => { void client.invalidateQueries(); }, onError: () => Alert.alert("Não foi possível salvar", "Atualize os registros e tente novamente.") } });
-  return <Page eyebrow="Hoje com a Lua" title={`Um passo de cada vez${me.data?.name ? `, ${me.data.name.split(" ")[0]}` : ""}.`} refreshing={q.isRefetching} onRefresh={() => { void q.refetch(); }}>
+  return <Page eyebrow="Hoje" title={`Um passo de cada vez${me.data?.name ? `, ${me.data.name.split(" ")[0]}` : ""}.`} refreshing={q.isRefetching} onRefresh={() => { void q.refetch(); }}>
     <Body muted>{new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long", day: "numeric", month: "long" })}</Body>
     <Status loading={q.isLoading} error={q.error} retry={() => { void q.refetch(); }} />
     {q.data && <>
-      <Panel><View style={common.spaced}><Tag>Presença antes da pressa</Tag><Ionicons name="flame" color={c.primary} size={30} /></View><Title small>O que merece sua atenção hoje?</Title><Body muted>Seus próximos passos vêm dos registros da central. A Lua IA ainda não está ativa.</Body></Panel>
+      <Panel><View style={common.spaced}><Tag>Presença antes da pressa</Tag><Ionicons name="flame" color={c.primary} size={30} /></View><Title small>O que merece sua atenção hoje?</Title><Body muted>Seus próximos passos vêm dos registros da central.</Body></Panel>
       <View style={{ flexDirection: "row", gap: 12 }}><View style={{ flex: 1 }}><Panel><Title>{String(q.data.openTasks)}</Title><Body muted>tarefas abertas</Body></Panel></View><View style={{ flex: 1 }}><Panel><Title>{String(q.data.meetingsThisWeek)}</Title><Body muted>encontros na semana</Body></Panel></View></View>
       <View style={common.spaced}><Title small>Próximos passos</Title><View style={{ flexDirection: "row", gap: 12 }}><Pressable onPress={() => router.push("/inbox")} accessibilityRole="link"><Text style={{ color: c.primary }}>Entrada</Text></Pressable><Pressable onPress={() => router.push("/quadro")} accessibilityRole="link"><Text style={{ color: c.primary }}>Meu quadro</Text></Pressable></View></View>
       {q.data.priorities.length === 0 && <Body muted>Nenhuma tarefa registrada. Escolha seu próximo passo no quadro.</Body>}

@@ -14,3 +14,4 @@
 - [Privacidade da caixa de entrada](inbox-privacy.md) — notas pessoais são privadas; tarefas enviadas preservam autor e vínculo ao serem organizadas, sem abrir outros dados.
 - [Responsáveis reais nas tarefas](task-assignees.md) — opções de responsáveis precisam corresponder a contas LUME existentes; o proprietário técnico `system` não é uma pessoa atribuível.
 - [Ciclos do LUME Game](lume-game-rounds.md) — dia inicial exclusivo e final inclusivo; agregados não viram check-ins nem contas legadas são fundidas.
+- [Escopo da orbe Lua](lua-orb-preview.md) — orbe interativa somente na prévia demonstrativa, sem IA ou gravações e fora da home de lançamento.

@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'wouter';
-import { ArrowUpRight, CalendarClock, Plus, Sparkles } from 'lucide-react';
-import { useGetDashboard, useGetMe, useGetParticipant, useListTasks, useUpdateParticipant, useListWelcomeSubmissions, getGetParticipantQueryKey, getListTasksQueryKey, getListWelcomeSubmissionsQueryKey, type ParticipantInputProductId } from '@workspace/api-client-react';
+import { ArrowUpRight, CalendarClock, Flame as FlameIcon, Plus, Sparkles, X } from 'lucide-react';
+import { useGetDashboard, useGetMe, useGetParticipant, useListTasks, useUpdateParticipant, useListWelcomeSubmissions, getGetParticipantQueryKey, getListTasksQueryKey, getListWelcomeSubmissionsQueryKey, type ParticipantInputProductId, type Task } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState, ErrorState, Flame, Initials, PageHeader, Pill, ProductBadge, Section, Stat } from '@/components/lume-ui';
 import { TaskDialog } from '@/components/dialogs';
@@ -14,6 +15,13 @@ function greeting() { const h = new Date().getHours(); return h < 12 ? 'Bom dia'
 
 export default function Dashboard() {
   const { data: me, isLoading: meLoading } = useGetMe();
+  const { demo } = useMode();
+  if (import.meta.env.DEV && demo) {
+    const luaScenario = new URLSearchParams(window.location.search).get('lua-orbe');
+    if (luaScenario === 'determinante' || luaScenario === 'sem-determinante') {
+      return <LuaOrbHomePreview scenario={luaScenario} />;
+    }
+  }
   if (meLoading) return <DashSkeleton />;
   if (me && !isStaff(me)) return <ParticipantHome />;
   return <StaffHome />;
@@ -177,6 +185,213 @@ function StaffHome() {
   );
 }
 
+function DeterminantsSection({ determinants, isLoading, isError, onRetry, pointB, base, previewNote }: {
+  determinants: Task[];
+  isLoading: boolean;
+  isError: boolean;
+  onRetry: () => void;
+  pointB?: string | null;
+  base: string;
+  previewNote?: string;
+}) {
+  return (
+    <Section className="rise mt-4" title="Determinantes">
+      {previewNote && <p className="mb-3 text-xs text-muted-foreground" data-testid="text-determinant-preview-note">{previewNote}</p>}
+      {isLoading ? (
+        <div className="space-y-2" aria-label="Carregando tarefas determinantes">
+          <Skeleton className="h-20 rounded-xl" />
+          <Skeleton className="h-20 rounded-xl" />
+        </div>
+      ) : isError ? (
+        <ErrorState message="Não foi possível carregar suas tarefas determinantes." onRetry={onRetry} />
+      ) : determinants.length === 0 ? (
+        <EmptyState title="Nenhuma tarefa determinante">
+          Marque uma tarefa como determinante no quadro para vê-la aqui
+        </EmptyState>
+      ) : (
+        <ul className="grid gap-2">
+          {determinants.map((task) => (
+            <li key={task.id} data-testid={`determinant-task-${task.id}`} className="flex flex-col gap-3 rounded-xl border border-[hsl(var(--amber)/.35)] bg-[hsl(var(--amber)/.035)] p-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <div className="break-words text-sm font-semibold">{task.title}</div>
+                {task.dueDate && (
+                  <div className="mt-1 text-xs text-muted-foreground">
+                    Prazo · {fDate(task.dueDate)}{task.dueTime ? ` · ${task.dueTime}` : ''}
+                  </div>
+                )}
+                {pointB?.trim() && (
+                  <div className="mt-1 break-words text-xs text-amber">
+                    Ponto B · {pointB}
+                  </div>
+                )}
+              </div>
+              <Link
+                href={`${base}/quadro?tarefa=${encodeURIComponent(task.id)}`}
+                data-testid={`link-open-determinant-${task.id}`}
+                className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-1.5 rounded-lg border border-border px-3 text-sm font-medium transition-colors hover:border-[hsl(var(--amber)/.55)] hover:text-amber focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-auto"
+              >
+                Abrir tarefa <ArrowUpRight className="h-4 w-4" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
+  );
+}
+
+function LuaOrbPreview({ task, isLoading, isError, onRetry, base }: {
+  task: Task | null;
+  isLoading: boolean;
+  isError: boolean;
+  onRetry: () => void;
+  base: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [action, setAction] = useState<'next' | 'stuck' | null>(null);
+  const taskHref = task ? `${base}/quadro?tarefa=${encodeURIComponent(task.id)}` : `${base}/quadro`;
+
+  return (
+    <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+6.5rem)] right-4 z-40 sm:bottom-7 sm:right-7" data-testid="lua-orb-preview">
+      <Popover open={open} onOpenChange={(next) => { setOpen(next); if (!next) setAction(null); }}>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            aria-label={open ? 'Fechar prévia da Lua' : 'Abrir prévia da Lua'}
+            aria-expanded={open}
+            data-testid="button-lua-orb"
+            className="grid h-12 w-12 place-items-center rounded-full border border-[hsl(var(--amber)/.5)] bg-[hsl(24_9%_13%)] text-amber shadow-[0_0_28px_hsl(var(--amber)/.18),0_8px_22px_hsl(24_55%_2%/.45)] transition hover:scale-105 hover:border-amber focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          >
+            <FlameIcon className="h-5 w-5" strokeWidth={1.8} />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent
+          align="end"
+          side="top"
+          sideOffset={12}
+          collisionPadding={16}
+          data-testid="panel-lua-orb"
+          className="max-h-[min(72dvh,520px)] w-[min(92vw,360px)] overflow-y-auto rounded-2xl border-border bg-popover p-4 shadow-[0_18px_54px_-20px_hsl(24_50%_2%/.9)]"
+        >
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <div className="eyebrow text-amber">Prévia · sem IA</div>
+              <h2 className="font-display mt-1 text-xl">Lua</h2>
+            </div>
+            <button
+              type="button"
+              aria-label="Fechar painel da Lua"
+              data-testid="button-close-lua-preview"
+              onClick={() => setOpen(false)}
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-muted-foreground transition hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+            Exemplo interativo com dados fictícios. Nada é enviado a uma IA ou gravado nas tarefas.
+          </p>
+          {isLoading ? (
+            <div className="mt-4 space-y-2" aria-label="Carregando a tarefa de demonstração">
+              <Skeleton className="h-4 w-3/4" />
+              <Skeleton className="h-10 rounded-xl" />
+            </div>
+          ) : isError ? (
+            <div className="mt-4 rounded-xl border border-border p-3">
+              <p className="text-sm">Não foi possível carregar o exemplo.</p>
+              <button type="button" data-testid="button-retry-lua-preview" onClick={onRetry} className="mt-2 text-sm text-amber hover:underline">Tentar novamente</button>
+            </div>
+          ) : !task ? (
+            <div className="mt-4 rounded-xl border border-border bg-background/50 p-3">
+              <p className="text-sm font-medium">Nenhuma Determinante ativa neste cenário.</p>
+              <Link href={taskHref} onClick={() => setOpen(false)} data-testid="link-open-boards-from-lua" className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-lg border border-border px-3 text-sm font-medium hover:border-[hsl(var(--amber)/.55)] hover:text-amber">
+                Abrir Quadros <ArrowUpRight className="h-4 w-4" />
+              </Link>
+            </div>
+          ) : (
+            <>
+              <div className="mt-4 grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  aria-pressed={action === 'next'}
+                  data-testid="button-lua-next"
+                  onClick={() => setAction('next')}
+                  className="min-h-11 rounded-lg border border-border px-3 text-left text-xs font-semibold transition hover:border-[hsl(var(--amber)/.55)] hover:text-amber focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-[hsl(var(--amber)/.55)] aria-pressed:bg-[hsl(var(--amber)/.08)]"
+                >
+                  O que faço agora?
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={action === 'stuck'}
+                  data-testid="button-lua-stuck"
+                  onClick={() => setAction('stuck')}
+                  className="min-h-11 rounded-lg border border-border px-3 text-left text-xs font-semibold transition hover:border-[hsl(var(--amber)/.55)] hover:text-amber focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-[hsl(var(--amber)/.55)] aria-pressed:bg-[hsl(var(--amber)/.08)]"
+                >
+                  Travei
+                </button>
+              </div>
+              {action && (
+                <div className="mt-3 rounded-xl border border-[hsl(var(--amber)/.28)] bg-background/55 p-3" aria-live="polite" data-testid={`lua-response-${action}`}>
+                  <div className="eyebrow text-amber">{action === 'next' ? 'Determinante escolhida pela regra de prazos' : 'Primeiro passo · exemplo de demonstração'}</div>
+                  <p className="mt-1.5 text-sm font-semibold">{task.title}</p>
+                  {action === 'stuck' && (
+                    <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                      Exemplo de demonstração: abra este card e anote a próxima ação concreta que cabe em dez minutos.
+                    </p>
+                  )}
+                  <Link href={taskHref} onClick={() => setOpen(false)} data-testid="link-open-task-from-lua" className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-lg bg-primary px-3 text-sm font-semibold text-primary-foreground transition hover:brightness-110">
+                    Abrir tarefa <ArrowUpRight className="h-4 w-4" />
+                  </Link>
+                </div>
+              )}
+            </>
+          )}
+        </PopoverContent>
+      </Popover>
+    </div>
+  );
+}
+
+function LuaOrbHomePreview({ scenario }: { scenario: 'determinante' | 'sem-determinante' }) {
+  const { base } = useMode();
+  const visibleTasks = useListTasks(undefined, { query: { queryKey: getListTasksQueryKey(), staleTime: 60_000 } });
+  const previewTasks = useMemo(() => {
+    const tasks = visibleTasks.data ?? [];
+    if (scenario === 'sem-determinante') return [];
+    return tasks.map((task) => ({
+      ...task,
+      isDeterminant: !task.completed && task.status !== 'done' && task.status !== 'not_done',
+    }));
+  }, [scenario, visibleTasks.data]);
+  const determinants = sortActiveDeterminants(previewTasks, saoPauloToday());
+  const selectedTask = determinants[0] ?? null;
+
+  return (
+    <div data-testid="lua-orb-home-preview">
+      <PageHeader eyebrow="Prévia · conta Iluminado fictícia" title="Um passo de cada vez." lead="Esta tela existe somente para testar a estrutura da Lua no ambiente demonstrativo." />
+      <div className="panel mb-4 p-4" data-testid="lua-preview-banner">
+        <p className="text-sm font-medium text-amber">Demonstração isolada</p>
+        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">As marcações de Determinante são simuladas apenas nesta tela. Nenhuma tarefa, permissão ou conta será alterada.</p>
+      </div>
+      <DeterminantsSection
+        determinants={selectedTask ? [selectedTask] : []}
+        isLoading={visibleTasks.isLoading}
+        isError={visibleTasks.isError}
+        onRetry={() => { void visibleTasks.refetch(); }}
+        base={base}
+        previewNote="Cenário de demonstração; a tela real continua usando somente marcações salvas."
+      />
+      <LuaOrbPreview
+        task={selectedTask}
+        isLoading={visibleTasks.isLoading}
+        isError={visibleTasks.isError}
+        onRetry={() => { void visibleTasks.refetch(); }}
+        base={base}
+      />
+    </div>
+  );
+}
+
 function ParticipantHome() {
   const { base } = useMode();
   const { data: me } = useGetMe();
@@ -243,47 +458,14 @@ function ParticipantHome() {
           )}
         </Section>
       </div>
-      <Section className="rise mt-4" title="Determinantes">
-        {visibleTasks.isLoading ? (
-          <div className="space-y-2" aria-label="Carregando tarefas determinantes">
-            <Skeleton className="h-20 rounded-xl" />
-            <Skeleton className="h-20 rounded-xl" />
-          </div>
-        ) : visibleTasks.isError ? (
-          <ErrorState message="Não foi possível carregar suas tarefas determinantes." onRetry={() => visibleTasks.refetch()} />
-        ) : determinants.length === 0 ? (
-          <EmptyState title="Nenhuma tarefa determinante">
-            Marque uma tarefa como determinante no quadro para vê-la aqui
-          </EmptyState>
-        ) : (
-          <ul className="grid gap-2">
-            {determinants.map((task) => (
-              <li key={task.id} data-testid={`determinant-task-${task.id}`} className="flex flex-col gap-3 rounded-xl border border-[hsl(var(--amber)/.35)] bg-[hsl(var(--amber)/.035)] p-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0">
-                  <div className="break-words text-sm font-semibold">{task.title}</div>
-                  {task.dueDate && (
-                    <div className="mt-1 text-xs text-muted-foreground">
-                      Prazo · {fDate(task.dueDate)}{task.dueTime ? ` · ${task.dueTime}` : ''}
-                    </div>
-                  )}
-                  {p.pointB?.trim() && (
-                    <div className="mt-1 break-words text-xs text-amber">
-                      Ponto B · {p.pointB}
-                    </div>
-                  )}
-                </div>
-                <Link
-                  href={`${base}/quadro?tarefa=${encodeURIComponent(task.id)}`}
-                  data-testid={`link-open-determinant-${task.id}`}
-                  className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-1.5 rounded-lg border border-border px-3 text-sm font-medium transition-colors hover:border-[hsl(var(--amber)/.55)] hover:text-amber focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-auto"
-                >
-                  Abrir tarefa <ArrowUpRight className="h-4 w-4" />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Section>
+      <DeterminantsSection
+        determinants={determinants}
+        isLoading={visibleTasks.isLoading}
+        isError={visibleTasks.isError}
+        onRetry={() => { void visibleTasks.refetch(); }}
+        pointB={p.pointB}
+        base={base}
+      />
       <TaskDialog open={newTask} onOpenChange={setNewTask} participantId={p.id} />
     </div>
   );
