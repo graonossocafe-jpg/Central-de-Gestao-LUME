@@ -56,4 +56,9 @@ export interface TaskInput {
      * @maxLength 100
      */
   deliveryRequestId?: string;
+  /**
+     * @minLength 8
+     * @maxLength 100
+     */
+  idempotencyKey?: string;
 }

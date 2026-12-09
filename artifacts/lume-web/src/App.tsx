@@ -166,7 +166,9 @@ function Area({ mode, children }: { mode: Mode; children: ReactNode }) {
     <QueryClientProvider client={mode.demo ? demoClient : appClient}>
       <ModeContext.Provider value={mode}>
         {mode.demo
-          ? <Shell><ErrorBoundary resetKey={location}>{children}</ErrorBoundary></Shell>
+          ? import.meta.env.DEV && new URLSearchParams(window.location.search).get('lua-demo') === '1'
+            ? <ErrorBoundary resetKey={location}>{children}</ErrorBoundary>
+            : <Shell><ErrorBoundary resetKey={location}>{children}</ErrorBoundary></Shell>
           : <AuthenticatedArea location={location}>{children}</AuthenticatedArea>}
       </ModeContext.Provider>
     </QueryClientProvider>

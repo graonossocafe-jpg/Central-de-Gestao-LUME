@@ -17,9 +17,10 @@ import taskAttachments from "./lume-task-attachments";
 import welcome from "./lume-welcome";
 import inbox from "./lume-inbox";
 import gameImports from "./lume-game-imports";
+import lua from "./lume-lua";
 
 const router = Router();
 router.use(rateLimit({ windowMs: 60000, limit: 240, standardHeaders: true, legacyHeaders: false, message: { error: "Muitas solicitações. Aguarde um minuto." } }));
 router.use(lumeContext);
-router.use(overview, gameImports, people, work, boards, taskDetails, inbox, collaboration, invitationCodes, taskAttachments, conversations, participantFiles, mentoring, attention, googleCalendar, welcome);
+router.use(overview, gameImports, lua, people, work, boards, taskDetails, inbox, collaboration, invitationCodes, taskAttachments, conversations, participantFiles, mentoring, attention, googleCalendar, welcome);
 export default router;

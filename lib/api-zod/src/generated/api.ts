@@ -1485,6 +1485,9 @@ export const createTaskBodyVisibilityDefault = `team`;
 export const createTaskBodySendToInboxDefault = false;
 export const createTaskBodyDeliveryRequestIdMax = 100;
 
+export const createTaskBodyIdempotencyKeyMin = 8;
+export const createTaskBodyIdempotencyKeyMax = 100;
+
 
 
 export const CreateTaskBody = zod.object({
@@ -1506,7 +1509,8 @@ export const CreateTaskBody = zod.object({
   "area": zod.string().max(createTaskBodyAreaMax).optional(),
   "visibility": zod.enum(['private', 'shared', 'team']).default(createTaskBodyVisibilityDefault),
   "sendToInbox": zod.boolean().default(createTaskBodySendToInboxDefault),
-  "deliveryRequestId": zod.string().min(1).max(createTaskBodyDeliveryRequestIdMax).optional()
+  "deliveryRequestId": zod.string().min(1).max(createTaskBodyDeliveryRequestIdMax).optional(),
+  "idempotencyKey": zod.string().min(createTaskBodyIdempotencyKeyMin).max(createTaskBodyIdempotencyKeyMax).optional()
 })
 
 export const createTaskResponseDueTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
@@ -1553,6 +1557,65 @@ export const CreateTaskResponse = zod.object({
   "createdAt": zod.string(),
   "deliveryState": zod.union([zod.literal('inbox'),zod.literal('organized'),zod.literal(null)]).nullable(),
   "sentByName": zod.string().nullable()
+})
+
+
+export const GetLuaStatusResponse = zod.object({
+  "enabled": zod.boolean()
+})
+
+
+export const sendLuaMessageBodyMessageMax = 1200;
+
+export const sendLuaMessageBodyContextTaskIdMax = 120;
+
+export const sendLuaMessageBodyHistoryItemContentMax = 1200;
+
+export const sendLuaMessageBodyHistoryMax = 12;
+
+
+
+export const SendLuaMessageBody = zod.object({
+  "message": zod.string().min(1).max(sendLuaMessageBodyMessageMax),
+  "contextTaskId": zod.string().max(sendLuaMessageBodyContextTaskIdMax).optional(),
+  "history": zod.array(zod.object({
+  "role": zod.enum(['user', 'assistant']),
+  "content": zod.string().min(1).max(sendLuaMessageBodyHistoryItemContentMax)
+})).max(sendLuaMessageBodyHistoryMax).optional()
+})
+
+export const sendLuaMessageResponseMessageMax = 2500;
+
+export const sendLuaMessageResponseProposalOneIdMin = 8;
+export const sendLuaMessageResponseProposalOneIdMax = 100;
+
+export const sendLuaMessageResponseProposalOneSummaryMax = 500;
+
+
+export const sendLuaMessageResponseProposalOneTitleMax = 250;
+
+export const sendLuaMessageResponseProposalOneDescriptionMax = 5000;
+
+
+
+export const SendLuaMessageResponse = zod.object({
+  "message": zod.string().min(1).max(sendLuaMessageResponseMessageMax),
+  "proposal": zod.union([zod.object({
+  "id": zod.string().min(sendLuaMessageResponseProposalOneIdMin).max(sendLuaMessageResponseProposalOneIdMax),
+  "kind": zod.enum(['create', 'update', 'move']),
+  "summary": zod.string().min(1).max(sendLuaMessageResponseProposalOneSummaryMax),
+  "taskId": zod.string().nullable(),
+  "version": zod.int().min(1).nullable(),
+  "boardId": zod.string(),
+  "boardName": zod.string(),
+  "sectionId": zod.string(),
+  "sectionName": zod.string(),
+  "title": zod.string().max(sendLuaMessageResponseProposalOneTitleMax).nullable(),
+  "description": zod.string().max(sendLuaMessageResponseProposalOneDescriptionMax).nullable(),
+  "dueDate": zod.coerce.date().nullable(),
+  "priority": zod.union([zod.literal('low'),zod.literal('medium'),zod.literal('high'),zod.literal(null)]).nullable(),
+  "status": zod.union([zod.literal('later'),zod.literal('week'),zod.literal('progress'),zod.literal('done'),zod.literal('not_done'),zod.literal(null)]).nullable()
+}),zod.null()])
 })
 
 

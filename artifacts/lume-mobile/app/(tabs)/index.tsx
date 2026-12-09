@@ -1,24 +1,28 @@
-import React from "react";
+import React, { useState } from "react";
 import { View, Text, Pressable } from "react-native";
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { getListTasksQueryKey, useGetDashboard, useGetMe, useGetParticipant, useListTasks, useUpdateTask } from "@workspace/api-client-react";
+import { getListTasksQueryKey, useGetDashboard, useGetLuaStatus, useGetMe, useGetParticipant, useListTasks, useUpdateTask } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Page, Panel, Title, Body, Tag, Status, Action, dateLabel, common } from "@/components/lume";
 import { useColors } from "@/hooks/useColors";
 import { Alert } from "react-native";
 import { saoPauloToday, sortActiveDeterminants } from "@workspace/api-client-react";
+import { LuaOrb, LuaPanel } from "@/components/lua";
 
 export default function Home() {
   const c = useColors(); const client = useQueryClient();
+  const [luaOpen, setLuaOpen] = useState(false);
   const me = useGetMe(); const q = useGetDashboard({ query: { refetchInterval: 30000 } });
   const isIlluminado = me.data?.role === "participant";
+  const luaStatus = useGetLuaStatus({ query: { enabled: isIlluminado, retry: false } });
   const participantId = me.data?.participantId ?? "";
   const participant = useGetParticipant(participantId, { query: { enabled: isIlluminado && !!participantId } });
   const visibleTasks = useListTasks(undefined, { query: { enabled: isIlluminado && !!participantId, queryKey: getListTasksQueryKey() } });
   const determinants = sortActiveDeterminants(visibleTasks.data ?? [], saoPauloToday());
   const mutation = useUpdateTask({ mutation: { onSuccess: () => { void client.invalidateQueries(); }, onError: () => Alert.alert("Não foi possível salvar", "Atualize os registros e tente novamente.") } });
-  return <Page eyebrow="Hoje" title={`Um passo de cada vez${me.data?.name ? `, ${me.data.name.split(" ")[0]}` : ""}.`} refreshing={q.isRefetching} onRefresh={() => { void q.refetch(); }}>
+  return <>
+    <Page eyebrow="Hoje" title={`Um passo de cada vez${me.data?.name ? `, ${me.data.name.split(" ")[0]}` : ""}.`} refreshing={q.isRefetching} onRefresh={() => { void q.refetch(); }}>
     <Body muted>{new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long", day: "numeric", month: "long" })}</Body>
     <Status loading={q.isLoading} error={q.error} retry={() => { void q.refetch(); }} />
     {q.data && <>
@@ -51,6 +55,21 @@ export default function Home() {
         </Panel>
       ))}
     </>}
+    {isIlluminado && luaStatus.data?.enabled === true && <View style={{ height: 65 }} />}
     <Action title="Conhecer os produtos" secondary onPress={() => router.push("/products")} />
-  </Page>;
+    </Page>
+    {isIlluminado && luaStatus.data?.enabled === true && (
+      <>
+        <LuaOrb onPress={() => setLuaOpen(true)} />
+        <LuaPanel
+          visible={luaOpen}
+          onClose={() => setLuaOpen(false)}
+          onOpenTask={(id) => {
+            setLuaOpen(false);
+            router.push({ pathname: "/task", params: { id } });
+          }}
+        />
+      </>
+    )}
+  </>;
 }

@@ -78,6 +78,9 @@ import type {
   ListParticipantMessages200,
   ListParticipantsParams,
   ListTasksParams,
+  LuaChatInput,
+  LuaChatResponse,
+  LuaStatus,
   LumeNotification,
   Meeting,
   MeetingInput,
@@ -3983,6 +3986,183 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getCreateTaskMutationOptions(options), queryClient);
+    }
+
+export const getGetLuaStatusUrl = () => {
+
+
+
+
+  return `/api/lume/lua/status`
+}
+
+export const getLuaStatus = async ( options?: Parameters<typeof customFetch>[1]): Promise<LuaStatus> => {
+
+  return customFetch<LuaStatus>(getGetLuaStatusUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetLuaStatusQueryKey = () => {
+    return [
+    `/api/lume/lua/status`
+    ] as const;
+    }
+
+
+export const getGetLuaStatusQueryOptions = <TData = Awaited<ReturnType<typeof getLuaStatus>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLuaStatus>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetLuaStatusQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getLuaStatus>>> = ({ signal }) => getLuaStatus({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getLuaStatus>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetLuaStatusQueryResult = NonNullable<Awaited<ReturnType<typeof getLuaStatus>>>
+export type GetLuaStatusQueryError = ErrorType<unknown>
+
+
+export function useGetLuaStatus<TData = Awaited<ReturnType<typeof getLuaStatus>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLuaStatus>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getLuaStatus>>,
+          TError,
+          Awaited<ReturnType<typeof getLuaStatus>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetLuaStatus<TData = Awaited<ReturnType<typeof getLuaStatus>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLuaStatus>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getLuaStatus>>,
+          TError,
+          Awaited<ReturnType<typeof getLuaStatus>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetLuaStatus<TData = Awaited<ReturnType<typeof getLuaStatus>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLuaStatus>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetLuaStatus<TData = Awaited<ReturnType<typeof getLuaStatus>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLuaStatus>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetLuaStatusQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSendLuaMessageUrl = () => {
+
+
+
+
+  return `/api/lume/lua/chat`
+}
+
+export const sendLuaMessage = async (luaChatInput: LuaChatInput, options?: Parameters<typeof customFetch>[1]): Promise<LuaChatResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<LuaChatResponse>(getSendLuaMessageUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(luaChatInput)
+  }
+);}
+
+
+
+
+
+export const getSendLuaMessageMutationKey = () => ['sendLuaMessage'] as const;
+
+export const getSendLuaMessageMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendLuaMessage>>, TError,SendLuaMessageMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof sendLuaMessage>>, TError,SendLuaMessageMutationVariables, TContext> => {
+
+const mutationKey = getSendLuaMessageMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof sendLuaMessage>>, SendLuaMessageMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  sendLuaMessage(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SendLuaMessageMutationResult = NonNullable<Awaited<ReturnType<typeof sendLuaMessage>>>
+    export type SendLuaMessageMutationBody = BodyType<LuaChatInput>
+    export type SendLuaMessageMutationError = ErrorType<unknown>
+    export type SendLuaMessageMutationVariables = {data: BodyType<LuaChatInput>}
+
+    export const useSendLuaMessage = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendLuaMessage>>, TError,SendLuaMessageMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof sendLuaMessage>>,
+        TError,
+        SendLuaMessageMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSendLuaMessageMutationOptions(options), queryClient);
     }
 
 export const getListInboxDeliveriesUrl = () => {

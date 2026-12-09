@@ -10,18 +10,20 @@ import { TaskDialog } from '@/components/dialogs';
 import { useMode, isAdmin, isStaff, fAgo, fDateTime, fDate, isOverdue, PRIORITY, TASK_STATUS, MEETING_TYPE, PRODUCT_LABEL, useMutationFeedback } from '@/lib/lume';
 import { cn } from '@/lib/utils';
 import { saoPauloToday, sortActiveDeterminants } from '@/lib/determinant-tasks';
+import { LuaDemoHome, LuaExperience } from '@/components/lua-experience';
 
 function greeting() { const h = new Date().getHours(); return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'; }
 
 export default function Dashboard() {
-  const { data: me, isLoading: meLoading } = useGetMe();
   const { demo } = useMode();
-  if (import.meta.env.DEV && demo) {
-    const luaScenario = new URLSearchParams(window.location.search).get('lua-orbe');
-    if (luaScenario === 'determinante' || luaScenario === 'sem-determinante') {
-      return <LuaOrbHomePreview scenario={luaScenario} />;
-    }
+  if (import.meta.env.DEV && demo && new URLSearchParams(window.location.search).get('lua-demo') === '1') {
+    return <LuaDemoHome />;
   }
+  return <DashboardHome />;
+}
+
+function DashboardHome() {
+  const { data: me, isLoading: meLoading } = useGetMe();
   if (meLoading) return <DashSkeleton />;
   if (me && !isStaff(me)) return <ParticipantHome />;
   return <StaffHome />;
@@ -55,6 +57,7 @@ function StaffHome() {
 
   return (
     <div>
+      <LuaExperience />
       <PageHeader eyebrow={`${fDate(new Date().toISOString(), "EEEE, d 'de' MMMM")} · atualizado ${fAgo(data.updatedAt)}`}
         title={<>{greeting()}, <span className="italic text-amber">{me?.name.split(' ')[0] ?? 'equipe'}</span>.</>}
         lead="O que foi prometido, o que está marcado e quem precisa de você hoje.">
@@ -416,6 +419,7 @@ function ParticipantHome() {
 
   return (
     <div>
+      <LuaExperience />
       <PageHeader eyebrow={pending ? 'Aguardando confirmação da equipe' : 'Sua jornada'} title={<>{greeting()}, <span className="italic text-amber">{p.name.split(' ')[0]}</span>.</>}
         lead={pending ? 'Seu acesso está pendente. Nada foi aprovado ou contratado automaticamente: a equipe confirma seu produto e registra sua matrícula.' : 'Sua intenção, seus compromissos e seus próximos encontros.'}>
         <Button data-testid="button-new-task" onClick={() => setNewTask(true)}><Plus className="mr-1.5 h-4 w-4" />Nova tarefa</Button>

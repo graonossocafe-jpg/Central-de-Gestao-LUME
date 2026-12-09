@@ -1100,6 +1100,11 @@ export interface TaskInput {
      * @maxLength 100
      */
   deliveryRequestId?: string;
+  /**
+     * @minLength 8
+     * @maxLength 100
+     */
+  idempotencyKey?: string;
 }
 
 export type TaskUpdateStatus = typeof TaskUpdateStatus[keyof typeof TaskUpdateStatus];
@@ -1167,6 +1172,124 @@ export interface TaskUpdate {
   /** @maxItems 20 */
   labelIds?: string[];
   archived?: boolean;
+}
+
+export interface LuaStatus {
+  enabled: boolean;
+}
+
+export type LuaChatMessageRole = typeof LuaChatMessageRole[keyof typeof LuaChatMessageRole];
+
+
+export const LuaChatMessageRole = {
+  user: 'user',
+  assistant: 'assistant',
+} as const;
+
+export interface LuaChatMessage {
+  role: LuaChatMessageRole;
+  /**
+     * @minLength 1
+     * @maxLength 1200
+     */
+  content: string;
+}
+
+export interface LuaChatInput {
+  /**
+     * @minLength 1
+     * @maxLength 1200
+     */
+  message: string;
+  /** @maxLength 120 */
+  contextTaskId?: string;
+  /** @maxItems 12 */
+  history?: LuaChatMessage[];
+}
+
+export type LuaActionProposalKind = typeof LuaActionProposalKind[keyof typeof LuaActionProposalKind];
+
+
+export const LuaActionProposalKind = {
+  create: 'create',
+  update: 'update',
+  move: 'move',
+} as const;
+
+/**
+ * @nullable
+ */
+export type LuaActionProposalPriority = typeof LuaActionProposalPriority[keyof typeof LuaActionProposalPriority] | null;
+
+
+export const LuaActionProposalPriority = {
+  low: 'low',
+  medium: 'medium',
+  high: 'high',
+} as const;
+
+/**
+ * @nullable
+ */
+export type LuaActionProposalStatus = typeof LuaActionProposalStatus[keyof typeof LuaActionProposalStatus] | null;
+
+
+export const LuaActionProposalStatus = {
+  later: 'later',
+  week: 'week',
+  progress: 'progress',
+  done: 'done',
+  not_done: 'not_done',
+} as const;
+
+export interface LuaActionProposal {
+  /**
+     * @minLength 8
+     * @maxLength 100
+     */
+  id: string;
+  kind: LuaActionProposalKind;
+  /**
+     * @minLength 1
+     * @maxLength 500
+     */
+  summary: string;
+  /** @nullable */
+  taskId: string | null;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  version: number | null;
+  boardId: string;
+  boardName: string;
+  sectionId: string;
+  sectionName: string;
+  /**
+     * @maxLength 250
+     * @nullable
+     */
+  title: string | null;
+  /**
+     * @maxLength 5000
+     * @nullable
+     */
+  description: string | null;
+  /** @nullable */
+  dueDate: string | null;
+  /** @nullable */
+  priority: LuaActionProposalPriority;
+  /** @nullable */
+  status: LuaActionProposalStatus;
+}
+
+export interface LuaChatResponse {
+  /**
+     * @minLength 1
+     * @maxLength 2500
+     */
+  message: string;
+  proposal: LuaActionProposal | null;
 }
 
 export interface TaskOrganizeInput {

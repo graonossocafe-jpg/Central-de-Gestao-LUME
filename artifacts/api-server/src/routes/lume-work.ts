@@ -76,7 +76,7 @@ router.get("/tasks", async (req, res) => {
 router.post("/tasks", async (req, res) => {
   const c = context(res); requireRole(c, "admin", "mentor", "professional", "operational", "participant");
   const parsed = V.CreateTaskBody.parse(req.body);
-  const { assigneeIds, labelIds, customFieldValues, sendToInbox, deliveryRequestId, ...input } = parsed;
+  const { assigneeIds, labelIds, customFieldValues, sendToInbox, deliveryRequestId, idempotencyKey, ...input } = parsed;
   const data = {
     ...input,
     visibility: sendToInbox ? "shared" as const : input.visibility,
@@ -90,6 +90,7 @@ router.post("/tasks", async (req, res) => {
   if (data.plannedTime && !data.plannedDate) throw new HttpError(400, "Defina uma data para o horário planejado.");
   if (sendToInbox) {
     requireRole(c, "admin", "mentor");
+    if (idempotencyKey) throw new HttpError(400, "Use o identificador de entrega para tarefas enviadas à Entrada.");
     if (!deliveryRequestId) throw new HttpError(400, "Reenvie a tarefa para concluir a entrega.");
     if (!data.participantId) throw new HttpError(400, "Escolha o Iluminado que receberá a tarefa.");
     if (assigneeIds?.length || labelIds?.length || Object.keys(customFieldValues ?? {}).length) {
@@ -114,29 +115,38 @@ router.post("/tasks", async (req, res) => {
     throw new HttpError(403, "Só membros do quadro podem criar tarefas compartilhadas com a equipe.");
   }
   const recipientId = data.participantId ?? (c.role === "participant" ? c.participantId : null);
-  const triggerKey = sendToInbox ? `delivery:${deliveryRequestId}` : null;
+  const triggerKey = sendToInbox
+    ? `delivery:${deliveryRequestId}`
+    : idempotencyKey ? `lua:${c.userId}:${idempotencyKey}` : null;
   const rowId = await db.transaction(async (tx) => {
-    if (sendToInbox && triggerKey) {
+    if (triggerKey) {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`${c.scope}:${triggerKey}`}))`);
       const [existing] = await tx.select().from(tasks).where(and(
         eq(tasks.scope, c.scope),
         eq(tasks.triggerKey, triggerKey),
       ));
       if (existing) {
-        const [delivery] = await tx.select().from(taskDeliveries).where(and(
-          eq(taskDeliveries.scope, c.scope),
-          eq(taskDeliveries.taskId, existing.id),
-        ));
-        const sameRequest = existing.ownerId === c.userId &&
-          delivery?.senderId === c.userId &&
-          delivery.recipientId === recipientId &&
-          existing.title === data.title.trim() &&
-          existing.description === (data.description ?? "") &&
-          existing.dueDate === data.dueDate &&
-          existing.dueTime === data.dueTime &&
-          existing.plannedDate === data.plannedDate &&
-          existing.plannedTime === data.plannedTime;
-        if (!sameRequest) throw new HttpError(409, "Esta entrega já foi usada para outra tarefa. Reabra a ficha e inicie um novo envio.");
+        if (existing.archived) throw new HttpError(409, "Esta proposta já foi aplicada e a tarefa foi arquivada.");
+        if (sendToInbox) {
+          const [delivery] = await tx.select().from(taskDeliveries).where(and(
+            eq(taskDeliveries.scope, c.scope),
+            eq(taskDeliveries.taskId, existing.id),
+          ));
+          const sameRequest = existing.ownerId === c.userId &&
+            delivery?.senderId === c.userId &&
+            delivery.recipientId === recipientId &&
+            existing.title === data.title.trim() &&
+            existing.description === (data.description ?? "") &&
+            existing.dueDate === data.dueDate &&
+            existing.dueTime === data.dueTime &&
+            existing.plannedDate === data.plannedDate &&
+            existing.plannedTime === data.plannedTime;
+          if (!sameRequest) {
+            throw new HttpError(409, "Esta entrega já foi usada para outra tarefa. Reabra a ficha e inicie um novo envio.");
+          }
+        } else if (existing.ownerId !== c.userId) {
+          throw new HttpError(409, "Esta proposta já foi usada em outra tarefa.");
+        }
         return existing.id;
       }
     }

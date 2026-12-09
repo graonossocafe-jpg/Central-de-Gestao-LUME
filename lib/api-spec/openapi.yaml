@@ -578,6 +578,29 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Task" }
+  /lume/lua/status:
+    get:
+      operationId: getLuaStatus
+      responses:
+        "200":
+          description: Estado da Lua sem expor configuração sensível
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LuaStatus" }
+  /lume/lua/chat:
+    post:
+      operationId: sendLuaMessage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LuaChatInput" }
+      responses:
+        "200":
+          description: Resposta da Lua e, quando pertinente, uma proposta validada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LuaChatResponse" }
   /lume/inbox/deliveries:
     get:
       operationId: listInboxDeliveries
@@ -1896,6 +1919,7 @@ components:
         visibility: { type: string, enum: [private, shared, team], default: team }
         sendToInbox: { type: boolean, default: false }
         deliveryRequestId: { type: string, minLength: 1, maxLength: 100 }
+        idempotencyKey: { type: string, minLength: 8, maxLength: 100 }
     TaskUpdate:
       type: object
       required: [version]
@@ -1926,6 +1950,54 @@ components:
           uniqueItems: true
           items: { type: string }
         archived: { type: boolean }
+    LuaStatus:
+      type: object
+      required: [enabled]
+      properties:
+        enabled: { type: boolean }
+    LuaChatMessage:
+      type: object
+      required: [role, content]
+      properties:
+        role: { type: string, enum: [user, assistant] }
+        content: { type: string, minLength: 1, maxLength: 1200 }
+    LuaChatInput:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string, minLength: 1, maxLength: 1200 }
+        contextTaskId: { type: string, maxLength: 120 }
+        history:
+          type: array
+          maxItems: 12
+          items: { $ref: "#/components/schemas/LuaChatMessage" }
+    LuaActionProposal:
+      type: object
+      required: [id, kind, summary, taskId, version, boardId, boardName, sectionId, sectionName, title, description, dueDate, priority, status]
+      properties:
+        id: { type: string, minLength: 8, maxLength: 100 }
+        kind: { type: string, enum: [create, update, move] }
+        summary: { type: string, minLength: 1, maxLength: 500 }
+        taskId: { type: [string, "null"] }
+        version: { type: [integer, "null"], minimum: 1 }
+        boardId: { type: string }
+        boardName: { type: string }
+        sectionId: { type: string }
+        sectionName: { type: string }
+        title: { type: [string, "null"], maxLength: 250 }
+        description: { type: [string, "null"], maxLength: 5000 }
+        dueDate: { type: [string, "null"], format: date }
+        priority: { type: [string, "null"], enum: [low, medium, high] }
+        status: { type: [string, "null"], enum: [later, week, progress, done, not_done] }
+    LuaChatResponse:
+      type: object
+      required: [message, proposal]
+      properties:
+        message: { type: string, minLength: 1, maxLength: 2500 }
+        proposal:
+          oneOf:
+            - { $ref: "#/components/schemas/LuaActionProposal" }
+            - { type: "null" }
     TaskOrganizeInput:
       type: object
       required: [version, boardId, sectionId]
