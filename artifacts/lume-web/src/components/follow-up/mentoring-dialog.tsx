@@ -15,13 +15,14 @@ export function RegisterMentoringDialog({ open, onOpenChange, participantId, enr
   const fb = useMutationFeedback();
   const { data: me } = useGetMe();
   const reg = useRegisterMentoring();
+  const individualEnrollments = enrollments.filter((e) => e.sessionsTotal > 0 && (e.productId === 'circulo' || e.productId === 'black'));
   const [requestId, setRequestId] = useState('');
   const [f, setF] = useState({ title: 'Sessão individual', enrollmentId: '', startsAt: '', duration: '60', comment: '' });
   const [channel, setChannel] = useState<Channel | ''>('');
   useEffect(() => {
     if (!open) return;
     setRequestId((r) => r || uuid());
-    setF((s) => (s.comment ? s : { title: 'Sessão individual', enrollmentId: defaultEnrollmentId ?? enrollments[0]?.id ?? '', startsAt: format(new Date(), "yyyy-MM-dd'T'HH:mm"), duration: '60', comment: '' }));
+     setF((s) => (s.comment ? s : { title: 'Sessão individual', enrollmentId: individualEnrollments.find((e) => e.id === defaultEnrollmentId)?.id ?? individualEnrollments[0]?.id ?? '', startsAt: format(new Date(), "yyyy-MM-dd'T'HH:mm"), duration: '60', comment: '' }));
   }, [open, defaultEnrollmentId, enrollments]);
   const set = (k: keyof typeof f) => (v: string) => setF((s) => ({ ...s, [k]: v }));
   const dur = Number(f.duration);
@@ -42,9 +43,9 @@ export function RegisterMentoringDialog({ open, onOpenChange, participantId, enr
         </DialogHeader>
         <div className="space-y-4">
           <Field label="Título"><Input data-testid="input-mentoring-title" value={f.title} maxLength={250} onChange={(e) => set('title')(e.target.value)} /></Field>
-          <Field label="Matrícula" hint={enrollments.length ? undefined : 'Sem matrícula: a administração precisa registrar uma antes.'}>
+          <Field label="Matrícula" hint={individualEnrollments.length ? undefined : 'Somente Círculo e Black têm créditos de sessões individuais.'}>
             <Sel testId="select-mentoring-enrollment" value={f.enrollmentId} onChange={set('enrollmentId')} placeholder="Escolha a matrícula"
-              options={Object.fromEntries(enrollments.map((e) => [e.id, `${e.productName} · ${fDate(e.ecosystemStart, 'MM/yyyy')}–${fDate(e.ecosystemEnd, 'MM/yyyy')} · ${e.sessionsDone}/${e.sessionsTotal}`]))} />
+              options={Object.fromEntries(individualEnrollments.map((e) => [e.id, `${e.productName} · ${fDate(e.ecosystemStart, 'MM/yyyy')}–${fDate(e.ecosystemEnd, 'MM/yyyy')} · ${e.sessionsDone}/${e.sessionsTotal}`]))} />
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Data e hora"><Input type="datetime-local" data-testid="input-mentoring-start" value={f.startsAt} onChange={(e) => set('startsAt')(e.target.value)} /></Field>

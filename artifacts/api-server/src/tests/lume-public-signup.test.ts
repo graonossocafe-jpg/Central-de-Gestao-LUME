@@ -107,6 +107,7 @@ test("creates an isolated participant session with a fixed 15-day trial", async 
     name: "  Pessoa   de Teste ",
     email: "  Trial.Example@example.com ",
     whatsapp: "(11) 99999-1234",
+    membershipTenure: "new",
   });
   assert.equal(result.status, 201, JSON.stringify(result));
   assert.equal(result.body?.sessionId, `session:${createdIds.at(-1)}`);
@@ -146,6 +147,7 @@ test("creates an isolated participant session with a fixed 15-day trial", async 
   assert.equal(user?.welcomeEligible, false);
   assert.equal(user?.email, "trial.example@example.com");
   assert.equal(participant?.status, "active");
+  assert.equal(participant?.membershipTenure, "new");
   assert.equal(participant?.email, user?.email);
   assert.equal(trial?.whatsapp, "+5511999991234");
   assert.equal(trial?.expiresAt.getTime() - trial?.startedAt.getTime(), 15 * 24 * 60 * 60 * 1000);
@@ -161,13 +163,13 @@ test("creates an isolated participant session with a fixed 15-day trial", async 
 
 test("repeat signup does not create or reset a trial, and existing profiles are never claimed", async () => {
   const before = calls.users;
-  const input = { name: "Trial", email: "trial.example@example.com", whatsapp: "(11) 99999-1234" };
+  const input = { name: "Trial", email: "trial.example@example.com", whatsapp: "(11) 99999-1234", membershipTenure: "over_three_months" };
   const first = await signup(input);
   assert.equal(first.status, 409);
   assert.equal(first.body?.error, "Não foi possível criar a conta. Se você já tem acesso, entre; caso contrário, confira os dados e tente novamente.");
   assert.equal(calls.users, before);
 
-  const existing = await signup({ name: "Outra pessoa", email: "existing@example.com", whatsapp: "(11) 99999-9999" });
+  const existing = await signup({ name: "Outra pessoa", email: "existing@example.com", whatsapp: "(11) 99999-9999", membershipTenure: "new" });
   assert.equal(existing.status, 409);
   assert.equal(calls.users, before);
   const [person] = await db.select().from(lumeParticipants).where(and(
@@ -176,11 +178,19 @@ test("repeat signup does not create or reset a trial, and existing profiles are 
   assert.equal(person?.ownerId, null);
 });
 
-test("rejects requests unless all three fields are valid", async () => {
+test("validates current tenure selections while keeping older clients in the entry flow", async () => {
   const before = calls.users;
-  const result = await signup({ name: "X", email: "not-an-email", whatsapp: "123" });
+  const result = await signup({ name: "Pessoa de teste", email: "not-an-email", whatsapp: "123", membershipTenure: "invalid" });
   assert.equal(result.status, 400);
   assert.equal(calls.users, before);
+  const missingAnswer = await signup({ name: "Pessoa de teste", email: "valid@example.invalid", whatsapp: "(11) 99999-1234" });
+  assert.equal(missingAnswer.status, 201, "older clients can still create an account and answer after entering");
+  const legacyUserId = createdIds.at(-1)!;
+  const [legacyParticipant] = await db.select().from(lumeParticipants).where(and(
+    eq(lumeParticipants.scope, scope), eq(lumeParticipants.ownerId, legacyUserId),
+  ));
+  assert.equal(legacyParticipant?.membershipTenure, null);
+  assert.equal(calls.users, before + 1);
 });
 
 test("expired trials can read their status but cannot use other API actions", async () => {

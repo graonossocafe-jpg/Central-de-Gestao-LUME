@@ -5,6 +5,7 @@
  * Serviços compartilhados da Central LUME para web e mobile.
  * OpenAPI spec version: 0.1.0
  */
+import type { PublicTrialSignupInputMembershipTenure } from './publicTrialSignupInputMembershipTenure';
 
 export interface PublicTrialSignupInput {
   /**
@@ -19,4 +20,5 @@ export interface PublicTrialSignupInput {
      * @maxLength 24
      */
   whatsapp: string;
+  membershipTenure?: PublicTrialSignupInputMembershipTenure;
 }

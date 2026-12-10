@@ -298,7 +298,8 @@ export const createPublicTrialSignupBodyWhatsappMax = 24;
 export const CreatePublicTrialSignupBody = zod.object({
   "name": zod.string().min(createPublicTrialSignupBodyNameMin).max(createPublicTrialSignupBodyNameMax),
   "email": zod.email().max(createPublicTrialSignupBodyEmailMax),
-  "whatsapp": zod.string().min(createPublicTrialSignupBodyWhatsappMin).max(createPublicTrialSignupBodyWhatsappMax)
+  "whatsapp": zod.string().min(createPublicTrialSignupBodyWhatsappMin).max(createPublicTrialSignupBodyWhatsappMax),
+  "membershipTenure": zod.enum(['new', 'one_to_three_months', 'over_three_months']).optional()
 })
 
 export const CreatePublicTrialSignupResponse = zod.object({
@@ -1090,6 +1091,10 @@ export const GetDashboardResponse = zod.object({
   "needsAttention": zod.boolean().optional(),
   "sessionEnrollmentId": zod.string().nullish(),
   "sessionEnrollmentStatus": zod.enum(['current', 'future', 'historical', 'none']).optional(),
+  "membershipTenure": zod.union([zod.literal('new'),zod.literal('one_to_three_months'),zod.literal('over_three_months'),zod.literal(null)]).nullable(),
+  "sessionEnrollmentProductId": zod.union([zod.literal('jornada'),zod.literal('circulo'),zod.literal('black'),zod.literal(null)]).nullable(),
+  "welcomeMeetingStatus": zod.union([zod.literal('available'),zod.literal('scheduled'),zod.literal('used'),zod.literal(null)]).nullable(),
+  "welcomeMeetingEnrollmentId": zod.string().nullable(),
   "version": zod.int(),
   "createdAt": zod.string()
 })),
@@ -1177,6 +1182,10 @@ export const ListParticipantsResponseItem = zod.object({
   "needsAttention": zod.boolean().optional(),
   "sessionEnrollmentId": zod.string().nullish(),
   "sessionEnrollmentStatus": zod.enum(['current', 'future', 'historical', 'none']).optional(),
+  "membershipTenure": zod.union([zod.literal('new'),zod.literal('one_to_three_months'),zod.literal('over_three_months'),zod.literal(null)]).nullable(),
+  "sessionEnrollmentProductId": zod.union([zod.literal('jornada'),zod.literal('circulo'),zod.literal('black'),zod.literal(null)]).nullable(),
+  "welcomeMeetingStatus": zod.union([zod.literal('available'),zod.literal('scheduled'),zod.literal('used'),zod.literal(null)]).nullable(),
+  "welcomeMeetingEnrollmentId": zod.string().nullable(),
   "version": zod.int(),
   "createdAt": zod.string()
 })
@@ -1224,6 +1233,10 @@ export const CreateParticipantResponse = zod.object({
   "needsAttention": zod.boolean().optional(),
   "sessionEnrollmentId": zod.string().nullish(),
   "sessionEnrollmentStatus": zod.enum(['current', 'future', 'historical', 'none']).optional(),
+  "membershipTenure": zod.union([zod.literal('new'),zod.literal('one_to_three_months'),zod.literal('over_three_months'),zod.literal(null)]).nullable(),
+  "sessionEnrollmentProductId": zod.union([zod.literal('jornada'),zod.literal('circulo'),zod.literal('black'),zod.literal(null)]).nullable(),
+  "welcomeMeetingStatus": zod.union([zod.literal('available'),zod.literal('scheduled'),zod.literal('used'),zod.literal(null)]).nullable(),
+  "welcomeMeetingEnrollmentId": zod.string().nullable(),
   "version": zod.int(),
   "createdAt": zod.string()
 })
@@ -1271,6 +1284,10 @@ export const GetParticipantResponse = zod.object({
   "needsAttention": zod.boolean().optional(),
   "sessionEnrollmentId": zod.string().nullish(),
   "sessionEnrollmentStatus": zod.enum(['current', 'future', 'historical', 'none']).optional(),
+  "membershipTenure": zod.union([zod.literal('new'),zod.literal('one_to_three_months'),zod.literal('over_three_months'),zod.literal(null)]).nullable(),
+  "sessionEnrollmentProductId": zod.union([zod.literal('jornada'),zod.literal('circulo'),zod.literal('black'),zod.literal(null)]).nullable(),
+  "welcomeMeetingStatus": zod.union([zod.literal('available'),zod.literal('scheduled'),zod.literal('used'),zod.literal(null)]).nullable(),
+  "welcomeMeetingEnrollmentId": zod.string().nullable(),
   "version": zod.int(),
   "createdAt": zod.string()
 }),
@@ -1397,7 +1414,8 @@ export const UpdateParticipantBody = zod.object({
   "pointA": zod.string().max(updateParticipantBodyPointAMax).optional(),
   "pointB": zod.string().max(updateParticipantBodyPointBMax).optional(),
   "mentor": zod.string().max(updateParticipantBodyMentorMax).optional(),
-  "productId": zod.enum(['jornada', 'circulo', 'black']).optional()
+  "productId": zod.enum(['jornada', 'circulo', 'black']).optional(),
+  "membershipTenure": zod.enum(['new', 'one_to_three_months', 'over_three_months']).optional()
 })
 
 export const UpdateParticipantResponse = zod.object({
@@ -1422,6 +1440,10 @@ export const UpdateParticipantResponse = zod.object({
   "needsAttention": zod.boolean().optional(),
   "sessionEnrollmentId": zod.string().nullish(),
   "sessionEnrollmentStatus": zod.enum(['current', 'future', 'historical', 'none']).optional(),
+  "membershipTenure": zod.union([zod.literal('new'),zod.literal('one_to_three_months'),zod.literal('over_three_months'),zod.literal(null)]).nullable(),
+  "sessionEnrollmentProductId": zod.union([zod.literal('jornada'),zod.literal('circulo'),zod.literal('black'),zod.literal(null)]).nullable(),
+  "welcomeMeetingStatus": zod.union([zod.literal('available'),zod.literal('scheduled'),zod.literal('used'),zod.literal(null)]).nullable(),
+  "welcomeMeetingEnrollmentId": zod.string().nullable(),
   "version": zod.int(),
   "createdAt": zod.string()
 })
@@ -2482,6 +2504,7 @@ export const ListRoomMembersResponse = zod.object({
   "canManage": zod.boolean(),
   "canManageMembers": zod.boolean(),
   "canCreateInviteCodes": zod.boolean(),
+  "ownerOnlyAssignees": zod.boolean(),
   "members": zod.array(zod.object({
   "userId": zod.string(),
   "name": zod.string(),
@@ -2528,6 +2551,7 @@ export const AddRoomMemberResponse = zod.object({
   "canManage": zod.boolean(),
   "canManageMembers": zod.boolean(),
   "canCreateInviteCodes": zod.boolean(),
+  "ownerOnlyAssignees": zod.boolean(),
   "members": zod.array(zod.object({
   "userId": zod.string(),
   "name": zod.string(),
@@ -2576,6 +2600,7 @@ export const UpdateRoomMemberNicknameResponse = zod.object({
   "canManage": zod.boolean(),
   "canManageMembers": zod.boolean(),
   "canCreateInviteCodes": zod.boolean(),
+  "ownerOnlyAssignees": zod.boolean(),
   "members": zod.array(zod.object({
   "userId": zod.string(),
   "name": zod.string(),
@@ -2623,6 +2648,7 @@ export const ListBoardMembersResponse = zod.object({
   "canManage": zod.boolean(),
   "canManageMembers": zod.boolean(),
   "canCreateInviteCodes": zod.boolean(),
+  "ownerOnlyAssignees": zod.boolean(),
   "members": zod.array(zod.object({
   "userId": zod.string(),
   "name": zod.string(),
@@ -2669,6 +2695,7 @@ export const AddBoardMemberResponse = zod.object({
   "canManage": zod.boolean(),
   "canManageMembers": zod.boolean(),
   "canCreateInviteCodes": zod.boolean(),
+  "ownerOnlyAssignees": zod.boolean(),
   "members": zod.array(zod.object({
   "userId": zod.string(),
   "name": zod.string(),
@@ -2717,6 +2744,7 @@ export const UpdateBoardMemberNicknameResponse = zod.object({
   "canManage": zod.boolean(),
   "canManageMembers": zod.boolean(),
   "canCreateInviteCodes": zod.boolean(),
+  "ownerOnlyAssignees": zod.boolean(),
   "members": zod.array(zod.object({
   "userId": zod.string(),
   "name": zod.string(),
@@ -3299,7 +3327,7 @@ export const CreateMeetingBody = zod.object({
   "title": zod.string().min(1).max(createMeetingBodyTitleMax),
   "participantId": zod.string(),
   "enrollmentId": zod.string().nullish(),
-  "type": zod.enum(['onboarding', 'individual', 'group', 'black_group', 'extra']),
+  "type": zod.enum(['onboarding', 'individual', 'welcome_individual', 'group', 'black_group', 'extra']),
   "startsAt": zod.coerce.date(),
   "duration": zod.int().min(createMeetingBodyDurationMin).max(createMeetingBodyDurationMax),
   "mentor": zod.string().max(createMeetingBodyMentorMax).optional(),

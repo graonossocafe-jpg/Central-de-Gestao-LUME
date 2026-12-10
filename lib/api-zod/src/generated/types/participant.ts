@@ -5,8 +5,11 @@
  * Serviços compartilhados da Central LUME para web e mobile.
  * OpenAPI spec version: 0.1.0
  */
+import type { ParticipantMembershipTenure } from './participantMembershipTenure';
+import type { ParticipantSessionEnrollmentProductId } from './participantSessionEnrollmentProductId';
 import type { ParticipantSessionEnrollmentStatus } from './participantSessionEnrollmentStatus';
 import type { ParticipantStatus } from './participantStatus';
+import type { ParticipantWelcomeMeetingStatus } from './participantWelcomeMeetingStatus';
 
 export interface Participant {
   id: string;
@@ -35,6 +38,14 @@ export interface Participant {
   /** @nullable */
   sessionEnrollmentId?: string | null;
   sessionEnrollmentStatus?: ParticipantSessionEnrollmentStatus;
+  /** @nullable */
+  membershipTenure: ParticipantMembershipTenure;
+  /** @nullable */
+  sessionEnrollmentProductId: ParticipantSessionEnrollmentProductId;
+  /** @nullable */
+  welcomeMeetingStatus: ParticipantWelcomeMeetingStatus;
+  /** @nullable */
+  welcomeMeetingEnrollmentId: string | null;
   version: number;
   createdAt: string;
 }

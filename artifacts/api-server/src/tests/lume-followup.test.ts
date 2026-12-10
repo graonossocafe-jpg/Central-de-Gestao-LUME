@@ -22,15 +22,21 @@ import fileRoutes, { matchesFileSignature } from "../routes/lume-participant-fil
 import mentoring from "../routes/lume-mentoring";
 import work from "../routes/lume-work";
 import attentionRoutes from "../routes/lume-attention";
+import peopleRoutes from "../routes/lume-people";
 
 const scope = `test-followup:${randomUUID()}`;
 const personId = randomUUID(), otherId = randomUUID(), enrollmentId = randomUUID();
+const journeyPersonId = randomUUID(), oldJourneyPersonId = randomUUID(), trialJourneyPersonId = randomUUID(), laterJourneyPersonId = randomUUID(), blackPersonId = randomUUID();
+const journeyEnrollmentId = randomUUID(), oldJourneyEnrollmentId = randomUUID(), laterJourneyEnrollmentId = randomUUID(), blackEnrollmentId = randomUUID();
 const ctx = (role: Context["role"] = "mentor", assigned = true): Context => ({
   scope, userId: `test:${role}`, name: `Nome autenticado ${role}`, role, demo: false,
   participantId: role === "participant" ? personId : null, assignedIds: assigned ? [personId] : [],
 });
 const actors: Record<string, Context> = { mentor: ctx(), participant: ctx("participant"), stranger: ctx("mentor", false), operational: ctx("operational"),
-  demo: { ...ctx("admin"), demo: true }, admin: ctx("admin") };
+  demo: { ...ctx("admin"), demo: true }, admin: ctx("admin"),
+  welcomeMentor: { ...ctx(), assignedIds: [journeyPersonId, oldJourneyPersonId, trialJourneyPersonId, laterJourneyPersonId] },
+  welcomeParticipant: { ...ctx("participant"), participantId: journeyPersonId },
+  oldJourneyParticipant: { ...ctx("participant"), participantId: oldJourneyPersonId } };
 let server: ReturnType<ReturnType<typeof express>["listen"]>;
 let base: string;
 const request = async (path: string, method = "GET", body?: unknown, actor = "mentor") => {
@@ -40,14 +46,33 @@ const request = async (path: string, method = "GET", body?: unknown, actor = "me
 const send = (body: string, extra: object = {}) => ({ body, channel: "shared", requestId: randomUUID(), ...extra });
 const mentoringBody = (extra: object = {}) => ({ title: "Mentoria real", enrollmentId, startsAt: "2026-01-15T15:00:00.000Z", duration: 45, comment: "Plano combinado na mentoria", channel: "mentors", requestId: randomUUID(), ...extra });
 before(async () => {
-  await db.insert(people).values([{ id: personId, scope, name: "Pessoa teste", email: `${personId}@example.invalid` }, { id: otherId, scope, name: "Outra pessoa", email: `${otherId}@example.invalid` }]);
+  await db.insert(people).values([
+    { id: personId, scope, name: "Pessoa teste", email: `${personId}@example.invalid` },
+    { id: otherId, scope, name: "Outra pessoa", email: `${otherId}@example.invalid` },
+    { id: journeyPersonId, scope, name: "Jornada nova", email: `${journeyPersonId}@example.invalid`, membershipTenure: "new" },
+    { id: oldJourneyPersonId, scope, name: "Jornada antiga", email: `${oldJourneyPersonId}@example.invalid`, membershipTenure: "over_three_months" },
+    { id: trialJourneyPersonId, scope, name: "Teste sem matrícula", email: `${trialJourneyPersonId}@example.invalid`, membershipTenure: "new" },
+    { id: laterJourneyPersonId, scope, name: "Matrícula posterior", email: `${laterJourneyPersonId}@example.invalid`, membershipTenure: "new" },
+    { id: blackPersonId, scope, name: "Black teste", email: `${blackPersonId}@example.invalid` },
+  ]);
   await db.insert(enrollments).values({ id: enrollmentId, scope, participantId: personId, productId: "circulo", productName: "Círculo", productVersion: 1,
     snapshot: {}, mode: "initial", ecosystemStart: "2098-01-01", ecosystemEnd: "2099-03-31", programStart: "2098-01-01", programEnd: "2098-03-31",
     sessionsTotal: 12, extraOnboarding: true, contractReference: "teste", reason: "teste isolado", requestId: randomUUID(), authorId: "test:admin" });
+  await db.insert(enrollments).values([
+    { id: journeyEnrollmentId, scope, participantId: journeyPersonId, productId: "jornada", productName: "Jornada", productVersion: 1,
+      snapshot: {}, mode: "initial", ecosystemStart: "2098-01-01", ecosystemEnd: "2099-03-31", programStart: null, programEnd: null,
+      sessionsTotal: 0, extraOnboarding: false, contractReference: "teste", reason: "teste isolado", requestId: randomUUID(), authorId: "test:admin" },
+    { id: oldJourneyEnrollmentId, scope, participantId: oldJourneyPersonId, productId: "jornada", productName: "Jornada", productVersion: 1,
+      snapshot: {}, mode: "initial", ecosystemStart: "2098-01-01", ecosystemEnd: "2099-03-31", programStart: null, programEnd: null,
+      sessionsTotal: 0, extraOnboarding: false, contractReference: "teste", reason: "teste isolado", requestId: randomUUID(), authorId: "test:admin" },
+    { id: blackEnrollmentId, scope, participantId: blackPersonId, productId: "black", productName: "LUME Black", productVersion: 1,
+      snapshot: {}, mode: "initial", ecosystemStart: "2098-01-01", ecosystemEnd: "2099-03-31", programStart: "2098-01-01", programEnd: "2098-12-31",
+      sessionsTotal: 12, extraOnboarding: true, contractReference: "teste", reason: "teste isolado", requestId: randomUUID(), authorId: "test:admin" },
+  ]);
   const app = express();
   app.use(express.json());
   app.use((req, res, next) => { res.locals.lume = actors[req.get("x-test-actor") ?? "mentor"]; next(); });
-  app.use(conversations, fileRoutes, mentoring, work, attentionRoutes);
+  app.use(conversations, fileRoutes, mentoring, work, attentionRoutes, peopleRoutes);
   app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
     const status = error instanceof HttpError ? error.status : error instanceof ZodError ? 400 : (error as any)?.code === "23505" ? 409 : 500;
     res.status(status).json({ error: error instanceof Error ? error.message : "unknown" });
@@ -131,7 +156,91 @@ test("matrícula futura exibe 0/12 sem ativar vigência", async () => {
   const [p] = await personDtos(ctx());
   assert.equal(p?.sessionsTotal, 12); assert.equal(p?.sessionsDone, 0);
   assert.equal(p?.sessionEnrollmentStatus, "future"); assert.equal(p?.confirmedProductId, null);
+  assert.equal(p?.sessionEnrollmentProductId, "circulo");
   assert.equal(p?.status, "pending");
+});
+test("boas-vindas exige resposta nova e matrícula confirmada na Jornada", async () => {
+  const [journey] = await db.select().from(people).where(eq(people.id, journeyPersonId));
+  const [older] = await db.select().from(people).where(eq(people.id, oldJourneyPersonId));
+  const [trial] = await db.select().from(people).where(eq(people.id, trialJourneyPersonId));
+  const [black] = await db.select().from(people).where(eq(people.id, blackPersonId));
+  const [newDto] = await personDtos(ctx("admin"), [journey!]);
+  const [oldDto] = await personDtos(ctx("admin"), [older!]);
+  const [trialDto] = await personDtos(ctx("admin"), [trial!]);
+  const [blackDto] = await personDtos(ctx("admin"), [black!]);
+  assert.equal(newDto?.welcomeMeetingStatus, "available");
+  assert.equal(newDto?.sessionsTotal, 0);
+  assert.equal(oldDto?.welcomeMeetingStatus, null);
+  assert.equal(trialDto?.welcomeMeetingStatus, null, "a declared trial with no enrollment does not grant the benefit");
+  assert.equal(blackDto?.welcomeMeetingStatus, null);
+  assert.equal(blackDto?.sessionsTotal, 12);
+  const [laterPerson] = await db.select().from(people).where(eq(people.id, laterJourneyPersonId));
+  assert.ok(laterPerson);
+  const [beforeEnrollment] = await personDtos(ctx("admin"), [laterPerson]);
+  assert.equal(beforeEnrollment?.welcomeMeetingStatus, null);
+  await db.insert(enrollments).values({ id: laterJourneyEnrollmentId, scope, participantId: laterJourneyPersonId, productId: "jornada", productName: "Jornada", productVersion: 1,
+    snapshot: {}, mode: "initial", ecosystemStart: "2098-01-01", ecosystemEnd: "2099-03-31", programStart: null, programEnd: null,
+    sessionsTotal: 0, extraOnboarding: false, contractReference: "teste", reason: "matrícula confirmada depois do cadastro", requestId: randomUUID(), authorId: "test:admin" });
+  const [afterEnrollment] = await personDtos(ctx("admin"), [laterPerson]);
+  assert.equal(afterEnrollment?.welcomeMeetingStatus, "available", "the saved new-member answer becomes eligible after confirmation");
+});
+test("benefício da Jornada é reservado uma vez, preserva resposta e não consome créditos", async () => {
+  const requestIdA = randomUUID(), requestIdB = randomUUID();
+  const body = (requestId: string) => ({
+    title: "Boas-vindas individual",
+    participantId: journeyPersonId,
+    enrollmentId: journeyEnrollmentId,
+    type: "welcome_individual",
+    startsAt: new Date(Date.now() - 60_000).toISOString(),
+    duration: 45,
+    requestId,
+  });
+  const [resultA, resultB] = await Promise.all([
+    request("/meetings", "POST", body(requestIdA), "welcomeMentor"),
+    request("/meetings", "POST", body(requestIdB), "welcomeMentor"),
+  ]);
+  assert.deepEqual([resultA.status, resultB.status].sort(), [201, 409]);
+  const accepted = resultA.status === 201 ? resultA : resultB;
+  const acceptedRequestId = resultA.status === 201 ? requestIdA : requestIdB;
+  const replay = await request("/meetings", "POST", body(acceptedRequestId), "welcomeMentor");
+  assert.equal(replay.data.id, accepted.data.id, "same request ID returns the same meeting");
+  assert.equal((await request("/meetings", "POST", body(randomUUID()), "welcomeMentor")).status, 409);
+
+  assert.equal((await request(`/participants/${oldJourneyPersonId}`, "GET", undefined, "oldJourneyParticipant")).data.participant.welcomeMeetingStatus, null);
+  assert.equal((await request("/meetings", "POST", { ...body(randomUUID()), participantId: oldJourneyPersonId, enrollmentId: oldJourneyEnrollmentId }, "welcomeMentor")).status, 403);
+  assert.equal((await request("/meetings", "POST", { ...body(randomUUID()), participantId: trialJourneyPersonId, enrollmentId: randomUUID() }, "welcomeMentor")).status, 400);
+
+  const selfRead = await request(`/participants/${journeyPersonId}`, "GET", undefined, "welcomeParticipant");
+  assert.equal(selfRead.status, 200);
+  assert.equal(selfRead.data.participant.membershipTenure, "new");
+  assert.equal((await request(`/participants/${journeyPersonId}`, "GET", undefined, "welcomeMentor")).data.participant.membershipTenure, null);
+  assert.equal((await request(`/participants/${otherId}`, "GET", undefined, "welcomeParticipant")).status, 404);
+  assert.equal((await request(`/participants/${journeyPersonId}`, "PATCH", {
+    version: selfRead.data.participant.version, membershipTenure: "over_three_months",
+  }, "admin")).status, 403);
+
+  const changedAnswer = await request(`/participants/${journeyPersonId}`, "PATCH", {
+    version: selfRead.data.participant.version, membershipTenure: "over_three_months",
+  }, "welcomeParticipant");
+  assert.equal(changedAnswer.status, 200);
+  const restoredAnswer = await request(`/participants/${journeyPersonId}`, "PATCH", {
+    version: changedAnswer.data.version, membershipTenure: "new",
+  }, "welcomeParticipant");
+  assert.equal(restoredAnswer.status, 200);
+
+  const meeting = await request(`/meetings/${accepted.data.id}`, "PATCH", {
+    version: accepted.data.version, status: "completed", comment: "Encontro de boas-vindas concluído.", commentChannel: "shared",
+  }, "welcomeMentor");
+  assert.equal(meeting.status, 200, JSON.stringify(meeting.data));
+  assert.equal((await request("/meetings", "POST", body(randomUUID()), "welcomeMentor")).status, 409, "completion permanently uses the one-time benefit");
+  const [completedParticipant] = await db.select().from(people).where(eq(people.id, journeyPersonId));
+  const [afterCompletion] = await personDtos(ctx("admin"), [completedParticipant!]);
+  assert.equal(afterCompletion?.welcomeMeetingStatus, "used");
+  assert.equal(afterCompletion?.sessionsDone, 0, "welcome meeting is not a regular session credit");
+  const history = await db.select().from(meetings).where(and(eq(meetings.scope, scope), eq(meetings.participantId, journeyPersonId), eq(meetings.type, "welcome_individual")));
+  assert.equal(history.length, 1);
+  await db.delete(messages).where(eq(messages.meetingId, accepted.data.id));
+  await db.delete(meetings).where(eq(meetings.id, accepted.data.id));
 });
 test("mentoria e comentário são atômicos, identificados e idempotentes", async () => {
   const input = mentoringBody();

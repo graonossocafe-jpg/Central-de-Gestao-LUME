@@ -22,6 +22,7 @@ import {
 import { type Context, HttpError } from "./lume-context";
 import { catalog, businessDate } from "./lume-catalog";
 import { canCollaborateOnBoard, canViewBoard } from "./lume-board-access";
+import { eligibleJourneyEnrollment, welcomeMeetingStatus } from "./lume-welcome-benefit";
 
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 export type Person = typeof people.$inferSelect;
@@ -79,7 +80,11 @@ export async function personDtos(c: Context, rows?: Person[]) {
     // Showing contracted credits is not the same as activating a future entitlement.
     const sessionEnrollment = e ?? future ?? es.find(e => e.participantId === p.id);
     const lastContact = cs.find((r) => r.participantId === p.id && (r.type === "completed_call" || r.type === "message"));
-    const { scope, ownerId, ...rest } = p;
+    const personEnrollments = es.filter((row) => row.participantId === p.id);
+    const welcomeEnrollment = eligibleJourneyEnrollment(personEnrollments, day);
+    const personMeetings = ms.filter((row) => row.participantId === p.id);
+    const welcomeStatus = welcomeMeetingStatus(p.membershipTenure, welcomeEnrollment, personMeetings);
+    const { scope, ownerId, membershipTenure, ...rest } = p;
     return {
       ...rest,
       // An operational collaborator doesn't automatically gain mentoring context.
@@ -90,9 +95,13 @@ export async function personDtos(c: Context, rows?: Person[]) {
       confirmedProductId: e?.productId ?? null,
       ecosystemStart: e?.ecosystemStart ?? null, ecosystemEnd: e?.ecosystemEnd ?? null,
       sessionsTotal: sessionEnrollment?.sessionsTotal ?? 0,
-      sessionsDone: sessionEnrollment ? ms.filter((m) => m.enrollmentId === sessionEnrollment.id && m.type === "individual" && m.status === "completed").length : 0,
+      sessionsDone: sessionEnrollment ? personMeetings.filter((m) => m.enrollmentId === sessionEnrollment.id && m.type === "individual" && m.status === "completed").length : 0,
       sessionEnrollmentId: sessionEnrollment?.id ?? null,
+      sessionEnrollmentProductId: sessionEnrollment?.productId ?? null,
       sessionEnrollmentStatus: e ? "current" : future ? "future" : sessionEnrollment ? "historical" : "none",
+      membershipTenure: c.role === "participant" ? membershipTenure ?? null : null,
+      welcomeMeetingStatus: welcomeStatus,
+      welcomeMeetingEnrollmentId: welcomeEnrollment?.id ?? null,
       needsAttention: candles.find(a => a.participantId === p.id)?.needsAttention ?? false,
       lastContact: lastContact?.createdAt.toISOString() ?? null,
     };

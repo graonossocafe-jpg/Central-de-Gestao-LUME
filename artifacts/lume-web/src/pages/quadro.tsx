@@ -718,9 +718,9 @@ function TaskCardEditMenu({ task, boardId, sections, positionIndex, taskCount, i
           <button type="button" data-testid={`menu-edit-dates-${task.id}`} className={menuItemClass} onClick={() => setView('dates')}>
             <CalendarDays className="h-3.5 w-3.5" />Editar Agenda
           </button>
-          <button type="button" data-testid={`menu-reorder-task-${task.id}`} className={menuItemClass} onClick={() => setView('reorder')}>
+          {task.sectionId && <button type="button" data-testid={`menu-reorder-task-${task.id}`} className={menuItemClass} onClick={() => setView('reorder')}>
             <GripVertical className="h-3.5 w-3.5" />Ordenar nesta sessão<ChevronRight className="ml-auto h-3.5 w-3.5" />
-          </button>
+          </button>}
           <button type="button" data-testid={`menu-add-checklist-${task.id}`} className={menuItemClass} onClick={() => setView('checklist')}>
             <Check className="h-3.5 w-3.5" />Criar checklist
           </button>
@@ -771,6 +771,101 @@ function TaskCardEditMenu({ task, boardId, sections, positionIndex, taskCount, i
   );
 }
 
+function UnsectionedTaskColumn({ tasks, boardId, sections, selectionMode, selectedTaskIds, toggleSelectedTask, openTaskDetails, archive, moveTaskToSection, toggleTaskDeterminant, isUpdating, toggleTaskCompletion }: {
+  tasks: Task[];
+  boardId: string;
+  sections: BoardSection[];
+  selectionMode: boolean;
+  selectedTaskIds: Set<string>;
+  toggleSelectedTask: (taskId: string) => void;
+  openTaskDetails: (task: Task) => void;
+  archive: (task: Task) => void;
+  moveTaskToSection: (task: Task, section: BoardSection) => void;
+  toggleTaskDeterminant: (task: Task) => void;
+  isUpdating: (task: Task) => boolean;
+  toggleTaskCompletion: (task: Task) => void;
+}) {
+  return (
+    <section data-testid="column-unsectioned-tasks" role="group" aria-label="Tarefas sem sessão" className="flex h-full min-h-0 w-[82vw] max-w-[400px] shrink-0 flex-col rounded-2xl border border-dashed border-border bg-card/35 p-2.5 sm:w-[min(70vw,440px)] xl:w-[clamp(300px,22vw,520px)]">
+      <header className="mb-2 flex shrink-0 items-center gap-2 px-1.5 pt-1">
+        <span className="h-2 w-2 shrink-0 rounded-full bg-muted-foreground/55" aria-hidden="true" />
+        <h2 className="min-w-0 flex-1 truncate font-display text-base font-semibold text-foreground sm:text-lg">Sem sessão</h2>
+        <span className="font-mono text-[11px] text-muted-foreground">{tasks.length}</span>
+      </header>
+      <div data-session-task-list className="min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain pr-1">
+        {tasks.map((task, index) => (
+          <article key={task.id} data-testid={`unsectioned-task-${task.id}`} className="group relative rounded-xl border border-border/80 bg-card p-3 text-card-foreground shadow-sm">
+            <div className="float-right -mr-1 -mt-1 ml-2 flex items-center gap-0.5">
+              {selectionMode ? (
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={selectedTaskIds.has(task.id)}
+                  aria-label={`${selectedTaskIds.has(task.id) ? 'Desmarcar' : 'Selecionar'} card: ${task.title}`}
+                  data-testid={`button-select-task-${task.id}`}
+                  onClick={() => toggleSelectedTask(task.id)}
+                  className={cn('grid h-11 w-11 shrink-0 place-items-center rounded-lg border sm:h-8 sm:w-8', selectedTaskIds.has(task.id) ? 'border-amber bg-[hsl(var(--amber)/.16)] text-amber' : 'border-border text-muted-foreground')}
+                >{selectedTaskIds.has(task.id) && <Check className="h-4 w-4" />}</button>
+              ) : (
+                <TaskCardEditMenu
+                  task={task}
+                  boardId={boardId}
+                  sections={sections}
+                  positionIndex={index}
+                  taskCount={1}
+                  isReordering={false}
+                  onMove={moveTaskToSection}
+                  onMovePosition={() => undefined}
+                  onArchive={() => archive(task)}
+                  onOpen={openTaskDetails}
+                  onToggleDeterminant={toggleTaskDeterminant}
+                  isUpdating={isUpdating(task)}
+                />
+              )}
+            </div>
+            {task.completed && <span className="mb-2 block text-[11px] font-medium text-emerald-300">Concluída</span>}
+            <div
+              role="button"
+              tabIndex={0}
+              aria-label={selectionMode ? `${selectedTaskIds.has(task.id) ? 'Desmarcar' : 'Selecionar'} card: ${task.title}` : `Ver detalhes de ${task.title}`}
+              aria-pressed={selectionMode ? selectedTaskIds.has(task.id) : undefined}
+              data-testid={selectionMode ? `button-select-card-body-${task.id}` : `button-task-details-${task.id}`}
+              className="cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
+              onClick={(event) => {
+                if (!(event.target as HTMLElement).closest('a,button')) {
+                  if (selectionMode) toggleSelectedTask(task.id);
+                  else openTaskDetails(task);
+                }
+              }}
+              onKeyDown={(event) => {
+                if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return;
+                event.preventDefault();
+                if (selectionMode) toggleSelectedTask(task.id);
+                else openTaskDetails(task);
+              }}
+            >
+              <TaskBody task={task} completion={!selectionMode ? (
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={task.completed}
+                  aria-label={task.completed ? `Reabrir tarefa: ${task.title}` : `Concluir tarefa: ${task.title}`}
+                  data-testid={`button-complete-task-${task.id}`}
+                  disabled={isUpdating(task)}
+                  onClick={(event) => { event.stopPropagation(); toggleTaskCompletion(task); }}
+                  className={cn('task-completion-control grid h-6 w-6 shrink-0 place-items-center rounded-full border border-amber/70 text-amber hover:border-emerald-400 hover:bg-emerald-500/20 hover:text-emerald-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-default', task.completed && 'border-emerald-400 bg-emerald-500/20 text-emerald-300')}
+                >{isUpdating(task) ? <Loader2 className="h-4 w-4 animate-spin" /> : task.completed ? <Check className="h-4 w-4" /> : null}</button>
+              ) : null} />
+            </div>
+          </article>
+        ))}
+        {tasks.length === 0 && <p className="rounded-xl border border-dashed border-border/80 px-3 py-5 text-center text-[11px] text-muted-foreground">Os cards criados antes da primeira sessão aparecem aqui.</p>}
+      </div>
+      {sections.length > 0 && <p className="mt-2 shrink-0 px-1 text-[11px] text-muted-foreground">Use “Mover” no card para organizá-lo em uma sessão.</p>}
+    </section>
+  );
+}
+
 export default function Quadro() {
   const { base } = useMode();
   const prefersReducedMotion = useReducedMotion();
@@ -804,7 +899,7 @@ export default function Quadro() {
   const boardCanvasRef = useRef<HTMLDivElement>(null);
   const boardPan = useRef<{ pointerId: number; startX: number; startScrollLeft: number } | null>(null);
   const [isBoardPanning, setIsBoardPanning] = useState(false);
-  const [creating, setCreating] = useState<{ boardId?: string; section?: BoardSection; needsInitialSectionName?: boolean } | null>(null);
+  const [creating, setCreating] = useState<{ boardId?: string; section?: BoardSection } | null>(null);
   const [quickAddSectionId, setQuickAddSectionId] = useState<string | null>(null);
   const [collaborating, setCollaborating] = useState<{ kind: 'room' | 'board'; id: string; name: string } | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
@@ -981,19 +1076,40 @@ export default function Quadro() {
     }
     return grouped;
   }, [activeBoard?.id, activeBoard?.sections, tasks]);
-  const allBoardTasks = useMemo(() => [...sectionTasksById.values()].flat(), [sectionTasksById]);
+  const unsectionedTasks = useMemo(() => tasks
+    .filter((task) => task.boardId === activeBoard?.id && !task.sectionId)
+    .sort((a, b) => a.position - b.position || a.createdAt.localeCompare(b.createdAt)),
+  [activeBoard?.id, tasks]);
+  const allBoardTasks = useMemo(() => [...sectionTasksById.values()].flat().concat(unsectionedTasks), [sectionTasksById, unsectionedTasks]);
   const selectedTasks = useMemo(
     () => allBoardTasks.filter((task) => selectedTaskIds.has(task.id)),
     [allBoardTasks, selectedTaskIds],
   );
   const allBoardTasksSelected = allBoardTasks.length > 0 && selectedTasks.length === allBoardTasks.length;
-  const boardTasks = useMemo(() => [...sectionTasksById.values()].flat().filter(matchesTaskSearch), [sectionTasksById, roomSearch]);
+  const boardTasks = useMemo(() => allBoardTasks.filter(matchesTaskSearch), [allBoardTasks, roomSearch]);
+  const unsectionedBoardTasks = useMemo(() => unsectionedTasks.filter(matchesTaskSearch), [unsectionedTasks, roomSearch]);
   const detailTask = tasks.find((task) => task.id === detailId) ?? (linkedTask?.id === detailId ? linkedTask : null);
   const { archive } = useTaskActions();
   const openTaskDetails = (task: Task, action: TaskQuickAction | 'checklist' | null = null) => {
     setDetailQuickAction(action);
     setDetailId(task.id);
   };
+  const toggleTaskCompletion = (task: Task) => updateTask.mutate({
+    id: task.id,
+    data: { version: task.version, completed: !task.completed },
+  }, {
+    onSuccess: async (updated) => {
+      queryClient.setQueriesData<Task[]>({ queryKey: getListTasksQueryKey() }, (current) =>
+        current?.map((item) => item.id === updated.id ? updated : item),
+      );
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() }),
+        ...(updated.participantId ? [queryClient.invalidateQueries({ queryKey: getGetParticipantQueryKey(updated.participantId) })] : []),
+      ]);
+      feedback.done(updated.completed ? 'Tarefa concluída' : 'Tarefa reaberta', 'Ela permaneceu na mesma coluna.');
+    },
+    onError: feedback.fail,
+  });
   const toggleTaskDeterminant = (task: Task) => updateTask.mutate({
     id: task.id,
     data: { version: task.version, isDeterminant: !task.isDeterminant },
@@ -1426,10 +1542,7 @@ export default function Quadro() {
                 ?? available.find(({ board }) => board.isDefault)
                 ?? available.find(({ room }) => room.canManage)
                 ?? available[0];
-              setCreating({
-                boardId: target?.board.id,
-                needsInitialSectionName: Boolean(target && target.board.sections.length === 0),
-              });
+              setCreating({ boardId: target?.board.id });
             }}><Plus className="mr-1.5 h-4 w-4" />Nova tarefa</Button>
             <Button data-testid="button-new-room" onClick={() => setEditor({ kind: 'room' })} disabled={(workspace?.roomCount ?? 0) >= 4} title={(workspace?.roomCount ?? 0) >= 4 ? 'Limite de quatro salas atingido' : undefined}><Plus className="mr-1.5 h-4 w-4" />Nova sala</Button>
           </PageHeader>
@@ -1545,20 +1658,31 @@ export default function Quadro() {
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <div className="relative"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input data-testid="input-search-tasks" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar tarefas" className="w-52 bg-card pl-9" /></div>
-                <Button data-testid="button-new-task-board" size="sm" variant="outline" onClick={() => setCreating({
-                  boardId: activeBoard.id,
-                  needsInitialSectionName: activeBoard.sections.length === 0,
-                })}><Plus className="mr-1.5 h-4 w-4" />Nova tarefa</Button>
+                <Button data-testid="button-new-task-board" size="sm" variant="outline" onClick={() => setCreating({ boardId: activeBoard.id })}><Plus className="mr-1.5 h-4 w-4" />Nova tarefa</Button>
                 <Button size="sm" variant="outline" onClick={() => setCollaborating({ kind: 'board', id: activeBoard.id, name: activeBoard.name })}><Users className="mr-1.5 h-4 w-4" />Pessoas e etiquetas</Button>
                 {canManageRoom(activeRoom) && <Button size="sm" variant="outline" onClick={() => setEditor({ kind: 'board', roomId: activeRoom.id, board: activeBoard })}><Settings2 className="mr-1.5 h-4 w-4" />Personalizar</Button>}
               </div>
             </div>
             <p className="mt-2 text-xs text-muted-foreground">{activeBoard.sections.length} sessões · {boardTasks.length} compromissos · use dois dedos no trackpad para navegar · arraste cartões para movê-los.</p>
           </div>
-          {tasksLoading ? <ListSkeleton rows={5} /> : activeBoard.sections.length === 0 ? (
-            <EmptyState title="Este quadro ainda não tem sessões" action={canManageRoom(activeRoom) ? <Button data-testid="button-create-first-session" onClick={() => setEditor({ kind: 'section', boardId: activeBoard.id })}><Plus className="mr-1.5 h-4 w-4" />Nova sessão</Button> : undefined}>Crie a primeira sessão para organizar os próximos passos.</EmptyState>
+          {tasksLoading ? <ListSkeleton rows={5} /> : activeBoard.sections.length === 0 && unsectionedBoardTasks.length === 0 ? (
+            <EmptyState title="Este quadro está vazio" action={canManageRoom(activeRoom) ? <Button data-testid="button-create-first-session" onClick={() => setEditor({ kind: 'section', boardId: activeBoard.id })}><Plus className="mr-1.5 h-4 w-4" />Nova sessão</Button> : undefined}>Você pode criar uma tarefa agora sem abrir uma sessão. Se preferir, crie uma sessão quando quiser organizar seus cards.</EmptyState>
           ) : (
             <div data-testid="board-session-strip" className="flex w-max min-h-0 min-w-full flex-1 items-stretch gap-3 px-0.5 pb-3 pt-4">
+            {unsectionedBoardTasks.length > 0 && <UnsectionedTaskColumn
+              tasks={unsectionedBoardTasks}
+              boardId={activeBoard.id}
+              sections={activeBoard.sections}
+              selectionMode={selectionMode}
+              selectedTaskIds={selectedTaskIds}
+              toggleSelectedTask={toggleSelectedTask}
+              openTaskDetails={openTaskDetails}
+              archive={archive}
+              moveTaskToSection={(task, section) => moveTaskToSection(task, section)}
+              toggleTaskDeterminant={toggleTaskDeterminant}
+              isUpdating={(task) => updateTask.isPending && updateTask.variables?.id === task.id}
+              toggleTaskCompletion={toggleTaskCompletion}
+            />}
             <Reorder.Group axis="x" values={orderedSections.map((section) => section.id)} onReorder={handleSessionReorder} role="list" aria-label="Sessões do quadro" className="flex w-max min-h-0 shrink-0 items-stretch gap-3">
               {orderedSections.map((section, index) => {
                 const sectionTasks = sectionTasksById.get(section.id) ?? [];
@@ -1755,16 +1879,7 @@ export default function Quadro() {
                               aria-label={task.completed ? `Reabrir tarefa: ${task.title}` : `Concluir tarefa: ${task.title}`}
                               data-testid={`button-complete-task-${task.id}`}
                               disabled={updateTask.isPending}
-                              onClick={(event) => { event.stopPropagation(); updateTask.mutate({ id: task.id, data: { version: task.version, completed: !task.completed } }, { onSuccess: async (updated) => {
-                                 queryClient.setQueriesData<Task[]>({ queryKey: getListTasksQueryKey() }, (current) =>
-                                   current?.map((item) => item.id === updated.id ? updated : item),
-                                 );
-                                 await Promise.all([
-                                   queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() }),
-                                   ...(updated.participantId ? [queryClient.invalidateQueries({ queryKey: getGetParticipantQueryKey(updated.participantId) })] : []),
-                                 ]);
-                                feedback.done(updated.completed ? 'Tarefa concluída' : 'Tarefa reaberta', 'Ela permaneceu na mesma coluna.');
-                              }, onError: feedback.fail }); }}
+                               onClick={(event) => { event.stopPropagation(); toggleTaskCompletion(task); }}
                                className={cn('task-completion-control grid h-6 w-6 shrink-0 place-items-center rounded-full border border-amber/70 text-amber hover:border-emerald-400 hover:bg-emerald-500/20 hover:text-emerald-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-default', task.completed && 'border-emerald-400 bg-emerald-500/20 text-emerald-300')}>
                               {updateTask.isPending && updateTask.variables?.id === task.id ? <Loader2 className="h-4 w-4 animate-spin" /> : task.completed ? <Check className="h-4 w-4" /> : null}
                             </button> : null} />
@@ -1845,7 +1960,6 @@ export default function Quadro() {
         boardId={creating?.boardId}
         sectionId={creating?.section?.id}
         initialStatus={creating?.section?.status}
-        requestInitialSectionName={creating?.needsInitialSectionName}
       />
     </div>
   );

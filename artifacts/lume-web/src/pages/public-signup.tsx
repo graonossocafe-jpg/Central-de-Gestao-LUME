@@ -13,9 +13,15 @@ const signupSchema = z.object({
   name: z.string().trim().min(2, "Informe seu nome.").max(160, "Use até 160 caracteres."),
   email: z.string().trim().email("Informe um e-mail válido.").max(254, "E-mail muito longo."),
   whatsapp: z.string().trim().min(10, "Informe seu WhatsApp com DDD.").max(24, "Confira o número informado."),
+  membershipTenure: z.enum(["new", "one_to_three_months", "over_three_months"]),
 });
 
 type SignupValues = z.infer<typeof signupSchema>;
+const TENURE_OPTIONS = [
+  { value: "new", label: "Entrei agora" },
+  { value: "one_to_three_months", label: "De 1 a 3 meses" },
+  { value: "over_three_months", label: "Há mais de 3 meses" },
+] as const;
 
 function errorMessage(error: unknown) {
   const data = (error as { data?: { error?: string } })?.data;
@@ -30,7 +36,7 @@ export default function PublicSignup() {
   const [requestError, setRequestError] = useState("");
   const form = useForm<SignupValues>({
     resolver: zodResolver(signupSchema),
-    defaultValues: { name: "", email: "", whatsapp: "" },
+    defaultValues: { name: "", email: "", whatsapp: "", membershipTenure: undefined },
   });
 
   useEffect(() => {
@@ -45,6 +51,7 @@ export default function PublicSignup() {
           name: values.name.trim(),
           email: values.email.trim().toLowerCase(),
           whatsapp: values.whatsapp.trim(),
+          membershipTenure: values.membershipTenure,
         },
       });
       await setActive({ session: result.sessionId });
@@ -84,6 +91,23 @@ export default function PublicSignup() {
               <FormItem>
                 <FormLabel>WhatsApp</FormLabel>
                 <FormControl><Input {...field} type="tel" inputMode="tel" autoComplete="tel" placeholder="(11) 99999-9999" data-testid="input-signup-whatsapp" /></FormControl>
+                <FormMessage />
+              </FormItem>
+            )} />
+            <FormField control={form.control} name="membershipTenure" render={({ field }) => (
+              <FormItem>
+                <FormLabel>Há quanto tempo você faz parte da LUME?</FormLabel>
+                <FormControl>
+                  <div className="grid gap-2" role="group" aria-label="Há quanto tempo você faz parte da LUME?">
+                    {TENURE_OPTIONS.map((option) => (
+                      <button key={option.value} type="button" data-testid={`button-tenure-${option.value}`}
+                        aria-pressed={field.value === option.value} onClick={() => field.onChange(option.value)}
+                        className={`min-h-11 rounded-xl border px-4 py-2.5 text-left text-sm transition-colors ${field.value === option.value ? "border-[hsl(var(--amber)/.65)] bg-[hsl(var(--amber)/.08)] text-foreground" : "border-border bg-background/40 text-muted-foreground hover:border-[hsl(var(--amber)/.4)] hover:text-foreground"}`}>
+                        {option.label}
+                      </button>
+                    ))}
+                  </div>
+                </FormControl>
                 <FormMessage />
               </FormItem>
             )} />

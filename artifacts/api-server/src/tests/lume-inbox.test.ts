@@ -158,7 +158,7 @@ test("inbox is private and moving creates a team task in the selected board sect
   assert.equal(savedTask?.origin, "inbox");
 });
 
-test("a visible board without contribution access cannot receive an inbox card", async () => {
+test("an Iluminado cannot move an inbox card into Geral without explicit access", async () => {
   const created = await api("nonContributor", "/inbox", "POST", { title: "Continuar depois" });
   assert.equal(created.status, 201, JSON.stringify(created.data));
   const denied = await api("nonContributor", `/inbox/${created.data.id}/move`, "POST", {
@@ -166,7 +166,7 @@ test("a visible board without contribution access cannot receive an inbox card",
     boardId: defaultBoardId,
     sectionId: defaultSectionId,
   });
-  assert.equal(denied.status, 403);
+  assert.equal(denied.status, 404, "the hidden default room is treated as inaccessible before contribution is considered");
   const items = await api("nonContributor", "/inbox");
   assert.equal(items.data.length, 1);
   assert.equal(items.data[0].id, created.data.id);

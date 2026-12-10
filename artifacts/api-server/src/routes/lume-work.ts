@@ -1,9 +1,9 @@
 import { Router } from "express";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
-import { db, lumeTasks as tasks, lumeTaskOccurrences as taskOccurrences, lumeTaskDeliveries as taskDeliveries, lumeMeetings as meetings, lumeEnrollments as enrollments, lumeTaskAssignees as taskAssignees, lumeTaskLabels as taskLabels, lumeBoardLabels as boardLabels, lumeBoards as boards, lumeBoardSections as sections, lumeUsers as users, lumeGoogleCalendarEvents as googleEvents } from "@workspace/db";
+import { db, lumeTasks as tasks, lumeTaskOccurrences as taskOccurrences, lumeTaskDeliveries as taskDeliveries, lumeMeetings as meetings, lumeEnrollments as enrollments, lumeParticipants as people, lumeTaskAssignees as taskAssignees, lumeTaskLabels as taskLabels, lumeBoardLabels as boardLabels, lumeBoards as boards, lumeBoardSections as sections, lumeUsers as users, lumeGoogleCalendarEvents as googleEvents } from "@workspace/db";
 import * as V from "@workspace/api-zod";
 import { context, HttpError, requireRole } from "../lib/lume-context";
-import { id, audit, mustPerson, mustTask, listTasksFor, listMeetingsFor, meetingRowDto, lockTaskSections, taskOrderRowsForSection } from "../lib/lume-data";
+import { id, audit, mustPerson, mustTask, listTasksFor, listMeetingsFor, meetingRowDto, lockTaskSections, taskOrderRowsForSection, type Tx } from "../lib/lume-data";
 import { resolveTaskPlacement } from "./lume-boards";
 import { canManageRoom } from "../lib/lume-board-access";
 import { writeMentorComment } from "../lib/lume-followup";
@@ -34,6 +34,38 @@ function validateCustomFieldValues(
     if (!valid) throw new HttpError(400, "Confira o tipo do valor do campo personalizado.");
   }
   return values;
+}
+
+async function assertNoOtherWelcomeMeeting(tx: Tx, scope: string, participantId: string, excludeMeetingId?: string) {
+  const history = await tx.select().from(meetings).where(and(
+    eq(meetings.scope, scope),
+    eq(meetings.participantId, participantId),
+    eq(meetings.type, "welcome_individual"),
+  ));
+  const others = history.filter((meeting) => meeting.id !== excludeMeetingId);
+  if (others.some((meeting) => meeting.status === "completed")) {
+    throw new HttpError(409, "O encontro de boas-vindas já foi realizado.");
+  }
+  if (others.some((meeting) => meeting.status === "scheduled" || meeting.status === "rescheduled")) {
+    throw new HttpError(409, "Já existe um encontro de boas-vindas agendado.");
+  }
+}
+
+async function requireWelcomeMeetingAvailability(tx: Tx, scope: string, participantId: string, enrollmentId: string | null, excludeMeetingId?: string) {
+  if (!enrollmentId) throw new HttpError(400, "Selecione a matrícula confirmada da Jornada.");
+  const [person] = await tx.select({ membershipTenure: people.membershipTenure }).from(people)
+    .where(and(eq(people.scope, scope), eq(people.id, participantId)));
+  if (person?.membershipTenure !== "new") throw new HttpError(403, "Este benefício é destinado a quem informou que entrou agora na LUME.");
+  const [enrollment] = await tx.select().from(enrollments).where(and(
+    eq(enrollments.scope, scope),
+    eq(enrollments.id, enrollmentId),
+    eq(enrollments.participantId, participantId),
+  ));
+  if (!enrollment || enrollment.productId !== "jornada" || enrollment.ecosystemEnd < businessDate()) {
+    throw new HttpError(400, "O encontro de boas-vindas exige uma matrícula vigente ou futura na Jornada.");
+  }
+  await assertNoOtherWelcomeMeeting(tx, scope, participantId, excludeMeetingId);
+  return enrollment;
 }
 
 function dateOnly(value: Date | string | null | undefined) {
@@ -637,11 +669,12 @@ router.post("/meetings", async (req, res) => {
     await tx.execute(sql`select id from lume_participants where id=${data.participantId} and scope=${c.scope} for update`);
     const [existing] = await tx.select().from(meetings).where(and(eq(meetings.scope, c.scope), eq(meetings.requestId, data.requestId)));
     if (existing) {
-      if (existing.participantId !== data.participantId || existing.type !== data.type) throw new HttpError(409, "Identificador já utilizado.");
+      if (existing.participantId !== data.participantId || existing.type !== data.type
+        || (data.type === "welcome_individual" && existing.enrollmentId !== data.enrollmentId)) throw new HttpError(409, "Identificador já utilizado.");
       await syncCircleSessionSchedulingTasks(tx, c, data.participantId);
       return existing.id;
     }
-    if (data.type === "individual" || data.type === "onboarding" || data.type === "black_group") {
+    if (data.type === "individual" || data.type === "onboarding" || data.type === "black_group" || data.type === "welcome_individual") {
       if (!data.enrollmentId) throw new HttpError(400, "Selecione a contratação deste encontro.");
       const [e] = await tx.select().from(enrollments).where(and(eq(enrollments.scope, c.scope), eq(enrollments.id, data.enrollmentId), eq(enrollments.participantId, data.participantId)));
       if (!e) throw new HttpError(400, "Contratação não encontrada para esta pessoa.");
@@ -652,6 +685,9 @@ router.post("/meetings", async (req, res) => {
         if (prior.some((m) => m.status !== "cancelled")) throw new HttpError(409, "Já existe onboarding para esta contratação. Remarque o encontro existente.");
       }
       if (data.type === "black_group" && e.productId !== "black") throw new HttpError(400, "Grupo específico para a LUME Black.");
+      if (data.type === "welcome_individual") {
+        await requireWelcomeMeetingAvailability(tx, c.scope, data.participantId, data.enrollmentId);
+      }
     } else if (data.enrollmentId) {
       const [e] = await tx.select().from(enrollments).where(and(eq(enrollments.scope, c.scope), eq(enrollments.id, data.enrollmentId), eq(enrollments.participantId, data.participantId)));
       if (!e) throw new HttpError(400, "Contratação inválida.");
@@ -678,19 +714,29 @@ router.patch("/meetings/:id", async (req, res) => {
     await tx.execute(sql`select id from lume_participants where id=${before.participantId} and scope=${c.scope} for update`);
     const [current] = await tx.select().from(meetings).where(and(eq(meetings.scope, c.scope), eq(meetings.id, key)));
     if (!current || current.version !== version) throw new HttpError(409, "Este encontro mudou. Recarregue antes de salvar.");
-    if (current.type === "individual" && current.status === "completed" && data.status && data.status !== "completed") {
-      throw new HttpError(409, "Uma mentoria realizada preserva seu histórico e crédito. Você pode editar nome, horário e duração.");
+    if ((current.type === "individual" || current.type === "welcome_individual") && current.status === "completed" && data.status && data.status !== "completed") {
+      throw new HttpError(409, "Um encontro realizado preserva seu histórico. Você pode editar nome, horário e duração.");
     }
     if (data.status === "completed" && current.type === "individual" && current.status !== "completed") {
       if (new Date(data.startsAt ?? current.startsAt).getTime() > Date.now() + 300000) throw new HttpError(400, "O encontro ainda está no futuro. Confira a data antes de concluir.");
       await requireIndividualCredit(tx, c.scope, current.participantId, current.enrollmentId);
       await writeMentorComment(tx, c, current.participantId, key, comment, commentChannel);
     }
+    if (data.status === "completed" && current.type === "welcome_individual" && current.status !== "completed") {
+      if (new Date(data.startsAt ?? current.startsAt).getTime() > Date.now() + 300000) throw new HttpError(400, "O encontro ainda está no futuro. Confira a data antes de concluir.");
+      await assertNoOtherWelcomeMeeting(tx, c.scope, current.participantId, key);
+      await writeMentorComment(tx, c, current.participantId, key, comment, commentChannel);
+    }
+    if (current.type === "welcome_individual"
+      && (current.status === "cancelled" || current.status === "absent")
+      && (data.status === "scheduled" || data.status === "rescheduled")) {
+      await requireWelcomeMeetingAvailability(tx, c.scope, current.participantId, current.enrollmentId, key);
+    }
     await tx.update(meetings).set({ ...data,
-      ...(data.status === "completed" && current.type === "individual" && current.status !== "completed" ? { mentor: c.name } : {}),
+      ...(data.status === "completed" && (current.type === "individual" || current.type === "welcome_individual") && current.status !== "completed" ? { mentor: c.name } : {}),
       ...(data.startsAt ? { startsAt: new Date(data.startsAt) } : {}), version: sql`${meetings.version} + 1` }).where(and(eq(meetings.scope, c.scope), eq(meetings.id, key), eq(meetings.version, version)));
     await syncCircleSessionSchedulingTasks(tx, c, current.participantId);
-    await audit(tx, c, { title: data.status === "completed" ? "Encontro realizado" : "Encontro atualizado", kind: "meeting", participantId: current.participantId, visibility: "shared", description: current.type === "onboarding" ? "Onboarding extra; nenhum crédito dos 12 individuais consumido." : current.title, previous: current });
+    await audit(tx, c, { title: data.status === "completed" ? "Encontro realizado" : "Encontro atualizado", kind: "meeting", participantId: current.participantId, visibility: "shared", description: current.type === "onboarding" ? "Onboarding extra; nenhum crédito dos 12 individuais consumido." : current.type === "welcome_individual" ? "Benefício pontual de boas-vindas; não consome créditos regulares." : current.title, previous: current });
   });
   const [currentCalendarOwner] = await db.select({ ownerId: meetings.calendarOwnerId }).from(meetings)
     .where(and(eq(meetings.scope, c.scope), eq(meetings.id, key)));

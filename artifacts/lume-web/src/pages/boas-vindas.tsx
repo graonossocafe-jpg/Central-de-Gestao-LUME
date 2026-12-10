@@ -232,7 +232,7 @@ export default function BoasVindas() {
                           <div><dt className="text-xs text-muted-foreground">Ecossistema</dt><dd className="mt-1">{activeProduct.ecosystemMonths} meses</dd></div>
                           <div><dt className="text-xs text-muted-foreground">Upgrade</dt><dd className="mt-1">{activeProduct.upgradeMonths} meses</dd></div>
                           <div><dt className="text-xs text-muted-foreground">Programa</dt><dd className="mt-1">{activeProduct.programDuration}</dd></div>
-                          <div><dt className="text-xs text-muted-foreground">Sessões individuais</dt><dd className="mt-1">{activeProduct.individualSessions ? `${activeProduct.individualSessions}${activeProduct.extraOnboarding ? ' + 1 onboarding extra' : ''}` : 'Nenhuma'}</dd></div>
+                          {(activeProduct.id === 'circulo' || activeProduct.id === 'black') && !!activeProduct.individualSessions && <div><dt className="text-xs text-muted-foreground">Sessões individuais</dt><dd className="mt-1">{`${activeProduct.individualSessions}${activeProduct.extraOnboarding ? ' + 1 onboarding extra' : ''}`}</dd></div>}
                         </dl>
                         {activeProduct.benefits.length > 0 && <ul className="mt-4 space-y-1.5 text-sm text-foreground/85">{activeProduct.benefits.map((benefit) => <li key={benefit} className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-amber" />{benefit}</li>)}</ul>}
                       </div>

@@ -14,6 +14,12 @@ import { LuaDemoHome, LuaExperience } from '@/components/lua-experience';
 import { taskAgendaLabel, taskAgendaValue } from '@/lib/task-agenda';
 
 function greeting() { const h = new Date().getHours(); return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'; }
+type MembershipTenure = 'new' | 'one_to_three_months' | 'over_three_months';
+const TENURE_OPTIONS: Array<{ value: MembershipTenure; label: string }> = [
+  { value: 'new', label: 'Entrei agora' },
+  { value: 'one_to_three_months', label: 'De 1 a 3 meses' },
+  { value: 'over_three_months', label: 'Há mais de 3 meses' },
+];
 
 export default function Dashboard() {
   const { demo } = useMode();
@@ -411,6 +417,7 @@ function ParticipantHome() {
   const update = useUpdateParticipant();
   const fb = useMutationFeedback();
   const [newTask, setNewTask] = useState(false);
+  const [tenureChoice, setTenureChoice] = useState<MembershipTenure | ''>('');
 
   if (!pid) return (
     <div>
@@ -423,6 +430,12 @@ function ParticipantHome() {
   const p = data.participant;
   const pending = p.status === 'pending';
   const determinants = sortActiveDeterminants(visibleTasks.data ?? [], saoPauloToday());
+  const hasIndividualBalance = !!p.sessionEnrollmentId && (p.sessionEnrollmentProductId === 'circulo' || p.sessionEnrollmentProductId === 'black');
+  const welcomeStatusLabel = p.welcomeMeetingStatus === 'available'
+    ? 'Um encontro individual de boas-vindas está disponível para agendamento pela equipe.'
+    : p.welcomeMeetingStatus === 'scheduled'
+      ? 'Seu encontro individual de boas-vindas está agendado.'
+      : p.welcomeMeetingStatus === 'used' ? 'Seu encontro individual de boas-vindas foi realizado.' : '';
 
   return (
     <div>
@@ -431,6 +444,28 @@ function ParticipantHome() {
         lead={pending ? 'Seu acesso está pendente. Nada foi aprovado ou contratado automaticamente: a equipe confirma seu produto e registra sua matrícula.' : 'Sua intenção, seus compromissos e seus próximos encontros.'}>
         <Button data-testid="button-new-task" onClick={() => setNewTask(true)}><Plus className="mr-1.5 h-4 w-4" />Nova tarefa</Button>
       </PageHeader>
+      {!p.membershipTenure && (
+        <Section className="rise mb-4" title="Há quanto tempo você faz parte da LUME?">
+          <p className="mb-3 text-sm text-muted-foreground">Sua resposta fica salva no seu cadastro e ajuda a equipe a confirmar os benefícios de entrada.</p>
+          <div className="grid gap-2 sm:grid-cols-3">
+            {TENURE_OPTIONS.map((option) => (
+              <button key={option.value} type="button" data-testid={`button-dashboard-tenure-${option.value}`} aria-pressed={tenureChoice === option.value}
+                onClick={() => setTenureChoice(option.value)}
+                className={cn('min-h-11 rounded-xl border px-4 py-3 text-left text-sm transition-colors', tenureChoice === option.value ? 'border-[hsl(var(--amber)/.65)] bg-[hsl(var(--amber)/.08)] text-foreground' : 'border-border text-muted-foreground hover:border-[hsl(var(--amber)/.4)] hover:text-foreground')}>
+                {option.label}
+              </button>
+            ))}
+          </div>
+          <Button className="mt-3" disabled={!tenureChoice || update.isPending} data-testid="button-save-tenure"
+            onClick={() => {
+              if (!tenureChoice) return;
+              update.mutate({ id: p.id, data: { version: p.version, membershipTenure: tenureChoice } },
+                { onSuccess: () => fb.done('Resposta salva'), onError: fb.fail });
+            }}>
+            {update.isPending ? 'Salvando…' : 'Salvar resposta'}
+          </Button>
+        </Section>
+      )}
       {pending && (
         <Section className="rise mb-4" title="Qual produto você contratou?">
           <p className="mb-3 text-sm text-muted-foreground">Informe o produto que você adquiriu. Isso é apenas uma informação para a equipe conferir; não concede acesso por si só.</p>
@@ -454,11 +489,12 @@ function ParticipantHome() {
           </div>
           <Link href={`${base}/iluminados/${p.id}`} className="mt-4 inline-flex items-center gap-1 text-sm text-amber">Abrir meu registro <ArrowUpRight className="h-4 w-4" /></Link>
         </Section>
-        <Section className="rise" title="Sessões">
+        {hasIndividualBalance && <Section className="rise" title="Sessões individuais">
           <div className="font-display text-4xl tabular-nums">{p.sessionsDone}<span className="text-muted-foreground">/{p.sessionsTotal}</span></div>
-          <p className="mt-1 text-xs text-muted-foreground">{p.sessionsTotal ? 'individuais realizadas' : 'Sem sessões individuais no pacote atual.'}</p>
+          <p className="mt-1 text-xs text-muted-foreground">realizadas na matrícula de {PRODUCT_LABEL[p.sessionEnrollmentProductId!] ?? p.sessionEnrollmentProductId}</p>
           <div className="mt-3 text-xs text-muted-foreground">Ecossistema: {p.ecosystemStart ? `${fDate(p.ecosystemStart)} → ${fDate(p.ecosystemEnd)}` : 'aguardando matrícula'}</div>
-        </Section>
+        </Section>}
+        {welcomeStatusLabel && <Section className="rise" title="Encontro de boas-vindas"><p className="text-sm text-muted-foreground">{welcomeStatusLabel}</p></Section>}
         <Section className="rise lg:col-span-3" title="Próximos encontros">
           {data.meetings.filter((m) => m.status === 'scheduled' || m.status === 'rescheduled').length === 0 ? <EmptyState title="Nenhum encontro marcado" /> : (
             <ul className="grid gap-2 sm:grid-cols-2">

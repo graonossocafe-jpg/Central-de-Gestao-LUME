@@ -154,6 +154,7 @@ async function prepareProposal(c: ReturnType<typeof context>, raw: unknown): Pro
     if (!args.title?.trim()) throw new HttpError(400, "Informe o título antes de preparar a tarefa.");
     if (!args.boardId || !args.sectionId) throw new HttpError(400, "Escolha um quadro e uma coluna visíveis e editáveis.");
     const placement = await resolveTaskPlacement(c, args.boardId, args.sectionId, args.status);
+    if (!placement.sectionId) throw new HttpError(409, "A sessão escolhida não está mais disponível.");
     const collaboration = await getBoardCollaboration(c, placement.boardId);
     if (!collaboration.canContribute) throw new HttpError(403, "Você não pode criar tarefas neste quadro.");
     const target = await destinationFor(c, placement.boardId, placement.sectionId);
@@ -191,6 +192,7 @@ async function prepareProposal(c: ReturnType<typeof context>, raw: unknown): Pro
     throw new HttpError(400, "Para mudar de quadro ou coluna, prepare uma movimentação.");
   }
   const placement = await resolveTaskPlacement(c, boardId, sectionId, args.kind === "move" ? args.status : current.status);
+  if (!placement.sectionId) throw new HttpError(409, "A sessão escolhida não está mais disponível.");
   if (placement.boardId !== current.boardId) {
     const collaboration = await getBoardCollaboration(c, placement.boardId);
     if (!collaboration.canContribute) throw new HttpError(403, "Você não pode mover tarefas para este quadro.");

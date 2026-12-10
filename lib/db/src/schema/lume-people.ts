@@ -7,6 +7,7 @@ export const lumeParticipants = pgTable("lume_participants", {
   name: text("name").notNull(),
   email: text("email").notNull(),
   productId: text("product_id").notNull().default("jornada"),
+  membershipTenure: text("membership_tenure"),
   status: text("status").notNull().default("pending"),
   goal: text("goal").notNull().default(""),
   pointA: text("point_a").notNull().default(""),

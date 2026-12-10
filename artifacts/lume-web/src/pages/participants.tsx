@@ -42,7 +42,7 @@ export default function Participants() {
       ) : (
         <div className="panel overflow-hidden">
           <div className="hidden grid-cols-[2fr_1fr_1fr_1.2fr_1fr] gap-4 border-b border-border px-5 py-2.5 md:grid">
-            {['Nome', 'Produto', 'Status', 'Sessões', 'Último contato'].map((h) => <div key={h} className="eyebrow">{h}</div>)}
+            {['Nome', 'Produto', 'Status', 'Benefícios', 'Último contato'].map((h) => <div key={h} className="eyebrow">{h}</div>)}
           </div>
           <ul>
             {data.map((p, i) => (
@@ -55,8 +55,10 @@ export default function Participants() {
                   <div className="flex items-center gap-1.5"><ProductBadge id={p.confirmedProductId ?? p.productId} />{!p.confirmedProductId && <span className="hidden text-[10px] text-muted-foreground md:inline">informado</span>}</div>
                   <div className="hidden md:block"><Pill tone={p.status === 'active' ? 'ok' : p.status === 'pending' ? 'amber' : 'muted'}>{PARTICIPANT_STATUS[p.status]}</Pill></div>
                   <div className="hidden items-center gap-2 md:flex">
-                    <div className="h-1.5 w-20 overflow-hidden rounded-full bg-secondary"><div className="h-full bg-[hsl(var(--gold))]" style={{ width: `${p.sessionsTotal ? (p.sessionsDone / p.sessionsTotal) * 100 : 0}%` }} /></div>
-                    <span className="font-mono text-xs tabular-nums text-muted-foreground">{p.sessionsDone}/{p.sessionsTotal}</span>
+                    {p.sessionEnrollmentId && (p.sessionEnrollmentProductId === 'circulo' || p.sessionEnrollmentProductId === 'black') ? <>
+                      <div className="h-1.5 w-20 overflow-hidden rounded-full bg-secondary"><div className="h-full bg-[hsl(var(--gold))]" style={{ width: `${p.sessionsTotal ? (p.sessionsDone / p.sessionsTotal) * 100 : 0}%` }} /></div>
+                      <span className="font-mono text-xs tabular-nums text-muted-foreground">{p.sessionsDone}/{p.sessionsTotal}</span>
+                    </> : p.welcomeMeetingStatus ? <span className="text-xs text-muted-foreground">{p.welcomeMeetingStatus === 'available' ? 'Boas-vindas disponível' : p.welcomeMeetingStatus === 'scheduled' ? 'Boas-vindas agendado' : 'Boas-vindas realizado'}</span> : <span className="text-xs text-muted-foreground">—</span>}
                   </div>
                   <div className="hidden text-xs text-muted-foreground md:block">{p.lastContact ? fAgo(p.lastContact) : 'sem registro'}</div>
                 </Link>

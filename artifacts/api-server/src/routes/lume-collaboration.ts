@@ -105,6 +105,7 @@ async function membersResponse(c: Context, resource: Resource) {
     canManage: manager,
     canManageMembers,
     canCreateInviteCodes,
+    ownerOnlyAssignees: resource.room.isPersonal,
     members: memberList,
     invitations: pendingRows.map((row) => ({
       id: row.id,

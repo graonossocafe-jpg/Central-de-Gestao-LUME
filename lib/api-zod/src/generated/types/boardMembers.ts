@@ -14,6 +14,7 @@ export interface BoardMembers {
   canManage: boolean;
   canManageMembers: boolean;
   canCreateInviteCodes: boolean;
+  ownerOnlyAssignees: boolean;
   members: BoardMember[];
   invitations: BoardInvitation[];
   availableMembers: BoardMemberCandidate[];

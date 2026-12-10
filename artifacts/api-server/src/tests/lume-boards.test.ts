@@ -41,6 +41,7 @@ import { ensureWorkspace } from "../lib/lume-seed";
 import app from "../app";
 import boardsRouter from "../routes/lume-boards";
 import tasksRouter from "../routes/lume-work";
+import collaborationRouter from "../routes/lume-collaboration";
 
 type Room = typeof BoardRoomsTable.$inferSelect;
 
@@ -85,8 +86,11 @@ test("resource guests see only the room or boards explicitly assigned to them", 
   assert.equal(canViewBoard({ ...boardGuest, boardIds: [], boardRoomIds: [privateRoom.id] }, privateRoom, "child-board"), true);
   assert.equal(canManageRoom(boardGuest, defaultRoom), false);
   assert.equal(canCollaborateOnBoard(boardGuest, defaultRoom, "board-shared"), true);
-  assert.equal(canViewBoard(testContext("participant", "outside-user"), defaultRoom, "default-board"), true);
+  assert.equal(canViewBoard(testContext("participant", "outside-user"), defaultRoom, "default-board"), false);
   assert.equal(canCollaborateOnBoard(testContext("participant", "outside-user"), defaultRoom, "default-board"), false);
+  const explicitDefaultMember = { ...testContext("participant", "outside-user"), boardRoomIds: [defaultRoom.id] };
+  assert.equal(canViewRoom(explicitDefaultMember, defaultRoom), true);
+  assert.equal(canViewBoard(explicitDefaultMember, defaultRoom, "default-board"), true);
   assert.equal(canCollaborateOnBoard(testContext("participant", privateRoom.ownerId), privateRoom, "owned-board"), true);
 });
 
@@ -107,10 +111,12 @@ const authenticatedUsers = {
 const authenticatedRoomIds = {
   private: randomUUID(),
   team: randomUUID(),
+  participant: randomUUID(),
 };
 const authenticatedBoardIds = {
   private: randomUUID(),
   team: randomUUID(),
+  participant: randomUUID(),
 };
 let deletionInvitationIssuerId: string | null = null;
 
@@ -119,10 +125,16 @@ before(async () => {
   await db.insert(lumeBoardRooms).values([
     { id: authenticatedRoomIds.private, scope: authenticatedScope, ownerId: authenticatedUsers.owner, name: "Private fixture", visibility: "private", position: 1 },
     { id: authenticatedRoomIds.team, scope: authenticatedScope, ownerId: "fixture-team-owner", name: "Team fixture", visibility: "team", position: 2 },
+    { id: authenticatedRoomIds.participant, scope: authenticatedScope, ownerId: authenticatedUsers.participant, name: "Participant personal fixture", visibility: "private", isPersonal: true, position: 3 },
   ]);
   await db.insert(lumeBoards).values([
     { id: authenticatedBoardIds.private, scope: authenticatedScope, roomId: authenticatedRoomIds.private, name: "Private board" },
     { id: authenticatedBoardIds.team, scope: authenticatedScope, roomId: authenticatedRoomIds.team, name: "Team board" },
+    { id: authenticatedBoardIds.participant, scope: authenticatedScope, roomId: authenticatedRoomIds.participant, name: "Participant board" },
+  ]);
+  await db.insert(lumeBoardSections).values([
+    { id: randomUUID(), scope: authenticatedScope, boardId: authenticatedBoardIds.participant, name: "Esta semana", status: "week", position: 0, isDefault: true },
+    { id: randomUUID(), scope: authenticatedScope, boardId: authenticatedBoardIds.participant, name: "Depois", status: "later", position: 1 },
   ]);
 
   server = app.listen(0, "127.0.0.1");
@@ -272,6 +284,7 @@ async function authenticatedApi(
 test("determinant marker defaults off, persists through moves and completion, and stays profile-scoped", async () => {
   const created = expectStatus(await authenticatedApi("participant", "/tasks", "POST", {
     title: "Tarefa fictícia para testar destaque",
+    boardId: authenticatedBoardIds.participant,
     status: "week",
     visibility: "private",
   }), 201, "a participant can create a private fixture task");
@@ -307,10 +320,7 @@ test("determinant marker defaults off, persists through moves and completion, an
     isDeterminant: true,
   }), 200, "owner can mark the task again");
 
-  const boards = await db.select().from(lumeBoards).where(and(eq(lumeBoards.scope, authenticatedScope), eq(lumeBoards.isDefault, true)));
-  const sections = boards[0]
-    ? await db.select().from(lumeBoardSections).where(eq(lumeBoardSections.boardId, boards[0].id))
-    : [];
+  const sections = await db.select().from(lumeBoardSections).where(eq(lumeBoardSections.boardId, authenticatedBoardIds.participant));
   const destination = sections.find((section) => section.status === "later");
   assert.ok(destination, "default fixture board has a destination session");
 
@@ -358,9 +368,7 @@ test("determinant marker defaults off, persists through moves and completion, an
 });
 
 test("recurring agenda reuses the card, records one occurrence, reopens it, and enforces access", async () => {
-  const [board] = await db.select().from(lumeBoards).where(and(
-    eq(lumeBoards.scope, authenticatedScope), eq(lumeBoards.isDefault, true),
-  ));
+  const [board] = await db.select().from(lumeBoards).where(eq(lumeBoards.id, authenticatedBoardIds.participant));
   assert.ok(board, "fixture board is available");
   const sections = await db.select().from(lumeBoardSections).where(eq(lumeBoardSections.boardId, board.id));
   const section = sections.find((item) => item.status === "week");
@@ -418,6 +426,7 @@ test("recurring agenda reuses the card, records one occurrence, reopens it, and 
 
   const legacy = expectStatus(await authenticatedApi("participant", "/tasks", "POST", {
     title: "Cartão legado fictício",
+    boardId: authenticatedBoardIds.participant,
     visibility: "private",
     dueDate: "2026-12-18",
     dueTime: "14:00",
@@ -484,7 +493,7 @@ test("board access policies restrict private and team rooms by role", () => {
 
   for (const role of roles) {
     const ctx = testContext(role);
-    assert.equal(canViewRoom(ctx, defaultRoom), true);
+    assert.equal(canViewRoom(ctx, defaultRoom), role === "admin" || role === "operational");
     assert.equal(canManageRoom(ctx, defaultRoom), role === "admin" || role === "operational");
   }
 
@@ -504,7 +513,7 @@ test("board access policies restrict private and team rooms by role", () => {
   );
 });
 
-test("authenticated board routes keep private rooms account-scoped and apply team and Geral rules", async () => {
+test("authenticated board routes keep private rooms account-scoped and require explicit access to Geral", async () => {
   const ownerRooms = expectStatus(await authenticatedApi("owner", "/board-rooms"), 200, "private owner lists rooms");
   const ownerPrivate = ownerRooms.rooms.find((room: any) => room.id === authenticatedRoomIds.private);
   assert.ok(ownerPrivate, "the private-room owner should see their room");
@@ -545,8 +554,8 @@ test("authenticated board routes keep private rooms account-scoped and apply tea
   for (const who of ["owner", "participant", "mentor", "professional", "operational", "admin"] as const) {
     const listing = expectStatus(await authenticatedApi(who, "/board-rooms"), 200, `${who} sees Geral`);
     const geral = listing.rooms.find((room: any) => room.isDefault);
-    const participantWithoutPersonalChanges = who === "owner" || who === "participant";
-    assert.equal(Boolean(geral), !participantWithoutPersonalChanges, "only untouched default boards are hidden from participant profiles");
+    const shouldSeeGeral = who === "operational" || who === "admin";
+    assert.equal(Boolean(geral), shouldSeeGeral, "Geral is visible only to global managers unless a room is explicitly shared");
     if (geral) {
       assert.equal(geral.name, "Geral");
       assert.equal(geral.canManage, who === "operational" || who === "admin", `Geral management should follow admin and operational roles for ${who}`);
@@ -573,7 +582,7 @@ test("authenticated board routes keep private rooms account-scoped and apply tea
   });
   try {
     const personalizedRooms = expectStatus(await authenticatedApi("participant", "/board-rooms"), 200, "participant reloads a now-used default board");
-    assert.ok(personalizedRooms.rooms.some((room: any) => room.isDefault), "the default model becomes visible as soon as it contains data");
+    assert.equal(personalizedRooms.rooms.some((room: any) => room.isDefault), false, "adding tasks does not make Geral visible without explicit access");
   } finally {
     await db.delete(lumeTasks).where(eq(lumeTasks.id, untouchedProbeTaskId));
   }
@@ -1351,12 +1360,13 @@ test("task comments and nested checklists persist safely within task access", as
   expectStatus(await api(`${path}/details`), 404, "archived details hidden");
 });
 
-test("new participant gets one private empty board and can atomically create the first session, task, and Agenda", async () => {
+test("two new participants get private empty boards and can save a first task without a section", async () => {
   const scope = `test:participant-starter:${randomUUID()}`;
   const ownerId = `participant-owner-${randomUUID()}`;
   const ownerParticipantId = randomUUID();
   const outsiderId = `participant-outsider-${randomUUID()}`;
   const outsiderParticipantId = randomUUID();
+  const personalRoomAdminId = `personal-room-admin-${randomUUID()}`;
   const legacyOwnerId = `legacy-owner-${randomUUID()}`;
   const legacyRoomId = randomUUID();
   const legacyBoardId = randomUUID();
@@ -1380,7 +1390,7 @@ test("new participant gets one private empty board and can atomically create the
       boardGuest: false,
     } satisfies Context;
     next();
-  }, boardsRouter, tasksRouter);
+  }, boardsRouter, tasksRouter, collaborationRouter);
   const localErrors: ErrorRequestHandler = (error, _req, res, _next) => {
     res.status(error instanceof HttpError ? error.status : 500).json({
       error: error instanceof Error ? error.message : "Unexpected participant fixture error.",
@@ -1415,6 +1425,7 @@ test("new participant gets one private empty board and can atomically create the
     await db.insert(lumeUsers).values([
       { id: ownerId, name: "Novo Iluminado", email: `${ownerId}@example.invalid` },
       { id: outsiderId, name: "Outro Iluminado", email: `${outsiderId}@example.invalid` },
+      { id: personalRoomAdminId, name: "Admin de teste", email: `${personalRoomAdminId}@example.invalid` },
       { id: legacyOwnerId, name: "Conta antiga", email: `${legacyOwnerId}@example.invalid` },
     ]);
     await db.insert(lumeParticipants).values([
@@ -1422,21 +1433,33 @@ test("new participant gets one private empty board and can atomically create the
       { id: outsiderParticipantId, scope, ownerId: outsiderId, name: "Outro Iluminado", email: `${outsiderId}@example.invalid`, status: "active" },
     ]);
 
-    await Promise.all(Array.from({ length: 8 }, () =>
-      db.transaction((tx) => ensureParticipantStarterBoard(tx, scope, ownerId)),
-    ));
+    await Promise.all([
+      ...Array.from({ length: 8 }, () => db.transaction((tx) => ensureParticipantStarterBoard(tx, scope, ownerId))),
+      ...Array.from({ length: 4 }, () => db.transaction((tx) => ensureParticipantStarterBoard(tx, scope, outsiderId))),
+    ]);
     const starterRooms = await db.select().from(lumeBoardRooms).where(and(
       eq(lumeBoardRooms.scope, scope),
       eq(lumeBoardRooms.ownerId, ownerId),
       eq(lumeBoardRooms.isPersonal, true),
     ));
+    const outsiderStarterRooms = await db.select().from(lumeBoardRooms).where(and(
+      eq(lumeBoardRooms.scope, scope),
+      eq(lumeBoardRooms.ownerId, outsiderId),
+      eq(lumeBoardRooms.isPersonal, true),
+    ));
     assert.equal(starterRooms.length, 1, "concurrent account initialization creates one personal room");
+    assert.equal(outsiderStarterRooms.length, 1, "a second new account receives a separate personal room");
     const starterBoards = await db.select().from(lumeBoards).where(eq(lumeBoards.roomId, starterRooms[0]!.id));
+    const outsiderStarterBoards = await db.select().from(lumeBoards).where(eq(lumeBoards.roomId, outsiderStarterRooms[0]!.id));
     assert.equal(starterBoards.length, 1);
     assert.equal(starterBoards[0]?.name, "Quadro atual");
     assert.equal(starterBoards[0]?.isDefault, true);
     assert.equal((await db.select().from(lumeBoardSections).where(eq(lumeBoardSections.boardId, starterBoards[0]!.id))).length, 0);
     assert.equal((await db.select().from(lumeTasks).where(eq(lumeTasks.boardId, starterBoards[0]!.id))).length, 0);
+    assert.equal(outsiderStarterBoards.length, 1);
+    assert.equal(outsiderStarterBoards[0]?.name, "Quadro atual");
+    assert.equal((await db.select().from(lumeBoardSections).where(eq(lumeBoardSections.boardId, outsiderStarterBoards[0]!.id))).length, 0);
+    assert.notEqual(outsiderStarterBoards[0]?.id, starterBoards[0]?.id);
 
     await db.insert(lumeBoardRooms).values({
       id: legacyRoomId, scope, ownerId: legacyOwnerId, name: "Quadro legado",
@@ -1463,6 +1486,14 @@ test("new participant gets one private empty board and can atomically create the
     assert.equal(ownerRooms.rooms[0].boards[0].sections.length, 0);
     assert.equal(ownerRooms.roomCount, 0, "the personal starter room does not consume the user-created room allowance");
     const boardId = ownerRooms.rooms[0].boards[0].id;
+    await db.insert(lumeBoardMemberships).values({
+      id: randomUUID(), scope, userId: personalRoomAdminId, roomId: starterRooms[0]!.id,
+      boardId: null, memberType: "member", addedBy: ownerId,
+    });
+    const boardMembers = ok(await request(ownerId, `/boards/${boardId}/members`), 200, "load personal board assignees");
+    assert.equal(boardMembers.ownerOnlyAssignees, true);
+    assert.ok(boardMembers.members.some((member: any) => member.userId === ownerId && member.isOwner));
+    assert.ok(boardMembers.members.some((member: any) => member.userId === personalRoomAdminId), "an explicitly listed admin can still be managed as a member");
 
     const untouchedTasks = ok(await request(ownerId, `/tasks?boardId=${encodeURIComponent(boardId)}`), 200, "confirm cancelled form has no server-side effect");
     assert.equal(untouchedTasks.length, 0);
@@ -1472,23 +1503,35 @@ test("new participant gets one private empty board and can atomically create the
       status: "week",
       priority: "medium",
       visibility: "private",
-      initialSectionName: "Minha primeira sessão",
       agendaDate: "2026-12-10",
       agendaFrequency: "daily",
+      assigneeIds: [ownerId],
     }), 201, "save the first task and session together");
     assert.equal(firstTask.boardId, boardId);
+    assert.equal(firstTask.sectionId, null, "the first task can be saved without creating a section");
+    assert.deepEqual(firstTask.assigneeIds, [ownerId], "the Iluminado can assign the card to themself");
     assert.equal(firstTask.agendaDate, "2026-12-10");
     assert.equal(firstTask.agendaFrequency, "daily");
+
+    const rejectedAdminAssignment = await request(ownerId, "/tasks", "POST", {
+      title: "Admin não é responsável pessoal",
+      boardId,
+      status: "week",
+      priority: "medium",
+      visibility: "private",
+      assigneeIds: [personalRoomAdminId],
+    });
+    assert.equal(rejectedAdminAssignment.status, 400, "personal task assignment is owner-only on the server");
 
     const reloadedRooms = ok(await request(ownerId, "/board-rooms"), 200, "reload the board structure");
     const reloadedBoard = reloadedRooms.rooms[0].boards[0];
     assert.equal(reloadedRooms.rooms.length, 1);
-    assert.equal(reloadedBoard.sections.length, 1);
-    assert.equal(reloadedBoard.sections[0].name, "Minha primeira sessão");
-    assert.equal(firstTask.sectionId, reloadedBoard.sections[0].id);
+    assert.equal(reloadedBoard.sections.length, 0, "a saved first task does not silently create a session");
     const reloadedTasks = ok(await request(ownerId, `/tasks?boardId=${encodeURIComponent(boardId)}`), 200, "reload the first card");
     assert.equal(reloadedTasks.length, 1);
     assert.equal(reloadedTasks[0].id, firstTask.id);
+    assert.equal(reloadedTasks[0].sectionId, null);
+    assert.deepEqual(reloadedTasks[0].assigneeIds, [ownerId]);
     assert.equal(reloadedTasks[0].agendaFrequency, "daily");
 
     const secondSection = ok(await request(ownerId, `/boards/${boardId}/sections`, "POST", {
@@ -1503,6 +1546,8 @@ test("new participant gets one private empty board and can atomically create the
       visibility: "private",
     }), 201, "create a task in an existing section");
     assert.equal(secondTask.sectionId, secondSection.id);
+    const afterSectionAdded = ok(await request(ownerId, `/tasks?boardId=${encodeURIComponent(boardId)}`), 200, "reload cards after adding a section");
+    assert.ok(afterSectionAdded.some((task: any) => task.id === firstTask.id && task.sectionId === null), "the unsectioned first task remains visible to the board query");
 
     const newBoard = ok(await request(ownerId, `/board-rooms/${starterRooms[0]!.id}/boards`, "POST", {
       name: "Outro quadro",
@@ -1512,9 +1557,13 @@ test("new participant gets one private empty board and can atomically create the
     assert.equal(newBoard.sections.length, 0, "new boards remain empty until the user adds their own sections");
 
     const outsiderRooms = ok(await request(outsiderId, "/board-rooms"), 200, "another Iluminado lists only authorized rooms");
-    assert.equal(outsiderRooms.rooms.length, 0);
-    const outsiderTasks = ok(await request(outsiderId, `/tasks?boardId=${encodeURIComponent(boardId)}`), 200, "another Iluminado cannot read the private board's cards");
+    assert.equal(outsiderRooms.rooms.length, 1);
+    assert.equal(outsiderRooms.rooms[0].boards.length, 1);
+    assert.equal(outsiderRooms.rooms[0].boards[0].id, outsiderStarterBoards[0]!.id);
+    assert.equal(outsiderRooms.rooms[0].boards[0].sections.length, 0);
+    const outsiderTasks = ok(await request(outsiderId, `/tasks?boardId=${encodeURIComponent(outsiderStarterBoards[0]!.id)}`), 200, "another Iluminado can query only their own empty board");
     assert.equal(outsiderTasks.length, 0);
+    assert.equal((await request(outsiderId, `/tasks?boardId=${encodeURIComponent(boardId)}`, "GET")).data.length, 0);
     assert.equal((await request(outsiderId, "/tasks", "POST", {
       title: "Acesso negado",
       boardId,
@@ -1523,6 +1572,7 @@ test("new participant gets one private empty board and can atomically create the
   } finally {
     await new Promise<void>((resolve, reject) => localServer.close((error) => error ? reject(error) : resolve()));
     await db.transaction(async (tx) => {
+      await tx.delete(lumeBoardMemberships).where(eq(lumeBoardMemberships.scope, scope));
       await tx.delete(lumeTasks).where(eq(lumeTasks.scope, scope));
       await tx.delete(lumeBoardSections).where(eq(lumeBoardSections.scope, scope));
       await tx.delete(lumeBoardLabels).where(eq(lumeBoardLabels.scope, scope));
@@ -1532,6 +1582,7 @@ test("new participant gets one private empty board and can atomically create the
       await tx.delete(lumeParticipants).where(eq(lumeParticipants.scope, scope));
       await tx.delete(lumeUsers).where(eq(lumeUsers.id, ownerId));
       await tx.delete(lumeUsers).where(eq(lumeUsers.id, outsiderId));
+      await tx.delete(lumeUsers).where(eq(lumeUsers.id, personalRoomAdminId));
       await tx.delete(lumeUsers).where(eq(lumeUsers.id, legacyOwnerId));
     });
   }

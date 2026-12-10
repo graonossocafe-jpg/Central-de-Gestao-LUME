@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { and, eq, sql, desc } from "drizzle-orm";
+import { and, eq, isNull, sql, desc } from "drizzle-orm";
 import { db, lumeParticipants as people, lumeProducts as products, lumeEnrollments as enrollments, lumeTasks as tasks, lumeContacts as contacts } from "@workspace/db";
 import * as V from "@workspace/api-zod";
 import { context, requireRole, HttpError } from "../lib/lume-context";
@@ -59,13 +59,18 @@ router.get("/participants/:id", async (req, res) => {
 router.patch("/participants/:id", async (req, res) => {
   const c = context(res); requireRole(c, "admin", "mentor", "participant");
   const { id: key } = V.UpdateParticipantParams.parse(req.params);
-  const before = await mustPerson(c, key); const { version, ...data } = V.UpdateParticipantBody.parse(req.body);
+  const before = await mustPerson(c, key); const { version, membershipTenure, ...data } = V.UpdateParticipantBody.parse(req.body);
+  if (membershipTenure !== undefined && c.role !== "participant") throw new HttpError(403, "Só a própria pessoa pode informar há quanto tempo faz parte da LUME.");
   if (c.role !== "admin" && data.mentor !== undefined) throw new HttpError(403, "A atribuição do mentor é uma ação administrativa.");
   if (c.role === "mentor" && (data.productId !== undefined || data.name !== undefined)) throw new HttpError(403, "Alteração cadastral restrita à pessoa ou gestão.");
   const person = await db.transaction(async (tx) => {
-    const [row] = await tx.update(people).set({ ...data, version: sql`${people.version} + 1` }).where(and(personFilter(c), eq(people.id, key), eq(people.version, version))).returning();
+    const [row] = await tx.update(people).set({
+      ...data,
+      ...(membershipTenure !== undefined ? { membershipTenure } : {}),
+      version: sql`${people.version} + 1`,
+    }).where(and(personFilter(c), eq(people.id, key), eq(people.version, version))).returning();
     if (!row) throw new HttpError(409, "O cadastro mudou em outra sessão. Recarregue antes de salvar.");
-    await audit(tx, c, { title: "Cadastro atualizado", kind: "participant", participantId: key, visibility: "shared", description: data.productId && data.productId !== before.productId ? "Pacote informado corrigido; sem nova vigência, saldo ou kit automático." : "Dados e objetivos atualizados.", previous: before });
+    await audit(tx, c, { title: "Cadastro atualizado", kind: "participant", participantId: key, visibility: "shared", description: data.productId && data.productId !== before.productId ? "Pacote informado corrigido; sem nova vigência, saldo ou kit automático." : membershipTenure !== undefined && membershipTenure !== before.membershipTenure ? "Tempo de participação informado pela própria pessoa." : "Dados e objetivos atualizados.", previous: before });
     return row;
   });
   res.json(V.UpdateParticipantResponse.parse((await personDtos(c, [person]))[0]));
@@ -102,7 +107,12 @@ router.post("/participants/:id/enrollments", async (req, res) => {
     if (product.extraOnboarding) {
       const placement = await resolveTaskPlacement(c, null, null, "later", tx);
       const [lastTask] = await tx.select({ position: sql<number>`coalesce(max(${tasks.position}), -1)::int` }).from(tasks)
-        .where(and(eq(tasks.scope, c.scope), eq(tasks.sectionId, placement.sectionId), eq(tasks.archived, false)));
+        .where(and(
+          eq(tasks.scope, c.scope),
+          eq(tasks.boardId, placement.boardId),
+          placement.sectionId ? eq(tasks.sectionId, placement.sectionId) : isNull(tasks.sectionId),
+          eq(tasks.archived, false),
+        ));
       await tx.insert(tasks).values({
         id: id(), scope: c.scope, ownerId: c.userId, participantId: key,
         boardId: placement.boardId, sectionId: placement.sectionId, status: placement.status,

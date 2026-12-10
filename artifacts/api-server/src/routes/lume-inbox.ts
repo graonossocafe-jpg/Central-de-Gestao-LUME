@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, lumeInboxItems as inboxItems, lumeTasks as tasks, lumeTaskDeliveries as taskDeliveries, lumeBoardRooms as rooms, lumeBoards as boards, lumeBoardSections as sections } from "@workspace/db";
 import * as V from "@workspace/api-zod";
 import { context, HttpError, requireRole } from "../lib/lume-context";
@@ -164,7 +164,12 @@ router.post("/inbox/:id/move", async (req, res): Promise<void> => {
 
     const createdTaskId = id();
     const [lastTask] = await tx.select({ position: sql<number>`coalesce(max(${tasks.position}), -1)::int` }).from(tasks)
-      .where(and(eq(tasks.scope, c.scope), eq(tasks.sectionId, placement.sectionId), eq(tasks.archived, false)));
+      .where(and(
+        eq(tasks.scope, c.scope),
+        eq(tasks.boardId, placement.boardId),
+        placement.sectionId ? eq(tasks.sectionId, placement.sectionId) : isNull(tasks.sectionId),
+        eq(tasks.archived, false),
+      ));
     await tx.insert(tasks).values({
       id: createdTaskId,
       scope: c.scope,

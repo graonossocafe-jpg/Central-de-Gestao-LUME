@@ -245,6 +245,15 @@ export interface Viewer {
   trialExpired: boolean;
 }
 
+export type PublicTrialSignupInputMembershipTenure = typeof PublicTrialSignupInputMembershipTenure[keyof typeof PublicTrialSignupInputMembershipTenure];
+
+
+export const PublicTrialSignupInputMembershipTenure = {
+  new: 'new',
+  one_to_three_months: 'one_to_three_months',
+  over_three_months: 'over_three_months',
+} as const;
+
 export interface PublicTrialSignupInput {
   /**
      * @minLength 2
@@ -258,6 +267,7 @@ export interface PublicTrialSignupInput {
      * @maxLength 24
      */
   whatsapp: string;
+  membershipTenure?: PublicTrialSignupInputMembershipTenure;
 }
 
 export interface PublicTrialSignupResult {
@@ -766,6 +776,15 @@ export const ParticipantUpdateProductId = {
   black: 'black',
 } as const;
 
+export type ParticipantUpdateMembershipTenure = typeof ParticipantUpdateMembershipTenure[keyof typeof ParticipantUpdateMembershipTenure];
+
+
+export const ParticipantUpdateMembershipTenure = {
+  new: 'new',
+  one_to_three_months: 'one_to_three_months',
+  over_three_months: 'over_three_months',
+} as const;
+
 export interface ParticipantUpdate {
   version: number;
   /**
@@ -782,6 +801,7 @@ export interface ParticipantUpdate {
   /** @maxLength 120 */
   mentor?: string;
   productId?: ParticipantUpdateProductId;
+  membershipTenure?: ParticipantUpdateMembershipTenure;
 }
 
 export type ParticipantStatus = typeof ParticipantStatus[keyof typeof ParticipantStatus];
@@ -802,6 +822,42 @@ export const ParticipantSessionEnrollmentStatus = {
   future: 'future',
   historical: 'historical',
   none: 'none',
+} as const;
+
+/**
+ * @nullable
+ */
+export type ParticipantMembershipTenure = typeof ParticipantMembershipTenure[keyof typeof ParticipantMembershipTenure] | null;
+
+
+export const ParticipantMembershipTenure = {
+  new: 'new',
+  one_to_three_months: 'one_to_three_months',
+  over_three_months: 'over_three_months',
+} as const;
+
+/**
+ * @nullable
+ */
+export type ParticipantSessionEnrollmentProductId = typeof ParticipantSessionEnrollmentProductId[keyof typeof ParticipantSessionEnrollmentProductId] | null;
+
+
+export const ParticipantSessionEnrollmentProductId = {
+  jornada: 'jornada',
+  circulo: 'circulo',
+  black: 'black',
+} as const;
+
+/**
+ * @nullable
+ */
+export type ParticipantWelcomeMeetingStatus = typeof ParticipantWelcomeMeetingStatus[keyof typeof ParticipantWelcomeMeetingStatus] | null;
+
+
+export const ParticipantWelcomeMeetingStatus = {
+  available: 'available',
+  scheduled: 'scheduled',
+  used: 'used',
 } as const;
 
 export interface Participant {
@@ -831,6 +887,14 @@ export interface Participant {
   /** @nullable */
   sessionEnrollmentId?: string | null;
   sessionEnrollmentStatus?: ParticipantSessionEnrollmentStatus;
+  /** @nullable */
+  membershipTenure: ParticipantMembershipTenure;
+  /** @nullable */
+  sessionEnrollmentProductId: ParticipantSessionEnrollmentProductId;
+  /** @nullable */
+  welcomeMeetingStatus: ParticipantWelcomeMeetingStatus;
+  /** @nullable */
+  welcomeMeetingEnrollmentId: string | null;
   version: number;
   createdAt: string;
 }
@@ -1984,6 +2048,7 @@ export interface BoardMembers {
   canManage: boolean;
   canManageMembers: boolean;
   canCreateInviteCodes: boolean;
+  ownerOnlyAssignees: boolean;
   members: BoardMember[];
   invitations: BoardInvitation[];
   availableMembers: BoardMemberCandidate[];
@@ -2112,6 +2177,7 @@ export type MeetingInputType = typeof MeetingInputType[keyof typeof MeetingInput
 export const MeetingInputType = {
   onboarding: 'onboarding',
   individual: 'individual',
+  welcome_individual: 'welcome_individual',
   group: 'group',
   black_group: 'black_group',
   extra: 'extra',

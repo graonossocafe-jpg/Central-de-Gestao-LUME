@@ -7,8 +7,8 @@ type BoardRoomContext = Pick<Context, "role" | "userId"> & Partial<Pick<Context,
 export function canViewRoom(c: BoardRoomContext, room: BoardRoom) {
   if (c.role === "admin") return true;
   if (c.boardGuest && c.role === "participant") return c.boardRoomIds?.includes(room.id) ?? false;
-  if (room.isDefault) return true;
   if (room.ownerId === c.userId || c.boardRoomIds?.includes(room.id)) return true;
+  if (room.isDefault) return c.role === "operational";
   if (room.visibility === "private") return false;
   return c.role === "operational";
 }

@@ -92,7 +92,7 @@ const hasTaskDraftChanges = (draft: TaskDraft, saved: TaskDraft) =>
   !sameIds(draft.labelIds, saved.labelIds);
 
 /* ---------------- Task ---------------- */
-export function TaskDialog({ open, onOpenChange, task, participantId, participantName, boardId, sectionId, initialStatus, requestInitialSectionName = false, embedded = false }: { open: boolean; onOpenChange: (o: boolean) => void; task?: Task | null; participantId?: string; participantName?: string; boardId?: string; sectionId?: string; initialStatus?: TaskInputStatus; requestInitialSectionName?: boolean; embedded?: boolean }) {
+export function TaskDialog({ open, onOpenChange, task, participantId, participantName, boardId, sectionId, initialStatus, embedded = false }: { open: boolean; onOpenChange: (o: boolean) => void; task?: Task | null; participantId?: string; participantName?: string; boardId?: string; sectionId?: string; initialStatus?: TaskInputStatus; embedded?: boolean }) {
   const fb = useMutationFeedback();
   const queryClient = useQueryClient();
   const { data: me } = useGetMe();
@@ -111,7 +111,6 @@ export function TaskDialog({ open, onOpenChange, task, participantId, participan
   const boardLabels = useListBoardLabels(currentBoardId, { query: { enabled: open && !!currentBoardId } });
   const [f, setF] = useState<TaskDraft>({ title: '', description: '', status: 'week', priority: 'medium', dueDate: '', dueTime: '', plannedDate: '', plannedTime: '', agendaDate: '', agendaTime: '', agendaFrequency: 'none', agendaInterval: 1, agendaUnit: 'days', agendaWeekdays: [], visibility: 'private', participantId: '', assigneeIds: [], labelIds: [] });
   const [sendToInbox, setSendToInbox] = useState(false);
-  const [initialSectionName, setInitialSectionName] = useState('');
   const deliveryRequestId = useRef('');
   const [assigneesChanged, setAssigneesChanged] = useState(false);
   const [saveState, setSaveState] = useState<'saved' | 'pending' | 'saving' | 'error'>('saved');
@@ -123,7 +122,6 @@ export function TaskDialog({ open, onOpenChange, task, participantId, participan
   useEffect(() => {
     if (!open) return;
     setSendToInbox(false);
-    setInitialSectionName('');
     deliveryRequestId.current = typeof crypto !== 'undefined' && 'randomUUID' in crypto
       ? crypto.randomUUID()
       : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -137,7 +135,7 @@ export function TaskDialog({ open, onOpenChange, task, participantId, participan
     versionRef.current = task?.version;
     setSaveState('saved');
     setF(initial);
-  }, [open, task?.id, participantId, staff, me?.participantId, initialStatus, requestInitialSectionName]);
+  }, [open, task?.id, participantId, staff, me?.participantId, initialStatus]);
   const applyDraft = (next: TaskDraft) => {
     draftRef.current = next;
     setF(next);
@@ -154,7 +152,9 @@ export function TaskDialog({ open, onOpenChange, task, participantId, participan
     agendaWeekdays: agenda.weekdays,
   });
   const canShareToBoard = staff || !!boardMembers.data?.members.some((member) => member.userId === me?.id);
-  const roomMembers = boardMembers.data?.members.filter((member) => member.source === 'room' || member.isOwner) ?? [];
+  const roomMembers = boardMembers.data?.members.filter((member) =>
+    boardMembers.data?.ownerOnlyAssignees ? member.isOwner : member.source === 'room' || member.isOwner,
+  ) ?? [];
   const roomMemberIds = new Set(roomMembers.map((member) => member.userId));
   const previousAssigneesOutsideRoom = (task?.assignees ?? []).filter((member) =>
     f.assigneeIds.includes(member.id) && !roomMemberIds.has(member.id),
@@ -189,7 +189,7 @@ export function TaskDialog({ open, onOpenChange, task, participantId, participan
     left.agendaUnit !== right.agendaUnit || !sameIds(left.agendaWeekdays.map(String), right.agendaWeekdays.map(String));
 
   const submit = () => {
-    if (!f.title.trim() || !agendaValid || (requestInitialSectionName && !initialSectionName.trim())) return;
+    if (!f.title.trim() || !agendaValid) return;
     const close = () => onOpenChange(false);
     if (task) {
       const dashboardNeedsRefresh = f.status !== task.status || f.priority !== task.priority ||
@@ -214,12 +214,11 @@ export function TaskDialog({ open, onOpenChange, task, participantId, participan
            close();
          }, onError: fb.fail });
     } else {
-          create.mutate({ data: { title: f.title.trim(), description: f.description, status: f.status as TaskInputStatus, priority: f.priority as TaskInputPriority, agendaDate: f.agendaDate || null, agendaTime: f.agendaTime || null, agendaFrequency: f.agendaFrequency, agendaInterval: f.agendaInterval, agendaUnit: f.agendaUnit, agendaWeekdays: f.agendaWeekdays, assigneeIds: f.assigneeIds, labelIds: f.labelIds, visibility: f.visibility as TaskInputVisibility, participantId: f.participantId || null, ...(requestInitialSectionName ? { initialSectionName: initialSectionName.trim() } : {}), ...(sendToInbox ? { sendToInbox: true, deliveryRequestId: deliveryRequestId.current } : {}), ...(!sendToInbox && boardId ? { boardId } : {}), ...(!sendToInbox && sectionId ? { sectionId } : {}) } },
+          create.mutate({ data: { title: f.title.trim(), description: f.description, status: f.status as TaskInputStatus, priority: f.priority as TaskInputPriority, agendaDate: f.agendaDate || null, agendaTime: f.agendaTime || null, agendaFrequency: f.agendaFrequency, agendaInterval: f.agendaInterval, agendaUnit: f.agendaUnit, agendaWeekdays: f.agendaWeekdays, assigneeIds: f.assigneeIds, labelIds: f.labelIds, visibility: f.visibility as TaskInputVisibility, participantId: f.participantId || null, ...(sendToInbox ? { sendToInbox: true, deliveryRequestId: deliveryRequestId.current } : {}), ...(!sendToInbox && boardId ? { boardId } : {}), ...(!sendToInbox && sectionId ? { sectionId } : {}) } },
           { onSuccess: async () => {
            await Promise.all([
              queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() }),
               queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() }),
-              ...(requestInitialSectionName ? [queryClient.invalidateQueries({ queryKey: getListBoardRoomsQueryKey() })] : []),
              ...(participantId ? [queryClient.invalidateQueries({ queryKey: getGetParticipantQueryKey(participantId) })] : []),
            ]);
            fb.done(sendToInbox ? `Tarefa enviada para a Entrada de ${participantName ?? 'quem recebe'}` : 'Tarefa criada');
@@ -302,17 +301,6 @@ export function TaskDialog({ open, onOpenChange, task, participantId, participan
 
   const formFields = <>
       <Field label="Título"><Input data-testid="input-task-title" value={f.title} onChange={(e) => set('title')(e.target.value)} maxLength={250} placeholder="Ex.: Enviar plano de 30 dias" /></Field>
-      {!task && requestInitialSectionName && (
-        <Field label="Nome da primeira sessão" hint="A sessão e o card só serão criados ao salvar esta tarefa.">
-          <Input
-            data-testid="input-initial-section-name"
-            value={initialSectionName}
-            onChange={(event) => setInitialSectionName(event.target.value)}
-            maxLength={80}
-            placeholder="Dê um nome para organizar seus cards"
-          />
-        </Field>
-      )}
       <RichDescriptionField key={`${open}:${task?.id ?? 'new'}`} testId="input-task-description" value={f.description} onChange={set('description')} />
        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {!(sectionId && !task) && !isParticipant && !isDeliveredTask && <Field label="Etapa"><Sel testId="select-task-status" value={f.status} onChange={set('status')} options={TASK_STATUS} /></Field>}
@@ -322,7 +310,9 @@ export function TaskDialog({ open, onOpenChange, task, participantId, participan
       {currentBoardId && <div className="grid gap-4 md:grid-cols-2">
         <fieldset className="min-w-0 space-y-2 rounded-xl border border-border p-3">
           <legend className="px-1 text-sm font-medium">Responsáveis pela tarefa</legend>
-          <p className="text-xs text-muted-foreground">Só integrantes desta sala podem ser responsáveis.</p>
+          <p className="text-xs text-muted-foreground">{boardMembers.data?.ownerOnlyAssignees
+            ? "Em uma sala pessoal, só a pessoa responsável pela sala pode ser escolhida."
+            : "Só integrantes desta sala podem ser responsáveis."}</p>
           {!boardMembers.data ? <p className="text-xs text-muted-foreground">Carregando membros…</p> : boardMembers.data.members.length === 0 ? (
             <p className="text-xs text-muted-foreground">Adicione pessoas pela opção “Pessoas e etiquetas” do quadro.</p>
           ) : <div className="max-h-36 space-y-1 overflow-y-auto">
@@ -374,7 +364,7 @@ export function TaskDialog({ open, onOpenChange, task, participantId, participan
         </div>
       )}
     </>;
-  const footer = <><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button><Button data-testid="button-save-task" disabled={pending || !f.title.trim() || !agendaValid || (requestInitialSectionName && !initialSectionName.trim())} onClick={submit}>{pending ? 'Salvando…' : 'Salvar tarefa'}</Button></>;
+  const footer = <><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button><Button data-testid="button-save-task" disabled={pending || !f.title.trim() || !agendaValid} onClick={submit}>{pending ? 'Salvando…' : 'Salvar tarefa'}</Button></>;
 
   if (embedded) {
     if (!open) return null;
@@ -418,14 +408,33 @@ export function MeetingDialog({ open, onOpenChange, participantId }: { open: boo
   const fb = useMutationFeedback();
   const create = useCreateMeeting();
   const [requestId, setRequestId] = useState('');
-  const [f, setF] = useState({ title: '', participantId: participantId ?? '', enrollmentId: '', type: 'individual', startsAt: '', duration: '60', mentor: '' });
-  useEffect(() => { if (open) { setRequestId(uuid()); setF({ title: '', participantId: participantId ?? '', enrollmentId: '', type: 'individual', startsAt: '', duration: '60', mentor: '' }); } }, [open, participantId]);
+  const [f, setF] = useState({ title: '', participantId: participantId ?? '', enrollmentId: '', type: participantId ? 'individual' : 'group', startsAt: '', duration: '60', mentor: '' });
+  useEffect(() => { if (open) { setRequestId(uuid()); setF({ title: '', participantId: participantId ?? '', enrollmentId: '', type: participantId ? 'individual' : 'group', startsAt: '', duration: '60', mentor: '' }); } }, [open, participantId]);
   const { data: people } = useListParticipants(undefined, { query: { enabled: open && !participantId, queryKey: getListParticipantsQueryKey() } });
   const pid = f.participantId;
   const { data: detail } = useGetParticipant(pid, { query: { enabled: open && !!pid, queryKey: getGetParticipantQueryKey(pid) } });
   const enrollments = detail?.enrollments ?? [];
-  const needsEnroll = f.type === 'individual' || f.type === 'onboarding';
+  const needsEnroll = f.type === 'individual' || f.type === 'onboarding' || f.type === 'welcome_individual';
+  const eligibleEnrollments = f.type === 'individual'
+    ? enrollments.filter((e) => e.sessionsTotal > 0 && (e.productId === 'circulo' || e.productId === 'black'))
+    : f.type === 'onboarding' ? enrollments.filter((e) => e.extraOnboarding)
+      : f.type === 'welcome_individual' ? enrollments.filter((e) => e.id === detail?.participant.welcomeMeetingEnrollmentId)
+        : enrollments;
+  const typeOptions = Object.fromEntries(Object.entries(MEETING_TYPE).filter(([type]) => {
+    if (type === 'individual') return enrollments.some((e) => e.sessionsTotal > 0 && (e.productId === 'circulo' || e.productId === 'black'));
+    if (type === 'onboarding') return enrollments.some((e) => e.extraOnboarding);
+    if (type === 'black_group') return enrollments.some((e) => e.productId === 'black');
+    if (type === 'welcome_individual') return detail?.participant.welcomeMeetingStatus === 'available';
+    return true;
+  }));
   const set = (k: keyof typeof f) => (v: string) => setF((s) => ({ ...s, [k]: v }));
+  const setType = (type: string) => setF((s) => ({ ...s, type, enrollmentId: '' }));
+  useEffect(() => {
+    if (!open || !pid || !detail || f.type !== 'individual') return;
+    if (!enrollments.some((e) => e.sessionsTotal > 0 && (e.productId === 'circulo' || e.productId === 'black'))) {
+      setF((state) => ({ ...state, type: detail.participant.welcomeMeetingStatus === 'available' ? 'welcome_individual' : 'group', enrollmentId: '' }));
+    }
+  }, [open, pid, detail, enrollments, f.type]);
   const dur = Number(f.duration);
   const valid = f.title.trim() && pid && f.startsAt && dur >= 10 && dur <= 480 && (!needsEnroll || f.enrollmentId);
 
@@ -436,22 +445,22 @@ export function MeetingDialog({ open, onOpenChange, participantId }: { open: boo
   };
 
   return (
-    <Shell open={open} onOpenChange={onOpenChange} title="Novo encontro" desc="Individuais e onboarding precisam de uma matrícula. O onboarding não consome as 12 sessões; cancelamento e ausência não são contados automaticamente."
+    <Shell open={open} onOpenChange={onOpenChange} title="Novo encontro" desc="Sessões regulares exigem matrícula Círculo ou Black. Boas-vindas é um benefício único da Jornada; onboarding extra é separado."
       footer={<><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button><Button data-testid="button-save-meeting" disabled={!valid || create.isPending} onClick={submit}>{create.isPending ? 'Agendando…' : 'Agendar'}</Button></>}>
       <Field label="Título"><Input data-testid="input-meeting-title" value={f.title} onChange={(e) => set('title')(e.target.value)} maxLength={250} placeholder="Ex.: Sessão 4 — Ponto B" /></Field>
       {!participantId && (
-        <Field label="Iluminado"><Sel testId="select-meeting-participant" value={f.participantId} onChange={(v) => setF((s) => ({ ...s, participantId: v, enrollmentId: '' }))} placeholder="Escolha" options={Object.fromEntries((people ?? []).map((p) => [p.id, p.name]))} /></Field>
+        <Field label="Iluminado"><Sel testId="select-meeting-participant" value={f.participantId} onChange={(v) => setF((s) => ({ ...s, participantId: v, enrollmentId: '', type: 'group' }))} placeholder="Escolha" options={Object.fromEntries((people ?? []).map((p) => [p.id, p.name]))} /></Field>
       )}
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Tipo"><Sel testId="select-meeting-type" value={f.type} onChange={set('type')} options={MEETING_TYPE} /></Field>
+        <Field label="Tipo"><Sel testId="select-meeting-type" value={f.type} onChange={setType} options={typeOptions} /></Field>
         <Field label="Duração (min)"><Input type="number" min={10} max={480} data-testid="input-meeting-duration" value={f.duration} onChange={(e) => set('duration')(e.target.value)} /></Field>
         <Field label="Início"><Input type="datetime-local" data-testid="input-meeting-start" value={f.startsAt} onChange={(e) => set('startsAt')(e.target.value)} /></Field>
         <Field label="Mentor"><Input data-testid="input-meeting-mentor" value={f.mentor} onChange={(e) => set('mentor')(e.target.value)} maxLength={120} /></Field>
       </div>
       {needsEnroll && pid && (
-        <Field label="Matrícula" hint={enrollments.length ? undefined : 'Este iluminado ainda não tem matrícula. Um administrador precisa registrar uma antes.'}>
+        <Field label="Matrícula" hint={eligibleEnrollments.length ? undefined : f.type === 'welcome_individual' ? 'O benefício de boas-vindas não está disponível nesta matrícula.' : 'Não há matrícula elegível para este tipo de encontro.'}>
           <Sel testId="select-meeting-enrollment" value={f.enrollmentId} onChange={set('enrollmentId')} placeholder="Escolha a matrícula"
-            options={Object.fromEntries(enrollments.map((e) => [e.id, `${e.productName} v${e.productVersion} · ${fDate(e.ecosystemStart, 'MM/yyyy')}–${fDate(e.ecosystemEnd, 'MM/yyyy')} · ${e.sessionsDone}/${e.sessionsTotal}`]))} />
+            options={Object.fromEntries(eligibleEnrollments.map((e) => [e.id, `${e.productName} v${e.productVersion} · ${fDate(e.ecosystemStart, 'MM/yyyy')}–${fDate(e.ecosystemEnd, 'MM/yyyy')}${f.type === 'welcome_individual' ? ' · boas-vindas disponível' : f.type === 'individual' ? ` · ${e.sessionsDone}/${e.sessionsTotal}` : ' · onboarding extra'}`]))} />
         </Field>
       )}
     </Shell>
@@ -474,6 +483,7 @@ export function MeetingUpdateDialog({ meeting, kind, onClose }: { meeting: Meeti
   }, [meeting, lastId]);
   const set = (k: keyof typeof f) => (v: string) => setF((s) => ({ ...s, [k]: v }));
   const open = !!meeting && !!kind;
+  const welcome = meeting?.type === 'welcome_individual';
   const dur = Number(f.duration);
   const valid = kind === 'reschedule' ? !!(f.title.trim() && f.date && f.time && dur >= 10 && dur <= 480)
     : kind === 'complete' ? !!(f.comment.trim() && channel) : true;
@@ -485,9 +495,9 @@ export function MeetingUpdateDialog({ meeting, kind, onClose }: { meeting: Meeti
       : kind === 'complete'
         ? { version: meeting.version, status: 'completed' as MeetingUpdateStatus, comment: f.comment.trim(), commentChannel: channel as Channel, ...(f.summary !== meeting.summary ? { summary: f.summary } : {}) }
         : { version: meeting.version, summary: f.summary };
-    update.mutate({ id: meeting.id, data }, { onSuccess: () => { fb.done(kind === 'reschedule' ? 'Encontro remarcado' : kind === 'complete' ? 'Sessão marcada como realizada' : 'Resumo salvo'); close(); }, onError: fb.fail });
+    update.mutate({ id: meeting.id, data }, { onSuccess: () => { fb.done(kind === 'reschedule' ? 'Encontro remarcado' : kind === 'complete' ? welcome ? 'Encontro de boas-vindas realizado' : 'Sessão marcada como realizada' : 'Resumo salvo'); close(); }, onError: fb.fail });
   };
-  const title = kind === 'reschedule' ? 'Remarcar encontro' : kind === 'complete' ? 'Concluir sessão individual' : 'Resumo do encontro';
+  const title = kind === 'reschedule' ? 'Remarcar encontro' : kind === 'complete' ? welcome ? 'Concluir encontro de boas-vindas' : 'Concluir sessão individual' : 'Resumo do encontro';
   return (
     <Shell wide={kind === 'complete'} open={open} onOpenChange={(o) => !o && close()} title={title} desc={meeting ? `${meeting.title} · ${meeting.participantName}` : undefined}
       footer={<><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button data-testid="button-save-meeting-update" disabled={update.isPending || !valid} onClick={submit}>{update.isPending ? 'Salvando…' : kind === 'complete' ? 'Marcar realizada' : 'Salvar'}</Button></>}>
@@ -502,7 +512,7 @@ export function MeetingUpdateDialog({ meeting, kind, onClose }: { meeting: Meeti
         </>
       ) : kind === 'complete' ? (
         <>
-          <Field label="Comentário da sessão (obrigatório)"><Textarea data-testid="input-complete-comment" rows={4} maxLength={10000} value={f.comment} onChange={(e) => set('comment')(e.target.value)} /></Field>
+          <Field label={welcome ? 'Comentário do encontro (obrigatório)' : 'Comentário da sessão (obrigatório)'}><Textarea data-testid="input-complete-comment" rows={4} maxLength={10000} value={f.comment} onChange={(e) => set('comment')(e.target.value)} /></Field>
           <div><div className="eyebrow mb-2">Quem vê este comentário</div><ChannelPicker value={channel} onChange={setChannel} idPrefix="complete" /></div>
           <Field label="Resumo operacional (opcional)"><Textarea data-testid="input-complete-summary" rows={3} maxLength={5000} value={f.summary} onChange={(e) => set('summary')(e.target.value)} /></Field>
         </>
@@ -620,9 +630,9 @@ export function EnrollmentDialog({ open, onOpenChange, participant }: { open: bo
             <div className="font-display mt-1 text-2xl">{fDate(startNorm)} → {fDate(end)}</div>
             <div className="mt-1 text-muted-foreground">{months} meses · {PRODUCT_LABEL[f.productId]} · {ENROLL_MODE[f.mode]}</div>
           </div>
-          <dl className="grid grid-cols-2 gap-3">
+          <dl className={`grid gap-3 ${(f.productId === 'circulo' || f.productId === 'black') && product?.individualSessions ? 'grid-cols-2' : 'grid-cols-1 sm:grid-cols-2'}`}>
             <div><dt className="eyebrow">Programa</dt><dd>{f.programStart ? `${fDate(f.programStart)} → ${fDate(f.programEnd)}` : 'Não informado'}</dd></div>
-            <div><dt className="eyebrow">Sessões individuais</dt><dd>{product ? `${product.individualSessions}${product.extraOnboarding ? ' + 1 onboarding extra' : ''}` : '—'}</dd></div>
+            {(f.productId === 'circulo' || f.productId === 'black') && !!product?.individualSessions && <div><dt className="eyebrow">Sessões individuais</dt><dd>{`${product.individualSessions}${product.extraOnboarding ? ' + 1 onboarding extra' : ''}`}</dd></div>}
             <div><dt className="eyebrow">Contrato</dt><dd className="break-words">{f.contractReference}</dd></div>
             <div><dt className="eyebrow">Motivo</dt><dd className="break-words">{f.reason}</dd></div>
           </dl>

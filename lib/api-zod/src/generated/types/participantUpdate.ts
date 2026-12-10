@@ -5,6 +5,7 @@
  * Serviços compartilhados da Central LUME para web e mobile.
  * OpenAPI spec version: 0.1.0
  */
+import type { ParticipantUpdateMembershipTenure } from './participantUpdateMembershipTenure';
 import type { ParticipantUpdateProductId } from './participantUpdateProductId';
 
 export interface ParticipantUpdate {
@@ -23,4 +24,5 @@ export interface ParticipantUpdate {
   /** @maxLength 120 */
   mentor?: string;
   productId?: ParticipantUpdateProductId;
+  membershipTenure?: ParticipantUpdateMembershipTenure;
 }

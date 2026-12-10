@@ -257,7 +257,7 @@ export async function resolveTaskPlacement(
   const [fallback] = await query.select().from(sections)
     .where(and(eq(sections.scope, c.scope), eq(sections.boardId, board.id)))
     .orderBy(asc(sections.position));
-  if (!fallback) throw new HttpError(409, "Este quadro ainda não tem sessões.");
+  if (!fallback) return { boardId: board.id, sectionId: null, status: status ?? "later" };
   return { boardId: board.id, sectionId: fallback.id, status: fallback.status };
 }
 

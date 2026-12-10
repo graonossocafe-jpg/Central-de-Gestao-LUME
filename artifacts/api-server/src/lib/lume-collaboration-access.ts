@@ -39,7 +39,15 @@ export async function validateBoardPeople(c: Context, boardId: string, userIds: 
     ? await query.select({ id: users.id }).from(users).where(inArray(users.id, uniqueIds))
     : [];
   const registeredUserIds = new Set(registeredUsers.map((user) => user.id));
-  const invalid = uniqueIds.filter((userId) => !board.roomUserIds.has(userId) || !registeredUserIds.has(userId));
-  if (invalid.length) throw new HttpError(400, "Só é possível atribuir tarefas a contas cadastradas nesta sala.");
+  const invalid = uniqueIds.filter((userId) =>
+    !board.roomUserIds.has(userId) ||
+    !registeredUserIds.has(userId) ||
+    (board.room.isPersonal && userId !== board.room.ownerId),
+  );
+  if (invalid.length) {
+    throw new HttpError(400, board.room.isPersonal
+      ? "Na sala pessoal, só o Iluminado responsável pode ser responsável por uma tarefa."
+      : "Só é possível atribuir tarefas a contas cadastradas nesta sala.");
+  }
   return uniqueIds;
 }

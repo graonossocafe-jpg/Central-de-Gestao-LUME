@@ -11,6 +11,13 @@ import { useColors } from "@/hooks/useColors";
 import { useCreatePublicTrialSignup } from "@workspace/api-client-react";
 WebBrowser.maybeCompleteAuthSession();
 
+type MembershipTenure = "new" | "one_to_three_months" | "over_three_months";
+const TENURE_OPTIONS: Array<{ value: MembershipTenure; label: string }> = [
+  { value: "new", label: "Entrei agora" },
+  { value: "one_to_three_months", label: "De 1 a 3 meses" },
+  { value: "over_three_months", label: "Há mais de 3 meses" },
+];
+
 export default function Auth() {
   const c = useColors(); const insets = useSafeAreaInsets();
   const { signIn, errors: inErrors, fetchStatus: inStatus } = useSignIn();
@@ -20,6 +27,7 @@ export default function Auth() {
   const [signup, setSignup] = useState<boolean>(false);
   const [email, setEmail] = useState<string>(""); const [password, setPassword] = useState<string>("");
   const [name, setName] = useState<string>(""); const [whatsapp, setWhatsapp] = useState<string>("");
+  const [membershipTenure, setMembershipTenure] = useState<MembershipTenure | "">("");
   const [code, setCode] = useState<string>(""); const [verify, setVerify] = useState<boolean>(false);
   const [publicSignup, setPublicSignup] = useState<boolean>(false);
   const [error, setError] = useState<string>(""); const [busy, setBusy] = useState<boolean>(false);
@@ -33,12 +41,12 @@ export default function Auth() {
     setError(""); setBusy(true);
     try {
       if (publicSignup) {
-        if (name.trim().length < 2 || !email.trim() || !whatsapp.trim()) {
-          setError("Preencha seu nome, e-mail e WhatsApp.");
+        if (name.trim().length < 2 || !email.trim() || !whatsapp.trim() || !membershipTenure) {
+          setError("Preencha nome, e-mail, WhatsApp e há quanto tempo faz parte da LUME.");
           return;
         }
         const result = await trialSignup.mutateAsync({
-          data: { name: name.trim(), email: email.trim().toLowerCase(), whatsapp: whatsapp.trim() },
+          data: { name: name.trim(), email: email.trim().toLowerCase(), whatsapp: whatsapp.trim(), membershipTenure },
         });
         await setActive({ session: result.sessionId });
         router.replace("/");
@@ -84,6 +92,8 @@ export default function Auth() {
       <Field label="Nome" value={name} onChangeText={setName} autoComplete="name" />
       <Field label="E-mail" keyboardType="email-address" autoCapitalize="none" autoComplete="email" value={email} onChangeText={setEmail} />
       <Field label="WhatsApp" keyboardType="phone-pad" value={whatsapp} onChangeText={setWhatsapp} placeholder="(11) 99999-9999" />
+      <Body>Há quanto tempo você faz parte da LUME?</Body>
+      {TENURE_OPTIONS.map((option) => <Action key={option.value} title={option.label} secondary={membershipTenure !== option.value} onPress={() => setMembershipTenure(option.value)} />)}
       {!!error && <Body>{error}</Body>}
       <Action title={busy ? "Criando sua conta…" : "Avançar"} disabled={busy || trialSignup.isPending} onPress={() => { void submit(); }} />
       <Action title="Já tenho conta" secondary onPress={() => { setPublicSignup(false); setSignup(false); setError(""); }} />

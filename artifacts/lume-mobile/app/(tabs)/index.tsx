@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { View, Text, Pressable } from "react-native";
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { getListTasksQueryKey, useGetDashboard, useGetLuaStatus, useGetMe, useGetParticipant, useListTasks, useUpdateTask } from "@workspace/api-client-react";
+import { getListTasksQueryKey, useGetDashboard, useGetLuaStatus, useGetMe, useGetParticipant, useListTasks, useUpdateTask, useUpdateParticipant } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Page, Panel, Title, Body, Tag, Status, Action, dateLabel, common } from "@/components/lume";
 import { useColors } from "@/hooks/useColors";
@@ -10,9 +10,17 @@ import { Alert } from "react-native";
 import { saoPauloToday, sortActiveDeterminants } from "@workspace/api-client-react";
 import { LuaOrb, LuaPanel } from "@/components/lua";
 
+type MembershipTenure = "new" | "one_to_three_months" | "over_three_months";
+const TENURE_OPTIONS: Array<{ value: MembershipTenure; label: string }> = [
+  { value: "new", label: "Entrei agora" },
+  { value: "one_to_three_months", label: "De 1 a 3 meses" },
+  { value: "over_three_months", label: "Há mais de 3 meses" },
+];
+
 export default function Home() {
   const c = useColors(); const client = useQueryClient();
   const [luaOpen, setLuaOpen] = useState(false);
+  const [tenureChoice, setTenureChoice] = useState<MembershipTenure | "">("");
   const me = useGetMe(); const q = useGetDashboard({ query: { refetchInterval: 30000 } });
   const isIlluminado = me.data?.role === "participant";
   const luaStatus = useGetLuaStatus({ query: { enabled: isIlluminado, retry: false } });
@@ -21,11 +29,13 @@ export default function Home() {
   const visibleTasks = useListTasks(undefined, { query: { enabled: isIlluminado && !!participantId, queryKey: getListTasksQueryKey() } });
   const determinants = sortActiveDeterminants(visibleTasks.data ?? [], saoPauloToday());
   const mutation = useUpdateTask({ mutation: { onSuccess: () => { void client.invalidateQueries(); }, onError: () => Alert.alert("Não foi possível salvar", "Atualize os registros e tente novamente.") } });
+  const tenureMutation = useUpdateParticipant({ mutation: { onSuccess: () => { void client.invalidateQueries(); setTenureChoice(""); }, onError: () => Alert.alert("Não foi possível salvar", "Tente novamente quando a conexão estiver disponível.") } });
   return <>
     <Page eyebrow="Hoje" title={`Um passo de cada vez${me.data?.name ? `, ${me.data.name.split(" ")[0]}` : ""}.`} refreshing={q.isRefetching} onRefresh={() => { void q.refetch(); }}>
     <Body muted>{new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long", day: "numeric", month: "long" })}</Body>
     <Status loading={q.isLoading} error={q.error} retry={() => { void q.refetch(); }} />
     {q.data && <>
+      {isIlluminado && participant.data && !participant.data.participant.membershipTenure && <Panel><Title small>Há quanto tempo você faz parte da LUME?</Title><Body muted>Essa resposta fica salva no seu cadastro.</Body>{TENURE_OPTIONS.map((option) => <Action key={option.value} title={option.label} secondary={tenureChoice !== option.value} onPress={() => setTenureChoice(option.value)} />)}<Action title={tenureMutation.isPending ? "Salvando…" : "Salvar resposta"} disabled={!tenureChoice || tenureMutation.isPending} onPress={() => { if (!tenureChoice || !participant.data) return; tenureMutation.mutate({ id: participant.data.participant.id, data: { version: participant.data.participant.version, membershipTenure: tenureChoice } }); }} /></Panel>}
       <Panel><View style={common.spaced}><Tag>Presença antes da pressa</Tag><Ionicons name="flame" color={c.primary} size={30} /></View><Title small>O que merece sua atenção hoje?</Title><Body muted>Seus próximos passos vêm dos registros da central.</Body></Panel>
       <View style={{ flexDirection: "row", gap: 12 }}><View style={{ flex: 1 }}><Panel><Title>{String(q.data.openTasks)}</Title><Body muted>tarefas abertas</Body></Panel></View><View style={{ flex: 1 }}><Panel><Title>{String(q.data.meetingsThisWeek)}</Title><Body muted>encontros na semana</Body></Panel></View></View>
       <View style={common.spaced}><Title small>Próximos passos</Title><View style={{ flexDirection: "row", gap: 12 }}><Pressable onPress={() => router.push("/inbox")} accessibilityRole="link"><Text style={{ color: c.primary }}>Entrada</Text></Pressable><Pressable onPress={() => router.push("/quadro")} accessibilityRole="link"><Text style={{ color: c.primary }}>Meu quadro</Text></Pressable></View></View>

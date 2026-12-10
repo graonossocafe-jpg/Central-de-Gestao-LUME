@@ -119,6 +119,7 @@ export function createPublicSignupRouter(deps: SignupDeps = {}) {
               name,
               email,
               status: "active",
+              membershipTenure: input.data.membershipTenure ?? null,
             });
             await ensureParticipantStarterBoard(tx, scope, identity.id);
             await tx.insert(lumeTrialAccounts).values({

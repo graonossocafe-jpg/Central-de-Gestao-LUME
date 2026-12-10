@@ -12,6 +12,7 @@ export type MeetingInputType = typeof MeetingInputType[keyof typeof MeetingInput
 export const MeetingInputType = {
   onboarding: 'onboarding',
   individual: 'individual',
+  welcome_individual: 'welcome_individual',
   group: 'group',
   black_group: 'black_group',
   extra: 'extra',

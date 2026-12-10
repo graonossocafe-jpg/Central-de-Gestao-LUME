@@ -61,7 +61,7 @@ export default function Produtos() {
                   <div><dt className="eyebrow">Ecossistema</dt><dd>{p.ecosystemMonths} meses</dd></div>
                   <div><dt className="eyebrow">Upgrade</dt><dd>{p.upgradeMonths} meses</dd></div>
                   <div><dt className="eyebrow">Programa</dt><dd>{p.programDuration}</dd></div>
-                  <div><dt className="eyebrow">Individuais</dt><dd>{p.individualSessions ? `${p.individualSessions}${p.extraOnboarding ? ' + 1 onboarding' : ''}` : 'Nenhuma'}</dd></div>
+                  {(p.id === 'circulo' || p.id === 'black') && !!p.individualSessions && <div><dt className="eyebrow">Sessões individuais</dt><dd>{`${p.individualSessions}${p.extraOnboarding ? ' + 1 onboarding' : ''}`}</dd></div>}
                 </dl>
                 {p.benefits.length > 0 && (
                   <ul className="mt-4 space-y-1.5 text-sm">{p.benefits.map((b) => <li key={b} className="flex gap-2"><Check className={cn('mt-0.5 h-3.5 w-3.5 shrink-0', s.title)} />{b}</li>)}</ul>

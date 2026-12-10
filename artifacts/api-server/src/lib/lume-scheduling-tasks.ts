@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, lumeEnrollments as enrollments, lumeMeetings as meetings, lumeParticipants as people, lumeTasks as tasks } from "@workspace/db";
 import type { Context } from "./lume-context";
 import { audit, id, type Tx } from "./lume-data";
@@ -103,7 +103,12 @@ export async function syncCircleSessionSchedulingTasks(tx: Tx, c: Context, parti
 
     const placement = await resolveTaskPlacement(c, null, null, "later", tx);
     const [lastTask] = await tx.select({ position: sql<number>`coalesce(max(${tasks.position}), -1)::int` }).from(tasks)
-      .where(and(eq(tasks.scope, c.scope), eq(tasks.sectionId, placement.sectionId), eq(tasks.archived, false)));
+      .where(and(
+        eq(tasks.scope, c.scope),
+        eq(tasks.boardId, placement.boardId),
+        placement.sectionId ? eq(tasks.sectionId, placement.sectionId) : isNull(tasks.sectionId),
+        eq(tasks.archived, false),
+      ));
     const [created] = await tx.insert(tasks).values({
       id: id(), scope: c.scope, ownerId: c.userId, participantId: person.id,
       boardId: placement.boardId, sectionId: placement.sectionId, status: placement.status,
