@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Fragment, memo, useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { motion, Reorder, useDragControls, useReducedMotion, type DragControls } from 'framer-motion';
 import { Archive, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CalendarDays, Check, ChevronRight, Flame, GripVertical, Heart, Leaf, Loader2, MoreHorizontal, Pencil, Plus, Search, Settings2, Sparkles, Star, Sun, Tag, Target, Trash2, Users, X, Zap, type LucideIcon } from 'lucide-react';
@@ -180,14 +180,24 @@ function taskDropTargetAtElement(element: EventTarget | null, sectionId: string,
   return { sectionId, beforeTaskId };
 }
 
-function DraggableTaskCard({ task, reducedMotion, selectionMode = false, onDragStart, onDragEnd, children }: {
+type DraggableTaskCardProps = {
   task: Task;
   reducedMotion: boolean;
-  selectionMode?: boolean;
+  selectionMode: boolean;
+  selected: boolean;
+  boardId: string;
+  sectionsSignature: string;
+  positionIndex: number;
+  taskCount: number;
+  isUpdating: boolean;
+  isReordering: boolean;
   onDragStart: (task: Task) => void;
   onDragEnd: (task: Task, target: TaskDropTarget | null) => void;
   children: ReactNode;
-}) {
+};
+
+// Dragging changes ordering metadata without changing most card content; keep untouched card subtrees mounted.
+const DraggableTaskCard = memo(function DraggableTaskCard({ task, reducedMotion, selectionMode, onDragStart, onDragEnd, children }: DraggableTaskCardProps) {
   useEffect(() => () => {
     document.documentElement.classList.remove('task-card-dragging');
   }, []);
@@ -197,7 +207,7 @@ function DraggableTaskCard({ task, reducedMotion, selectionMode = false, onDragS
       layout="position"
       transition={reducedMotion
         ? { layout: { duration: 0 } }
-        : { layout: { type: 'spring', stiffness: 420, damping: 30 } }}
+        : { layout: { type: 'tween', duration: 0.06, ease: 'easeOut' } }}
       data-task-card
       data-task-card-id={task.id}
       data-testid={`card-task-${task.id}`}
@@ -230,7 +240,18 @@ function DraggableTaskCard({ task, reducedMotion, selectionMode = false, onDragS
       </article>
     </motion.div>
   );
-}
+}, (previous, next) => previous.task.id === next.task.id &&
+  previous.task.version === next.task.version &&
+  previous.task.position === next.task.position &&
+  previous.reducedMotion === next.reducedMotion &&
+  previous.selectionMode === next.selectionMode &&
+  previous.selected === next.selected &&
+  previous.boardId === next.boardId &&
+  previous.sectionsSignature === next.sectionsSignature &&
+  previous.positionIndex === next.positionIndex &&
+  previous.taskCount === next.taskCount &&
+  previous.isUpdating === next.isUpdating &&
+  previous.isReordering === next.isReordering);
 
 function TaskMenu({ task, onEdit, onArchive, canMove = true }: { task: Task; onEdit: () => void; onArchive: () => void; canMove?: boolean }) {
   const { move } = useTaskActions();
@@ -915,6 +936,28 @@ export default function Quadro() {
   const taskDragIdRef = useRef<string | null>(null);
   const taskDraggedSectionIdRef = useRef<string | null>(null);
   const taskDropHintSectionIdRef = useRef<string | null>(null);
+  const touchTaskDragRef = useRef<{
+    task: Task;
+    pointerId: number;
+    startX: number;
+    startY: number;
+    active: boolean;
+    card: HTMLElement;
+    handle: HTMLElement;
+    preview: HTMLElement | null;
+    previewWidth: number;
+    previewHeight: number;
+  } | null>(null);
+  useEffect(() => () => {
+    const drag = touchTaskDragRef.current;
+    drag?.preview?.remove();
+    drag?.card.classList.remove('opacity-35');
+    if (drag?.handle.hasPointerCapture(drag.pointerId)) {
+      drag.handle.releasePointerCapture(drag.pointerId);
+    }
+    touchTaskDragRef.current = null;
+    document.documentElement.classList.remove('task-card-dragging');
+  }, []);
   const draggedTaskOrderRef = useRef<{ sectionId: string; taskIds: string[] } | null>(null);
   const clearTaskDropTargetMarker = () => {
     const marker = taskDropTargetMarkerRef.current;
@@ -934,7 +977,8 @@ export default function Quadro() {
       }
       if (hint) {
         hint.hidden = true;
-        hint.textContent = '';
+        const text = hint.querySelector<HTMLElement>('[data-task-drop-hint-text]');
+        if (text) text.textContent = '';
       }
       section?.closest<HTMLElement>('[data-session-reorder-id]')?.style.removeProperty('z-index');
     }
@@ -952,7 +996,8 @@ export default function Quadro() {
       section.closest<HTMLElement>('[data-session-reorder-id]')?.style.setProperty('z-index', '30');
       const hint = section.querySelector<HTMLElement>('[data-task-drop-hint]');
       if (hint) {
-        hint.textContent = sourceSectionId === target.sectionId
+        const text = hint.querySelector<HTMLElement>('[data-task-drop-hint-text]');
+        if (text) text.textContent = sourceSectionId === target.sectionId
           ? 'Solte para reorganizar nesta sessão'
           : `Solte aqui para mover para “${section.dataset.sectionName ?? 'esta sessão'}”`;
         hint.hidden = false;
@@ -1556,6 +1601,91 @@ export default function Quadro() {
       }
     }
   };
+  const beginTouchTaskDrag = (task: Task, event: ReactPointerEvent<HTMLSpanElement>) => {
+    if (event.pointerType === 'mouse' || selectionMode) return;
+    const handle = event.currentTarget;
+    const card = handle.closest<HTMLElement>('[data-task-card-id]')?.querySelector<HTMLElement>('article');
+    if (!card) return;
+    event.preventDefault();
+    handle.setPointerCapture(event.pointerId);
+    touchTaskDragRef.current = {
+      task,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      active: false,
+      card,
+      handle,
+      preview: null,
+      previewWidth: 0,
+      previewHeight: 0,
+    };
+  };
+  const moveTouchTaskDrag = (event: ReactPointerEvent<HTMLSpanElement>) => {
+    const drag = touchTaskDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const distance = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY);
+    if (!drag.active && distance < 6) return;
+    event.preventDefault();
+    if (!drag.active) {
+      drag.active = true;
+      startTaskDrag(drag.task);
+      drag.card.classList.add('opacity-35');
+      document.documentElement.classList.add('task-card-dragging');
+      const preview = drag.card.cloneNode(true) as HTMLElement;
+      preview.removeAttribute('data-testid');
+      preview.removeAttribute('data-task-card-id');
+      preview.setAttribute('aria-hidden', 'true');
+      preview.querySelectorAll('[id], [data-testid], button, a, input, textarea, select').forEach((element) => {
+        element.removeAttribute('id');
+        element.removeAttribute('data-testid');
+        if (element instanceof HTMLButtonElement) element.disabled = true;
+      });
+      const rect = drag.card.getBoundingClientRect();
+      drag.previewWidth = rect.width;
+      drag.previewHeight = rect.height;
+      Object.assign(preview.style, {
+        position: 'fixed',
+        left: '0',
+        top: '0',
+        width: `${rect.width}px`,
+        height: `${rect.height}px`,
+        boxSizing: 'border-box',
+        margin: '0',
+        transform: `translate3d(${event.clientX - rect.width / 2}px, ${event.clientY - rect.height / 2}px, 0)`,
+        transition: 'none',
+        opacity: '0.96',
+        pointerEvents: 'none',
+        zIndex: '9999',
+        boxShadow: '0 16px 36px rgba(0, 0, 0, 0.38)',
+        willChange: 'transform',
+      });
+      document.body.appendChild(preview);
+      drag.preview = preview;
+    }
+    if (drag.preview) {
+      drag.preview.style.transform = `translate3d(${event.clientX - drag.previewWidth / 2}px, ${event.clientY - drag.previewHeight / 2}px, 0)`;
+    }
+    updateTaskDragTarget(taskDropTargetAtPointer(event.nativeEvent, drag.task.id));
+  };
+  const endTouchTaskDrag = (event: ReactPointerEvent<HTMLSpanElement>, cancelled = false) => {
+    const drag = touchTaskDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    touchTaskDragRef.current = null;
+    if (drag.active) {
+      drag.card.classList.remove('opacity-35');
+      document.documentElement.classList.remove('task-card-dragging');
+      drag.preview?.remove();
+      if (cancelled) taskDropTargetRef.current = null;
+      finishTaskDrag(
+        drag.task,
+        cancelled ? null : taskDropTargetAtPointer(event.nativeEvent, drag.task.id),
+      );
+    }
+    if (drag.handle.hasPointerCapture(event.pointerId)) {
+      drag.handle.releasePointerCapture(event.pointerId);
+    }
+  };
   const canManageRoom = (room: BoardRoom) => room.canManage;
   const fullScreenBoardOpen = Boolean(activeBoard && activeRoom);
   useEffect(() => {
@@ -1728,13 +1858,14 @@ export default function Quadro() {
                     key={section.id}
                     id={section.id}
                     reducedMotion={!!prefersReducedMotion}
-                    taskBeingDragged={draggedTaskSectionId === section.id}
                     onDragEnd={() => persistSectionOrder(sessionOrderRef.current)}
                   >
                     {(dragControls) => <section
                       role="group"
                       aria-label={section.name}
                       data-session-drop-id={section.id}
+                      data-section-name={section.name}
+                      data-section-color={section.color}
                       data-testid={`column-${section.id}`}
                       onDragOver={(event) => {
                         const activeTaskId = taskDragIdRef.current;
@@ -1761,8 +1892,12 @@ export default function Quadro() {
                     <span className="-mx-2.5 -mt-2.5 mb-2.5 h-1.5 shrink-0 rounded-t-2xl" style={{ background: `linear-gradient(90deg, ${section.color}, ${section.color}48)` }} aria-hidden="true" />
                       {over === section.id && dragId && <div aria-live="polite" className="pointer-events-none absolute inset-x-3 top-12 z-30 flex items-center justify-center gap-2 rounded-lg border border-[hsl(var(--amber)/.55)] bg-[hsl(var(--amber)/.16)] px-3 py-2 text-xs font-semibold text-foreground shadow-lg backdrop-blur-sm">
                         <GripVertical className="h-3.5 w-3.5 rotate-90 text-amber" />
-                        {draggedTaskSectionId === section.id ? 'Solte para reorganizar nesta sessão' : `Solte aqui para mover para “${section.name}”`}
+                        Solte aqui para mover para “{section.name}”
                       </div>}
+                      <div data-task-drop-hint aria-live="polite" hidden className="pointer-events-none absolute inset-x-3 top-12 z-30 flex items-center justify-center gap-2 rounded-lg border border-[hsl(var(--amber)/.55)] bg-[hsl(var(--amber)/.16)] px-3 py-2 text-xs font-semibold text-foreground shadow-lg backdrop-blur-sm">
+                        <GripVertical className="h-3.5 w-3.5 rotate-90 text-amber" />
+                        <span data-task-drop-hint-text />
+                      </div>
                     <header className="mb-2 flex shrink-0 items-center gap-2 px-1.5 pt-1">
                       <span className={cn('h-2 w-2 shrink-0 rounded-full', section.status === 'progress' ? 'bg-amber' : section.status === 'done' ? 'bg-[hsl(150_35%_68%)]' : section.status === 'not_done' ? 'bg-[hsl(var(--ember))]' : 'bg-muted-foreground/55')} />
                       <h2 className="min-w-0 flex-1 truncate">
@@ -1851,6 +1986,13 @@ export default function Quadro() {
                           task={task}
                           reducedMotion={!!prefersReducedMotion}
                           selectionMode={selectionMode}
+                          selected={selectedTaskIds.has(task.id)}
+                          boardId={activeBoard.id}
+                          sectionsSignature={sectionsSignature}
+                          positionIndex={sectionTasks.findIndex((sectionTask) => sectionTask.id === task.id)}
+                          taskCount={sectionTasks.length}
+                          isUpdating={updateTask.isPending && updateTask.variables?.id === task.id}
+                          isReordering={reorderSectionTasks.isPending}
                           onDragStart={startTaskDrag}
                           onDragEnd={finishTaskDrag}
                         >
@@ -1872,7 +2014,16 @@ export default function Quadro() {
                                 )}
                               >{selectedTaskIds.has(task.id) && <Check className="h-4 w-4" />}</button>
                             ) : <>
-                              <span data-task-drag-handle title="Segure e arraste para outra sessão" aria-hidden="true" className="grid h-6 w-6 shrink-0 cursor-grab touch-none place-items-center rounded-md text-muted-foreground/70 transition hover:bg-secondary hover:text-amber active:cursor-grabbing"><GripVertical className="h-4 w-4" /></span>
+                              <span
+                                data-task-drag-handle
+                                title="Segure e arraste para outra sessão"
+                                aria-hidden="true"
+                                onPointerDown={(event) => beginTouchTaskDrag(task, event)}
+                                onPointerMove={moveTouchTaskDrag}
+                                onPointerUp={endTouchTaskDrag}
+                                onPointerCancel={(event) => endTouchTaskDrag(event, true)}
+                                className="grid h-11 w-11 shrink-0 cursor-grab touch-none place-items-center rounded-md text-muted-foreground/70 transition hover:bg-secondary hover:text-amber active:cursor-grabbing sm:h-6 sm:w-6"
+                              ><GripVertical className="h-4 w-4" /></span>
                               <TaskCardEditMenu
                                 task={task}
                                 boardId={activeBoard.id}
