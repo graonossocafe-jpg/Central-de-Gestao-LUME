@@ -49,10 +49,9 @@ function useTaskActions() {
   };
 }
 
-function ReorderableSession({ id, reducedMotion, taskBeingDragged, onDragEnd, children }: {
+function ReorderableSession({ id, reducedMotion, onDragEnd, children }: {
   id: string;
   reducedMotion: boolean;
-  taskBeingDragged: boolean;
   onDragEnd: () => void;
   children: (controls: DragControls) => ReactNode;
 }) {
@@ -67,7 +66,8 @@ function ReorderableSession({ id, reducedMotion, taskBeingDragged, onDragEnd, ch
       layout
       transition={reducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 360, damping: 32 }}
       whileDrag={reducedMotion ? undefined : { scale: 1.015, zIndex: 20, boxShadow: '0 18px 42px hsl(24 35% 3% / .42)' }}
-      className={cn('relative h-full w-[82vw] max-w-[400px] shrink-0 sm:w-[min(70vw,440px)] xl:w-[clamp(300px,22vw,520px)] 2xl:w-[clamp(340px,19vw,620px)]', taskBeingDragged && 'z-30')}
+      data-session-reorder-id={id}
+      className="relative h-full w-[82vw] max-w-[400px] shrink-0 sm:w-[min(70vw,440px)] xl:w-[clamp(300px,22vw,520px)] 2xl:w-[clamp(340px,19vw,620px)]"
     >
       {children(controls)}
     </Reorder.Item>
@@ -188,7 +188,6 @@ function DraggableTaskCard({ task, reducedMotion, selectionMode = false, onDragS
   onDragEnd: (task: Task, target: TaskDropTarget | null) => void;
   children: ReactNode;
 }) {
-  const [isDragging, setIsDragging] = useState(false);
   useEffect(() => () => {
     document.documentElement.classList.remove('task-card-dragging');
   }, []);
@@ -216,16 +215,16 @@ function DraggableTaskCard({ task, reducedMotion, selectionMode = false, onDragS
           event.dataTransfer.effectAllowed = 'move';
           event.dataTransfer.setData('text/plain', task.id);
           event.dataTransfer.setDragImage(card, event.clientX - rect.left, event.clientY - rect.top);
-          setIsDragging(true);
+          card.classList.add('opacity-35');
           document.documentElement.classList.add('task-card-dragging');
           onDragStart(task);
         }}
         onDragEnd={(event) => {
-          setIsDragging(false);
+          event.currentTarget.classList.remove('opacity-35');
           document.documentElement.classList.remove('task-card-dragging');
           onDragEnd(task, taskDropTargetAtPointer(event.nativeEvent, task.id));
         }}
-        className={cn('task-card lift group relative cursor-grab select-none touch-none rounded-xl border border-border bg-card p-2.5 active:cursor-grabbing', isDragging && 'opacity-35')}
+        className="task-card lift group relative cursor-grab select-none touch-none rounded-xl border border-border bg-card p-2.5 active:cursor-grabbing"
       >
         {children}
       </article>
@@ -913,18 +912,53 @@ export default function Quadro() {
   const taskDropTargetMarkerRef = useRef<HTMLElement | null>(null);
   const dragHitTestFrameRef = useRef<number | null>(null);
   const pendingDragPointerRef = useRef<{ taskId: string; sectionId: string; element: EventTarget | null; y: number } | null>(null);
-  const [draggedTaskSectionId, setDraggedTaskSectionId] = useState<string | null>(null);
+  const taskDragIdRef = useRef<string | null>(null);
+  const taskDraggedSectionIdRef = useRef<string | null>(null);
+  const taskDropHintSectionIdRef = useRef<string | null>(null);
   const draggedTaskOrderRef = useRef<{ sectionId: string; taskIds: string[] } | null>(null);
   const clearTaskDropTargetMarker = () => {
     const marker = taskDropTargetMarkerRef.current;
-    if (!marker) return;
-    marker.style.outline = '';
-    marker.style.outlineOffset = '';
+    if (marker) {
+      marker.style.outline = '';
+      marker.style.outlineOffset = '';
+    }
     taskDropTargetMarkerRef.current = null;
+    const sectionId = taskDropHintSectionIdRef.current;
+    if (sectionId) {
+      const section = document.querySelector<HTMLElement>(`[data-session-drop-id="${CSS.escape(sectionId)}"]`);
+      const hint = section?.querySelector<HTMLElement>('[data-task-drop-hint]');
+      if (section) {
+        section.style.borderColor = section.dataset.sectionColor ? `${section.dataset.sectionColor}70` : '';
+        section.style.backgroundColor = '';
+        section.style.boxShadow = '';
+      }
+      if (hint) {
+        hint.hidden = true;
+        hint.textContent = '';
+      }
+      section?.closest<HTMLElement>('[data-session-reorder-id]')?.style.removeProperty('z-index');
+    }
+    taskDropHintSectionIdRef.current = null;
   };
   const showTaskDropTargetMarker = (target: TaskDropTarget | null) => {
     clearTaskDropTargetMarker();
     if (!target) return;
+    const section = document.querySelector<HTMLElement>(`[data-session-drop-id="${CSS.escape(target.sectionId)}"]`);
+    if (section) {
+      const sourceSectionId = taskDraggedSectionIdRef.current;
+      section.style.borderColor = 'hsl(var(--amber) / .75)';
+      section.style.backgroundColor = 'hsl(var(--amber) / .08)';
+      section.style.boxShadow = '0 0 0 2px hsl(var(--amber) / .12), 0 14px 32px hsl(24 55% 4% / .22)';
+      section.closest<HTMLElement>('[data-session-reorder-id]')?.style.setProperty('z-index', '30');
+      const hint = section.querySelector<HTMLElement>('[data-task-drop-hint]');
+      if (hint) {
+        hint.textContent = sourceSectionId === target.sectionId
+          ? 'Solte para reorganizar nesta sessão'
+          : `Solte aqui para mover para “${section.dataset.sectionName ?? 'esta sessão'}”`;
+        hint.hidden = false;
+      }
+      taskDropHintSectionIdRef.current = target.sectionId;
+    }
     const selector = target.beforeTaskId
       ? `[data-task-card-id="${CSS.escape(target.beforeTaskId)}"] article`
       : `[data-task-add-to-section="${CSS.escape(target.sectionId)}"]`;
@@ -1001,14 +1035,16 @@ export default function Quadro() {
       setOver(detail.sectionId);
       clearTaskDropTargetMarker();
       taskDropTargetRef.current = null;
-      setDraggedTaskSectionId(null);
+      taskDragIdRef.current = null;
+      taskDraggedSectionIdRef.current = null;
     };
     const clearInboxDrag = () => {
       setDragId(null);
       setOver(null);
       clearTaskDropTargetMarker();
       taskDropTargetRef.current = null;
-      setDraggedTaskSectionId(null);
+      taskDragIdRef.current = null;
+      taskDraggedSectionIdRef.current = null;
     };
     window.addEventListener('lume:inbox-drag-target', handleInboxDragTarget);
     window.addEventListener('lume:inbox-drag-end', clearInboxDrag);
@@ -1476,10 +1512,9 @@ export default function Quadro() {
       cancelAnimationFrame(dragHitTestFrameRef.current);
       dragHitTestFrameRef.current = null;
     }
-    setDragId(task.id);
-    setOver(null);
+    taskDragIdRef.current = task.id;
+    taskDraggedSectionIdRef.current = task.sectionId;
     taskDropTargetRef.current = null;
-    setDraggedTaskSectionId(task.sectionId);
     draggedTaskOrderRef.current = task.sectionId
       ? { sectionId: task.sectionId, taskIds: getSectionTaskIds(task.sectionId) }
       : null;
@@ -1490,7 +1525,9 @@ export default function Quadro() {
     taskDropTargetRef.current = target;
     showTaskDropTargetMarker(target);
     const targetSectionId = target?.sectionId ?? null;
-    setOver((current) => current === targetSectionId ? current : targetSectionId);
+    if (!taskDragIdRef.current) {
+      setOver((current) => current === targetSectionId ? current : targetSectionId);
+    }
   };
   const finishTaskDrag = (task: Task, dropTarget: TaskDropTarget | null) => {
     const original = draggedTaskOrderRef.current;
@@ -1503,10 +1540,9 @@ export default function Quadro() {
     clearTaskDropTargetMarker();
     draggedTaskOrderRef.current = null;
     taskDropTargetRef.current = null;
+    taskDragIdRef.current = null;
+    taskDraggedSectionIdRef.current = null;
     dragEndedAt.current = Date.now();
-    setDragId(null);
-    setOver(null);
-    setDraggedTaskSectionId(null);
     const target = activeBoard?.sections.find((section) => section.id === finalDropTarget?.sectionId);
     if (finalDropTarget?.sectionId && finalDropTarget.sectionId !== task.sectionId && target) {
       moveTaskToSection(task, target, finalDropTarget.beforeTaskId);
@@ -1701,11 +1737,12 @@ export default function Quadro() {
                       data-session-drop-id={section.id}
                       data-testid={`column-${section.id}`}
                       onDragOver={(event) => {
-                        if (!dragId || dragId.startsWith('inbox:')) return;
+                        const activeTaskId = taskDragIdRef.current;
+                        if (!activeTaskId || dragId?.startsWith('inbox:')) return;
                         event.preventDefault();
                         event.dataTransfer.dropEffect = 'move';
                         pendingDragPointerRef.current = {
-                          taskId: dragId,
+                          taskId: activeTaskId,
                           sectionId: section.id,
                           element: event.target,
                           y: event.clientY,
