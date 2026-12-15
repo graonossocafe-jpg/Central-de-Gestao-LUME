@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ClerkProvider, SignIn, SignUp, Show, useClerk } from '@clerk/react';
 import { publishableKeyFromHost } from '@clerk/react/internal';
@@ -13,21 +13,34 @@ import { Shell } from '@/components/shell';
 import { ErrorState, Flame } from '@/components/lume-ui';
 import { ModeContext, type Mode } from '@/lib/lume';
 import NotFound from '@/pages/not-found';
-import Dashboard from '@/pages/dashboard';
-import Participants from '@/pages/participants';
-import ParticipantDetail from '@/pages/participant-detail';
-import Quadro from '@/pages/quadro';
-import Agenda from '@/pages/agenda';
-import Produtos from '@/pages/produtos';
-import Pulse from '@/pages/pulse';
-import Game from '@/pages/game';
-import Configuracoes from '@/pages/configuracoes';
-import Fases from '@/pages/fases';
-import Perfil from '@/pages/perfil';
-import { InvitationLanding, RedeemInvitation } from '@/pages/invitation';
-import BoasVindas from '@/pages/boas-vindas';
-import BoasVindasAdmin from '@/pages/boas-vindas-admin';
-import PublicSignup from '@/pages/public-signup';
+
+const Dashboard = lazy(() => import('@/pages/dashboard'));
+const Participants = lazy(() => import('@/pages/participants'));
+const ParticipantDetail = lazy(() => import('@/pages/participant-detail'));
+const Quadro = lazy(() => import('@/pages/quadro'));
+const Agenda = lazy(() => import('@/pages/agenda'));
+const Produtos = lazy(() => import('@/pages/produtos'));
+const Pulse = lazy(() => import('@/pages/pulse'));
+const Game = lazy(() => import('@/pages/game'));
+const Configuracoes = lazy(() => import('@/pages/configuracoes'));
+const Fases = lazy(() => import('@/pages/fases'));
+const Perfil = lazy(() => import('@/pages/perfil'));
+const InvitationLanding = lazy(() => import('@/pages/invitation').then((module) => ({ default: module.InvitationLanding })));
+const RedeemInvitation = lazy(() => import('@/pages/invitation').then((module) => ({ default: module.RedeemInvitation })));
+const BoasVindas = lazy(() => import('@/pages/boas-vindas'));
+const BoasVindasAdmin = lazy(() => import('@/pages/boas-vindas-admin'));
+const PublicSignup = lazy(() => import('@/pages/public-signup'));
+
+function RouteLoading() {
+  return (
+    <div role="status" aria-live="polite" aria-busy="true" className="grid min-h-[45vh] place-items-center px-4 py-8">
+      <div className="text-center">
+        <Flame className="mx-auto h-9 w-9 animate-pulse text-amber" />
+        <p className="mt-3 text-sm text-muted-foreground">Preparando sua tela…</p>
+      </div>
+    </div>
+  );
+}
 
 const clerkPubKey = publishableKeyFromHost(
   window.location.hostname,
@@ -201,7 +214,13 @@ function AuthenticatedArea({ children, location }: { children: ReactNode; locati
     return <main className="mx-auto flex min-h-[100dvh] max-w-xl items-center px-4"><ErrorState message="Não foi possível conferir seu cadastro de chegada." onRetry={() => welcome.refetch()} /></main>;
   }
   if (WELCOME_ENTRY_GATE_ENABLED && isParticipant && welcome.data?.required) {
-    return <main className="min-h-[100dvh] bg-background"><ErrorBoundary resetKey={location}><BoasVindas /></ErrorBoundary></main>;
+    return (
+      <main className="min-h-[100dvh] bg-background">
+        <ErrorBoundary resetKey={location}>
+          <Suspense fallback={<RouteLoading />}><BoasVindas /></Suspense>
+        </ErrorBoundary>
+      </main>
+    );
   }
   return <Shell><ErrorBoundary resetKey={location}>{children}</ErrorBoundary></Shell>;
 }
@@ -222,23 +241,25 @@ function TrialEndedPage() {
 
 function Pages({ base }: { base: '/demo' | '/app' }) {
   return (
-    <Switch>
-      <Route path={base} component={Dashboard} />
-      <Route path={`${base}/iluminados`} component={Participants} />
-      <Route path={`${base}/iluminados/:id`} component={ParticipantDetail} />
-      {base === '/app' && <Route path="/app/caixa-de-entrada"><Redirect to="/app/quadro" replace /></Route>}
-      <Route path={`${base}/quadro`} component={Quadro} />
-      {base === '/app' && <Route path="/app/convite" component={RedeemInvitation} />}
-      {base === '/app' && <Route path="/app/cadastros-boas-vindas" component={BoasVindasAdmin} />}
-      <Route path={`${base}/agenda`} component={Agenda} />
-      <Route path={`${base}/produtos`} component={Produtos} />
-      <Route path={`${base}/pulse`} component={Pulse} />
-      <Route path={`${base}/game`} component={Game} />
-      <Route path={`${base}/configuracoes`} component={Configuracoes} />
-      <Route path={`${base}/fases`} component={Fases} />
-      {base === '/app' && <Route path="/app/perfil" component={Perfil} />}
-      <Route component={NotFound} />
-    </Switch>
+    <Suspense fallback={<RouteLoading />}>
+      <Switch>
+        <Route path={base} component={Dashboard} />
+        <Route path={`${base}/iluminados`} component={Participants} />
+        <Route path={`${base}/iluminados/:id`} component={ParticipantDetail} />
+        {base === '/app' && <Route path="/app/caixa-de-entrada"><Redirect to="/app/quadro" replace /></Route>}
+        <Route path={`${base}/quadro`} component={Quadro} />
+        {base === '/app' && <Route path="/app/convite" component={RedeemInvitation} />}
+        {base === '/app' && <Route path="/app/cadastros-boas-vindas" component={BoasVindasAdmin} />}
+        <Route path={`${base}/agenda`} component={Agenda} />
+        <Route path={`${base}/produtos`} component={Produtos} />
+        <Route path={`${base}/pulse`} component={Pulse} />
+        <Route path={`${base}/game`} component={Game} />
+        <Route path={`${base}/configuracoes`} component={Configuracoes} />
+        <Route path={`${base}/fases`} component={Fases} />
+        {base === '/app' && <Route path="/app/perfil" component={Perfil} />}
+        <Route component={NotFound} />
+      </Switch>
+    </Suspense>
   );
 }
 
@@ -283,12 +304,16 @@ function ClerkProviderWithRoutes() {
       <Switch>
         <Route path="/" component={HomeRedirect} />
         <Route path="/cadastro">
-          <QueryClientProvider client={appClient}><PublicSignup /></QueryClientProvider>
+          <QueryClientProvider client={appClient}>
+            <Suspense fallback={<RouteLoading />}><PublicSignup /></Suspense>
+          </QueryClientProvider>
         </Route>
         <Route path="/sign-in/*?" component={SignInPage} />
         <Route path="/sign-up/*?" component={SignUpPage} />
         <Route path="/convite">
-          <QueryClientProvider client={appClient}><InvitationLanding /></QueryClientProvider>
+          <QueryClientProvider client={appClient}>
+            <Suspense fallback={<RouteLoading />}><InvitationLanding /></Suspense>
+          </QueryClientProvider>
         </Route>
         <Route path="/demo/*?">
           {import.meta.env.DEV

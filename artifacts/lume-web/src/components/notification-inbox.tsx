@@ -1,4 +1,5 @@
 import { Bell } from 'lucide-react';
+import { useState } from 'react';
 import { Link } from 'wouter';
 import { useGetMe, useListLumeNotifications, getListLumeNotificationsQueryKey, useReadLumeNotification, type LumeNotification } from '@workspace/api-client-react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -27,16 +28,20 @@ function Row({ n, onRead }: { n: LumeNotification; onRead: (n: LumeNotification)
 }
 
 export function NotificationInbox({ compact }: { compact?: boolean }) {
+  const [open, setOpen] = useState(false);
   const { data: me } = useGetMe();
   const qc = useQueryClient();
   const allowed = me?.role === 'admin' || me?.role === 'mentor';
-  const { data, isLoading, isError, refetch } = useListLumeNotifications({ query: { enabled: allowed, queryKey: getListLumeNotificationsQueryKey(), refetchInterval: 15_000 } });
+  const { data, isLoading, isError, refetch } = useListLumeNotifications({ query: { enabled: allowed, queryKey: getListLumeNotificationsQueryKey() } });
   const read = useReadLumeNotification();
   if (!allowed) return null;
   const unread = (data ?? []).filter((n) => !n.readAt).length;
   const onRead = (n: LumeNotification) => { if (!n.readAt) read.mutate({ id: n.id }, { onSuccess: () => qc.invalidateQueries({ queryKey: getListLumeNotificationsQueryKey() }) }); };
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={(next) => {
+      setOpen(next);
+      if (next) void refetch();
+    }}>
       <PopoverTrigger asChild>
         <button type="button" data-testid="button-notifications" aria-label={`Alertas${unread ? `, ${unread} não lidos` : ''}`}
           className={cn('relative flex items-center gap-3 rounded-xl px-3 py-2 text-sm text-muted-foreground hover:bg-sidebar-accent hover:text-foreground', compact && 'justify-center px-2')}>

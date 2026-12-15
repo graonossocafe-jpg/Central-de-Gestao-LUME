@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useClerk } from '@clerk/react';
 import {
@@ -12,9 +12,14 @@ import { Flame, Initials, Wordmark } from '@/components/lume-ui';
 import { useMode, isAdmin, isStaff, ROLE_LABEL } from '@/lib/lume';
 import { cn } from '@/lib/utils';
 import { NotificationInbox } from '@/components/notification-inbox';
-import InboxPage from '@/pages/inbox';
+
+const InboxPage = lazy(() => import('@/pages/inbox'));
 
 type Item = { href: string; label: string; icon: typeof Home; exact?: boolean };
+
+function warmQuadroPage() {
+  void import('@/pages/quadro').catch(() => undefined);
+}
 
 function useNav(): Item[] {
   const { base } = useMode();
@@ -85,6 +90,8 @@ export function Shell({ children }: { children: ReactNode }) {
               <Link
                 key={it.href}
                 href={it.href}
+                onPointerEnter={it.label === 'Quadros' ? warmQuadroPage : undefined}
+                onFocus={it.label === 'Quadros' ? warmQuadroPage : undefined}
                 onClick={() => {
                   if (on && it.label === 'Quadros') window.dispatchEvent(new CustomEvent('lume:restore-last-board'));
                 }}
@@ -178,7 +185,9 @@ export function Shell({ children }: { children: ReactNode }) {
             collapsed ? 'md:left-[76px]' : 'md:left-[248px]',
           )}
         >
-          <InboxPage onClose={() => setInboxOpen(false)} />
+          <Suspense fallback={<div aria-live="polite" aria-busy="true" className="grid h-full place-items-center p-4 text-sm text-muted-foreground">Preparando sua caixa…</div>}>
+            <InboxPage onClose={() => setInboxOpen(false)} />
+          </Suspense>
         </aside>
       )}
 
@@ -201,9 +210,10 @@ export function Shell({ children }: { children: ReactNode }) {
               { href: `${base}/quadro`, label: 'Quadro', icon: KanbanSquare },
             ].map((item) => {
               const on = location === item.href || location.startsWith(item.href + '/');
+              const warm = item.label === 'Quadro' ? warmQuadroPage : undefined;
               return <Link key={item.href} href={item.href} onClick={() => {
                 if (on && item.label === 'Quadro') window.dispatchEvent(new CustomEvent('lume:restore-last-board'));
-              }} data-testid={`dock-${item.label}`} aria-current={on ? 'page' : undefined} className={cn('flex min-h-12 items-center justify-center gap-2 rounded-xl px-2 text-center text-[10px] font-semibold leading-tight transition-[background-color,color,transform] duration-200 hover:bg-secondary/70 sm:min-h-11 sm:text-xs', on ? 'bg-[hsl(var(--amber)/.11)] text-amber' : 'text-sidebar-foreground/85 hover:text-foreground')}>
+              }} onPointerEnter={warm} onPointerDown={warm} onFocus={warm} data-testid={`dock-${item.label}`} aria-current={on ? 'page' : undefined} className={cn('flex min-h-12 items-center justify-center gap-2 rounded-xl px-2 text-center text-[10px] font-semibold leading-tight transition-[background-color,color,transform] duration-200 hover:bg-secondary/70 sm:min-h-11 sm:text-xs', on ? 'bg-[hsl(var(--amber)/.11)] text-amber' : 'text-sidebar-foreground/85 hover:text-foreground')}>
                 <item.icon className="h-[17px] w-[17px] shrink-0" /><span>{item.label}</span>
               </Link>;
             })}
