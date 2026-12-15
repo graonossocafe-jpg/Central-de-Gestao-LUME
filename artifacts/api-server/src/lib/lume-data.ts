@@ -129,19 +129,21 @@ export async function listTasksFor(
     filters.taskId ? eq(tasks.id, filters.taskId) : undefined,
     filters.participantId ? eq(tasks.participantId, filters.participantId) : undefined,
   );
-  const rows = await query.select({ task: tasks, participantName: people.name }).from(tasks)
-    .leftJoin(people, eq(tasks.participantId, people.id))
-    .where(and(sharedFilter(c, ids, tasks), selectedTaskFilter)).orderBy(asc(tasks.position), asc(tasks.createdAt));
-  const collaborativeRows = collaborativeBoardIds.length ? await query.select({ task: tasks, participantName: people.name }).from(tasks)
-    .leftJoin(people, eq(tasks.participantId, people.id))
-    .where(and(
-      eq(tasks.scope, c.scope),
-      eq(tasks.archived, false),
-      eq(tasks.visibility, "team"),
-      inArray(tasks.boardId, collaborativeBoardIds),
-      filters.taskId ? eq(tasks.id, filters.taskId) : undefined,
-      filters.participantId ? eq(tasks.participantId, filters.participantId) : undefined,
-    )) : [];
+  const [rows, collaborativeRows] = await Promise.all([
+    query.select({ task: tasks, participantName: people.name }).from(tasks)
+      .leftJoin(people, eq(tasks.participantId, people.id))
+      .where(and(sharedFilter(c, ids, tasks), selectedTaskFilter)).orderBy(asc(tasks.position), asc(tasks.createdAt)),
+    collaborativeBoardIds.length ? query.select({ task: tasks, participantName: people.name }).from(tasks)
+      .leftJoin(people, eq(tasks.participantId, people.id))
+      .where(and(
+        eq(tasks.scope, c.scope),
+        eq(tasks.archived, false),
+        eq(tasks.visibility, "team"),
+        inArray(tasks.boardId, collaborativeBoardIds),
+        filters.taskId ? eq(tasks.id, filters.taskId) : undefined,
+        filters.participantId ? eq(tasks.participantId, filters.participantId) : undefined,
+      )) : Promise.resolve([]),
+  ]);
   const uniqueRows = new Map([...rows, ...collaborativeRows].map((row) => [row.task.id, row]));
   const candidateTaskIds = [...uniqueRows.keys()];
   const deliveries = candidateTaskIds.length ? await query.select().from(taskDeliveries)
@@ -153,14 +155,16 @@ export async function listTasksFor(
     return Boolean(delivery && ids.includes(delivery.recipientId));
   });
   const taskIds = visibleRows.map(({ task }) => task.id);
-  const assigned = taskIds.length ? await query.select().from(taskAssignees)
-    .where(and(eq(taskAssignees.scope, c.scope), inArray(taskAssignees.taskId, taskIds))) : [];
+  const [assigned, labeled] = await Promise.all([
+    taskIds.length ? query.select().from(taskAssignees)
+      .where(and(eq(taskAssignees.scope, c.scope), inArray(taskAssignees.taskId, taskIds))) : Promise.resolve([]),
+    taskIds.length ? query.select({
+      taskId: taskLabels.taskId, id: boardLabels.id, name: boardLabels.name, color: boardLabels.color,
+    }).from(taskLabels).innerJoin(boardLabels, and(eq(boardLabels.scope, c.scope), eq(boardLabels.id, taskLabels.labelId)))
+      .where(and(eq(taskLabels.scope, c.scope), inArray(taskLabels.taskId, taskIds))) : Promise.resolve([]),
+  ]);
   const assignedUserIds = [...new Set(assigned.map((row) => row.userId))];
   const assignedUsers = assignedUserIds.length ? await query.select().from(users).where(inArray(users.id, assignedUserIds)) : [];
-  const labeled = taskIds.length ? await query.select({
-    taskId: taskLabels.taskId, id: boardLabels.id, name: boardLabels.name, color: boardLabels.color,
-  }).from(taskLabels).innerJoin(boardLabels, and(eq(boardLabels.scope, c.scope), eq(boardLabels.id, taskLabels.labelId)))
-    .where(and(eq(taskLabels.scope, c.scope), inArray(taskLabels.taskId, taskIds))) : [];
   const assignedByTask = new Map<string, typeof assigned>();
   for (const row of assigned) {
     const current = assignedByTask.get(row.taskId) ?? [];

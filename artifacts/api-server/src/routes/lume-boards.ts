@@ -382,16 +382,21 @@ router.get("/board-rooms", async (_req, res) => {
     return Boolean(room && canViewBoard(c, room, board.id));
   });
   const boardIds = accessibleBoards.map((board) => board.id);
-  const allSections = boardIds.length
-    ? await db.select().from(sections).where(and(eq(sections.scope, c.scope), inArray(sections.boardId, boardIds))).orderBy(asc(sections.position), asc(sections.createdAt))
-    : [];
-  const boardTasks = boardIds.length
-    ? await db.select({ boardId: tasks.boardId }).from(tasks).where(and(eq(tasks.scope, c.scope), inArray(tasks.boardId, boardIds)))
-    : [];
-  const allLabels = boardIds.length
-    ? await db.select({ boardId: labels.boardId, name: labels.name, color: labels.color, createdBy: labels.createdBy, version: labels.version }).from(labels)
-      .where(and(eq(labels.scope, c.scope), inArray(labels.boardId, boardIds)))
-    : [];
+  let allSections: Array<typeof sections.$inferSelect> = [];
+  let populatedBoardRows: Array<{ boardId: string | null }> = [];
+  let allLabels: Array<Pick<typeof labels.$inferSelect, "boardId" | "name" | "color" | "createdBy" | "version">> = [];
+  if (boardIds.length) {
+    [allSections, populatedBoardRows, allLabels] = await Promise.all([
+      db.select().from(sections).where(and(eq(sections.scope, c.scope), inArray(sections.boardId, boardIds))).orderBy(asc(sections.position), asc(sections.createdAt)),
+      db.selectDistinct({ boardId: tasks.boardId }).from(tasks)
+        .where(and(eq(tasks.scope, c.scope), inArray(tasks.boardId, boardIds))),
+      db.select({ boardId: labels.boardId, name: labels.name, color: labels.color, createdBy: labels.createdBy, version: labels.version }).from(labels)
+        .where(and(eq(labels.scope, c.scope), inArray(labels.boardId, boardIds))),
+    ]);
+  }
+  const populatedBoardIds = new Set(populatedBoardRows
+    .map(({ boardId }) => boardId)
+    .filter((boardId): boardId is string => Boolean(boardId)));
   const defaultLabels = [
     ["Urgente", "#D1495B"], ["Importante", "#F2C14E"], ["Não importante", "#6B7280"],
   ] as const;
@@ -403,7 +408,7 @@ router.get("/board-rooms", async (_req, res) => {
     if (c.role !== "participant" || !room || !room.isDefault || room.name !== "Geral" || room.version !== 1 ||
       !board.isDefault || board.name !== "Quadro atual" || board.version !== 1 || board.position !== 0 ||
       board.fireColor !== "#E8641E" || board.iconKey !== "flame" || (board.customFields?.length ?? 0) > 0 ||
-      boardTasks.some((task) => task.boardId === board.id)) return false;
+      populatedBoardIds.has(board.id)) return false;
     const boardSections = allSections.filter((section) => section.boardId === board.id);
     const boardLabels = allLabels.filter((label) => label.boardId === board.id);
     return room.visibility === "team" && room.position === 0 &&
