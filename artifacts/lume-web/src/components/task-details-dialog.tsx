@@ -3,7 +3,7 @@ import type { Board, Task, TaskUpdatePriority, TaskUpdateStatus } from "@workspa
 import { getGetDashboardQueryKey, getGetTaskDetailsQueryKey, getListTasksQueryKey, useListTaskOccurrences, useUpdateTask } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  CalendarDays, CheckSquare2, MessageSquare, Paperclip, Pencil, Plus,
+  CalendarDays, Check, CheckSquare2, Loader2, MessageSquare, Paperclip, Pencil, Plus,
   SlidersHorizontal, Tag, Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -215,12 +215,14 @@ function TaskAgendaHistory({ task }: { task: Task }) {
   );
 }
 
-export function TaskDetailsDialog({ task, board, boardName, sectionName, initialAction = null, onClose }: {
+export function TaskDetailsDialog({ task, board, boardName, sectionName, initialAction = null, isCompleting = false, onToggleCompletion, onClose }: {
   task: Task | null;
   board?: Board | null;
   boardName?: string;
   sectionName?: string;
   initialAction?: TaskQuickAction | "checklist" | null;
+  isCompleting?: boolean;
+  onToggleCompletion: (task: Task) => void;
   onClose: () => void;
 }) {
   const [checklistToken, setChecklistToken] = useState(0);
@@ -369,7 +371,18 @@ export function TaskDetailsDialog({ task, board, boardName, sectionName, initial
               </div>
             )}
           </TaskDetailsPanel>
-          <DialogFooter className="shrink-0 border-t border-border px-4 py-3 sm:px-5">
+          <DialogFooter className="shrink-0 flex-col-reverse border-t border-border px-4 py-3 sm:flex-row sm:justify-between sm:px-5">
+            <Button
+              type="button"
+              data-testid="button-task-details-completion"
+              aria-busy={isCompleting}
+              disabled={isCompleting}
+              onClick={() => onToggleCompletion(task)}
+              className="min-h-11 w-full sm:w-auto"
+            >
+              {isCompleting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Check className="mr-2 h-4 w-4" />}
+              {isCompleting ? "Salvando…" : task.completed ? "Reabrir tarefa" : "Concluir tarefa"}
+            </Button>
             <Button data-testid="button-close-task-details" variant="ghost" onClick={onClose}>Fechar cartão</Button>
           </DialogFooter>
         </>}
