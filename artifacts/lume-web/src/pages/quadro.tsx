@@ -1577,21 +1577,6 @@ export default function Quadro() {
       });
     }
     setTaskPlacementOverrides(placements);
-    queryClient.setQueryData<Task[]>(tasksKey, (current) => current?.map((item) => {
-      const position = optimisticPositions.get(item.id);
-      if (item.id === task.id) {
-        return {
-          ...item,
-          boardId: section.boardId,
-          sectionId: section.id,
-          status: section.status,
-          position: position ?? item.position,
-        };
-      }
-      return item.sectionId === section.id && position !== undefined
-        ? { ...item, position }
-        : item;
-    }));
     const boardRevision = nextBoardWriteRevision(section.boardId);
     const taskRevision = (taskMoveRevisionsRef.current.get(task.id) ?? 0) + 1;
     taskMoveRevisionsRef.current.set(task.id, taskRevision);
@@ -1601,7 +1586,16 @@ export default function Quadro() {
     void queryClient.cancelQueries({ queryKey: tasksKey, exact: true });
 
     queueBoardWrite(section.boardId, async () => {
-      const currentTask = queryClient.getQueryData<Task[]>(tasksKey)?.find((item) => item.id === task.id) ?? task;
+      const confirmedTasks = queryClient.getQueryData<Task[]>(tasksKey) ?? [];
+      const currentTask = confirmedTasks.find((item) => item.id === task.id) ?? task;
+      const confirmedDestinationIds = confirmedTasks
+        .filter((item) => item.sectionId === section.id && item.id !== task.id)
+        .sort((a, b) => a.position - b.position || a.createdAt.localeCompare(b.createdAt))
+        .map((item) => item.id);
+      const confirmedAppendedIds = [...confirmedDestinationIds, task.id];
+      const confirmedNextIds = beforeTaskId && confirmedDestinationIds.includes(beforeTaskId)
+        ? taskIdsWithCardBefore(confirmedAppendedIds, task.id, beforeTaskId)
+        : confirmedAppendedIds;
       let updated: Task;
       try {
         updated = await updateTask.mutateAsync({
@@ -1610,23 +1604,12 @@ export default function Quadro() {
         });
       } catch (error) {
         if (taskMoveRevisionsRef.current.get(task.id) === taskRevision) {
-          queryClient.setQueryData<Task[]>(tasksKey, (current) => current?.map((item) => {
-            if (previousTask && item.id === task.id) return previousTask;
-            const position = previousDestinationPositions.get(item.id);
-            return item.sectionId === section.id && position !== undefined ? { ...item, position } : item;
-          }));
-          const rollbackPlacements = new Map<string, TaskPlacement>();
-          for (const item of cachedTasks) {
-            if (item.id === task.id || previousDestinationPositions.has(item.id)) {
-              rollbackPlacements.set(item.id, {
-                boardId: item.boardId,
-                sectionId: item.sectionId,
-                status: item.status,
-                position: item.position,
-              });
-            }
-          }
-          setTaskPlacementOverrides(rollbackPlacements);
+          setTaskPlacementOverrides(new Map([[task.id, {
+            boardId: currentTask.boardId,
+            sectionId: currentTask.sectionId,
+            status: currentTask.status,
+            position: currentTask.position,
+          }]]));
           feedback.fail(error);
         }
         await queryClient.invalidateQueries({ queryKey: tasksKey, exact: true });
@@ -1635,16 +1618,35 @@ export default function Quadro() {
       queryClient.setQueriesData<Task[]>({ queryKey: getListTasksQueryKey() }, (current) =>
         current?.map((item) => item.id === updated.id ? updated : item),
       );
-      if (beforeTaskId && destinationIds.includes(beforeTaskId)) {
+      if (beforeTaskId && confirmedDestinationIds.includes(beforeTaskId)) {
         try {
-          await reorderSectionTasks.mutateAsync({ id: section.id, data: { taskIds: nextIds } });
+          await reorderSectionTasks.mutateAsync({ id: section.id, data: { taskIds: confirmedNextIds } });
+          if (taskMoveRevisionsRef.current.get(task.id) === taskRevision &&
+            boardWriteRevisionsRef.current.get(section.boardId) === boardRevision) {
+            const positions = new Map(confirmedNextIds.map((id, position) => [id, position]));
+            const currentList = taskListWithPendingPlacements(queryClient.getQueryData<Task[]>(tasksKey));
+            const confirmedPlacements = new Map<string, TaskPlacement>();
+            for (const id of confirmedNextIds) {
+              const current = currentList.find((item) => item.id === id);
+              if (!current) continue;
+              confirmedPlacements.set(id, {
+                boardId: section.boardId,
+                sectionId: section.id,
+                status: section.status,
+                position: positions.get(id) ?? current.position,
+              });
+            }
+            setTaskPlacementOverrides(confirmedPlacements);
+          }
           await queryClient.invalidateQueries({ queryKey: tasksKey, exact: true });
         } catch (error) {
-          if (taskMoveRevisionsRef.current.get(task.id) === taskRevision) {
-            const appendedPositions = new Map(appendedIds.map((id, position) => [id, position]));
+          if (taskMoveRevisionsRef.current.get(task.id) === taskRevision &&
+            boardWriteRevisionsRef.current.get(section.boardId) === boardRevision) {
+            const appendedPositions = new Map(confirmedAppendedIds.map((id, position) => [id, position]));
+            const currentList = taskListWithPendingPlacements(queryClient.getQueryData<Task[]>(tasksKey));
             const appendedPlacements = new Map<string, TaskPlacement>();
-            for (const id of appendedIds) {
-              const current = taskListWithPendingPlacements(queryClient.getQueryData<Task[]>(tasksKey)).find((item) => item.id === id);
+            for (const id of confirmedAppendedIds) {
+              const current = currentList.find((item) => item.id === id);
               if (!current) continue;
               appendedPlacements.set(id, {
                 boardId: section.boardId,
@@ -1654,17 +1656,10 @@ export default function Quadro() {
               });
             }
             setTaskPlacementOverrides(appendedPlacements);
-            queryClient.setQueryData<Task[]>(tasksKey, (current) => current?.map((item) => {
-              const position = appendedPositions.get(item.id);
-              return item.id === updated.id
-                ? { ...updated, position: position ?? updated.position }
-                : item.sectionId === section.id && position !== undefined
-                  ? { ...item, position }
-                  : item;
-            }));
           }
           await queryClient.invalidateQueries({ queryKey: tasksKey, exact: true });
-          if (taskMoveRevisionsRef.current.get(task.id) === taskRevision) feedback.fail(error);
+          if (taskMoveRevisionsRef.current.get(task.id) === taskRevision &&
+            boardWriteRevisionsRef.current.get(section.boardId) === boardRevision) feedback.fail(error);
           return;
         }
       }
@@ -1694,12 +1689,6 @@ export default function Quadro() {
       placements.set(taskId, { boardId: current.boardId, sectionId, status: current.status, position });
     }
     setTaskPlacementOverrides(placements);
-    queryClient.setQueryData<Task[]>(taskQuery.queryKey, (current) => current?.map((item) => {
-      const position = positions.get(item.id);
-      return item.sectionId === sectionId && position !== undefined && item.position !== position
-        ? { ...item, position }
-        : item;
-    }));
   };
   const persistTaskOrder = (sectionId: string, taskIds: string[], rollbackIds: string[]) => {
     if (!activeBoard) return;
@@ -1707,15 +1696,28 @@ export default function Quadro() {
     const boardRevision = nextBoardWriteRevision(boardId);
     void queryClient.cancelQueries({ queryKey: taskQuery.queryKey, exact: true });
     queueBoardWrite(boardId, async () => {
+      const confirmedTasks = queryClient.getQueryData<Task[]>(taskQuery.queryKey) ?? [];
+      const confirmedIds = confirmedTasks
+        .filter((task) => task.sectionId === sectionId)
+        .sort((a, b) => a.position - b.position || a.createdAt.localeCompare(b.createdAt))
+        .map((task) => task.id);
+      const confirmedIdSet = new Set(confirmedIds);
+      const normalizedIds = [
+        ...taskIds.filter((id) => confirmedIdSet.has(id)),
+        ...confirmedIds.filter((id) => !taskIds.includes(id)),
+      ];
       try {
-        await reorderSectionTasks.mutateAsync({ id: sectionId, data: { taskIds } });
+        await reorderSectionTasks.mutateAsync({ id: sectionId, data: { taskIds: normalizedIds } });
+        if (boardWriteRevisionsRef.current.get(boardId) === boardRevision) {
+          applyTaskOrder(sectionId, normalizedIds);
+        }
         await queryClient.invalidateQueries({ queryKey: taskQuery.queryKey, exact: true });
         if (boardWriteRevisionsRef.current.get(boardId) === boardRevision) {
           toast({ title: 'Ordem dos cartões atualizada' });
         }
       } catch (error) {
         if (boardWriteRevisionsRef.current.get(boardId) === boardRevision) {
-          applyTaskOrder(sectionId, rollbackIds);
+          applyTaskOrder(sectionId, confirmedIds.length ? confirmedIds : rollbackIds);
           feedback.fail(error);
         }
         await queryClient.invalidateQueries({ queryKey: taskQuery.queryKey, exact: true });
@@ -2328,6 +2330,8 @@ export default function Quadro() {
         board={activeBoard}
         boardName={activeBoard?.name}
         sectionName={activeBoard?.sections.find((section) => section.id === detailTask?.sectionId)?.name}
+        isCompleting={updateTask.isPending && updateTask.variables?.id === detailTask?.id}
+        onToggleCompletion={toggleTaskCompletion}
         onClose={() => { setDetailId(null); setDetailQuickAction(null); }}
       />
       <TaskDialog
