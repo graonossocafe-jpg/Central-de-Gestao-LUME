@@ -18,6 +18,8 @@ import { HttpError, type Context } from "../lib/lume-context";
 import { listTasksFor, mustPerson, personFilter } from "../lib/lume-data";
 import { dispatchMcpTaskMutation } from "../lib/lume-mcp-work-dispatch";
 import { authenticateMcpToken, type McpCredentialContext } from "../lib/lume-mcp-auth";
+import { authenticateMcpOAuthAccessToken } from "../lib/lume-mcp-oauth-auth";
+import { getMcpOrigin, getMcpResource } from "../lib/lume-mcp-oauth";
 
 const router = Router();
 const supportedVersions = new Set(["2025-11-25", "2025-06-18", "2025-03-26"]);
@@ -501,18 +503,35 @@ function jsonRpcError(id: string | number | null, code: number, message: string)
   return { jsonrpc: "2.0", id, error: { code, message } };
 }
 
-type McpAuthenticator = (token: string) => Promise<McpCredentialContext | null>;
+type McpAuthenticator = (token: string, resource?: string) => Promise<McpCredentialContext | null>;
 type McpToolExecutor = typeof executeTool;
 
 function authenticated(req: Request, res: Response, authenticate: McpAuthenticator): Promise<McpCredentialContext | null> | null {
   const header = req.get("authorization");
-  const match = header?.match(/^Bearer (lume_mcp_[A-Za-z0-9_-]{43})$/);
+  const match = header?.match(/^Bearer ((?:lume_mcp|mcp_oauth_access)_[A-Za-z0-9_-]{43})$/);
   if (!match) {
-    res.setHeader("WWW-Authenticate", 'Bearer realm="Central LUME MCP"');
+    setMcpBearerChallenge(req, res);
     res.status(401).json({ error: "Apresente uma chave MCP válida no cabeçalho Authorization." });
     return null;
   }
-  return authenticate(match[1]!);
+  let resource: string | undefined;
+  if (match[1]!.startsWith("mcp_oauth_access_")) {
+    try { resource = getMcpResource(req); }
+    catch { resource = undefined; }
+  }
+  return authenticate(match[1]!, resource);
+}
+
+function setMcpBearerChallenge(req: Request, res: Response, error?: "invalid_token" | "insufficient_scope") {
+  try {
+    const metadata = `${getMcpOrigin(req)}/.well-known/oauth-protected-resource/api/mcp`;
+    res.setHeader(
+      "WWW-Authenticate",
+      `Bearer realm="Central LUME MCP", resource_metadata="${metadata}", scope="mcp:read"${error ? `, error="${error}"` : ""}`,
+    );
+  } catch {
+    res.setHeader("WWW-Authenticate", 'Bearer realm="Central LUME MCP"');
+  }
 }
 
 async function handlePost(req: Request, res: Response, authenticate: McpAuthenticator, runTool: McpToolExecutor): Promise<void> {
@@ -526,7 +545,7 @@ async function handlePost(req: Request, res: Response, authenticate: McpAuthenti
   if (!authPromise) return;
   const auth = await authPromise;
   if (!auth) {
-    res.setHeader("WWW-Authenticate", 'Bearer realm="Central LUME MCP", error="invalid_token"');
+    setMcpBearerChallenge(req, res, "invalid_token");
     res.status(401).json({ error: "Chave inválida, expirada ou revogada." });
     return;
   }
@@ -582,7 +601,14 @@ async function handlePost(req: Request, res: Response, authenticate: McpAuthenti
     res.json({
       jsonrpc: "2.0",
       id: message.id,
-      result: { tools: availableTools(auth).map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) },
+        result: {
+          tools: availableTools(auth).map(({ name, description, inputSchema, write }) => ({
+            name,
+            description,
+            inputSchema,
+            annotations: { readOnlyHint: !write, destructiveHint: false, openWorldHint: false },
+          })),
+        },
     });
     return;
   }
@@ -611,7 +637,11 @@ export function createMcpRouter(dependencies: {
   authenticate?: McpAuthenticator;
   runTool?: McpToolExecutor;
 } = {}) {
-  const authenticate = dependencies.authenticate ?? authenticateMcpToken;
+  const authenticate = dependencies.authenticate ?? (async (token, resource) => {
+    const personal = await authenticateMcpToken(token);
+    if (personal) return personal;
+    return resource ? authenticateMcpOAuthAccessToken(token, resource) : null;
+  });
   const runTool = dependencies.runTool ?? executeTool;
   const mcpRouter = Router();
 
@@ -621,7 +651,7 @@ export function createMcpRouter(dependencies: {
     if (!authPromise) return;
     void authPromise.then((auth) => {
       if (!auth) {
-        res.setHeader("WWW-Authenticate", 'Bearer realm="Central LUME MCP", error="invalid_token"');
+        setMcpBearerChallenge(req, res, "invalid_token");
         res.status(401).json({ error: "Chave inválida, expirada ou revogada." });
         return;
       }

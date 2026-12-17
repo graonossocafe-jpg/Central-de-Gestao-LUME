@@ -42,6 +42,19 @@ export function getMcpIssuer(req: Request) {
   return `${getMcpOrigin(req)}${MCP_OAUTH_ISSUER_PATH}`;
 }
 
+export function buildMcpAuthorizationResponseUrl(
+  redirectUri: string,
+  values: { state: string; issuer: string; code?: string; error?: string },
+) {
+  if (redirectUri !== CHATGPT_MCP_REDIRECT_URI) throw new Error("OAuth redirect URI não autorizado.");
+  const callback = new URL(redirectUri);
+  callback.searchParams.set("state", values.state);
+  callback.searchParams.set("iss", values.issuer);
+  if (values.code) callback.searchParams.set("code", values.code);
+  if (values.error) callback.searchParams.set("error", values.error);
+  return callback.toString();
+}
+
 export type McpAdminSession = {
   userId: string;
   name: string;
