@@ -30,6 +30,7 @@ const RedeemInvitation = lazy(() => import('@/pages/invitation').then((module) =
 const BoasVindas = lazy(() => import('@/pages/boas-vindas'));
 const BoasVindasAdmin = lazy(() => import('@/pages/boas-vindas-admin'));
 const PublicSignup = lazy(() => import('@/pages/public-signup'));
+const McpOAuthConsentPage = lazy(() => import('@/pages/mcp-oauth-consent'));
 
 function RouteLoading() {
   return (
@@ -53,9 +54,24 @@ const basePath = import.meta.env.BASE_URL.replace(/\/$/, '');
 // Temporariamente, não bloqueie a entrada na Central por testes ou capturas de boas-vindas.
 // O fluxo e os dados já salvos continuam disponíveis para retomada futura.
 const WELCOME_ENTRY_GATE_ENABLED = false;
-const invitationRedirectTarget = () => {
+const safeAuthRedirectTarget = () => {
   const target = new URLSearchParams(window.location.search).get('redirect_url');
-  return target === `${basePath}/app/convite` ? target : undefined;
+  if (target === `${basePath}/app/convite`) return target;
+  if (!target) return undefined;
+  try {
+    const parsed = new URL(target, window.location.origin);
+    const request = parsed.searchParams.get('request');
+    const hasOnlyRequest = [...parsed.searchParams.keys()].every((key) => key === 'request');
+    if (parsed.origin === window.location.origin
+      && parsed.pathname === `${basePath}/mcp/consent`
+      && hasOnlyRequest
+      && /^mcp_req_[A-Za-z0-9_-]{43}$/.test(request ?? '')) {
+      return `${parsed.pathname}${parsed.search}`;
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
 };
 
 function stripBase(path: string): string {
@@ -148,7 +164,7 @@ function LinkToInvitation() {
 }
 
 function SignInPage() {
-  const redirect = invitationRedirectTarget();
+  const redirect = safeAuthRedirectTarget();
   const signUpUrl = redirect
     ? `${basePath}/sign-up?redirect_url=${encodeURIComponent(redirect)}`
     : `${basePath}/cadastro`;
@@ -156,7 +172,7 @@ function SignInPage() {
 }
 
 function SignUpPage() {
-  const redirect = invitationRedirectTarget();
+  const redirect = safeAuthRedirectTarget();
   return <AuthFrame><SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in${redirect ? `?redirect_url=${encodeURIComponent(redirect)}` : ''}`} forceRedirectUrl={redirect} /></AuthFrame>;
 }
 
@@ -313,6 +329,11 @@ function ClerkProviderWithRoutes() {
         <Route path="/convite">
           <QueryClientProvider client={appClient}>
             <Suspense fallback={<RouteLoading />}><InvitationLanding /></Suspense>
+          </QueryClientProvider>
+        </Route>
+        <Route path="/mcp/consent">
+          <QueryClientProvider client={appClient}>
+            <Suspense fallback={<RouteLoading />}><McpOAuthConsentPage /></Suspense>
           </QueryClientProvider>
         </Route>
         <Route path="/demo/*?">

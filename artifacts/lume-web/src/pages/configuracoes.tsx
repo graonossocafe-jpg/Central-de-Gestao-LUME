@@ -6,13 +6,16 @@ import {
   getGetGoogleCalendarStatusQueryKey,
   getGetSettingsQueryKey,
   getListMcpCredentialsQueryKey,
+  getListMcpOAuthConnectionsQueryKey,
   type McpCredentialIssue,
   useCreateMcpCredential,
   useGetGoogleCalendarStatus,
   useGetMe,
   useGetSettings,
   useListMcpCredentials,
+  useListMcpOAuthConnections,
   useRevokeMcpCredential,
+  useRevokeMcpOAuthConnection,
   useUpdateSettings,
 } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
@@ -40,6 +43,7 @@ export default function Configuracoes() {
   const { data, isLoading, isError, refetch } = useGetSettings();
   const { data: googleStatus } = useGetGoogleCalendarStatus({ query: { enabled: staff, queryKey: getGetGoogleCalendarStatusQueryKey() } });
   const mcpCredentials = useListMcpCredentials({ query: { enabled: admin && !demo, queryKey: getListMcpCredentialsQueryKey() } });
+  const mcpOAuthConnections = useListMcpOAuthConnections({ query: { enabled: admin && !demo, queryKey: getListMcpOAuthConnectionsQueryKey() } });
   const update = useUpdateSettings();
   const [form, setForm] = useState<Form | null>(null);
   const [error, setError] = useState('');
@@ -65,6 +69,15 @@ export default function Configuracoes() {
         await qc.invalidateQueries({ queryKey: getListMcpCredentialsQueryKey() });
       },
       onError: () => setError('Não foi possível revogar a chave MCP. Tente novamente.'),
+    },
+  });
+  const revokeMcpOAuth = useRevokeMcpOAuthConnection({
+    mutation: {
+      onSuccess: async () => {
+        setError('');
+        await qc.invalidateQueries({ queryKey: getListMcpOAuthConnectionsQueryKey() });
+      },
+      onError: () => setError('Não foi possível revogar a conexão OAuth. Tente novamente.'),
     },
   });
 
@@ -97,6 +110,9 @@ export default function Configuracoes() {
   const mcpUrl = `${window.location.origin}/api/mcp`;
   const activeMcpCredentials = (mcpCredentials.data ?? []).filter((credential) =>
     !credential.revokedAt && new Date(credential.expiresAt).getTime() > Date.now(),
+  );
+  const activeMcpOAuthConnections = (mcpOAuthConnections.data ?? []).filter((connection) =>
+    !connection.revokedAt && new Date(connection.expiresAt).getTime() > Date.now(),
   );
   const copyMcpValue = async (value: string, kind: 'url' | 'key') => {
     try {
@@ -146,13 +162,13 @@ export default function Configuracoes() {
           <ul className="space-y-3 text-sm">
             <li data-testid="status-google-calendar-settings" className="flex items-center justify-between gap-3"><span>Google Agenda</span><div className="flex items-center gap-2"><Pill tone={googleStatus?.connected ? 'ok' : 'muted'}>{googleStatus?.connected ? 'conectado' : googleStatus?.configured ? 'não conectado' : 'OAuth pendente'}</Pill><Link data-testid="link-google-calendar-settings" href={`${base}/agenda`} className="text-xs text-amber hover:underline">Gerenciar</Link></div></li>
             <li className="flex items-center justify-between"><span>Lua (IA)</span><Pill tone="amber">{data.luaStatus}</Pill></li>
-            {admin && <li className="flex items-center justify-between"><span>ChatGPT via MCP</span><Pill tone={activeMcpCredentials.length ? 'ok' : 'muted'}>{activeMcpCredentials.length ? 'chave ativa' : 'não conectado'}</Pill></li>}
+            {admin && <li className="flex items-center justify-between"><span>ChatGPT via MCP</span><Pill tone={activeMcpOAuthConnections.length || activeMcpCredentials.length ? 'ok' : 'muted'}>{activeMcpOAuthConnections.length ? 'OAuth ativo' : activeMcpCredentials.length ? 'chave manual ativa' : 'não conectado'}</Pill></li>}
           </ul>
           <p className="mt-4 text-xs leading-relaxed text-muted-foreground">Cada mentor conecta a própria conta Google pela Agenda. O Lua ainda depende de configuração externa.</p>
         </Section>
         {admin && <Section title="Conexão segura com ChatGPT">
           {demo ? <p className="text-sm text-muted-foreground">A demonstração não emite chaves reais nem acessa dados da Central.</p> : <>
-            <p className="text-sm leading-relaxed text-muted-foreground">Conecte um cliente MCP remoto à Central. A chave fica vinculada à sua conta administradora e expira automaticamente.</p>
+            <p className="text-sm leading-relaxed text-muted-foreground">No ChatGPT, adicione um servidor MCP personalizado, escolha <strong className="text-foreground">OAuth</strong> e informe o endereço abaixo. O ChatGPT inicia o login e o consentimento; não é necessário copiar uma chave.</p>
             <div className="mt-4 space-y-4">
               <Field label="Endereço MCP">
                 <div className="flex gap-2">
@@ -163,7 +179,37 @@ export default function Configuracoes() {
                 </div>
               </Field>
               <div className="rounded-xl border border-border bg-background/45 p-3 text-xs leading-relaxed text-muted-foreground">
-                No cliente ChatGPT, use este endereço e envie a chave no cabeçalho <code className="rounded bg-secondary px-1 py-0.5 text-foreground">Authorization: Bearer</code>. Não cole a chave em mensagens.
+                Para o ChatGPT, use OAuth. A chave manual abaixo serve somente para outros clientes MCP que exigem um Bearer pessoal.
+              </div>
+              <div className="space-y-2 rounded-xl border border-border bg-background/35 p-4" data-testid="list-mcp-oauth-connections">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-medium">Conexões ChatGPT via OAuth</h3>
+                  <Pill tone={activeMcpOAuthConnections.length ? 'ok' : 'muted'}>{activeMcpOAuthConnections.length ? `${activeMcpOAuthConnections.length} ativa(s)` : 'nenhuma ativa'}</Pill>
+                </div>
+                <p className="text-xs leading-relaxed text-muted-foreground">Cada autorização é vinculada à sua conta, expira e pode ser revogada aqui sem afetar as chaves manuais.</p>
+                {mcpOAuthConnections.isLoading ? <p className="text-xs text-muted-foreground">Carregando conexões…</p>
+                  : mcpOAuthConnections.isError ? <Button type="button" variant="outline" size="sm" onClick={() => void mcpOAuthConnections.refetch()}>Tentar carregar novamente</Button>
+                    : mcpOAuthConnections.data?.length ? mcpOAuthConnections.data.map((connection) => {
+                      const expired = new Date(connection.expiresAt).getTime() <= Date.now();
+                      const revoked = Boolean(connection.revokedAt);
+                      return <div key={connection.id} data-testid={`row-mcp-oauth-${connection.id}`} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-medium">{connection.clientName}</span>
+                            <Pill tone={revoked || expired ? 'muted' : 'ok'}>{revoked ? 'revogada' : expired ? 'expirada' : 'ativa'}</Pill>
+                            <Pill tone="muted">{connection.scopes.includes('mcp:tasks:write') ? 'leitura e edição' : 'somente leitura'}</Pill>
+                          </div>
+                          <p className="mt-1 text-xs text-muted-foreground">Expira em {new Date(connection.expiresAt).toLocaleString('pt-BR')}{connection.lastUsedAt ? ` · usada ${new Date(connection.lastUsedAt).toLocaleString('pt-BR')}` : ' · ainda não usada'}</p>
+                        </div>
+                        {!revoked && !expired && <Button type="button" variant="ghost" size="sm" disabled={revokeMcpOAuth.isPending} data-testid={`button-revoke-mcp-oauth-${connection.id}`} onClick={() => {
+                          if (window.confirm('Revogar esta conexão OAuth agora? O ChatGPT perderá acesso imediatamente.')) revokeMcpOAuth.mutate({ id: connection.id });
+                        }}><Trash2 className="mr-1.5 h-4 w-4" />Revogar</Button>}
+                      </div>;
+                    }) : <p className="text-xs text-muted-foreground">Nenhuma conexão OAuth foi autorizada para esta conta.</p>}
+              </div>
+              <div className="border-t border-border pt-4">
+                <h3 className="text-sm font-medium">Chave manual para outros clientes MCP</h3>
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">Use somente se outro cliente exigir um token Bearer pessoal. O ChatGPT deve conectar por OAuth.</p>
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="Validade da chave">
@@ -178,9 +224,9 @@ export default function Configuracoes() {
               </div>
               <Button type="button" data-testid="button-create-mcp-key" disabled={createMcpKey.isPending || mcpCredentials.isLoading} onClick={() => {
                 setMcpIssued(null);
-                createMcpKey.mutate({ data: { label: 'ChatGPT', expiresInDays: mcpValidity as 30 | 90 | 180, allowTaskWrites: mcpAllowTaskWrites } });
+                createMcpKey.mutate({ data: { label: 'Outro cliente MCP', expiresInDays: mcpValidity as 30 | 90 | 180, allowTaskWrites: mcpAllowTaskWrites } });
               }}>
-                <KeyRound className="mr-2 h-4 w-4" />{createMcpKey.isPending ? 'Criando chave…' : 'Criar chave para ChatGPT'}
+                <KeyRound className="mr-2 h-4 w-4" />{createMcpKey.isPending ? 'Criando chave…' : 'Criar chave manual'}
               </Button>
               <p className="text-xs text-muted-foreground">A chave completa aparece uma única vez. O servidor guarda somente o hash. Você pode revogá-la a qualquer momento.</p>
               {mcpIssued && <div className="rounded-xl border border-amber/35 bg-amber/5 p-4" data-testid="panel-mcp-key-once">

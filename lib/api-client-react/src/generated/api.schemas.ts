@@ -2413,6 +2413,76 @@ export type McpCredentialIssue = McpCredential & {
   token: string;
 };
 
+export type McpOAuthConnectionScopesItem = typeof McpOAuthConnectionScopesItem[keyof typeof McpOAuthConnectionScopesItem];
+
+
+export const McpOAuthConnectionScopesItem = {
+  'mcp:read': 'mcp:read',
+  'mcp:tasks:write': 'mcp:tasks:write',
+} as const;
+
+export interface McpOAuthConnection {
+  id: string;
+  clientName: string;
+  scopes: McpOAuthConnectionScopesItem[];
+  createdAt: string;
+  expiresAt: string;
+  /** @nullable */
+  revokedAt: string | null;
+  /** @nullable */
+  lastUsedAt: string | null;
+}
+
+export type McpOAuthConnectionList = McpOAuthConnection[];
+
+export interface McpOAuthConsentClaimInput {
+  /**
+     * @minLength 20
+     * @maxLength 100
+     */
+  requestId: string;
+}
+
+export type McpOAuthConsentRequestedScopesItem = typeof McpOAuthConsentRequestedScopesItem[keyof typeof McpOAuthConsentRequestedScopesItem];
+
+
+export const McpOAuthConsentRequestedScopesItem = {
+  'mcp:read': 'mcp:read',
+  'mcp:tasks:write': 'mcp:tasks:write',
+} as const;
+
+export interface McpOAuthConsent {
+  requestId: string;
+  clientName: string;
+  redirectUri: string;
+  accountName: string;
+  accountEmail: string;
+  requestedScopes: McpOAuthConsentRequestedScopesItem[];
+  expiresAt: string;
+}
+
+export type McpOAuthConsentDecisionInputDecision = typeof McpOAuthConsentDecisionInputDecision[keyof typeof McpOAuthConsentDecisionInputDecision];
+
+
+export const McpOAuthConsentDecisionInputDecision = {
+  approve: 'approve',
+  deny: 'deny',
+} as const;
+
+export interface McpOAuthConsentDecisionInput {
+  /**
+     * @minLength 20
+     * @maxLength 100
+     */
+  requestId: string;
+  decision: McpOAuthConsentDecisionInputDecision;
+  allowTaskWrites: boolean;
+}
+
+export interface McpOAuthConsentDecision {
+  redirectUrl: string;
+}
+
 export interface GameRule {
   id: string;
   title: string;

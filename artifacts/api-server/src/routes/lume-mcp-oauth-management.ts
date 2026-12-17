@@ -8,6 +8,7 @@ import {
   buildMcpAuthorizationResponseUrl,
   createOAuthOpaqueValue,
   hashOAuthValue,
+  getMcpOrigin,
   MCP_OAUTH_READ_SCOPE,
   MCP_OAUTH_WRITE_SCOPE,
 } from "../lib/lume-mcp-oauth";

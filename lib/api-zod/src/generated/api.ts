@@ -3607,6 +3607,61 @@ export const RevokeMcpCredentialParams = zod.object({
 export const RevokeMcpCredentialResponse = zod.void()
 
 
+export const ListMcpOAuthConnectionsResponseItem = zod.object({
+  "id": zod.string(),
+  "clientName": zod.string(),
+  "scopes": zod.array(zod.enum(['mcp:read', 'mcp:tasks:write'])),
+  "createdAt": zod.coerce.date(),
+  "expiresAt": zod.coerce.date(),
+  "revokedAt": zod.coerce.date().nullable(),
+  "lastUsedAt": zod.coerce.date().nullable()
+})
+export const ListMcpOAuthConnectionsResponse = zod.array(ListMcpOAuthConnectionsResponseItem)
+
+
+export const RevokeMcpOAuthConnectionParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const RevokeMcpOAuthConnectionResponse = zod.void()
+
+
+export const claimMcpOAuthConsentBodyRequestIdMin = 20;
+export const claimMcpOAuthConsentBodyRequestIdMax = 100;
+
+
+
+export const ClaimMcpOAuthConsentBody = zod.object({
+  "requestId": zod.string().min(claimMcpOAuthConsentBodyRequestIdMin).max(claimMcpOAuthConsentBodyRequestIdMax)
+})
+
+export const ClaimMcpOAuthConsentResponse = zod.object({
+  "requestId": zod.string(),
+  "clientName": zod.string(),
+  "redirectUri": zod.url(),
+  "accountName": zod.string(),
+  "accountEmail": zod.email(),
+  "requestedScopes": zod.array(zod.enum(['mcp:read', 'mcp:tasks:write'])),
+  "expiresAt": zod.coerce.date()
+})
+
+
+export const submitMcpOAuthConsentBodyRequestIdMin = 20;
+export const submitMcpOAuthConsentBodyRequestIdMax = 100;
+
+export const submitMcpOAuthConsentBodyAllowTaskWritesDefault = false;
+
+export const SubmitMcpOAuthConsentBody = zod.object({
+  "requestId": zod.string().min(submitMcpOAuthConsentBodyRequestIdMin).max(submitMcpOAuthConsentBodyRequestIdMax),
+  "decision": zod.enum(['approve', 'deny']),
+  "allowTaskWrites": zod.boolean().default(submitMcpOAuthConsentBodyAllowTaskWritesDefault)
+})
+
+export const SubmitMcpOAuthConsentResponse = zod.object({
+  "redirectUrl": zod.url()
+})
+
+
 export const createContactBodySummaryMax = 3000;
 
 

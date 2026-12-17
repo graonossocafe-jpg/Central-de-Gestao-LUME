@@ -85,6 +85,11 @@ import type {
   McpCredentialInput,
   McpCredentialIssue,
   McpCredentialList,
+  McpOAuthConnectionList,
+  McpOAuthConsent,
+  McpOAuthConsentClaimInput,
+  McpOAuthConsentDecision,
+  McpOAuthConsentDecisionInput,
   Meeting,
   MeetingInput,
   MeetingUpdate,
@@ -9443,6 +9448,333 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getRevokeMcpCredentialMutationOptions(options), queryClient);
+    }
+
+export const getListMcpOAuthConnectionsUrl = () => {
+
+
+
+
+  return `/api/lume/mcp-oauth-connections`
+}
+
+export const listMcpOAuthConnections = async ( options?: Parameters<typeof customFetch>[1]): Promise<McpOAuthConnectionList> => {
+
+  return customFetch<McpOAuthConnectionList>(getListMcpOAuthConnectionsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListMcpOAuthConnectionsQueryKey = () => {
+    return [
+    `/api/lume/mcp-oauth-connections`
+    ] as const;
+    }
+
+
+export const getListMcpOAuthConnectionsQueryOptions = <TData = Awaited<ReturnType<typeof listMcpOAuthConnections>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMcpOAuthConnections>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListMcpOAuthConnectionsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listMcpOAuthConnections>>> = ({ signal }) => listMcpOAuthConnections({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listMcpOAuthConnections>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListMcpOAuthConnectionsQueryResult = NonNullable<Awaited<ReturnType<typeof listMcpOAuthConnections>>>
+export type ListMcpOAuthConnectionsQueryError = ErrorType<unknown>
+
+
+export function useListMcpOAuthConnections<TData = Awaited<ReturnType<typeof listMcpOAuthConnections>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMcpOAuthConnections>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listMcpOAuthConnections>>,
+          TError,
+          Awaited<ReturnType<typeof listMcpOAuthConnections>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListMcpOAuthConnections<TData = Awaited<ReturnType<typeof listMcpOAuthConnections>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMcpOAuthConnections>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listMcpOAuthConnections>>,
+          TError,
+          Awaited<ReturnType<typeof listMcpOAuthConnections>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListMcpOAuthConnections<TData = Awaited<ReturnType<typeof listMcpOAuthConnections>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMcpOAuthConnections>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListMcpOAuthConnections<TData = Awaited<ReturnType<typeof listMcpOAuthConnections>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMcpOAuthConnections>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListMcpOAuthConnectionsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getRevokeMcpOAuthConnectionUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/mcp-oauth-connections/${id}`
+}
+
+export const revokeMcpOAuthConnection = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getRevokeMcpOAuthConnectionUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getRevokeMcpOAuthConnectionMutationKey = () => ['revokeMcpOAuthConnection'] as const;
+
+export const getRevokeMcpOAuthConnectionMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revokeMcpOAuthConnection>>, TError,RevokeMcpOAuthConnectionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof revokeMcpOAuthConnection>>, TError,RevokeMcpOAuthConnectionMutationVariables, TContext> => {
+
+const mutationKey = getRevokeMcpOAuthConnectionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof revokeMcpOAuthConnection>>, RevokeMcpOAuthConnectionMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  revokeMcpOAuthConnection(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RevokeMcpOAuthConnectionMutationResult = NonNullable<Awaited<ReturnType<typeof revokeMcpOAuthConnection>>>
+
+    export type RevokeMcpOAuthConnectionMutationError = ErrorType<unknown>
+    export type RevokeMcpOAuthConnectionMutationVariables = {id: string}
+
+    export const useRevokeMcpOAuthConnection = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revokeMcpOAuthConnection>>, TError,RevokeMcpOAuthConnectionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof revokeMcpOAuthConnection>>,
+        TError,
+        RevokeMcpOAuthConnectionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRevokeMcpOAuthConnectionMutationOptions(options), queryClient);
+    }
+
+export const getClaimMcpOAuthConsentUrl = () => {
+
+
+
+
+  return `/api/lume/mcp-oauth-consent/claim`
+}
+
+export const claimMcpOAuthConsent = async (mcpOAuthConsentClaimInput: McpOAuthConsentClaimInput, options?: Parameters<typeof customFetch>[1]): Promise<McpOAuthConsent> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<McpOAuthConsent>(getClaimMcpOAuthConsentUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(mcpOAuthConsentClaimInput)
+  }
+);}
+
+
+
+
+
+export const getClaimMcpOAuthConsentMutationKey = () => ['claimMcpOAuthConsent'] as const;
+
+export const getClaimMcpOAuthConsentMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof claimMcpOAuthConsent>>, TError,ClaimMcpOAuthConsentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof claimMcpOAuthConsent>>, TError,ClaimMcpOAuthConsentMutationVariables, TContext> => {
+
+const mutationKey = getClaimMcpOAuthConsentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof claimMcpOAuthConsent>>, ClaimMcpOAuthConsentMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  claimMcpOAuthConsent(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ClaimMcpOAuthConsentMutationResult = NonNullable<Awaited<ReturnType<typeof claimMcpOAuthConsent>>>
+    export type ClaimMcpOAuthConsentMutationBody = BodyType<McpOAuthConsentClaimInput>
+    export type ClaimMcpOAuthConsentMutationError = ErrorType<unknown>
+    export type ClaimMcpOAuthConsentMutationVariables = {data: BodyType<McpOAuthConsentClaimInput>}
+
+    export const useClaimMcpOAuthConsent = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof claimMcpOAuthConsent>>, TError,ClaimMcpOAuthConsentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof claimMcpOAuthConsent>>,
+        TError,
+        ClaimMcpOAuthConsentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getClaimMcpOAuthConsentMutationOptions(options), queryClient);
+    }
+
+export const getSubmitMcpOAuthConsentUrl = () => {
+
+
+
+
+  return `/api/lume/mcp-oauth-consent`
+}
+
+export const submitMcpOAuthConsent = async (mcpOAuthConsentDecisionInput: McpOAuthConsentDecisionInput, options?: Parameters<typeof customFetch>[1]): Promise<McpOAuthConsentDecision> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<McpOAuthConsentDecision>(getSubmitMcpOAuthConsentUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(mcpOAuthConsentDecisionInput)
+  }
+);}
+
+
+
+
+
+export const getSubmitMcpOAuthConsentMutationKey = () => ['submitMcpOAuthConsent'] as const;
+
+export const getSubmitMcpOAuthConsentMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof submitMcpOAuthConsent>>, TError,SubmitMcpOAuthConsentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof submitMcpOAuthConsent>>, TError,SubmitMcpOAuthConsentMutationVariables, TContext> => {
+
+const mutationKey = getSubmitMcpOAuthConsentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof submitMcpOAuthConsent>>, SubmitMcpOAuthConsentMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  submitMcpOAuthConsent(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SubmitMcpOAuthConsentMutationResult = NonNullable<Awaited<ReturnType<typeof submitMcpOAuthConsent>>>
+    export type SubmitMcpOAuthConsentMutationBody = BodyType<McpOAuthConsentDecisionInput>
+    export type SubmitMcpOAuthConsentMutationError = ErrorType<unknown>
+    export type SubmitMcpOAuthConsentMutationVariables = {data: BodyType<McpOAuthConsentDecisionInput>}
+
+    export const useSubmitMcpOAuthConsent = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof submitMcpOAuthConsent>>, TError,SubmitMcpOAuthConsentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof submitMcpOAuthConsent>>,
+        TError,
+        SubmitMcpOAuthConsentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSubmitMcpOAuthConsentMutationOptions(options), queryClient);
     }
 
 export const getCreateContactUrl = () => {

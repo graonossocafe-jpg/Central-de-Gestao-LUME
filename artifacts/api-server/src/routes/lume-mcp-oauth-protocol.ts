@@ -21,6 +21,7 @@ import {
   getMcpOrigin,
   getMcpResource,
   hashOAuthValue,
+  MCP_OAUTH_ISSUER_PATH,
   MCP_OAUTH_READ_SCOPE,
   MCP_OAUTH_SCOPES,
   MCP_RESOURCE_PATH,
@@ -106,7 +107,7 @@ function protectedResourceMetadata(req: Request) {
   const origin = getMcpOrigin(req);
   return {
     resource: `${origin}${MCP_RESOURCE_PATH}`,
-    authorization_servers: [`${origin}${MCP_OAUTH_ISSUER_PATH}`],
+    authorization_servers: [getMcpIssuer(req)],
     scopes_supported: [...MCP_OAUTH_SCOPES],
     bearer_methods_supported: ["header"],
   };
@@ -123,13 +124,14 @@ mcpOauthDiscoveryRouter.get(`${OAUTH_RESOURCE_METADATA_PATH}/api/mcp`, (req, res
 mcpOauthDiscoveryRouter.get(OAUTH_AUTHORIZATION_METADATA_PATH, (req, res): void => {
   const origin = getMcpOrigin(req);
   const issuer = getMcpIssuer(req);
+  const endpointBase = `${origin}${MCP_OAUTH_ISSUER_PATH}`;
   res.setHeader("Cache-Control", "public, max-age=300");
   res.json({
     issuer,
-    authorization_endpoint: `${issuer}/authorize`,
-    token_endpoint: `${issuer}/token`,
-    registration_endpoint: `${issuer}/register`,
-    revocation_endpoint: `${issuer}/revoke`,
+    authorization_endpoint: `${endpointBase}/authorize`,
+    token_endpoint: `${endpointBase}/token`,
+    registration_endpoint: `${endpointBase}/register`,
+    revocation_endpoint: `${endpointBase}/revoke`,
     response_types_supported: ["code"],
     grant_types_supported: [...WriteGrantTypes],
     token_endpoint_auth_methods_supported: ["none"],
