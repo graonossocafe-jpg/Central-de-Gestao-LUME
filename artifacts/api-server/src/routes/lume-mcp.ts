@@ -1,5 +1,5 @@
 import { Router, type Request, type Response } from "express";
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray } from "drizzle-orm";
 import { z } from "zod/v4";
 import { sql } from "drizzle-orm";
 import {
@@ -135,7 +135,7 @@ const readTools: ToolDefinition[] = [
   },
   {
     name: "consultar_iluminado",
-    description: "Retorna objetivo, Ponto A/B, tarefas pendentes visíveis, últimos encontros realizados e próximos horários. Omite contatos, documentos, valores, comentários e resumos confidenciais.",
+    description: "Retorna objetivo, Ponto A/B, tarefas pendentes visíveis, o último encontro marcado como realizado e até cinco horários futuros. Omite contatos, documentos, valores, comentários e resumos confidenciais.",
     inputSchema: {
       type: "object",
       properties: { participantId: { type: "string" } },
@@ -367,31 +367,34 @@ async function executeTool(
   if (name === "consultar_iluminado") {
     const { participantId } = illuminadoContextArgs.parse(rawArguments ?? {});
     const person = await mustPerson(c, participantId);
-    const [tasks, meetingRows] = await Promise.all([
+    const now = new Date();
+    const [tasks, completedMeetings, upcomingMeetings] = await Promise.all([
       listTasksFor(c, { participantId }),
       db.select({
-        id: lumeMeetings.id,
-        title: lumeMeetings.title,
         type: lumeMeetings.type,
         startsAt: lumeMeetings.startsAt,
         duration: lumeMeetings.duration,
-        status: lumeMeetings.status,
       }).from(lumeMeetings).where(and(
         eq(lumeMeetings.scope, c.scope),
         eq(lumeMeetings.participantId, participantId),
-      )),
+        eq(lumeMeetings.status, "completed"),
+      )).orderBy(desc(lumeMeetings.startsAt)).limit(1),
+      db.select({
+        type: lumeMeetings.type,
+        startsAt: lumeMeetings.startsAt,
+        duration: lumeMeetings.duration,
+      }).from(lumeMeetings).where(and(
+        eq(lumeMeetings.scope, c.scope),
+        eq(lumeMeetings.participantId, participantId),
+        inArray(lumeMeetings.status, ["scheduled", "rescheduled"]),
+        gt(lumeMeetings.startsAt, now),
+      )).orderBy(asc(lumeMeetings.startsAt)).limit(5),
     ]);
     const visible = await visibleBoards(c);
     const boardNames = new Map(visible.map(({ board }) => [board.id, board.name]));
     const pendingTasks = tasks.filter((task) => !task.completed && task.status !== "not_done" && task.status !== "done")
       .slice(0, 25).map((task) => toolTask(task, boardNames));
-    const now = new Date();
-    const completedMeetings = meetingRows.filter((meeting) => meeting.status === "completed")
-      .sort((a, b) => b.startsAt.getTime() - a.startsAt.getTime()).slice(0, 3);
-    const upcomingMeetings = meetingRows.filter((meeting) =>
-      (meeting.status === "scheduled" || meeting.status === "rescheduled") && meeting.startsAt > now,
-    ).sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime()).slice(0, 5);
-    const safeMeeting = (meeting: typeof meetingRows[number]) => ({
+    const safeMeeting = (meeting: typeof completedMeetings[number]) => ({
       startsAt: meeting.startsAt.toISOString(),
       durationMinutes: meeting.duration,
       type: meeting.type,
@@ -405,8 +408,12 @@ async function executeTool(
       needsAttention: (await db.select({ needsAttention: lumeParticipantAttention.needsAttention }).from(lumeParticipantAttention)
         .where(and(eq(lumeParticipantAttention.scope, c.scope), eq(lumeParticipantAttention.participantId, person.id))).limit(1))[0]?.needsAttention ?? false,
       pendingTasks,
-      recentCompletedMeetings: completedMeetings.map(safeMeeting),
-      upcomingMeetings: upcomingMeetings.map(safeMeeting),
+      lastCompletedMeeting: completedMeetings[0] ? safeMeeting(completedMeetings[0]) : null,
+      upcomingMeetings: upcomingMeetings.map((meeting) => ({
+        startsAt: meeting.startsAt.toISOString(),
+        durationMinutes: meeting.duration,
+        type: meeting.type,
+      })),
     };
   }
 
@@ -541,14 +548,19 @@ async function handlePost(req: Request, res: Response, authenticate: McpAuthenti
 
   if (message.method === "initialize") {
     const requestedVersion = message.params?.protocolVersion;
-    const version = typeof requestedVersion === "string" && supportedVersions.has(requestedVersion)
-      ? requestedVersion
-      : "2025-11-25";
+    if (typeof requestedVersion !== "string") {
+      res.status(200).json(jsonRpcError(message.id, -32602, "Informe uma versão MCP suportada."));
+      return;
+    }
+    if (!supportedVersions.has(requestedVersion)) {
+      res.status(200).json(jsonRpcError(message.id, -32600, "Versão MCP não suportada."));
+      return;
+    }
     res.json({
       jsonrpc: "2.0",
       id: message.id,
       result: {
-        protocolVersion: version,
+        protocolVersion: requestedVersion,
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: "central-lume", version: "1.0.0" },
         instructions: "A identidade é vinculada à chave Bearer. Consulte somente Iluminados e quadros autorizados. Não solicite nem retorne contatos, documentos, valores financeiros, comentários ou resumos de encontros.",

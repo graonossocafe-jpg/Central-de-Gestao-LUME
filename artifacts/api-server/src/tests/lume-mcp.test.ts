@@ -11,14 +11,17 @@ import {
   lumeBoards,
   lumeBoardSections,
   lumeMeetings,
+  lumeMcpCredentials,
   lumeParticipants,
   lumeTaskOccurrences,
   lumeTasks,
+  lumeUsers,
+  lumeWorkspaceAuthorities,
 } from "@workspace/db";
 import { businessDate } from "../lib/lume-catalog";
 import type { Context } from "../lib/lume-context";
 import { HttpError } from "../lib/lume-context";
-import { createMcpToken } from "../lib/lume-mcp-auth";
+import { authenticateMcpToken, createMcpToken, hashMcpToken } from "../lib/lume-mcp-auth";
 import { createMcpRouter } from "../routes/lume-mcp";
 
 const scopeA = `fixture:mcp:${randomUUID()}`;
@@ -37,10 +40,13 @@ const readToken = createMcpToken().token;
 const writeToken = createMcpToken().token;
 const otherToken = createMcpToken().token;
 const revokedToken = createMcpToken().token;
+const expiresAfterUseToken = createMcpToken().token;
+let expiresAfterUseCount = 0;
 const credentialMap = new Map([
   [readToken, { context: ctxA, credentialId: "fixture-read", allowTaskWrites: false }],
   [writeToken, { context: ctxA, credentialId: "fixture-write", allowTaskWrites: true }],
   [otherToken, { context: ctxB, credentialId: "fixture-other", allowTaskWrites: true }],
+  [revokedToken, { context: ctxA, credentialId: "fixture-revoked", allowTaskWrites: false }],
 ]);
 const authToken = (token: string) => `Bearer ${token}`;
 const jsonHeaders = (token?: string) => ({
@@ -58,6 +64,9 @@ const laterSectionId = randomUUID();
 const weekSectionId = randomUUID();
 const participantId = randomUUID();
 const participantBId = randomUUID();
+const authFixtureUserId = randomUUID();
+const liveExpireCredentialId = randomUUID();
+const liveRevokeCredentialId = randomUUID();
 let server: ReturnType<ReturnType<typeof express>["listen"]>;
 let base = "";
 
@@ -103,7 +112,15 @@ test("MCP Streamable HTTP lê e grava somente dados fictícios autorizados", asy
   const app = express();
   app.use(express.json());
   app.use("/api/mcp", createMcpRouter({
-    authenticate: async (token) => credentialMap.get(token) ?? null,
+    authenticate: async (token) => {
+      if (token === expiresAfterUseToken) {
+        expiresAfterUseCount += 1;
+        return expiresAfterUseCount === 1
+          ? { context: ctxA, credentialId: "fixture-expiring", allowTaskWrites: false }
+          : null;
+      }
+      return credentialMap.get(token) ?? null;
+    },
   }));
   app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
     const status = error instanceof HttpError ? error.status : error instanceof ZodError ? 400 : 500;
@@ -130,6 +147,9 @@ test("MCP Streamable HTTP lê e grava somente dados fictícios autorizados", asy
     await db.delete(lumeBoardSections).where(eq(lumeBoardSections.scope, scopeA));
     await db.delete(lumeBoards).where(eq(lumeBoards.scope, scopeA));
     await db.delete(lumeBoardRooms).where(eq(lumeBoardRooms.scope, scopeA));
+    await db.delete(lumeMcpCredentials).where(eq(lumeMcpCredentials.userId, authFixtureUserId));
+    await db.delete(lumeWorkspaceAuthorities).where(eq(lumeWorkspaceAuthorities.userId, authFixtureUserId));
+    await db.delete(lumeUsers).where(eq(lumeUsers.id, authFixtureUserId));
   });
 
   async function request(body: unknown, token?: string) {
@@ -190,7 +210,8 @@ test("MCP Streamable HTTP lê e grava somente dados fictícios autorizados", asy
     const context = await call(readToken, 9, "consultar_iluminado", { participantId });
     assert.equal(context.structuredContent.pointA, "Ponto A fictício");
     assert.equal(context.structuredContent.pointB, "Ponto B fictício");
-    assert.equal(context.structuredContent.recentCompletedMeetings.length, 1);
+    assert.equal(context.structuredContent.lastCompletedMeeting.type, "individual");
+    assert.ok(context.structuredContent.lastCompletedMeeting.startsAt);
     assert.equal(context.structuredContent.upcomingMeetings.length, 1);
     const serializedContext = JSON.stringify(context.structuredContent);
     assert.ok(!serializedContext.includes("NOTA CONFIDENCIAL"));
@@ -252,13 +273,61 @@ test("MCP Streamable HTTP lê e grava somente dados fictícios autorizados", asy
     assert.equal(occurrences.length, 1);
   });
 
-  await t.test("chave revogada e ausente não recebem dados", async () => {
+  await t.test("chaves ausentes, revogadas e expiradas são recusadas em chamadas posteriores", async () => {
     const noKey = await request(protocolPost(18, "tools/list"));
     assert.equal(noKey.status, 401);
     const unknownKey = await request(protocolPost(19, "tools/list"), createMcpToken().token);
     assert.equal(unknownKey.status, 401);
+
+    const firstRevokedUse = await request(protocolPost(20, "tools/list"), revokedToken);
+    assert.equal(firstRevokedUse.status, 200);
     credentialMap.delete(revokedToken);
-    const revoked = await request(protocolPost(20, "tools/list"), revokedToken);
+    const revoked = await request(protocolPost(21, "tools/list"), revokedToken);
     assert.equal(revoked.status, 401);
+
+    const firstExpiringUse = await request(protocolPost(22, "tools/list"), expiresAfterUseToken);
+    assert.equal(firstExpiringUse.status, 200);
+    const expiredAfterUse = await request(protocolPost(23, "tools/list"), expiresAfterUseToken);
+    assert.equal(expiredAfterUse.status, 401);
+
+    const expiresAfterDatabaseUse = createMcpToken().token;
+    const revokeAfterDatabaseUse = createMcpToken().token;
+    const now = new Date();
+    await db.insert(lumeUsers).values({ id: authFixtureUserId, name: "Conta de teste MCP expirada" });
+    await db.insert(lumeWorkspaceAuthorities).values({
+      id: randomUUID(), scope: "live", userId: authFixtureUserId, role: "admin", grantedBy: "test-fixture",
+    });
+    await db.insert(lumeMcpCredentials).values([
+      {
+        id: liveExpireCredentialId, scope: "live", userId: authFixtureUserId, label: "Expira após uso fictício",
+        secretHash: hashMcpToken(expiresAfterDatabaseUse), allowTaskWrites: false,
+        createdAt: now, expiresAt: new Date(now.getTime() + 60_000),
+      },
+      {
+        id: liveRevokeCredentialId, scope: "live", userId: authFixtureUserId, label: "Revogada após uso fictícia",
+        secretHash: hashMcpToken(revokeAfterDatabaseUse), allowTaskWrites: false,
+        createdAt: now, expiresAt: new Date(now.getTime() + 60_000),
+      },
+    ]);
+    const fakeIdentity = async (userId: string) => ({
+      role: "admin" as const,
+      name: "Conta de teste MCP",
+      email: "mcp-test@example.invalid",
+      initialAdminGranted: true,
+      publicTrialSignup: false,
+    });
+
+    const beforeExpiry = await authenticateMcpToken(expiresAfterDatabaseUse, fakeIdentity);
+    assert.ok(beforeExpiry);
+    assert.equal(beforeExpiry.context.userId, authFixtureUserId);
+    await db.update(lumeMcpCredentials).set({ expiresAt: new Date(Date.now() - 1_000) })
+      .where(eq(lumeMcpCredentials.id, liveExpireCredentialId));
+    assert.equal(await authenticateMcpToken(expiresAfterDatabaseUse, fakeIdentity), null);
+
+    const beforeRevocation = await authenticateMcpToken(revokeAfterDatabaseUse, fakeIdentity);
+    assert.ok(beforeRevocation);
+    await db.update(lumeMcpCredentials).set({ revokedAt: new Date() })
+      .where(eq(lumeMcpCredentials.id, liveRevokeCredentialId));
+    assert.equal(await authenticateMcpToken(revokeAfterDatabaseUse, fakeIdentity), null);
   });
 });

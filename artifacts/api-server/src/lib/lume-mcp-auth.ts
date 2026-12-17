@@ -21,7 +21,10 @@ export function hashMcpToken(token: string) {
   return createHash("sha256").update(token, "utf8").digest("hex");
 }
 
-export async function authenticateMcpToken(token: string): Promise<McpCredentialContext | null> {
+export async function authenticateMcpToken(
+  token: string,
+  resolveIdentity: typeof resolveLumeIdentity = resolveLumeIdentity,
+): Promise<McpCredentialContext | null> {
   if (!TOKEN_PATTERN.test(token)) return null;
 
   const now = new Date();
@@ -44,7 +47,7 @@ export async function authenticateMcpToken(token: string): Promise<McpCredential
   try {
     // Revalidate the linked Clerk identity on every request; authority is read
     // independently from the database so a stale provider role cannot restore access.
-    const identity = await resolveLumeIdentity(credential.userId);
+    const identity = await resolveIdentity(credential.userId);
     const [stillActive] = await db.update(lumeMcpCredentials).set({ lastUsedAt: now }).where(and(
       eq(lumeMcpCredentials.id, credential.id),
       eq(lumeMcpCredentials.scope, "live"),
