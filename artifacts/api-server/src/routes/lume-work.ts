@@ -14,6 +14,7 @@ import { syncCircleSessionSchedulingTasks, syncCircleSessionSchedulingTasksFromT
 import { syncMeetingToGoogle } from "../lib/lume-google-calendar-sync";
 import { getBoardCollaboration, validateBoardPeople } from "../lib/lume-collaboration-access";
 const router = Router();
+export { router as lumeWorkRouter };
 
 function validateCustomFieldValues(
   fields: Array<{ id: string; type: string }>,

@@ -1,8 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link } from 'wouter';
-import { ExternalLink, Image as ImageIcon, Save } from 'lucide-react';
-import { getGetGoogleCalendarStatusQueryKey, getGetSettingsQueryKey, useGetGoogleCalendarStatus, useGetMe, useGetSettings, useUpdateSettings } from '@workspace/api-client-react';
+import { Check, Clipboard, ExternalLink, Image as ImageIcon, KeyRound, Plus, Save, ShieldCheck, Trash2 } from 'lucide-react';
+import {
+  getGetGoogleCalendarStatusQueryKey,
+  getGetSettingsQueryKey,
+  getListMcpCredentialsQueryKey,
+  type McpCredentialIssue,
+  useCreateMcpCredential,
+  useGetGoogleCalendarStatus,
+  useGetMe,
+  useGetSettings,
+  useListMcpCredentials,
+  useRevokeMcpCredential,
+  useUpdateSettings,
+} from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -27,10 +39,34 @@ export default function Configuracoes() {
   const admin = me?.role === 'admin';
   const { data, isLoading, isError, refetch } = useGetSettings();
   const { data: googleStatus } = useGetGoogleCalendarStatus({ query: { enabled: staff, queryKey: getGetGoogleCalendarStatusQueryKey() } });
+  const mcpCredentials = useListMcpCredentials({ query: { enabled: admin && !demo, queryKey: getListMcpCredentialsQueryKey() } });
   const update = useUpdateSettings();
   const [form, setForm] = useState<Form | null>(null);
   const [error, setError] = useState('');
+  const [mcpIssued, setMcpIssued] = useState<McpCredentialIssue | null>(null);
+  const [mcpValidity, setMcpValidity] = useState(90);
+  const [mcpAllowTaskWrites, setMcpAllowTaskWrites] = useState(false);
+  const [mcpCopied, setMcpCopied] = useState<'url' | 'key' | null>(null);
   const initVersion = useRef<number | null>(null);
+  const createMcpKey = useCreateMcpCredential({
+    mutation: {
+      onSuccess: async (credential) => {
+        setMcpIssued(credential);
+        setError('');
+        await qc.invalidateQueries({ queryKey: getListMcpCredentialsQueryKey() });
+      },
+      onError: () => setError('Não foi possível criar a chave MCP. Revise a sessão e tente novamente.'),
+    },
+  });
+  const revokeMcpKey = useRevokeMcpCredential({
+    mutation: {
+      onSuccess: async () => {
+        setError('');
+        await qc.invalidateQueries({ queryKey: getListMcpCredentialsQueryKey() });
+      },
+      onError: () => setError('Não foi possível revogar a chave MCP. Tente novamente.'),
+    },
+  });
 
   useEffect(() => {
     if (data && initVersion.current !== data.version) {
@@ -57,6 +93,19 @@ export default function Configuracoes() {
       onSuccess: async () => { setError(''); await qc.invalidateQueries({ queryKey: getGetSettingsQueryKey() }); },
       onError: () => setError('Não foi possível salvar. Revise os campos e tente novamente.'),
     });
+  };
+  const mcpUrl = `${window.location.origin}/api/mcp`;
+  const activeMcpCredentials = (mcpCredentials.data ?? []).filter((credential) =>
+    !credential.revokedAt && new Date(credential.expiresAt).getTime() > Date.now(),
+  );
+  const copyMcpValue = async (value: string, kind: 'url' | 'key') => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setMcpCopied(kind);
+      window.setTimeout(() => setMcpCopied((current) => current === kind ? null : current), 1800);
+    } catch {
+      setError('O navegador não permitiu copiar. Selecione o valor e copie manualmente.');
+    }
   };
   return <div>
     <PageHeader eyebrow={`Fuso ${data.timezone} · versão ${data.version}`} title="Configurações" lead="Instruções e referências que acompanham cada pessoa na chegada à LUME.">
@@ -97,9 +146,74 @@ export default function Configuracoes() {
           <ul className="space-y-3 text-sm">
             <li data-testid="status-google-calendar-settings" className="flex items-center justify-between gap-3"><span>Google Agenda</span><div className="flex items-center gap-2"><Pill tone={googleStatus?.connected ? 'ok' : 'muted'}>{googleStatus?.connected ? 'conectado' : googleStatus?.configured ? 'não conectado' : 'OAuth pendente'}</Pill><Link data-testid="link-google-calendar-settings" href={`${base}/agenda`} className="text-xs text-amber hover:underline">Gerenciar</Link></div></li>
             <li className="flex items-center justify-between"><span>Lua (IA)</span><Pill tone="amber">{data.luaStatus}</Pill></li>
+            {admin && <li className="flex items-center justify-between"><span>ChatGPT via MCP</span><Pill tone={activeMcpCredentials.length ? 'ok' : 'muted'}>{activeMcpCredentials.length ? 'chave ativa' : 'não conectado'}</Pill></li>}
           </ul>
           <p className="mt-4 text-xs leading-relaxed text-muted-foreground">Cada mentor conecta a própria conta Google pela Agenda. O Lua ainda depende de configuração externa.</p>
         </Section>
+        {admin && <Section title="Conexão segura com ChatGPT">
+          {demo ? <p className="text-sm text-muted-foreground">A demonstração não emite chaves reais nem acessa dados da Central.</p> : <>
+            <p className="text-sm leading-relaxed text-muted-foreground">Conecte um cliente MCP remoto à Central. A chave fica vinculada à sua conta administradora e expira automaticamente.</p>
+            <div className="mt-4 space-y-4">
+              <Field label="Endereço MCP">
+                <div className="flex gap-2">
+                  <Input data-testid="input-mcp-endpoint" readOnly value={mcpUrl} />
+                  <Button type="button" variant="outline" data-testid="button-copy-mcp-endpoint" onClick={() => void copyMcpValue(mcpUrl, 'url')} aria-label="Copiar endereço MCP">
+                    {mcpCopied === 'url' ? <Check className="h-4 w-4" /> : <Clipboard className="h-4 w-4" />}
+                  </Button>
+                </div>
+              </Field>
+              <div className="rounded-xl border border-border bg-background/45 p-3 text-xs leading-relaxed text-muted-foreground">
+                No cliente ChatGPT, use este endereço e envie a chave no cabeçalho <code className="rounded bg-secondary px-1 py-0.5 text-foreground">Authorization: Bearer</code>. Não cole a chave em mensagens.
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Validade da chave">
+                  <select data-testid="select-mcp-validity" value={mcpValidity} onChange={(event) => setMcpValidity(Number(event.target.value))} className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm">
+                    <option value={30}>30 dias</option><option value={90}>90 dias</option><option value={180}>180 dias</option>
+                  </select>
+                </Field>
+                <label className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md border border-border px-3 text-sm">
+                  <input data-testid="checkbox-mcp-task-writes" type="checkbox" checked={mcpAllowTaskWrites} onChange={(event) => setMcpAllowTaskWrites(event.target.checked)} className="h-4 w-4 accent-[hsl(var(--amber))]" />
+                  Autorizar edição de tarefas
+                </label>
+              </div>
+              <Button type="button" data-testid="button-create-mcp-key" disabled={createMcpKey.isPending || mcpCredentials.isLoading} onClick={() => {
+                setMcpIssued(null);
+                createMcpKey.mutate({ data: { label: 'ChatGPT', expiresInDays: mcpValidity as 30 | 90 | 180, allowTaskWrites: mcpAllowTaskWrites } });
+              }}>
+                <KeyRound className="mr-2 h-4 w-4" />{createMcpKey.isPending ? 'Criando chave…' : 'Criar chave para ChatGPT'}
+              </Button>
+              <p className="text-xs text-muted-foreground">A chave completa aparece uma única vez. O servidor guarda somente o hash. Você pode revogá-la a qualquer momento.</p>
+              {mcpIssued && <div className="rounded-xl border border-amber/35 bg-amber/5 p-4" data-testid="panel-mcp-key-once">
+                <div className="flex items-start gap-2"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-amber" /><div><p className="text-sm font-medium">Guarde esta chave agora</p><p className="mt-1 text-xs text-muted-foreground">Válida até {new Date(mcpIssued.expiresAt).toLocaleString('pt-BR')} · {mcpIssued.allowTaskWrites ? 'leitura e edição de tarefas' : 'somente leitura'}.</p></div></div>
+                <div className="mt-3 flex gap-2">
+                  <Input data-testid="input-mcp-key-once" type="text" autoComplete="off" spellCheck={false} readOnly value={mcpIssued.token} className="font-mono text-xs" />
+                  <Button type="button" variant="outline" data-testid="button-copy-mcp-key" onClick={() => void copyMcpValue(mcpIssued.token, 'key')} aria-label="Copiar chave MCP">
+                    {mcpCopied === 'key' ? <Check className="h-4 w-4" /> : <Clipboard className="h-4 w-4" />}
+                  </Button>
+                </div>
+                <Button type="button" variant="ghost" className="mt-2" data-testid="button-hide-mcp-key" onClick={() => setMcpIssued(null)}>Já guardei a chave</Button>
+              </div>}
+              <div className="space-y-2" data-testid="list-mcp-credentials">
+                <h3 className="text-sm font-medium">Chaves desta conta</h3>
+                {mcpCredentials.isLoading ? <p className="text-xs text-muted-foreground">Carregando chaves…</p>
+                  : mcpCredentials.isError ? <Button type="button" variant="outline" size="sm" onClick={() => void mcpCredentials.refetch()}>Tentar carregar novamente</Button>
+                    : mcpCredentials.data?.length ? mcpCredentials.data.map((credential) => {
+                      const expired = new Date(credential.expiresAt).getTime() <= Date.now();
+                      const revoked = Boolean(credential.revokedAt);
+                      return <div key={credential.id} data-testid={`row-mcp-credential-${credential.id}`} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2"><span className="text-sm font-medium">{credential.label}</span><Pill tone={revoked || expired ? 'muted' : 'ok'}>{revoked ? 'revogada' : expired ? 'expirada' : 'ativa'}</Pill><Pill tone="muted">{credential.allowTaskWrites ? 'leitura e edição' : 'somente leitura'}</Pill></div>
+                          <p className="mt-1 text-xs text-muted-foreground">Expira em {new Date(credential.expiresAt).toLocaleString('pt-BR')}{credential.lastUsedAt ? ` · usada ${new Date(credential.lastUsedAt).toLocaleString('pt-BR')}` : ' · ainda não usada'}</p>
+                        </div>
+                        {!revoked && !expired && <Button type="button" variant="ghost" size="sm" disabled={revokeMcpKey.isPending} data-testid={`button-revoke-mcp-${credential.id}`} onClick={() => {
+                          if (window.confirm('Revogar esta chave MCP agora? O cliente ChatGPT perderá acesso imediatamente.')) revokeMcpKey.mutate({ id: credential.id });
+                        }}><Trash2 className="mr-1.5 h-4 w-4" />Revogar</Button>}
+                      </div>;
+                    }) : <p className="text-xs text-muted-foreground">Nenhuma chave MCP foi criada para esta conta.</p>}
+              </div>
+            </div>
+          </>}
+        </Section>}
         <Section title={`Dependências · ${data.dependencies.length}`}>
           <ul className="space-y-3">{data.dependencies.map((dependency) => <li key={dependency.id} className="rounded-xl border border-border p-3" data-testid={`row-dependency-${dependency.id}`}><div className="flex items-center justify-between gap-2"><span className="text-sm font-medium">{dependency.title}</span><Pill tone={dependency.status === 'done' || dependency.status === 'ok' ? 'ok' : 'amber'}>{dependency.status}</Pill></div><p className="mt-1 text-xs text-muted-foreground">{dependency.description}</p><div className="eyebrow mt-1.5 !text-[9.5px]">responsável · {dependency.owner}</div></li>)}</ul>
         </Section>

@@ -8,6 +8,7 @@ import { ZodError } from "zod";
 import { CLERK_PROXY_PATH, clerkProxyMiddleware, getClerkProxyHost } from "./middlewares/clerkProxyMiddleware";
 import { HttpError } from "./lib/lume-context";
 import router from "./routes";
+import mcpRouter from "./routes/lume-mcp";
 import { logger } from "./lib/logger";
 
 const app: Express = express();
@@ -66,6 +67,7 @@ app.use((req, res, next) => {
   next();
 });
 
+app.use("/api/mcp", mcpRouter);
 app.use("/api", router);
 app.use((error: unknown, req: express.Request, res: express.Response, _next: express.NextFunction) => {
   if (error instanceof HttpError) { res.status(error.status).json({ error: error.message }); return; }
