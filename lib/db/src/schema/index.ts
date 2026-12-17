@@ -33,3 +33,4 @@ export * from "./lume-trials";
 export * from "./lume-inbox";
 export * from "./lume-game";
 export * from "./lume-mcp-credentials";
+export * from "./lume-mcp-oauth";
