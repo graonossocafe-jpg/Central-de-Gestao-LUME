@@ -1374,6 +1374,36 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Settings" }
+  /lume/mcp-credentials:
+    get:
+      operationId: listMcpCredentials
+      responses:
+        "200":
+          description: Chaves MCP do administrador autenticado, sem retornar os segredos
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/McpCredentialList" }
+    post:
+      operationId: createMcpCredential
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/McpCredentialInput" }
+      responses:
+        "201":
+          description: Chave exibida uma única vez; o servidor armazena somente seu hash
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/McpCredentialIssue" }
+  /lume/mcp-credentials/{id}:
+    delete:
+      operationId: revokeMcpCredential
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "204":
+          description: Acesso revogado imediatamente
   /lume/contacts:
     post:
       operationId: createContact
@@ -2740,6 +2770,34 @@ components:
         dependencies:
           type: array
           items: { $ref: "#/components/schemas/Dependency" }
+    McpCredentialInput:
+      type: object
+      required: [expiresInDays, allowTaskWrites]
+      properties:
+        label: { type: string, minLength: 1, maxLength: 80, default: ChatGPT }
+        expiresInDays: { type: integer, enum: [30, 90, 180] }
+        allowTaskWrites: { type: boolean, default: false }
+    McpCredential:
+      type: object
+      required: [id, label, createdAt, expiresAt, revokedAt, lastUsedAt, allowTaskWrites]
+      properties:
+        id: { type: string }
+        label: { type: string }
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        revokedAt: { type: ["string", "null"], format: date-time }
+        lastUsedAt: { type: ["string", "null"], format: date-time }
+        allowTaskWrites: { type: boolean }
+    McpCredentialList:
+      type: array
+      items: { $ref: "#/components/schemas/McpCredential" }
+    McpCredentialIssue:
+      allOf:
+        - { $ref: "#/components/schemas/McpCredential" }
+        - type: object
+          required: [token]
+          properties:
+            token: { type: string, minLength: 40, maxLength: 100 }
     GameRule:
       type: object
       required: [id, title, points, description, status]

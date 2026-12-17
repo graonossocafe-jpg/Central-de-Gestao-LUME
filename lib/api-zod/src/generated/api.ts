@@ -3559,6 +3559,54 @@ export const UpdateSettingsResponse = zod.object({
 })
 
 
+export const ListMcpCredentialsResponseItem = zod.object({
+  "id": zod.string(),
+  "label": zod.string(),
+  "createdAt": zod.coerce.date(),
+  "expiresAt": zod.coerce.date(),
+  "revokedAt": zod.coerce.date().nullable(),
+  "lastUsedAt": zod.coerce.date().nullable(),
+  "allowTaskWrites": zod.boolean()
+})
+export const ListMcpCredentialsResponse = zod.array(ListMcpCredentialsResponseItem)
+
+
+export const createMcpCredentialBodyLabelDefault = `ChatGPT`;
+export const createMcpCredentialBodyLabelMax = 80;
+
+export const createMcpCredentialBodyAllowTaskWritesDefault = false;
+
+export const CreateMcpCredentialBody = zod.object({
+  "label": zod.string().min(1).max(createMcpCredentialBodyLabelMax).default(createMcpCredentialBodyLabelDefault),
+  "expiresInDays": zod.union([zod.literal(30),zod.literal(90),zod.literal(180)]),
+  "allowTaskWrites": zod.boolean().default(createMcpCredentialBodyAllowTaskWritesDefault)
+})
+
+export const createMcpCredentialResponseTwoTokenMin = 40;
+export const createMcpCredentialResponseTwoTokenMax = 100;
+
+
+
+export const CreateMcpCredentialResponse = zod.object({
+  "id": zod.string(),
+  "label": zod.string(),
+  "createdAt": zod.coerce.date(),
+  "expiresAt": zod.coerce.date(),
+  "revokedAt": zod.coerce.date().nullable(),
+  "lastUsedAt": zod.coerce.date().nullable(),
+  "allowTaskWrites": zod.boolean()
+}).and(zod.object({
+  "token": zod.string().min(createMcpCredentialResponseTwoTokenMin).max(createMcpCredentialResponseTwoTokenMax)
+}))
+
+
+export const RevokeMcpCredentialParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const RevokeMcpCredentialResponse = zod.void()
+
+
 export const createContactBodySummaryMax = 3000;
 
 

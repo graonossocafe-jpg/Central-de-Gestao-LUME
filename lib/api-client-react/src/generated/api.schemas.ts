@@ -2372,6 +2372,47 @@ export interface Settings {
   dependencies: Dependency[];
 }
 
+export type McpCredentialInputExpiresInDays = typeof McpCredentialInputExpiresInDays[keyof typeof McpCredentialInputExpiresInDays];
+
+
+export const McpCredentialInputExpiresInDays = {
+  NUMBER_30: 30,
+  NUMBER_90: 90,
+  NUMBER_180: 180,
+} as const;
+
+export interface McpCredentialInput {
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  label?: string;
+  expiresInDays: McpCredentialInputExpiresInDays;
+  allowTaskWrites: boolean;
+}
+
+export interface McpCredential {
+  id: string;
+  label: string;
+  createdAt: string;
+  expiresAt: string;
+  /** @nullable */
+  revokedAt: string | null;
+  /** @nullable */
+  lastUsedAt: string | null;
+  allowTaskWrites: boolean;
+}
+
+export type McpCredentialList = McpCredential[];
+
+export type McpCredentialIssue = McpCredential & {
+  /**
+     * @minLength 40
+     * @maxLength 100
+     */
+  token: string;
+};
+
 export interface GameRule {
   id: string;
   title: string;

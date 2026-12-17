@@ -82,6 +82,9 @@ import type {
   LuaChatResponse,
   LuaStatus,
   LumeNotification,
+  McpCredentialInput,
+  McpCredentialIssue,
+  McpCredentialList,
   Meeting,
   MeetingInput,
   MeetingUpdate,
@@ -9195,6 +9198,251 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getUpdateSettingsMutationOptions(options), queryClient);
+    }
+
+export const getListMcpCredentialsUrl = () => {
+
+
+
+
+  return `/api/lume/mcp-credentials`
+}
+
+export const listMcpCredentials = async ( options?: Parameters<typeof customFetch>[1]): Promise<McpCredentialList> => {
+
+  return customFetch<McpCredentialList>(getListMcpCredentialsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListMcpCredentialsQueryKey = () => {
+    return [
+    `/api/lume/mcp-credentials`
+    ] as const;
+    }
+
+
+export const getListMcpCredentialsQueryOptions = <TData = Awaited<ReturnType<typeof listMcpCredentials>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMcpCredentials>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListMcpCredentialsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listMcpCredentials>>> = ({ signal }) => listMcpCredentials({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listMcpCredentials>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListMcpCredentialsQueryResult = NonNullable<Awaited<ReturnType<typeof listMcpCredentials>>>
+export type ListMcpCredentialsQueryError = ErrorType<unknown>
+
+
+export function useListMcpCredentials<TData = Awaited<ReturnType<typeof listMcpCredentials>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMcpCredentials>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listMcpCredentials>>,
+          TError,
+          Awaited<ReturnType<typeof listMcpCredentials>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListMcpCredentials<TData = Awaited<ReturnType<typeof listMcpCredentials>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMcpCredentials>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listMcpCredentials>>,
+          TError,
+          Awaited<ReturnType<typeof listMcpCredentials>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListMcpCredentials<TData = Awaited<ReturnType<typeof listMcpCredentials>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMcpCredentials>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListMcpCredentials<TData = Awaited<ReturnType<typeof listMcpCredentials>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMcpCredentials>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListMcpCredentialsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateMcpCredentialUrl = () => {
+
+
+
+
+  return `/api/lume/mcp-credentials`
+}
+
+export const createMcpCredential = async (mcpCredentialInput: McpCredentialInput, options?: Parameters<typeof customFetch>[1]): Promise<McpCredentialIssue> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<McpCredentialIssue>(getCreateMcpCredentialUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(mcpCredentialInput)
+  }
+);}
+
+
+
+
+
+export const getCreateMcpCredentialMutationKey = () => ['createMcpCredential'] as const;
+
+export const getCreateMcpCredentialMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createMcpCredential>>, TError,CreateMcpCredentialMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createMcpCredential>>, TError,CreateMcpCredentialMutationVariables, TContext> => {
+
+const mutationKey = getCreateMcpCredentialMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createMcpCredential>>, CreateMcpCredentialMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createMcpCredential(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateMcpCredentialMutationResult = NonNullable<Awaited<ReturnType<typeof createMcpCredential>>>
+    export type CreateMcpCredentialMutationBody = BodyType<McpCredentialInput>
+    export type CreateMcpCredentialMutationError = ErrorType<unknown>
+    export type CreateMcpCredentialMutationVariables = {data: BodyType<McpCredentialInput>}
+
+    export const useCreateMcpCredential = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createMcpCredential>>, TError,CreateMcpCredentialMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createMcpCredential>>,
+        TError,
+        CreateMcpCredentialMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateMcpCredentialMutationOptions(options), queryClient);
+    }
+
+export const getRevokeMcpCredentialUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/mcp-credentials/${id}`
+}
+
+export const revokeMcpCredential = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getRevokeMcpCredentialUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getRevokeMcpCredentialMutationKey = () => ['revokeMcpCredential'] as const;
+
+export const getRevokeMcpCredentialMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revokeMcpCredential>>, TError,RevokeMcpCredentialMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof revokeMcpCredential>>, TError,RevokeMcpCredentialMutationVariables, TContext> => {
+
+const mutationKey = getRevokeMcpCredentialMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof revokeMcpCredential>>, RevokeMcpCredentialMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  revokeMcpCredential(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RevokeMcpCredentialMutationResult = NonNullable<Awaited<ReturnType<typeof revokeMcpCredential>>>
+
+    export type RevokeMcpCredentialMutationError = ErrorType<unknown>
+    export type RevokeMcpCredentialMutationVariables = {id: string}
+
+    export const useRevokeMcpCredential = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revokeMcpCredential>>, TError,RevokeMcpCredentialMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof revokeMcpCredential>>,
+        TError,
+        RevokeMcpCredentialMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRevokeMcpCredentialMutationOptions(options), queryClient);
     }
 
 export const getCreateContactUrl = () => {
