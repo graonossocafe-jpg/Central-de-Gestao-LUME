@@ -1404,6 +1404,51 @@ paths:
       responses:
         "204":
           description: Acesso revogado imediatamente
+  /lume/mcp-oauth-connections:
+    get:
+      operationId: listMcpOAuthConnections
+      responses:
+        "200":
+          description: Conexões OAuth da conta administradora, sem tokens
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/McpOAuthConnectionList" }
+  /lume/mcp-oauth-connections/{id}:
+    delete:
+      operationId: revokeMcpOAuthConnection
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "204":
+          description: Conexão OAuth revogada imediatamente
+  /lume/mcp-oauth-consent/claim:
+    post:
+      operationId: claimMcpOAuthConsent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/McpOAuthConsentClaimInput" }
+      responses:
+        "200":
+          description: Dados mínimos da solicitação para confirmar o consentimento
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/McpOAuthConsent" }
+  /lume/mcp-oauth-consent:
+    post:
+      operationId: submitMcpOAuthConsent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/McpOAuthConsentDecisionInput" }
+      responses:
+        "200":
+          description: Redirecionamento seguro ao cliente depois da decisão
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/McpOAuthConsentDecision" }
   /lume/contacts:
     post:
       operationId: createContact
@@ -2798,6 +2843,52 @@ components:
           required: [token]
           properties:
             token: { type: string, minLength: 40, maxLength: 100 }
+    McpOAuthConnection:
+      type: object
+      required: [id, clientName, scopes, createdAt, expiresAt, revokedAt, lastUsedAt]
+      properties:
+        id: { type: string }
+        clientName: { type: string }
+        scopes:
+          type: array
+          items: { type: string, enum: [mcp:read, mcp:tasks:write] }
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        revokedAt: { type: ["string", "null"], format: date-time }
+        lastUsedAt: { type: ["string", "null"], format: date-time }
+    McpOAuthConnectionList:
+      type: array
+      items: { $ref: "#/components/schemas/McpOAuthConnection" }
+    McpOAuthConsentClaimInput:
+      type: object
+      required: [requestId]
+      properties:
+        requestId: { type: string, minLength: 20, maxLength: 100 }
+    McpOAuthConsent:
+      type: object
+      required: [requestId, clientName, redirectUri, accountName, accountEmail, requestedScopes, expiresAt]
+      properties:
+        requestId: { type: string }
+        clientName: { type: string }
+        redirectUri: { type: string, format: uri }
+        accountName: { type: string }
+        accountEmail: { type: string, format: email }
+        requestedScopes:
+          type: array
+          items: { type: string, enum: [mcp:read, mcp:tasks:write] }
+        expiresAt: { type: string, format: date-time }
+    McpOAuthConsentDecisionInput:
+      type: object
+      required: [requestId, decision, allowTaskWrites]
+      properties:
+        requestId: { type: string, minLength: 20, maxLength: 100 }
+        decision: { type: string, enum: [approve, deny] }
+        allowTaskWrites: { type: boolean, default: false }
+    McpOAuthConsentDecision:
+      type: object
+      required: [redirectUrl]
+      properties:
+        redirectUrl: { type: string, format: uri }
     GameRule:
       type: object
       required: [id, title, points, description, status]

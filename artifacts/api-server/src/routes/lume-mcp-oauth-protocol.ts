@@ -21,7 +21,6 @@ import {
   getMcpOrigin,
   getMcpResource,
   hashOAuthValue,
-  MCP_OAUTH_ISSUER_PATH,
   MCP_OAUTH_READ_SCOPE,
   MCP_OAUTH_SCOPES,
   MCP_RESOURCE_PATH,
@@ -121,7 +120,7 @@ mcpOauthDiscoveryRouter.get(`${OAUTH_RESOURCE_METADATA_PATH}/api/mcp`, (req, res
   res.setHeader("Cache-Control", "public, max-age=300");
   res.json(protectedResourceMetadata(req));
 });
-mcpOauthDiscoveryRouter.get(`${OAUTH_AUTHORIZATION_METADATA_PATH}/api/mcp/oauth`, (req, res): void => {
+mcpOauthDiscoveryRouter.get(OAUTH_AUTHORIZATION_METADATA_PATH, (req, res): void => {
   const origin = getMcpOrigin(req);
   const issuer = getMcpIssuer(req);
   res.setHeader("Cache-Control", "public, max-age=300");

@@ -39,7 +39,9 @@ export function getMcpResource(req: Request) {
 }
 
 export function getMcpIssuer(req: Request) {
-  return `${getMcpOrigin(req)}${MCP_OAUTH_ISSUER_PATH}`;
+  // The issuer is the public origin so clients discover the standard
+  // /.well-known/oauth-authorization-server document at the Replit root.
+  return getMcpOrigin(req);
 }
 
 export function buildMcpAuthorizationResponseUrl(

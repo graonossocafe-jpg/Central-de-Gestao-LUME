@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { Router } from "express";
+import { Router, type Request } from "express";
 import { and, desc, eq, gt, isNull } from "drizzle-orm";
 import { db, lumeMcpOauthClients, lumeMcpOauthCodes, lumeMcpOauthGrants, lumeMcpOauthRequests } from "@workspace/db";
 import * as V from "@workspace/api-zod";
@@ -13,6 +13,19 @@ import {
 } from "../lib/lume-mcp-oauth";
 
 const router = Router();
+
+function requireSameOrigin(req: Request) {
+  const origin = req.get("origin");
+  if (!origin) throw new HttpError(403, "A confirmação exige uma solicitação do mesmo domínio.");
+  let parsed: URL;
+  try { parsed = new URL(origin); }
+  catch { throw new HttpError(403, "A origem da solicitação não é válida."); }
+  const expected = new URL(getMcpOrigin(req));
+  const fetchSite = req.get("sec-fetch-site");
+  if (parsed.origin !== expected.origin || (fetchSite && fetchSite !== "same-origin" && fetchSite !== "none")) {
+    throw new HttpError(403, "A origem da solicitação não é autorizada.");
+  }
+}
 
 function requireLiveAdmin(res: Parameters<typeof context>[0]) {
   const c = context(res);
@@ -45,6 +58,7 @@ router.get("/mcp-oauth-connections", async (_req, res): Promise<void> => {
 });
 
 router.delete("/mcp-oauth-connections/:id", async (req, res): Promise<void> => {
+  requireSameOrigin(req);
   const c = requireLiveAdmin(res);
   const { id } = V.RevokeMcpOAuthConnectionParams.parse(req.params);
   const [owned] = await db.select({ id: lumeMcpOauthGrants.id, revokedAt: lumeMcpOauthGrants.revokedAt }).from(lumeMcpOauthGrants).where(and(
@@ -65,6 +79,7 @@ router.delete("/mcp-oauth-connections/:id", async (req, res): Promise<void> => {
 });
 
 router.post("/mcp-oauth-consent/claim", async (req, res): Promise<void> => {
+  requireSameOrigin(req);
   const c = requireLiveAdmin(res);
   const { requestId } = V.ClaimMcpOAuthConsentBody.parse(req.body);
   const requestHash = hashOAuthValue(requestId);
@@ -109,6 +124,7 @@ router.post("/mcp-oauth-consent/claim", async (req, res): Promise<void> => {
 });
 
 router.post("/mcp-oauth-consent", async (req, res): Promise<void> => {
+  requireSameOrigin(req);
   const c = requireLiveAdmin(res);
   const input = V.SubmitMcpOAuthConsentBody.parse(req.body);
   const requestHash = hashOAuthValue(input.requestId);

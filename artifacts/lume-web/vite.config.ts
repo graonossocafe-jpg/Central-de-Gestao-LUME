@@ -69,6 +69,16 @@ export default defineConfig({
     strictPort: true,
     host: '0.0.0.0',
     allowedHosts: true,
+    proxy: {
+      '/.well-known/oauth-protected-resource': {
+        target: 'http://127.0.0.1:8080',
+        changeOrigin: false,
+      },
+      '/.well-known/oauth-authorization-server': {
+        target: 'http://127.0.0.1:8080',
+        changeOrigin: false,
+      },
+    },
     fs: {
       strict: true,
     },

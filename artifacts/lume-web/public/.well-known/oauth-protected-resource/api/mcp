@@ -1,0 +1,13 @@
+{
+  "resource": "https://central-de-gestao-lume.replit.app/api/mcp",
+  "authorization_servers": [
+    "https://central-de-gestao-lume.replit.app"
+  ],
+  "scopes_supported": [
+    "mcp:read",
+    "mcp:tasks:write"
+  ],
+  "bearer_methods_supported": [
+    "header"
+  ]
+}

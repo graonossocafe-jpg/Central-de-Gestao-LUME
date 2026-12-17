@@ -9,6 +9,7 @@ import { CLERK_PROXY_PATH, clerkProxyMiddleware, getClerkProxyHost } from "./mid
 import { HttpError } from "./lib/lume-context";
 import router from "./routes";
 import mcpRouter from "./routes/lume-mcp";
+import mcpOauthProtocolRouter, { mcpOauthDiscoveryRouter } from "./routes/lume-mcp-oauth-protocol";
 import { logger } from "./lib/logger";
 
 const app: Express = express();
@@ -67,6 +68,9 @@ app.use((req, res, next) => {
   next();
 });
 
+// Well-known MCP/OAuth documents must be served before the web SPA fallback.
+app.use(mcpOauthDiscoveryRouter);
+app.use("/api/mcp/oauth", mcpOauthProtocolRouter);
 app.use("/api/mcp", mcpRouter);
 app.use("/api", router);
 app.use((error: unknown, req: express.Request, res: express.Response, _next: express.NextFunction) => {
