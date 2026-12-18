@@ -5,6 +5,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { ConversationPanel } from '@/components/follow-up/conversation-panel';
 import { MindsetGallery } from '@/components/follow-up/mindset-gallery';
 import { AttentionCandle } from '@/components/follow-up/attention-candle';
+import { FloorEditor } from '@/components/floor-editor';
 import { RegisterMentoringDialog } from '@/components/follow-up/mentoring-dialog';
 import { canFollowUp, SESSION_STATUS } from '@/lib/follow-up';
 import { useGetMe, useGetParticipant, getGetParticipantQueryKey } from '@workspace/api-client-react';
@@ -37,13 +38,14 @@ export default function ParticipantDetail() {
   const onboardingDone = p.onboardingProgress;
   const follow = canFollowUp(me, p.id);
   const mentorOrAdmin = me.role === 'admin' || me.role === 'mentor';
+  const canManageFloor = isAdmin(me) || me.role === 'operational' || (me.role === 'mentor' && follow);
   const sessStatus = p.sessionEnrollmentStatus ?? 'none';
   const displayedEnrollment = data.enrollments.find(e => e.id === p.sessionEnrollmentId);
   const hasIndividualBalance = !!p.sessionEnrollmentId && (p.sessionEnrollmentProductId === 'circulo' || p.sessionEnrollmentProductId === 'black');
   const hasAnyIndividualEnrollment = data.enrollments.some(e => e.sessionsTotal > 0 && (e.productId === 'circulo' || e.productId === 'black'));
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   const enrollState = (e: { ecosystemStart: string; ecosystemEnd: string }) => (e.ecosystemStart.slice(0, 10) > today ? 'future' : e.ecosystemEnd.slice(0, 10) < today ? 'historical' : 'current');
-  const tabs: [string, string][] = [['visao', 'Visão'], ...(follow ? [['conversa', 'Conversa'], ['mindset', 'Ver mindset']] as [string, string][] : []), ['matriculas', `Matrículas · ${data.enrollments.length}`], ['tarefas', `Tarefas · ${data.tasks.length}`], ['encontros', `Encontros · ${data.meetings.length}`], ['contatos', `Contatos · ${data.contacts.length}`], ['historico', 'Histórico']];
+  const tabs: [string, string][] = [['visao', 'Visão'], ...(canManageFloor && p.confirmedProductId === 'jornada' ? [['piso', 'Piso']] as [string, string][] : []), ...(follow ? [['conversa', 'Conversa'], ['mindset', 'Ver mindset']] as [string, string][] : []), ['matriculas', `Matrículas · ${data.enrollments.length}`], ['tarefas', `Tarefas · ${data.tasks.length}`], ['encontros', `Encontros · ${data.meetings.length}`], ['contatos', `Contatos · ${data.contacts.length}`], ['historico', 'Histórico']];
 
   return (
     <div>
@@ -90,6 +92,7 @@ export default function ParticipantDetail() {
           </div>
         </TabsContent>
 
+        {canManageFloor && p.confirmedProductId === 'jornada' && <TabsContent value="piso"><FloorEditor participantId={p.id} /></TabsContent>}
         {follow && <TabsContent value="conversa"><ConversationPanel key={p.id} participantId={p.id} me={me} /></TabsContent>}
         {follow && <TabsContent value="mindset"><MindsetGallery key={p.id} participantId={p.id} /></TabsContent>}
 

@@ -262,6 +262,24 @@ export const GetParticipantFloorResponse = zod.object({
   "pillar": zod.enum(['morning_ritual', 'agenda', 'body', 'other']),
   "position": zod.int()
 })).max(getParticipantFloorResponseItemsMax),
+  "history": zod.array(zod.object({
+  "id": zod.string(),
+  "actorId": zod.string(),
+  "actorName": zod.string(),
+  "beforeItems": zod.array(zod.object({
+  "id": zod.string(),
+  "text": zod.string(),
+  "pillar": zod.enum(['morning_ritual', 'agenda', 'body', 'other']),
+  "position": zod.int()
+})),
+  "afterItems": zod.array(zod.object({
+  "id": zod.string(),
+  "text": zod.string(),
+  "pillar": zod.enum(['morning_ritual', 'agenda', 'body', 'other']),
+  "position": zod.int()
+})),
+  "createdAt": zod.coerce.date()
+})),
   "canManage": zod.boolean()
 })
 
@@ -302,6 +320,24 @@ export const SetParticipantFloorResponse = zod.object({
   "pillar": zod.enum(['morning_ritual', 'agenda', 'body', 'other']),
   "position": zod.int()
 })).max(setParticipantFloorResponseItemsMax),
+  "history": zod.array(zod.object({
+  "id": zod.string(),
+  "actorId": zod.string(),
+  "actorName": zod.string(),
+  "beforeItems": zod.array(zod.object({
+  "id": zod.string(),
+  "text": zod.string(),
+  "pillar": zod.enum(['morning_ritual', 'agenda', 'body', 'other']),
+  "position": zod.int()
+})),
+  "afterItems": zod.array(zod.object({
+  "id": zod.string(),
+  "text": zod.string(),
+  "pillar": zod.enum(['morning_ritual', 'agenda', 'body', 'other']),
+  "position": zod.int()
+})),
+  "createdAt": zod.coerce.date()
+})),
   "canManage": zod.boolean()
 })
 

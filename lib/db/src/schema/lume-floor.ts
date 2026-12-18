@@ -33,6 +33,7 @@ export const lumeFloorHistory = pgTable("lume_floor_history", {
   scope: text("scope").notNull(),
   participantId: text("participant_id").notNull().references(() => lumeParticipants.id),
   actorId: text("actor_id").notNull(),
+  actorName: text("actor_name").notNull().default("Conta autorizada"),
   beforeItems: jsonb("before_items").notNull(),
   afterItems: jsonb("after_items").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

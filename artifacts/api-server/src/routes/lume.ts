@@ -20,10 +20,11 @@ import gameImports from "./lume-game-imports";
 import lua from "./lume-lua";
 import mcpCredentials from "./lume-mcp-credentials";
 import mcpOauthManagement from "./lume-mcp-oauth-management";
+import floor from "./lume-floor";
 
 const router = Router();
 router.use(rateLimit({ windowMs: 60000, limit: 240, standardHeaders: true, legacyHeaders: false, message: { error: "Muitas solicitações. Aguarde um minuto." } }));
 router.use(lumeContext);
 router.use(requireActiveTrial);
-router.use(overview, gameImports, lua, people, work, boards, taskDetails, inbox, collaboration, invitationCodes, taskAttachments, conversations, participantFiles, mentoring, attention, googleCalendar, welcome, mcpCredentials, mcpOauthManagement);
+router.use(overview, gameImports, lua, people, work, boards, taskDetails, inbox, collaboration, invitationCodes, taskAttachments, conversations, participantFiles, mentoring, attention, floor, googleCalendar, welcome, mcpCredentials, mcpOauthManagement);
 export default router;

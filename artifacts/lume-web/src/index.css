@@ -714,6 +714,8 @@ html.task-card-dragging * {
 .lua-demo-task, .lua-batch-task { border: 1px solid hsl(var(--border) / .8); border-radius: .75rem; background: hsl(24 9% 11% / .78); padding: .7rem .75rem; }
 .lua-demo-task small { display: block; margin-top: .35rem; color: hsl(var(--muted-foreground)); font-size: .67rem; }
 .lua-demo-explainer b { display: inline-block; width: 2rem; color: hsl(var(--amber)); font: 10px var(--app-font-mono); }
+.floor-flame-rekindled { animation: floor-flame-rise 650ms cubic-bezier(.2,.8,.2,1) 1; transform-origin: center; }
+@keyframes floor-flame-rise { 0% { opacity: .55; transform: scale(.82); } 58% { opacity: 1; transform: scale(1.16); } 100% { transform: scale(1); } }
 @media (min-width: 768px) {
   .lua-demo-layout { grid-template-columns: minmax(0, 1.3fr) minmax(260px, .7fr); align-items: start; }
   .lua-demo-hero { padding-top: 1.5rem; }
@@ -728,4 +730,5 @@ html.task-card-dragging * {
 @media (prefers-reduced-motion: reduce) {
   .lua-launcher, .lua-shortcuts button, .lua-icon-button { transition: none; }
   .lua-launcher .lua-orb, .lua-wait-pip { animation: none; }
+  .floor-flame-rekindled { animation: none; }
 }

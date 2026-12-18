@@ -1,7 +1,7 @@
 import { Router } from "express";
-import { and, eq, desc, sql } from "drizzle-orm";
+import { and, eq, desc, inArray, sql } from "drizzle-orm";
 import { clerkClient } from "@clerk/express";
-import { db, lumeParticipantAttention as attention, lumeAttentionEvents as events, lumeNotifications as notifications } from "@workspace/db";
+import { db, lumeParticipantAttention as attention, lumeAttentionEvents as events, lumeFloorCheckinAlerts as floorAlerts, lumeNotifications as notifications } from "@workspace/db";
 import * as V from "@workspace/api-zod";
 import { context, requireRole, canSeePerson, HttpError, type Context } from "../lib/lume-context";
 import { id, mustPerson } from "../lib/lume-data";
@@ -64,11 +64,22 @@ router.put("/participants/:id/attention", async (req, res): Promise<void> => {
 router.get("/notifications", async (_req, res): Promise<void> => {
   const c = context(res); requireRole(c, "admin", "mentor");
   const rows = await db.select().from(notifications).where(and(eq(notifications.scope, c.scope), eq(notifications.recipientId, c.userId))).orderBy(desc(notifications.createdAt)).limit(100);
-  res.json(V.ListLumeNotificationsResponse.parse(rows.map(row => ({
-    id: row.id, title: "Um iluminado precisa de atenção", createdAt: row.createdAt.toISOString(), readAt: row.readAt?.toISOString() ?? null,
-    // No names, private notes, test results or profile links for an unassigned mentor.
-    participantId: canSeePerson(c, row.participantId) ? row.participantId : null, whatsappStatus: row.whatsappStatus,
-  }))));
+  const floorAlertIds = rows.flatMap((row) => row.floorAlertId ? [row.floorAlertId] : []);
+  const alerts = floorAlertIds.length ? await db.select().from(floorAlerts).where(and(
+    eq(floorAlerts.scope, c.scope), inArray(floorAlerts.id, floorAlertIds),
+  )) : [];
+  const visible = rows.filter((row) => row.kind !== "floor_checkin" || canSeePerson(c, row.participantId));
+  res.json(V.ListLumeNotificationsResponse.parse(visible.map(row => {
+    const alert = alerts.find((item) => item.id === row.floorAlertId);
+    const title = row.kind === "floor_checkin"
+      ? alert?.state === "want_to_talk" ? "Uma pessoa quer conversar" : "Uma pessoa está passando por um dia difícil"
+      : "Um iluminado precisa de atenção";
+    return {
+      id: row.id, title, kind: row.kind, createdAt: row.createdAt.toISOString(), readAt: row.readAt?.toISOString() ?? null,
+      // No names, private notes, test results or links for people outside current access.
+      participantId: canSeePerson(c, row.participantId) ? row.participantId : null, whatsappStatus: row.whatsappStatus,
+    };
+  })));
 });
 router.post("/notifications/:id/read", async (req, res): Promise<void> => {
   const c = context(res); requireRole(c, "admin", "mentor");

@@ -58,6 +58,7 @@ export * from './enrollmentInput';
 export * from './enrollmentInputMode';
 export * from './enrollmentInputProductId';
 export * from './floorFlame';
+export * from './floorHistoryEntry';
 export * from './floorItem';
 export * from './floorItemInput';
 export * from './floorMood';

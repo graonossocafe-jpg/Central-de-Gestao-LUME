@@ -1,0 +1,23 @@
+export type FloorFlame = "lit" | "low" | "rekindled";
+
+export function calendarDaysBetween(from: string, to: string): number {
+  const parse = (value: string) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error("Data de calendário inválida.");
+    const date = new Date(`${value}T00:00:00.000Z`);
+    if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) {
+      throw new Error("Data de calendário inválida.");
+    }
+    return date.getTime();
+  };
+  return Math.floor((parse(to) - parse(from)) / 86_400_000);
+}
+
+export function daysAwayAfterReturn(previousCompletedDate: string | null, floorStartedOn: string, today: string): number {
+  const anchor = previousCompletedDate ?? floorStartedOn;
+  return Math.max(0, calendarDaysBetween(anchor, today) - 1);
+}
+
+export function floorFlame(completed: boolean, returned: boolean): FloorFlame {
+  if (completed && returned) return "rekindled";
+  return completed ? "lit" : "low";
+}

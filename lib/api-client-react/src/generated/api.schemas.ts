@@ -256,6 +256,15 @@ export interface FloorItemInput {
   pillar: FloorPillar;
 }
 
+export interface FloorHistoryEntry {
+  id: string;
+  actorId: string;
+  actorName: string;
+  beforeItems: FloorItem[];
+  afterItems: FloorItem[];
+  createdAt: string;
+}
+
 export interface ParticipantFloor {
   participantId: string;
   version: number;
@@ -263,6 +272,7 @@ export interface ParticipantFloor {
   startedOn: string | null;
   /** @maxItems 3 */
   items: FloorItem[];
+  history: FloorHistoryEntry[];
   canManage: boolean;
 }
 

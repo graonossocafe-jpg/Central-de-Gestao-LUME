@@ -1730,7 +1730,7 @@ components:
         pillar: { $ref: "#/components/schemas/FloorPillar" }
     ParticipantFloor:
       type: object
-      required: [participantId, version, startedOn, items, canManage]
+      required: [participantId, version, startedOn, items, history, canManage]
       properties:
         participantId: { type: string }
         version: { type: integer }
@@ -1739,7 +1739,20 @@ components:
           type: array
           maxItems: 3
           items: { $ref: "#/components/schemas/FloorItem" }
+        history:
+          type: array
+          items: { $ref: "#/components/schemas/FloorHistoryEntry" }
         canManage: { type: boolean }
+    FloorHistoryEntry:
+      type: object
+      required: [id, actorId, actorName, beforeItems, afterItems, createdAt]
+      properties:
+        id: { type: string }
+        actorId: { type: string }
+        actorName: { type: string }
+        beforeItems: { type: array, items: { $ref: "#/components/schemas/FloorItem" } }
+        afterItems: { type: array, items: { $ref: "#/components/schemas/FloorItem" } }
+        createdAt: { type: string, format: date-time }
     ParticipantFloorInput:
       type: object
       required: [version, items]

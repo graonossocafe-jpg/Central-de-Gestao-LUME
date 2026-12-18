@@ -9,6 +9,7 @@ import { useColors } from "@/hooks/useColors";
 import { Alert } from "react-native";
 import { saoPauloToday, sortActiveDeterminants } from "@workspace/api-client-react";
 import { LuaOrb, LuaPanel } from "@/components/lua";
+import { FloorToday } from "@/components/floor-today";
 
 type MembershipTenure = "new" | "one_to_three_months" | "over_three_months";
 const TENURE_OPTIONS: Array<{ value: MembershipTenure; label: string }> = [
@@ -33,7 +34,8 @@ export default function Home() {
   return <>
     <Page eyebrow="Hoje" title={`Um passo de cada vez${me.data?.name ? `, ${me.data.name.split(" ")[0]}` : ""}.`} refreshing={q.isRefetching} onRefresh={() => { void q.refetch(); }}>
     <Body muted>{new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long", day: "numeric", month: "long" })}</Body>
-    <Status loading={q.isLoading} error={q.error} retry={() => { void q.refetch(); }} />
+    <Status loading={q.isLoading && !(isIlluminado && participant.data?.participant.confirmedProductId === "jornada")} error={q.error} retry={() => { void q.refetch(); }} />
+    {isIlluminado && participant.data?.participant.confirmedProductId === "jornada" && !!participantId && <FloorToday participantId={participantId} />}
     {q.data && <>
       {isIlluminado && participant.data && !participant.data.participant.membershipTenure && <Panel><Title small>Há quanto tempo você faz parte da LUME?</Title><Body muted>Essa resposta fica salva no seu cadastro.</Body>{TENURE_OPTIONS.map((option) => <Action key={option.value} title={option.label} secondary={tenureChoice !== option.value} onPress={() => setTenureChoice(option.value)} />)}<Action title={tenureMutation.isPending ? "Salvando…" : "Salvar resposta"} disabled={!tenureChoice || tenureMutation.isPending} onPress={() => { if (!tenureChoice || !participant.data) return; tenureMutation.mutate({ id: participant.data.participant.id, data: { version: participant.data.participant.version, membershipTenure: tenureChoice } }); }} /></Panel>}
       <Panel><View style={common.spaced}><Tag>Presença antes da pressa</Tag><Ionicons name="flame" color={c.primary} size={30} /></View><Title small>O que merece sua atenção hoje?</Title><Body muted>Seus próximos passos vêm dos registros da central.</Body></Panel>
