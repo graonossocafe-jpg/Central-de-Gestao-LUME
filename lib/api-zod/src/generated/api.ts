@@ -478,6 +478,104 @@ export const UpdateParticipantFloorTodayResponse = zod.object({
 })
 
 
+export const GetParticipantFloorDailyMessageParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const getParticipantFloorDailyMessageResponseMessageMax = 400;
+
+
+
+export const GetParticipantFloorDailyMessageResponse = zod.object({
+  "id": zod.string(),
+  "participantId": zod.string(),
+  "date": zod.coerce.date(),
+  "message": zod.string().max(getParticipantFloorDailyMessageResponseMessageMax).nullable(),
+  "source": zod.enum(['fixed', 'ai']),
+  "shouldPrepare": zod.boolean(),
+  "response": zod.union([zod.literal('done'),zod.literal('not_yet'),zod.literal('want_to_talk'),zod.literal(null)]).nullable(),
+  "respondedAt": zod.coerce.date().nullable()
+})
+
+
+export const PrepareParticipantFloorDailyMessageParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const prepareParticipantFloorDailyMessageResponseMessageMax = 400;
+
+
+
+export const PrepareParticipantFloorDailyMessageResponse = zod.object({
+  "id": zod.string(),
+  "participantId": zod.string(),
+  "date": zod.coerce.date(),
+  "message": zod.string().max(prepareParticipantFloorDailyMessageResponseMessageMax).nullable(),
+  "source": zod.enum(['fixed', 'ai']),
+  "shouldPrepare": zod.boolean(),
+  "response": zod.union([zod.literal('done'),zod.literal('not_yet'),zod.literal('want_to_talk'),zod.literal(null)]).nullable(),
+  "respondedAt": zod.coerce.date().nullable()
+})
+
+
+export const RespondToParticipantFloorDailyMessageParams = zod.object({
+  "id": zod.coerce.string(),
+  "messageId": zod.coerce.string()
+})
+
+export const RespondToParticipantFloorDailyMessageBody = zod.object({
+  "response": zod.enum(['done', 'not_yet', 'want_to_talk'])
+})
+
+export const respondToParticipantFloorDailyMessageResponseMessageMessageMax = 400;
+
+export const respondToParticipantFloorDailyMessageResponseReplyTextMax = 200;
+
+
+
+export const RespondToParticipantFloorDailyMessageResponse = zod.object({
+  "message": zod.object({
+  "id": zod.string(),
+  "participantId": zod.string(),
+  "date": zod.coerce.date(),
+  "message": zod.string().max(respondToParticipantFloorDailyMessageResponseMessageMessageMax).nullable(),
+  "source": zod.enum(['fixed', 'ai']),
+  "shouldPrepare": zod.boolean(),
+  "response": zod.union([zod.literal('done'),zod.literal('not_yet'),zod.literal('want_to_talk'),zod.literal(null)]).nullable(),
+  "respondedAt": zod.coerce.date().nullable()
+}),
+  "replyText": zod.string().max(respondToParticipantFloorDailyMessageResponseReplyTextMax),
+  "response": zod.enum(['done', 'not_yet', 'want_to_talk']),
+  "responseAt": zod.coerce.date()
+})
+
+
+export const GetParticipantFloorMessagePreferenceParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const GetParticipantFloorMessagePreferenceResponse = zod.object({
+  "participantId": zod.string(),
+  "mode": zod.enum(['daily', 'weekdays', 'paused']),
+  "pausedUntil": zod.coerce.date().nullable()
+})
+
+
+export const UpdateParticipantFloorMessagePreferenceParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const UpdateParticipantFloorMessagePreferenceBody = zod.object({
+  "mode": zod.enum(['daily', 'weekdays', 'pause_7_days'])
+})
+
+export const UpdateParticipantFloorMessagePreferenceResponse = zod.object({
+  "participantId": zod.string(),
+  "mode": zod.enum(['daily', 'weekdays', 'paused']),
+  "pausedUntil": zod.coerce.date().nullable()
+})
+
+
 export const SetParticipantWeeklyFloorCommitmentParams = zod.object({
   "id": zod.coerce.string()
 })
@@ -627,11 +725,14 @@ export const RespondToParticipantFloorSuggestionResponse = zod.object({
 export const ListLumeNotificationsResponseItem = zod.object({
   "id": zod.string(),
   "title": zod.string(),
-  "kind": zod.enum(['attention', 'floor_checkin']),
+  "kind": zod.enum(['attention', 'floor_checkin', 'care_urgent']),
   "createdAt": zod.string(),
   "readAt": zod.string().nullable(),
   "participantId": zod.string().nullable(),
-  "whatsappStatus": zod.enum(['configuration_pending', 'disabled_demo'])
+  "whatsappStatus": zod.enum(['configuration_pending', 'disabled_demo']),
+  "careStatus": zod.union([zod.literal('open'),zod.literal('claimed'),zod.literal(null)]).nullable(),
+  "claimedByName": zod.string().nullable(),
+  "claimedAt": zod.coerce.date().nullable()
 })
 export const ListLumeNotificationsResponse = zod.array(ListLumeNotificationsResponseItem)
 
@@ -642,6 +743,18 @@ export const ReadLumeNotificationParams = zod.object({
 
 export const ReadLumeNotificationResponse = zod.object({
   "ok": zod.boolean()
+})
+
+
+export const ClaimLumeCareIncidentParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const ClaimLumeCareIncidentResponse = zod.object({
+  "ok": zod.boolean(),
+  "status": zod.enum(['claimed']),
+  "claimedByName": zod.string(),
+  "claimedAt": zod.coerce.date()
 })
 
 
@@ -2133,6 +2246,7 @@ export const sendLuaMessageResponseProposalOneDescriptionMax = 5000;
 
 export const SendLuaMessageResponse = zod.object({
   "message": zod.string().min(1).max(sendLuaMessageResponseMessageMax),
+  "careUrgent": zod.boolean(),
   "proposal": zod.union([zod.object({
   "id": zod.string().min(sendLuaMessageResponseProposalOneIdMin).max(sendLuaMessageResponseProposalOneIdMax),
   "kind": zod.enum(['create', 'update', 'move']),

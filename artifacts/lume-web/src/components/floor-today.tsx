@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   applyFloorDraft,
-  floorDailyMessage,
   floorDraftFrom,
   floorDraftMatches,
   floorReturnMessage,
@@ -19,6 +18,7 @@ import {
   type FloorCheckinDraft,
 } from '@workspace/api-client-react';
 import { Check, Flame, RotateCw } from 'lucide-react';
+import { FloorFriendMessage } from './floor-friend-message';
 
 type FloorTodayProps = { participantId: string };
 
@@ -280,8 +280,6 @@ export function FloorToday({ participantId }: FloorTodayProps) {
   }
 
   const completedIds = new Set(data.completedItemIds);
-  const message = data.flame === 'rekindled' ? floorReturnMessage(data.date) : floorDailyMessage(data.date);
-
   return (
     <section className="panel relative overflow-hidden p-5 sm:p-6" data-testid="floor-today" aria-busy={isSaving}>
       <div className="pointer-events-none absolute -right-12 -top-16 h-48 w-48 rounded-full border border-[hsl(var(--amber)/.08)] sm:h-56 sm:w-56" aria-hidden="true" />
@@ -290,7 +288,11 @@ export function FloorToday({ participantId }: FloorTodayProps) {
           <div>
             <div className="eyebrow text-amber">Piso de hoje</div>
             <h2 className="font-display mt-2 text-[26px] leading-tight tracking-tight sm:text-3xl">Um dia de cada vez.</h2>
-            <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground" data-testid={data.flame === 'rekindled' ? 'floor-return-celebration' : 'floor-daily-message'} aria-live="polite">{message}</p>
+            <FloorFriendMessage
+              participantId={participantId}
+              date={data.date}
+              returnMessage={data.flame === 'rekindled' ? floorReturnMessage(data.date) : undefined}
+            />
           </div>
           <FlameStatus flame={data.flame} />
         </div>
@@ -378,7 +380,7 @@ export function FloorToday({ participantId }: FloorTodayProps) {
           </div>
           {data.state && (
             <p className="mt-3 text-xs text-muted-foreground" role="status" data-testid="floor-today-state-status">
-              Obrigado por compartilhar. Você pode mudar sua resposta quando quiser.
+              {data.state === 'want_to_talk' ? 'Avisei a sua mentoria. Alguém vai te procurar.' : 'Obrigada por compartilhar. Você pode mudar sua resposta quando quiser.'}
             </p>
           )}
           {isSaving && <p className="mt-3 text-xs text-muted-foreground" role="status" aria-live="polite" data-testid="floor-today-saving">Salvando seu ritmo de hoje…</p>}

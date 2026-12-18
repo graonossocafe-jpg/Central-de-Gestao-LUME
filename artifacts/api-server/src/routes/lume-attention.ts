@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { and, eq, desc, inArray, sql } from "drizzle-orm";
 import { clerkClient } from "@clerk/express";
-import { db, lumeParticipantAttention as attention, lumeAttentionEvents as events, lumeFloorCheckinAlerts as floorAlerts, lumeNotifications as notifications } from "@workspace/db";
+import { db, lumeParticipantAttention as attention, lumeAttentionEvents as events, lumeFloorCheckinAlerts as floorAlerts, lumeCareIncidents as careIncidents, lumeNotifications as notifications } from "@workspace/db";
 import * as V from "@workspace/api-zod";
 import { context, requireRole, canSeePerson, HttpError, type Context } from "../lib/lume-context";
 import { id, mustPerson } from "../lib/lume-data";
@@ -63,23 +63,35 @@ router.put("/participants/:id/attention", async (req, res): Promise<void> => {
 });
 router.get("/notifications", async (_req, res): Promise<void> => {
   const c = context(res); requireRole(c, "admin", "mentor");
-  const rows = await db.select().from(notifications).where(and(eq(notifications.scope, c.scope), eq(notifications.recipientId, c.userId))).orderBy(desc(notifications.createdAt)).limit(100);
-  const floorAlertIds = rows.flatMap((row) => row.floorAlertId ? [row.floorAlertId] : []);
+  const rows = await db.select({ notification: notifications, incident: careIncidents })
+    .from(notifications)
+    .leftJoin(careIncidents, eq(notifications.careIncidentId, careIncidents.id))
+    .where(and(eq(notifications.scope, c.scope), eq(notifications.recipientId, c.userId)))
+    .orderBy(desc(sql`case when ${notifications.kind} = 'care_urgent' and ${careIncidents.claimedAt} is null then 1 else 0 end`), desc(notifications.createdAt))
+    .limit(100);
+  const notificationsRows = rows.map(({ notification }) => notification);
+  const floorAlertIds = notificationsRows.flatMap((row) => row.floorAlertId ? [row.floorAlertId] : []);
   const alerts = floorAlertIds.length ? await db.select().from(floorAlerts).where(and(
     eq(floorAlerts.scope, c.scope), inArray(floorAlerts.id, floorAlertIds),
   )) : [];
-  const visible = rows.filter((row) => row.kind !== "floor_checkin" || canSeePerson(c, row.participantId));
-  res.json(V.ListLumeNotificationsResponse.parse(visible.map(row => {
+  const visible = rows.filter(({ notification }) => canSeePerson(c, notification.participantId));
+  const output = visible.map(({ notification: row, incident }) => {
     const alert = alerts.find((item) => item.id === row.floorAlertId);
     const title = row.kind === "floor_checkin"
       ? alert?.state === "want_to_talk" ? "Uma pessoa quer conversar" : "Uma pessoa está passando por um dia difícil"
+      : row.kind === "care_urgent" ? "A equipe foi chamada para apoiar uma pessoa"
       : "Um iluminado precisa de atenção";
     return {
       id: row.id, title, kind: row.kind, createdAt: row.createdAt.toISOString(), readAt: row.readAt?.toISOString() ?? null,
       // No names, private notes, test results or links for people outside current access.
       participantId: canSeePerson(c, row.participantId) ? row.participantId : null, whatsappStatus: row.whatsappStatus,
+      careStatus: row.kind === "care_urgent" ? incident?.claimedAt ? "claimed" : "open" : null,
+      claimedByName: row.kind === "care_urgent" ? incident?.claimedByName ?? null : null,
+      claimedAt: row.kind === "care_urgent" ? incident?.claimedAt?.toISOString() ?? null : null,
     };
-  })));
+  });
+  output.sort((a, b) => Number(b.kind === "care_urgent" && b.careStatus === "open") - Number(a.kind === "care_urgent" && a.careStatus === "open"));
+  res.json(V.ListLumeNotificationsResponse.parse(output));
 });
 router.post("/notifications/:id/read", async (req, res): Promise<void> => {
   const c = context(res); requireRole(c, "admin", "mentor");
@@ -88,5 +100,38 @@ router.post("/notifications/:id/read", async (req, res): Promise<void> => {
     .where(and(eq(notifications.scope, c.scope), eq(notifications.recipientId, c.userId), eq(notifications.id, key))).returning();
   if (!row) throw new HttpError(404, "Notificação não encontrada.");
   res.json(V.ReadLumeNotificationResponse.parse({ ok: true }));
+});
+
+router.post("/notifications/:id/claim", async (req, res): Promise<void> => {
+  const c = context(res); requireRole(c, "admin", "mentor");
+  const { id: key } = V.ClaimLumeCareIncidentParams.parse(req.params);
+  const [notification] = await db.select().from(notifications).where(and(
+    eq(notifications.scope, c.scope), eq(notifications.recipientId, c.userId), eq(notifications.id, key),
+    eq(notifications.kind, "care_urgent"),
+  )).limit(1);
+  if (!notification?.careIncidentId || !canSeePerson(c, notification.participantId)) {
+    throw new HttpError(404, "Alerta urgente não encontrado ou sem acesso.");
+  }
+  let claimed: typeof careIncidents.$inferSelect | undefined;
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`select id from lume_care_incidents where id=${notification.careIncidentId} and scope=${c.scope} for update`);
+    const [current] = await tx.select().from(careIncidents).where(and(
+      eq(careIncidents.scope, c.scope), eq(careIncidents.id, notification.careIncidentId!),
+      eq(careIncidents.participantId, notification.participantId),
+    )).limit(1);
+    if (!current) throw new HttpError(404, "Alerta urgente não encontrado.");
+    if (current.claimedBy && current.claimedBy !== c.userId) {
+      throw new HttpError(409, "Outra pessoa da equipe já assumiu este alerta.");
+    }
+    if (!current.claimedBy) {
+      [claimed] = await tx.update(careIncidents).set({
+        claimedBy: c.userId, claimedByName: c.name, claimedAt: new Date(),
+      }).where(and(eq(careIncidents.scope, c.scope), eq(careIncidents.id, current.id), sql`${careIncidents.claimedBy} is null`)).returning();
+    } else claimed = current;
+  });
+  if (!claimed?.claimedAt || !claimed.claimedByName) throw new HttpError(409, "Não foi possível assumir este alerta.");
+  res.json(V.ClaimLumeCareIncidentResponse.parse({
+    ok: true, status: "claimed", claimedByName: claimed.claimedByName, claimedAt: claimed.claimedAt.toISOString(),
+  }));
 });
 export default router;

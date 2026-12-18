@@ -13,5 +13,6 @@ export interface LuaChatResponse {
      * @maxLength 2500
      */
   message: string;
+  careUrgent: boolean;
   proposal: LuaActionProposal | null;
 }

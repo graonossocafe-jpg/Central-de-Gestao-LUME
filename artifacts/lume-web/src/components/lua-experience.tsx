@@ -106,8 +106,19 @@ function OrbLauncher({ open, onClick }: { open: boolean; onClick: () => void }) 
 export function LuaExperience() {
   const { base } = useMode();
   const [open, setOpen] = useState(false);
+  const [initialPrompt, setInitialPrompt] = useState<string | undefined>();
+  useEffect(() => {
+    const onContext = (event: Event) => {
+      const prompt = (event as CustomEvent<{ prompt?: unknown }>).detail?.prompt;
+      if (typeof prompt !== 'string' || !prompt.trim()) return;
+      setInitialPrompt(prompt);
+      setOpen(true);
+    };
+    window.addEventListener('lume:open-lua-context', onContext);
+    return () => window.removeEventListener('lume:open-lua-context', onContext);
+  }, []);
   if (base !== '/app') return null;
-  return <RealLuaDock open={open} setOpen={setOpen} />;
+  return <RealLuaDock open={open} setOpen={setOpen} initialPrompt={initialPrompt} />;
 }
 
 export function LuaDemoHome() {
@@ -181,11 +192,11 @@ export function LuaDemoHome() {
   );
 }
 
-function RealLuaDock({ open, setOpen }: { open: boolean; setOpen: (v: boolean) => void }) {
+function RealLuaDock({ open, setOpen, initialPrompt }: { open: boolean; setOpen: (v: boolean) => void; initialPrompt?: string }) {
   const status = useGetLuaStatus({ query: { queryKey: getGetLuaStatusQueryKey(), retry: false } });
   // Status is deliberately fail-closed for Lua only; never for the authenticated home.
   if (!status.data?.enabled) return null;
-  return <><OrbLauncher open={open} onClick={() => setOpen(!open)} /><DockFrame hidden={!open} onClose={() => setOpen(false)}><RealLua /></DockFrame></>;
+  return <><OrbLauncher open={open} onClick={() => setOpen(!open)} /><DockFrame hidden={!open} onClose={() => setOpen(false)}><RealLua initialPrompt={initialPrompt} /></DockFrame></>;
 }
 
 function ProposalCard({ proposal, demo, base, savedTaskId, onOpenTask, onPrepare, prepared, onConfirm, onCancel, pending, success, error, onRetry }: {
@@ -422,7 +433,7 @@ function DemoLua({
   </>;
 }
 
-function RealLua() {
+function RealLua({ initialPrompt }: { initialPrompt?: string }) {
   const { base } = useMode();
   const { data: me } = useGetMe();
   const participantId = me?.participantId ?? '';
@@ -442,6 +453,9 @@ function RealLua() {
   const [savedTaskId, setSavedTaskId] = useState<string | undefined>();
   const bodyRef = useRef<HTMLDivElement>(null);
   const send = useSendLuaMessage();
+  useEffect(() => {
+    if (initialPrompt) setInput(initialPrompt);
+  }, [initialPrompt]);
   const create = useCreateTask();
   const update = useUpdateTask();
   const qc = useQueryClient();

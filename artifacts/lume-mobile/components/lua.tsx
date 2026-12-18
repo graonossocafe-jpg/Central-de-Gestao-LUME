@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   FlatList,
   Image,
@@ -203,7 +203,7 @@ function ProposalCard({ proposal, onOpenTask }: { proposal: LuaActionProposal; o
   );
 }
 
-export function LuaPanel({ visible, onClose, onOpenTask }: { visible: boolean; onClose: () => void; onOpenTask: (id: string) => void }) {
+export function LuaPanel({ visible, onClose, onOpenTask, initialPrompt }: { visible: boolean; onClose: () => void; onOpenTask: (id: string) => void; initialPrompt?: string }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const inputRef = useRef<any>(null);
@@ -214,6 +214,9 @@ export function LuaPanel({ visible, onClose, onOpenTask }: { visible: boolean; o
   const [sending, setSending] = useState(false);
   const historyRef = useRef<ChatLine[]>([]);
   const send = useSendLuaMessage({});
+  useEffect(() => {
+    if (visible && initialPrompt) setDraft(initialPrompt);
+  }, [initialPrompt, visible]);
 
   const submitMessage = async (raw: string, retry = false) => {
     const message = raw.trim();

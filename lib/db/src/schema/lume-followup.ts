@@ -2,6 +2,7 @@ import { pgTable, text, integer, timestamp, uniqueIndex, index, boolean } from "
 import { lumeParticipants } from "./lume-people";
 import { lumeMeetings } from "./lume-work";
 import { lumeFloorCheckinAlerts } from "./lume-floor";
+import { lumeCareIncidents } from "./lume-floor-messages";
 
 export const lumeParticipantMessages = pgTable("lume_participant_messages", {
   id: text("id").primaryKey(),
@@ -63,6 +64,7 @@ export const lumeNotifications = pgTable("lume_notifications", {
   scope: text("scope").notNull(),
   eventId: text("event_id").references(() => lumeAttentionEvents.id),
   floorAlertId: text("floor_alert_id").references(() => lumeFloorCheckinAlerts.id),
+  careIncidentId: text("care_incident_id").references(() => lumeCareIncidents.id),
   kind: text("kind").notNull().default("attention"),
   recipientId: text("recipient_id").notNull(),
   participantId: text("participant_id").notNull().references(() => lumeParticipants.id),
@@ -72,5 +74,6 @@ export const lumeNotifications = pgTable("lume_notifications", {
 }, (t) => [
   uniqueIndex("lume_notifications_recipient_event").on(t.scope, t.recipientId, t.eventId),
   uniqueIndex("lume_notifications_recipient_floor_alert").on(t.scope, t.recipientId, t.floorAlertId),
+  uniqueIndex("lume_notifications_recipient_care_incident").on(t.scope, t.recipientId, t.careIncidentId),
   index("lume_notifications_inbox").on(t.scope, t.recipientId, t.createdAt),
 ]);

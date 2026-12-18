@@ -6,7 +6,6 @@ import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSeque
 import * as Haptics from "expo-haptics";
 import {
   applyFloorDraft,
-  floorDailyMessage,
   floorDraftFrom,
   floorDraftMatches,
   floorReturnMessage,
@@ -24,6 +23,7 @@ import {
 } from "@workspace/api-client-react";
 import { Action, Body, Panel, Title } from "@/components/lume";
 import { useColors } from "@/hooks/useColors";
+import { FloorFriendMessage } from "@/components/floor-friend-message";
 
 const actions: Array<{ value: Exclude<ParticipantFloorTodayState, null>; label: string }> = [
   { value: "well", label: "Tô bem" },
@@ -43,7 +43,7 @@ function LoadingFloor() {
   </Panel>;
 }
 
-export function FloorToday({ participantId }: { participantId: string }) {
+export function FloorToday({ participantId, onOpenLua }: { participantId: string; onOpenLua?: (prompt: string) => void }) {
   const c = useColors();
   const queryClient = useQueryClient();
   const queryKey = getGetParticipantFloorTodayQueryKey(participantId);
@@ -259,14 +259,18 @@ export function FloorToday({ participantId }: { participantId: string }) {
 
   const completed = new Set(data.completedItemIds);
   const flameLabel = data.flame === "rekindled" ? "Reacendida" : data.flame === "lit" ? "Acesa" : "Pronta para acender";
-  const dailyMessage = data.flame === "rekindled" ? floorReturnMessage(data.date) : floorDailyMessage(data.date);
   return (
     <Panel>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 14 }}>
         <View style={{ flex: 1, gap: 5 }}>
           <Text style={{ color: c.primary, fontFamily: "Manrope_700Bold", fontSize: 11, letterSpacing: 1.1 }}>PISO DE HOJE</Text>
           <Title small>Um dia de cada vez.</Title>
-          <Body muted>{dailyMessage}</Body>
+          <FloorFriendMessage
+            participantId={participantId}
+            date={data.date}
+            returnMessage={data.flame === "rekindled" ? floorReturnMessage(data.date) : undefined}
+            onOpenLua={onOpenLua}
+          />
         </View>
         <View style={{ alignItems: "center", gap: 4 }}>
           <Animated.View style={flameStyle}>
@@ -359,6 +363,9 @@ export function FloorToday({ participantId }: { participantId: string }) {
             </Pressable>
           );
         })}
+        {data.state && <Text accessibilityRole="text" style={{ color: c.mutedForeground, fontSize: 12 }}>
+          {data.state === "want_to_talk" ? "Avisei a sua mentoria. Alguém vai te procurar." : "Obrigada por compartilhar. Você pode mudar sua resposta quando quiser."}
+        </Text>}
       </View>
       {isSaving && <Body muted>Salvando seu ritmo de hoje…</Body>}
       {saveFailure && (

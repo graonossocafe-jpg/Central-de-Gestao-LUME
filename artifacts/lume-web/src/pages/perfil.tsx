@@ -1,15 +1,19 @@
 import { useUser, useClerk } from '@clerk/react';
 import { Link } from 'wouter';
-import { useGetMe } from '@workspace/api-client-react';
+import { useGetMe, useGetParticipant } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { ErrorState, Initials, ListSkeleton, PageHeader, Pill, Section } from '@/components/lume-ui';
 import { ROLE_LABEL, useMode } from '@/lib/lume';
+import { FloorMessagePreferences } from '@/components/floor-message-preferences';
 
 export default function Perfil() {
   const { base } = useMode();
   const { user } = useUser();
   const { signOut } = useClerk();
   const { data: me, isLoading, isError, refetch } = useGetMe();
+  const participant = useGetParticipant(me?.participantId ?? '', {
+    query: { enabled: me?.role === 'participant' && Boolean(me?.participantId) },
+  });
   const basePath = import.meta.env.BASE_URL.replace(/\/$/, '');
   if (isLoading) return <ListSkeleton rows={3} />;
   if (isError || !me) return <ErrorState onRetry={() => refetch()} />;
@@ -29,6 +33,9 @@ export default function Perfil() {
           <Button variant="outline" className="mt-4" data-testid="button-profile-sign-out" onClick={() => signOut({ redirectUrl: basePath || '/' })}>Sair da conta</Button>
         </Section>
       </div>
+      {me.role === 'participant' && participant.data?.participant.confirmedProductId === 'jornada' && me.participantId && (
+        <div className="mt-4"><FloorMessagePreferences participantId={me.participantId} /></div>
+      )}
     </div>
   );
 }

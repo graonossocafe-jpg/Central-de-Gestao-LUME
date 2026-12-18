@@ -1,14 +1,14 @@
 import { Bell } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'wouter';
-import { useGetMe, useListLumeNotifications, getListLumeNotificationsQueryKey, useReadLumeNotification, type LumeNotification } from '@workspace/api-client-react';
+import { useGetMe, useListLumeNotifications, getListLumeNotificationsQueryKey, useReadLumeNotification, useClaimLumeCareIncident, type LumeNotification } from '@workspace/api-client-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useMode, fDate } from '@/lib/lume';
 import { cn } from '@/lib/utils';
 
-function Row({ n, onRead }: { n: LumeNotification; onRead: (n: LumeNotification) => void }) {
+function Row({ n, onRead, onClaim, claimError }: { n: LumeNotification; onRead: (n: LumeNotification) => void; onClaim: (n: LumeNotification) => void; claimError: boolean }) {
   const { base } = useMode();
   const inner = (
     <>
@@ -19,10 +19,23 @@ function Row({ n, onRead }: { n: LumeNotification; onRead: (n: LumeNotification)
   );
   const cls = 'flex w-full gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-secondary/60';
   return (
-    <li data-testid={`notification-${n.id}`}>
-      {n.participantId
-        ? <Link href={`${base}/iluminados/${n.participantId}`} className={cls} onClick={() => onRead(n)}>{inner}</Link>
-        : <button type="button" className={cls} onClick={() => onRead(n)}>{inner}</button>}
+    <li data-testid={`notification-${n.id}`} className={n.kind === 'care_urgent' ? 'mb-2 rounded-xl border border-[hsl(var(--ember)/.45)] bg-[hsl(var(--ember)/.06)] p-2' : ''}>
+      {n.kind === 'care_urgent'
+        ? <div>
+          {n.participantId
+            ? <Link href={`${base}/iluminados/${n.participantId}`} className={cls} onClick={() => onRead(n)}>{inner}</Link>
+            : <button type="button" className={cls} onClick={() => onRead(n)}>{inner}</button>}
+          {n.careStatus === 'open' ? <button
+            type="button"
+            onClick={() => onClaim(n)}
+            className="ml-7 mt-1 min-h-10 rounded-lg bg-[hsl(var(--ember))] px-3 text-xs font-semibold text-primary-foreground hover:opacity-90"
+            data-testid={`button-claim-care-${n.id}`}
+          >{claimError ? 'Tente novamente' : 'Vi e vou falar com a pessoa'}</button>
+            : <p className="ml-7 mt-1 text-[11px] text-muted-foreground">{n.claimedByName} assumiu{n.claimedAt ? ` · ${fDate(n.claimedAt, "dd/MM 'às' HH:mm")}` : ''}.</p>}
+        </div>
+        : n.participantId
+          ? <Link href={`${base}/iluminados/${n.participantId}`} className={cls} onClick={() => onRead(n)}>{inner}</Link>
+          : <button type="button" className={cls} onClick={() => onRead(n)}>{inner}</button>}
     </li>
   );
 }
@@ -34,9 +47,16 @@ export function NotificationInbox({ compact }: { compact?: boolean }) {
   const allowed = me?.role === 'admin' || me?.role === 'mentor';
   const { data, isLoading, isError, refetch } = useListLumeNotifications({ query: { enabled: allowed, queryKey: getListLumeNotificationsQueryKey() } });
   const read = useReadLumeNotification();
+  const claim = useClaimLumeCareIncident();
   if (!allowed) return null;
   const unread = (data ?? []).filter((n) => !n.readAt).length;
   const onRead = (n: LumeNotification) => { if (!n.readAt) read.mutate({ id: n.id }, { onSuccess: () => qc.invalidateQueries({ queryKey: getListLumeNotificationsQueryKey() }) }); };
+  const onClaim = (n: LumeNotification) => claim.mutate({ id: n.id }, {
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: getListLumeNotificationsQueryKey() });
+      onRead(n);
+    },
+  });
   return (
     <Popover open={open} onOpenChange={(next) => {
       setOpen(next);
@@ -56,7 +76,7 @@ export function NotificationInbox({ compact }: { compact?: boolean }) {
           {isLoading ? <div className="space-y-2 p-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-10 bg-secondary/70" />)}</div>
             : isError ? <button type="button" onClick={() => refetch()} className="w-full p-4 text-center text-xs text-destructive">Falha ao carregar. Tentar de novo.</button>
             : !data?.length ? <p className="p-6 text-center text-xs text-muted-foreground">Tudo quieto por aqui.</p>
-            : <ul>{data.map((n) => <Row key={n.id} n={n} onRead={onRead} />)}</ul>}
+            : <ul>{data.map((n) => <Row key={n.id} n={n} onRead={onRead} onClaim={onClaim} claimError={claim.isError && claim.variables?.id === n.id} />)}</ul>}
         </div>
       </PopoverContent>
     </Popover>

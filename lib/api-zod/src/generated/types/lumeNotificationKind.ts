@@ -12,4 +12,5 @@ export type LumeNotificationKind = typeof LumeNotificationKind[keyof typeof Lume
 export const LumeNotificationKind = {
   attention: 'attention',
   floor_checkin: 'floor_checkin',
+  care_urgent: 'care_urgent',
 } as const;

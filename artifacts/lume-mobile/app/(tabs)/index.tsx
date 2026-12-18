@@ -11,6 +11,7 @@ import { saoPauloToday, sortActiveDeterminants } from "@workspace/api-client-rea
 import { LuaOrb, LuaPanel } from "@/components/lua";
 import { FloorToday } from "@/components/floor-today";
 import { WeeklyCommitment } from "@/components/weekly-commitment";
+import { CareUrgentAlerts } from "@/components/care-urgent-alerts";
 
 type MembershipTenure = "new" | "one_to_three_months" | "over_three_months";
 const TENURE_OPTIONS: Array<{ value: MembershipTenure; label: string }> = [
@@ -22,6 +23,7 @@ const TENURE_OPTIONS: Array<{ value: MembershipTenure; label: string }> = [
 export default function Home() {
   const c = useColors(); const client = useQueryClient();
   const [luaOpen, setLuaOpen] = useState(false);
+  const [luaPrompt, setLuaPrompt] = useState<string | undefined>();
   const [tenureChoice, setTenureChoice] = useState<MembershipTenure | "">("");
   const me = useGetMe(); const q = useGetDashboard({ query: { refetchInterval: 30000 } });
   const isIlluminado = me.data?.role === "participant";
@@ -36,7 +38,8 @@ export default function Home() {
     <Page eyebrow="Hoje" title={`Um passo de cada vez${me.data?.name ? `, ${me.data.name.split(" ")[0]}` : ""}.`} refreshing={q.isRefetching} onRefresh={() => { void q.refetch(); }}>
     <Body muted>{new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long", day: "numeric", month: "long" })}</Body>
     <Status loading={q.isLoading && !(isIlluminado && participant.data?.participant.confirmedProductId === "jornada")} error={q.error} retry={() => { void q.refetch(); }} />
-    {isIlluminado && participant.data?.participant.confirmedProductId === "jornada" && !!participantId && <FloorToday key={participantId} participantId={participantId} />}
+    {["admin", "mentor"].includes(me.data?.role ?? "") && <CareUrgentAlerts />}
+    {isIlluminado && participant.data?.participant.confirmedProductId === "jornada" && !!participantId && <FloorToday key={participantId} participantId={participantId} onOpenLua={(prompt) => { setLuaPrompt(prompt); setLuaOpen(true); }} />}
     {isIlluminado && participant.data?.participant.confirmedProductId === "jornada" && !!participantId && <WeeklyCommitment participantId={participantId} />}
     {["admin", "operational", "mentor"].includes(me.data?.role ?? "") && <Panel>
       <Title small>Jornada de Ascensão</Title>
@@ -82,6 +85,7 @@ export default function Home() {
         <LuaOrb onPress={() => setLuaOpen(true)} />
         <LuaPanel
           visible={luaOpen}
+          initialPrompt={luaPrompt}
           onClose={() => setLuaOpen(false)}
           onOpenTask={(id) => {
             setLuaOpen(false);

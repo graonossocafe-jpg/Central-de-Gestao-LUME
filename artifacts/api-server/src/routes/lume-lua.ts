@@ -7,6 +7,7 @@ import {
   lumeBoards as boards,
   lumeBoardSections as sections,
   lumeTaskDeliveries as taskDeliveries,
+  lumeParticipants,
 } from "@workspace/db";
 import * as V from "@workspace/api-zod";
 import { canSeePerson, context, HttpError, requireRole } from "../lib/lume-context";
@@ -15,6 +16,8 @@ import { canViewBoard } from "../lib/lume-board-access";
 import { getBoardCollaboration } from "../lib/lume-collaboration-access";
 import { resolveTaskPlacement } from "./lume-boards";
 import { callLuaResponsesAPI, getLuaApiKey, LUME_LUA_MODEL, LuaProviderError } from "../lib/lume-lua-provider";
+import { careUrgentReply, classifyCareRisk, containsCareRiskSignal } from "../lib/lume-floor-messages";
+import { createCareUrgentIncident } from "../lib/lume-care-alerts";
 
 const router = Router();
 const model = LUME_LUA_MODEL;
@@ -326,6 +329,28 @@ router.post("/lua/chat", async (req, res) => {
   const input = V.SendLuaMessageBody.parse(req.body);
   const message = input.message.trim();
   if (!message) throw new HttpError(400, "Escreva uma mensagem para a Lua.");
+  if (c.role === "participant" && c.participantId) {
+    const [participant] = await db.select({ name: lumeParticipants.name }).from(lumeParticipants).where(and(
+      eq(lumeParticipants.scope, c.scope), eq(lumeParticipants.id, c.participantId),
+    )).limit(1);
+    const firstName = participant?.name?.split(/\s+/)[0] ?? "";
+    let risk = containsCareRiskSignal(message);
+    if (!risk) {
+      try {
+        risk = await classifyCareRisk(apiKey, message, participant?.name ?? "");
+      } catch (error) {
+        if (error instanceof LuaProviderError) {
+          throw new HttpError(503, "Não foi possível verificar sua mensagem com cuidado agora. Tente novamente.");
+        }
+        throw error;
+      }
+    }
+    if (risk) {
+      await createCareUrgentIncident(c, c.participantId, todayInSaoPaulo());
+      res.json(V.SendLuaMessageResponse.parse({ message: careUrgentReply, proposal: null, careUrgent: true }));
+      return;
+    }
+  }
 
   const [tasks, boardSections, selectedTask] = await Promise.all([
     listTasksFor(c),
@@ -421,7 +446,7 @@ router.post("/lua/chat", async (req, res) => {
   const reply = proposal
     ? "Preparei a alteração para você revisar. Confirme somente se quadro, coluna e detalhes estiverem corretos."
     : finalText || "Não consegui identificar um próximo passo. Você pode perguntar sobre uma tarefa visível ou escolher um dos atalhos.";
-  res.json(V.SendLuaMessageResponse.parse({ message: reply, proposal }));
+  res.json(V.SendLuaMessageResponse.parse({ message: reply, proposal, careUrgent: false }));
 });
 
 export default router;

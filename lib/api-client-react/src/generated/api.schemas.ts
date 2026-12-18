@@ -189,6 +189,7 @@ export type LumeNotificationKind = typeof LumeNotificationKind[keyof typeof Lume
 export const LumeNotificationKind = {
   attention: 'attention',
   floor_checkin: 'floor_checkin',
+  care_urgent: 'care_urgent',
 } as const;
 
 export type LumeNotificationWhatsappStatus = typeof LumeNotificationWhatsappStatus[keyof typeof LumeNotificationWhatsappStatus];
@@ -197,6 +198,17 @@ export type LumeNotificationWhatsappStatus = typeof LumeNotificationWhatsappStat
 export const LumeNotificationWhatsappStatus = {
   configuration_pending: 'configuration_pending',
   disabled_demo: 'disabled_demo',
+} as const;
+
+/**
+ * @nullable
+ */
+export type LumeNotificationCareStatus = typeof LumeNotificationCareStatus[keyof typeof LumeNotificationCareStatus] | null;
+
+
+export const LumeNotificationCareStatus = {
+  open: 'open',
+  claimed: 'claimed',
 } as const;
 
 export interface LumeNotification {
@@ -209,6 +221,122 @@ export interface LumeNotification {
   /** @nullable */
   participantId: string | null;
   whatsappStatus: LumeNotificationWhatsappStatus;
+  /** @nullable */
+  careStatus: LumeNotificationCareStatus;
+  /** @nullable */
+  claimedByName: string | null;
+  /** @nullable */
+  claimedAt: string | null;
+}
+
+export type LumeCareClaimStatus = typeof LumeCareClaimStatus[keyof typeof LumeCareClaimStatus];
+
+
+export const LumeCareClaimStatus = {
+  claimed: 'claimed',
+} as const;
+
+export interface LumeCareClaim {
+  ok: boolean;
+  status: LumeCareClaimStatus;
+  claimedByName: string;
+  claimedAt: string;
+}
+
+export type FloorMessagePreferenceMode = typeof FloorMessagePreferenceMode[keyof typeof FloorMessagePreferenceMode];
+
+
+export const FloorMessagePreferenceMode = {
+  daily: 'daily',
+  weekdays: 'weekdays',
+  paused: 'paused',
+} as const;
+
+export interface FloorMessagePreference {
+  participantId: string;
+  mode: FloorMessagePreferenceMode;
+  /** @nullable */
+  pausedUntil: string | null;
+}
+
+export type FloorMessagePreferenceInputMode = typeof FloorMessagePreferenceInputMode[keyof typeof FloorMessagePreferenceInputMode];
+
+
+export const FloorMessagePreferenceInputMode = {
+  daily: 'daily',
+  weekdays: 'weekdays',
+  pause_7_days: 'pause_7_days',
+} as const;
+
+export interface FloorMessagePreferenceInput {
+  mode: FloorMessagePreferenceInputMode;
+}
+
+export type FloorDailyMessageSource = typeof FloorDailyMessageSource[keyof typeof FloorDailyMessageSource];
+
+
+export const FloorDailyMessageSource = {
+  fixed: 'fixed',
+  ai: 'ai',
+} as const;
+
+/**
+ * @nullable
+ */
+export type FloorDailyMessageResponseProperty = typeof FloorDailyMessageResponseProperty[keyof typeof FloorDailyMessageResponseProperty] | null;
+
+
+export const FloorDailyMessageResponseProperty = {
+  done: 'done',
+  not_yet: 'not_yet',
+  want_to_talk: 'want_to_talk',
+} as const;
+
+export interface FloorDailyMessage {
+  id: string;
+  participantId: string;
+  date: string;
+  /**
+     * @maxLength 400
+     * @nullable
+     */
+  message: string | null;
+  source: FloorDailyMessageSource;
+  shouldPrepare: boolean;
+  /** @nullable */
+  response: FloorDailyMessageResponseProperty;
+  /** @nullable */
+  respondedAt: string | null;
+}
+
+export type FloorDailyMessageResponseInputResponse = typeof FloorDailyMessageResponseInputResponse[keyof typeof FloorDailyMessageResponseInputResponse];
+
+
+export const FloorDailyMessageResponseInputResponse = {
+  done: 'done',
+  not_yet: 'not_yet',
+  want_to_talk: 'want_to_talk',
+} as const;
+
+export interface FloorDailyMessageResponseInput {
+  response: FloorDailyMessageResponseInputResponse;
+}
+
+export type FloorDailyMessageResponseResponse = typeof FloorDailyMessageResponseResponse[keyof typeof FloorDailyMessageResponseResponse];
+
+
+export const FloorDailyMessageResponseResponse = {
+  done: 'done',
+  not_yet: 'not_yet',
+  want_to_talk: 'want_to_talk',
+} as const;
+
+export interface FloorDailyMessageResponse {
+  message: FloorDailyMessage;
+  /** @maxLength 200 */
+  replyText: string;
+  response: FloorDailyMessageResponseResponse;
+  responseAt: string;
 }
 
 export type FloorPillar = typeof FloorPillar[keyof typeof FloorPillar];
@@ -1787,6 +1915,7 @@ export interface LuaChatResponse {
      * @maxLength 2500
      */
   message: string;
+  careUrgent: boolean;
   proposal: LuaActionProposal | null;
 }
 

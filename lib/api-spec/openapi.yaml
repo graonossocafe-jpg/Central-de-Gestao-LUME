@@ -190,6 +190,73 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ParticipantFloorToday" }
+  /lume/participants/{id}/floor/daily-message:
+    get:
+      operationId: getParticipantFloorDailyMessage
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "200":
+          description: Mensagem do dia disponível sem aguardar a geração da Lua.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FloorDailyMessage" }
+    post:
+      operationId: prepareParticipantFloorDailyMessage
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "200":
+          description: Geração diária idempotente; mantém uma mensagem acolhedora se a Lua estiver desligada.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FloorDailyMessage" }
+  /lume/participants/{id}/floor/daily-message/{messageId}/response:
+    post:
+      operationId: respondToParticipantFloorDailyMessage
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - name: messageId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FloorDailyMessageResponseInput" }
+      responses:
+        "200":
+          description: Resposta rápida idempotente; solicitar conversa usa o alerta diário existente.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FloorDailyMessageResponse" }
+  /lume/participants/{id}/floor/message-preference:
+    get:
+      operationId: getParticipantFloorMessagePreference
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "200":
+          description: Preferência privada do próprio participante.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FloorMessagePreference" }
+    put:
+      operationId: updateParticipantFloorMessagePreference
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FloorMessagePreferenceInput" }
+      responses:
+        "200":
+          description: Preferência atualizada; pausar vale sete dias a partir da data local.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FloorMessagePreference" }
   /lume/participants/{id}/floor/weekly-commitment:
     put:
       operationId: setParticipantWeeklyFloorCommitment
@@ -266,6 +333,17 @@ paths:
           content:
             application/json:
               schema: { type: object, required: [ok], properties: { ok: { type: boolean } } }
+  /lume/notifications/{id}/claim:
+    post:
+      operationId: claimLumeCareIncident
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "200":
+          description: Assume um alerta urgente visível; a primeira pessoa autorizada fica registrada.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LumeCareClaim" }
   /healthz:
     get:
       operationId: healthCheck
@@ -1751,15 +1829,63 @@ components:
         whatsappStatus: { type: string, enum: [configuration_pending, disabled_demo] }
     LumeNotification:
       type: object
-      required: [id, title, kind, createdAt, readAt, participantId, whatsappStatus]
+      required: [id, title, kind, createdAt, readAt, participantId, whatsappStatus, careStatus, claimedByName, claimedAt]
       properties:
         id: { type: string }
         title: { type: string }
-        kind: { type: string, enum: [attention, floor_checkin] }
+        kind: { type: string, enum: [attention, floor_checkin, care_urgent] }
         createdAt: { type: string }
         readAt: { type: [string, "null"] }
         participantId: { type: [string, "null"] }
         whatsappStatus: { type: string, enum: [configuration_pending, disabled_demo] }
+        careStatus: { type: [string, "null"], enum: [open, claimed, null] }
+        claimedByName: { type: [string, "null"] }
+        claimedAt: { type: [string, "null"], format: date-time }
+    LumeCareClaim:
+      type: object
+      required: [ok, status, claimedByName, claimedAt]
+      properties:
+        ok: { type: boolean }
+        status: { type: string, enum: [claimed] }
+        claimedByName: { type: string }
+        claimedAt: { type: string, format: date-time }
+    FloorMessagePreference:
+      type: object
+      required: [participantId, mode, pausedUntil]
+      properties:
+        participantId: { type: string }
+        mode: { type: string, enum: [daily, weekdays, paused] }
+        pausedUntil: { type: [string, "null"], format: date }
+    FloorMessagePreferenceInput:
+      type: object
+      required: [mode]
+      properties:
+        mode: { type: string, enum: [daily, weekdays, pause_7_days] }
+    FloorDailyMessage:
+      type: object
+      required: [id, participantId, date, message, source, shouldPrepare, response, respondedAt]
+      properties:
+        id: { type: string }
+        participantId: { type: string }
+        date: { type: string, format: date }
+        message: { type: [string, "null"], maxLength: 400 }
+        source: { type: string, enum: [fixed, ai] }
+        shouldPrepare: { type: boolean }
+        response: { type: [string, "null"], enum: [done, not_yet, want_to_talk, null] }
+        respondedAt: { type: [string, "null"], format: date-time }
+    FloorDailyMessageResponseInput:
+      type: object
+      required: [response]
+      properties:
+        response: { type: string, enum: [done, not_yet, want_to_talk] }
+    FloorDailyMessageResponse:
+      type: object
+      required: [message, replyText, response, responseAt]
+      properties:
+        message: { $ref: "#/components/schemas/FloorDailyMessage" }
+        replyText: { type: string, maxLength: 200 }
+        response: { type: string, enum: [done, not_yet, want_to_talk] }
+        responseAt: { type: string, format: date-time }
     FloorPillar:
       type: string
       enum: [morning_ritual, agenda, body, other]
@@ -2426,9 +2552,10 @@ components:
         status: { type: [string, "null"], enum: [later, week, progress, done, not_done] }
     LuaChatResponse:
       type: object
-      required: [message, proposal]
+      required: [message, proposal, careUrgent]
       properties:
         message: { type: string, minLength: 1, maxLength: 2500 }
+        careUrgent: { type: boolean }
         proposal:
           oneOf:
             - { $ref: "#/components/schemas/LuaActionProposal" }
