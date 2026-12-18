@@ -9,7 +9,7 @@ const candidateSchema = z.object({
 }).strict();
 
 const unsafeMessage = /(n[aã]o esque[cç]a|voc[eê] precisa|precisa fazer|deveria|tem que|n[aã]o fez|falhou|fracass|pregui[cç]|diagn[oó]stic|tdah|medicamento|medica[cç][aã]o|dosagem|\bdose\b|tratamento|terapia|cura\b|promet|garantid|resultado certo)/i;
-const commitmentReference = /(combinad[oa]|combinou|compromisso|passo da semana|conversa de segunda|aquela conversa|aquele passo)/i;
+const commitmentReference = /(combinad[oa]|combinou|compromisso|passo|convers|segunda|semana|falou|prometeu)/i;
 
 export type RecentCheckin = { date: string; completed: boolean; state: string | null };
 export type FriendMessageContext = {
@@ -25,7 +25,9 @@ export type FriendMessageContext = {
 };
 
 export const careUrgentReply =
-  "Você não está sozinha. O CVV atende gratuitamente pelo 188, 24 horas, e pelo chat em cvv.org.br. Em uma emergência, ligue para o SAMU no 192. A equipe da LUME foi avisada por aqui.";
+  "Você não está só. O CVV atende gratuitamente pelo 188, 24 horas, e pelo chat em cvv.org.br. Em uma emergência, ligue para o SAMU no 192. A equipe da LUME foi avisada por aqui.";
+export const careUrgentReplyWithoutTeam =
+  "Você não está só. O CVV atende gratuitamente pelo 188, 24 horas, e pelo chat em cvv.org.br. Em uma emergência, ligue para o SAMU no 192. Não consegui avisar a equipe por aqui agora.";
 
 const commitmentFallback = [
   "E aquele passo que você combinou para esta semana, como foi?",
@@ -81,6 +83,15 @@ function offsetDay(date: string, offset: number): string {
   const result = new Date(`${date}T00:00:00.000Z`);
   result.setUTCDate(result.getUTCDate() + offset);
   return result.toISOString().slice(0, 10);
+}
+
+export function friendMessageAllowedToday(mode: string, pausedUntil: string | null, today: string): boolean {
+  if (mode === "paused" && pausedUntil && pausedUntil > today) return false;
+  if (mode === "weekdays") {
+    const day = new Date(`${today}T00:00:00.000Z`).getUTCDay();
+    return day !== 0 && day !== 6;
+  }
+  return true;
 }
 
 function redactPrivateText(value: string, privateName: string): string {

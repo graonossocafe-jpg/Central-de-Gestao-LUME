@@ -57,6 +57,6 @@ export async function createCareUrgentIncident(c: Context, participantId: string
         whatsappStatus: c.demo ? "disabled_demo" : "configuration_pending",
       }))).onConflictDoNothing();
     }
-    return incident;
+    return { incident, recipientCount: recipients.length };
   });
 }

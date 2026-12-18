@@ -36,7 +36,7 @@ export function FloorFriendMessage({
 }) {
   const colors = useColors();
   const client = useQueryClient();
-  const queryKey = getGetParticipantFloorDailyMessageQueryKey(participantId);
+  const queryKey = [...getGetParticipantFloorDailyMessageQueryKey(participantId), date] as const;
   const todayKey = getGetParticipantFloorTodayQueryKey(participantId);
   const [message, setMessage] = useState(() => floorDailyMessage(date));
   const [reply, setReply] = useState<Reply | null>(null);
@@ -79,7 +79,7 @@ export function FloorFriendMessage({
     setFailedReply(null);
     client.setQueryData<FloorDailyMessage>(queryKey, (current) => current ? { ...current, response: next } : current);
     if (next === "want_to_talk") {
-      client.setQueryData(todayKey, (current: any) => current ? { ...current, state: "want_to_talk", version: current.version + 1 } : current);
+      client.setQueryData(todayKey, (current: any) => current ? { ...current, state: "want_to_talk" } : current);
     }
     respond.mutate({ id: participantId, messageId: data.id, data: { response: next } }, {
       onSuccess: (result) => {

@@ -482,6 +482,7 @@ export const GetParticipantFloorDailyMessageParams = zod.object({
   "id": zod.coerce.string()
 })
 
+export const getParticipantFloorDailyMessageResponseDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const getParticipantFloorDailyMessageResponseMessageMax = 400;
 
 
@@ -489,7 +490,7 @@ export const getParticipantFloorDailyMessageResponseMessageMax = 400;
 export const GetParticipantFloorDailyMessageResponse = zod.object({
   "id": zod.string(),
   "participantId": zod.string(),
-  "date": zod.coerce.date(),
+  "date": zod.string().regex(getParticipantFloorDailyMessageResponseDateRegExp),
   "message": zod.string().max(getParticipantFloorDailyMessageResponseMessageMax).nullable(),
   "source": zod.enum(['fixed', 'ai']),
   "shouldPrepare": zod.boolean(),
@@ -502,6 +503,7 @@ export const PrepareParticipantFloorDailyMessageParams = zod.object({
   "id": zod.coerce.string()
 })
 
+export const prepareParticipantFloorDailyMessageResponseDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const prepareParticipantFloorDailyMessageResponseMessageMax = 400;
 
 
@@ -509,7 +511,7 @@ export const prepareParticipantFloorDailyMessageResponseMessageMax = 400;
 export const PrepareParticipantFloorDailyMessageResponse = zod.object({
   "id": zod.string(),
   "participantId": zod.string(),
-  "date": zod.coerce.date(),
+  "date": zod.string().regex(prepareParticipantFloorDailyMessageResponseDateRegExp),
   "message": zod.string().max(prepareParticipantFloorDailyMessageResponseMessageMax).nullable(),
   "source": zod.enum(['fixed', 'ai']),
   "shouldPrepare": zod.boolean(),
@@ -527,6 +529,7 @@ export const RespondToParticipantFloorDailyMessageBody = zod.object({
   "response": zod.enum(['done', 'not_yet', 'want_to_talk'])
 })
 
+export const respondToParticipantFloorDailyMessageResponseMessageDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const respondToParticipantFloorDailyMessageResponseMessageMessageMax = 400;
 
 export const respondToParticipantFloorDailyMessageResponseReplyTextMax = 200;
@@ -537,7 +540,7 @@ export const RespondToParticipantFloorDailyMessageResponse = zod.object({
   "message": zod.object({
   "id": zod.string(),
   "participantId": zod.string(),
-  "date": zod.coerce.date(),
+  "date": zod.string().regex(respondToParticipantFloorDailyMessageResponseMessageDateRegExp),
   "message": zod.string().max(respondToParticipantFloorDailyMessageResponseMessageMessageMax).nullable(),
   "source": zod.enum(['fixed', 'ai']),
   "shouldPrepare": zod.boolean(),
@@ -554,10 +557,13 @@ export const GetParticipantFloorMessagePreferenceParams = zod.object({
   "id": zod.coerce.string()
 })
 
+export const getParticipantFloorMessagePreferenceResponsePausedUntilRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+
+
 export const GetParticipantFloorMessagePreferenceResponse = zod.object({
   "participantId": zod.string(),
   "mode": zod.enum(['daily', 'weekdays', 'paused']),
-  "pausedUntil": zod.coerce.date().nullable()
+  "pausedUntil": zod.string().regex(getParticipantFloorMessagePreferenceResponsePausedUntilRegExp).nullable()
 })
 
 
@@ -569,10 +575,13 @@ export const UpdateParticipantFloorMessagePreferenceBody = zod.object({
   "mode": zod.enum(['daily', 'weekdays', 'pause_7_days'])
 })
 
+export const updateParticipantFloorMessagePreferenceResponsePausedUntilRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+
+
 export const UpdateParticipantFloorMessagePreferenceResponse = zod.object({
   "participantId": zod.string(),
   "mode": zod.enum(['daily', 'weekdays', 'paused']),
-  "pausedUntil": zod.coerce.date().nullable()
+  "pausedUntil": zod.string().regex(updateParticipantFloorMessagePreferenceResponsePausedUntilRegExp).nullable()
 })
 
 

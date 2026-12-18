@@ -33,7 +33,9 @@ test("a web and Expo share the same daily and return messages", () => {
   assert.equal(floorDailyMessages.length, 7);
   assert.equal(floorReturnMessages.length, 3);
   assert.equal(floorDailyMessage("2026-12-18"), floorDailyMessages[4]);
+  assert.equal(floorDailyMessage("2026-12-18T00:00:00.000Z"), floorDailyMessages[4]);
   assert.equal(floorReturnMessage("2026-12-18"), floorReturnMessages[0]);
+  assert.equal(floorReturnMessage("2026-12-18T00:00:00.000Z"), floorReturnMessages[0]);
   assert.match(floorReturnMessage("2026-12-18"), /Você voltou/);
 });
 

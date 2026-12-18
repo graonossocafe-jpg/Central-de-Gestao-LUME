@@ -10,6 +10,9 @@ import type { FloorMessagePreferenceMode } from './floorMessagePreferenceMode';
 export interface FloorMessagePreference {
   participantId: string;
   mode: FloorMessagePreferenceMode;
-  /** @nullable */
-  pausedUntil: Date | null;
+  /**
+     * @nullable
+     * @pattern ^\d{4}-\d{2}-\d{2}$
+     */
+  pausedUntil: string | null;
 }

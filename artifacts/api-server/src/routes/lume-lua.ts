@@ -16,7 +16,7 @@ import { canViewBoard } from "../lib/lume-board-access";
 import { getBoardCollaboration } from "../lib/lume-collaboration-access";
 import { resolveTaskPlacement } from "./lume-boards";
 import { callLuaResponsesAPI, getLuaApiKey, LUME_LUA_MODEL, LuaProviderError } from "../lib/lume-lua-provider";
-import { careUrgentReply, classifyCareRisk, containsCareRiskSignal } from "../lib/lume-floor-messages";
+import { careUrgentReply, careUrgentReplyWithoutTeam, classifyCareRisk, containsCareRiskSignal } from "../lib/lume-floor-messages";
 import { createCareUrgentIncident } from "../lib/lume-care-alerts";
 
 const router = Router();
@@ -333,7 +333,7 @@ router.post("/lua/chat", async (req, res) => {
     const [participant] = await db.select({ name: lumeParticipants.name }).from(lumeParticipants).where(and(
       eq(lumeParticipants.scope, c.scope), eq(lumeParticipants.id, c.participantId),
     )).limit(1);
-    const firstName = participant?.name?.split(/\s+/)[0] ?? "";
+    if (!c.participantId) throw new HttpError(403, "A conta ainda não tem um perfil de participante vinculado.");
     let risk = containsCareRiskSignal(message);
     if (!risk) {
       try {
@@ -346,8 +346,18 @@ router.post("/lua/chat", async (req, res) => {
       }
     }
     if (risk) {
-      await createCareUrgentIncident(c, c.participantId, todayInSaoPaulo());
-      res.json(V.SendLuaMessageResponse.parse({ message: careUrgentReply, proposal: null, careUrgent: true }));
+      let teamNotified = false;
+      try {
+        const alert = await createCareUrgentIncident(c, c.participantId, todayInSaoPaulo());
+        teamNotified = Boolean(alert?.recipientCount);
+      } catch {
+        // Preserve the immediate safety guidance if alert persistence is unavailable.
+      }
+      res.json(V.SendLuaMessageResponse.parse({
+        message: teamNotified ? careUrgentReply : careUrgentReplyWithoutTeam,
+        proposal: null,
+        careUrgent: true,
+      }));
       return;
     }
   }

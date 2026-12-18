@@ -22,12 +22,12 @@ export const floorReturnMessages = [
 ] as const;
 
 export function floorDailyMessage(date: string): string {
-  const day = Number(date.slice(-2));
+  const day = Number(date.slice(0, 10).slice(-2));
   return floorDailyMessages[(Number.isFinite(day) ? day : 1) % floorDailyMessages.length];
 }
 
 export function floorReturnMessage(date: string): string {
-  const day = Number(date.slice(-2));
+  const day = Number(date.slice(0, 10).slice(-2));
   return floorReturnMessages[(Number.isFinite(day) ? day : 1) % floorReturnMessages.length];
 }
 

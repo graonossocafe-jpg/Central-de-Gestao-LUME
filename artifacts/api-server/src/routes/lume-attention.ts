@@ -74,8 +74,11 @@ router.get("/notifications", async (_req, res): Promise<void> => {
   const alerts = floorAlertIds.length ? await db.select().from(floorAlerts).where(and(
     eq(floorAlerts.scope, c.scope), inArray(floorAlerts.id, floorAlertIds),
   )) : [];
-  const visible = rows.filter(({ notification }) => canSeePerson(c, notification.participantId));
-  const output = visible.map(({ notification: row, incident }) => {
+  const visibleRows = rows.filter(({ notification }) =>
+    notification.kind === "attention" || canSeePerson(c, notification.participantId),
+  );
+  const output = visibleRows.map(({ notification: row, incident }) => {
+    const canSee = canSeePerson(c, row.participantId);
     const alert = alerts.find((item) => item.id === row.floorAlertId);
     const title = row.kind === "floor_checkin"
       ? alert?.state === "want_to_talk" ? "Uma pessoa quer conversar" : "Uma pessoa está passando por um dia difícil"
@@ -84,10 +87,10 @@ router.get("/notifications", async (_req, res): Promise<void> => {
     return {
       id: row.id, title, kind: row.kind, createdAt: row.createdAt.toISOString(), readAt: row.readAt?.toISOString() ?? null,
       // No names, private notes, test results or links for people outside current access.
-      participantId: canSeePerson(c, row.participantId) ? row.participantId : null, whatsappStatus: row.whatsappStatus,
-      careStatus: row.kind === "care_urgent" ? incident?.claimedAt ? "claimed" : "open" : null,
-      claimedByName: row.kind === "care_urgent" ? incident?.claimedByName ?? null : null,
-      claimedAt: row.kind === "care_urgent" ? incident?.claimedAt?.toISOString() ?? null : null,
+      participantId: canSee ? row.participantId : null, whatsappStatus: row.whatsappStatus,
+      careStatus: row.kind === "care_urgent" && canSee ? incident?.claimedAt ? "claimed" : "open" : null,
+      claimedByName: row.kind === "care_urgent" && canSee ? incident?.claimedByName ?? null : null,
+      claimedAt: row.kind === "care_urgent" && canSee ? incident?.claimedAt?.toISOString() ?? null : null,
     };
   });
   output.sort((a, b) => Number(b.kind === "care_urgent" && b.careStatus === "open") - Number(a.kind === "care_urgent" && a.careStatus === "open"));

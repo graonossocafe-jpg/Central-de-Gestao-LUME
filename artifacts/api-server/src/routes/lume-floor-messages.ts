@@ -19,7 +19,7 @@ import { id, mustPerson } from "../lib/lume-data";
 import { requireCurrentJourney } from "../lib/lume-floor-access";
 import { weekStartInSaoPaulo } from "../lib/lume-floor-logic";
 import { getLuaApiKey } from "../lib/lume-lua-provider";
-import { fixedFriendMessage, renderFriendMessage, requestFriendMessage, type FriendMessageContext } from "../lib/lume-floor-messages";
+import { fixedFriendMessage, renderFriendMessage, requestFriendMessage, friendMessageAllowedToday, type FriendMessageContext } from "../lib/lume-floor-messages";
 
 const router = Router();
 const notYetReply = "Tudo bem. Ainda tem semana pela frente.";
@@ -30,11 +30,6 @@ function offsetDay(date: string, days: number): string {
   const shifted = new Date(`${date}T00:00:00.000Z`);
   shifted.setUTCDate(shifted.getUTCDate() + days);
   return shifted.toISOString().slice(0, 10);
-}
-
-function isWeekday(date: string): boolean {
-  const day = new Date(`${date}T00:00:00.000Z`).getUTCDay();
-  return day >= 1 && day <= 5;
 }
 
 async function requireSelfJourney(c: Context, participantId: string) {
@@ -49,10 +44,14 @@ async function preferenceFor(c: Context, participantId: string, today: string) {
     eq(lumeFloorMessagePreferences.scope, c.scope),
     eq(lumeFloorMessagePreferences.participantId, participantId),
   )).limit(1);
-  const paused = row?.mode === "paused" && Boolean(row.pausedUntil && row.pausedUntil > today);
+  const rawPauseDate: unknown = row?.pausedUntil;
+  const storedPauseDate = rawPauseDate instanceof Date
+    ? rawPauseDate.toISOString().slice(0, 10)
+    : typeof rawPauseDate === "string" ? rawPauseDate.slice(0, 10) : null;
+  const paused = row?.mode === "paused" && Boolean(storedPauseDate && storedPauseDate > today);
   const mode = paused ? "paused" : row?.mode === "weekdays" ? "weekdays" : "daily";
-  const allowedToday = mode === "daily" || (mode === "weekdays" && isWeekday(today));
-  return { mode, pausedUntil: paused ? row?.pausedUntil ?? null : null, allowedToday };
+  const allowedToday = friendMessageAllowedToday(mode, storedPauseDate, today);
+  return { mode, pausedUntil: paused ? storedPauseDate : null, allowedToday };
 }
 
 async function messageContext(c: Context, participantId: string, today: string): Promise<FriendMessageContext & { message: string; usesCommitment: boolean }> {
@@ -100,6 +99,7 @@ async function messageContext(c: Context, participantId: string, today: string):
     participantId,
     date: today,
     firstName: fullName.split(/\s+/)[0] ?? "",
+    privateName: fullName,
     floorItems: items,
     checkins,
     weeklyCommitment: commitmentRows[0]?.text ?? null,

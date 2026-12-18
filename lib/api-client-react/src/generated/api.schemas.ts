@@ -255,7 +255,10 @@ export const FloorMessagePreferenceMode = {
 export interface FloorMessagePreference {
   participantId: string;
   mode: FloorMessagePreferenceMode;
-  /** @nullable */
+  /**
+     * @nullable
+     * @pattern ^\d{4}-\d{2}-\d{2}$
+     */
   pausedUntil: string | null;
 }
 
@@ -295,6 +298,7 @@ export const FloorDailyMessageResponseProperty = {
 export interface FloorDailyMessage {
   id: string;
   participantId: string;
+  /** @pattern ^\d{4}-\d{2}-\d{2}$ */
   date: string;
   /**
      * @maxLength 400

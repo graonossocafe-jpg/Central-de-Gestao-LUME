@@ -26,3 +26,15 @@ A Lua pode propor um ajuste do Piso, mas só recebe itens, check-ins recentes e 
 **Why:** a sugestão precisa permanecer leve, privada, não clínica e sob decisão da própria pessoa.
 
 **How to apply:** filtra e valida a resposta no servidor, não libere edição livre ao participante e nunca registre dados de identidade ou credenciais no pedido da IA.
+
+As mensagens amigas da Lua têm no máximo uma versão persistida por participante e dia, começam com uma frase fixa imediata e só depois podem ser substituídas por texto estruturado da IA. O participante pode escolher frequência ou pausar. Respostas rápidas não passam pela IA; texto livre deve ser classificado antes da conversa normal. Alertas de risco são internos, sem WhatsApp ou envio externo, e não armazenam o texto que sinalizou risco.
+
+**Why:** o usuário quer uma experiência acolhedora e rápida, com privacidade mínima e encaminhamento seguro sem prometer contato externo.
+
+**How to apply:** use somente a integração da Lua já configurada; filtre identidade no servidor, limite menções a compromissos e só afirme que a equipe foi avisada quando há destinatários internos.
+
+O protocolo técnico não deve inventar responsáveis, prazo de resposta nem escala fora do horário. Esses campos ficam explicitamente em branco até a equipe definir o procedimento.
+
+**Why:** a equipe não forneceu ainda essas decisões operacionais.
+
+**How to apply:** preserve os campos em branco nos materiais e não apresente tempos de resposta como política aprovada.

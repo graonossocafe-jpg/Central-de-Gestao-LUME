@@ -11,7 +11,8 @@ import type { FloorDailyMessageSource } from './floorDailyMessageSource';
 export interface FloorDailyMessage {
   id: string;
   participantId: string;
-  date: Date;
+  /** @pattern ^\d{4}-\d{2}-\d{2}$ */
+  date: string;
   /**
      * @maxLength 400
      * @nullable
