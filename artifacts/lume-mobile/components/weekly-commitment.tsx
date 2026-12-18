@@ -6,6 +6,7 @@ import {
   getGetWeeklyFloorSummaryQueryKey,
   useGetParticipantFloorToday,
   useSetParticipantWeeklyFloorCommitment,
+  type ParticipantFloorToday,
 } from "@workspace/api-client-react";
 import { Action, Body, Field, Panel, Title } from "@/components/lume";
 import { useColors } from "@/hooks/useColors";
@@ -43,7 +44,7 @@ export function WeeklyCommitment({ participantId }: { participantId: string }) {
         id: participantId,
         data: { version: query.data.weeklyCommitment?.version ?? 0, text },
       });
-      client.setQueryData(queryKey, { ...query.data, weeklyCommitment: saved });
+      client.setQueryData<ParticipantFloorToday>(queryKey, (current) => current ? { ...current, weeklyCommitment: saved } : current);
       setDraft(null);
       void client.invalidateQueries({ queryKey: getGetWeeklyFloorSummaryQueryKey() });
     } catch {

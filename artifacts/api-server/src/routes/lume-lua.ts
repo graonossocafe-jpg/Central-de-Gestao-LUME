@@ -14,7 +14,7 @@ import { id, listTasksFor, mustPerson, mustTask } from "../lib/lume-data";
 import { canViewBoard } from "../lib/lume-board-access";
 import { getBoardCollaboration } from "../lib/lume-collaboration-access";
 import { resolveTaskPlacement } from "./lume-boards";
-import { callLuaResponsesAPI, getLuaApiKey, LUME_LUA_MODEL } from "../lib/lume-lua-provider";
+import { callLuaResponsesAPI, getLuaApiKey, LUME_LUA_MODEL, LuaProviderError } from "../lib/lume-lua-provider";
 
 const router = Router();
 const model = LUME_LUA_MODEL;
@@ -300,7 +300,13 @@ function responseText(payload: { output_text?: unknown; output?: unknown }) {
 async function callResponsesAPI(apiKey: string, body: Record<string, unknown>) {
   try {
     return await callLuaResponsesAPI(apiKey, body);
-  } catch {
+  } catch (error) {
+    if (error instanceof LuaProviderError && error.kind === "response") {
+      throw new HttpError(503, "A Lua não conseguiu responder agora. Tente novamente.");
+    }
+    if (error instanceof LuaProviderError && error.kind === "invalid_json") {
+      throw new HttpError(503, "A Lua retornou uma resposta inválida. Tente novamente.");
+    }
     throw new HttpError(503, "A Lua está temporariamente indisponível. Tente novamente.");
   }
 }

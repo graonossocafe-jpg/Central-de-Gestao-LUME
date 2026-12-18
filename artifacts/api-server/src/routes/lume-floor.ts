@@ -25,15 +25,18 @@ const router = Router();
 type FloorItemSnapshot = { id: string; text: string; pillar: string; position: number };
 
 async function loadFloor(c: Context, participantId: string, query: typeof db = db) {
-  const [profile] = await query.select().from(floorProfiles).where(and(
-    eq(floorProfiles.scope, c.scope), eq(floorProfiles.participantId, participantId),
-  )).limit(1);
-  const items = await query.select().from(floorItems).where(and(
-    eq(floorItems.scope, c.scope), eq(floorItems.participantId, participantId), eq(floorItems.active, true),
-  )).orderBy(asc(floorItems.position), asc(floorItems.createdAt));
-  const history = canManageFloor(c, participantId) ? await query.select().from(floorHistory).where(and(
-    eq(floorHistory.scope, c.scope), eq(floorHistory.participantId, participantId),
-  )).orderBy(desc(floorHistory.createdAt)).limit(20) : [];
+  const [profiles, items, history] = await Promise.all([
+    query.select().from(floorProfiles).where(and(
+      eq(floorProfiles.scope, c.scope), eq(floorProfiles.participantId, participantId),
+    )).limit(1),
+    query.select().from(floorItems).where(and(
+      eq(floorItems.scope, c.scope), eq(floorItems.participantId, participantId), eq(floorItems.active, true),
+    )).orderBy(asc(floorItems.position), asc(floorItems.createdAt)),
+    canManageFloor(c, participantId) ? query.select().from(floorHistory).where(and(
+      eq(floorHistory.scope, c.scope), eq(floorHistory.participantId, participantId),
+    )).orderBy(desc(floorHistory.createdAt)).limit(20) : Promise.resolve([]),
+  ]);
+  const [profile] = profiles;
   return { profile, items, history };
 }
 
@@ -59,23 +62,28 @@ function floorDto(
 
 async function todayDto(c: Context, participantId: string) {
   const today = businessDate();
-  const { profile, items } = await loadFloor(c, participantId);
   const weekStart = weekStartInSaoPaulo(today);
-  const [weeklyCommitment] = await db.select().from(floorWeeklyCommitments).where(and(
-    eq(floorWeeklyCommitments.scope, c.scope),
-    eq(floorWeeklyCommitments.participantId, participantId),
-    eq(floorWeeklyCommitments.weekStart, weekStart),
-  )).limit(1);
   const isSelf = c.role === "participant" && c.participantId === participantId;
-  const [pendingSuggestion] = isSelf ? await db.select().from(floorSuggestions).where(and(
-    eq(floorSuggestions.scope, c.scope),
-    eq(floorSuggestions.participantId, participantId),
-    eq(floorSuggestions.status, "pending"),
-    eq(floorSuggestions.profileVersion, profile?.version ?? 0),
-  )).orderBy(desc(floorSuggestions.createdAt)).limit(1) : [];
-  const [checkin] = await db.select().from(checkins).where(and(
-    eq(checkins.scope, c.scope), eq(checkins.participantId, participantId), eq(checkins.checkinDate, today),
-  )).limit(1);
+  const [floor, checkinRows, commitmentRows, suggestionRows] = await Promise.all([
+    loadFloor(c, participantId),
+    db.select().from(checkins).where(and(
+      eq(checkins.scope, c.scope), eq(checkins.participantId, participantId), eq(checkins.checkinDate, today),
+    )).limit(1),
+    db.select().from(floorWeeklyCommitments).where(and(
+      eq(floorWeeklyCommitments.scope, c.scope),
+      eq(floorWeeklyCommitments.participantId, participantId),
+      eq(floorWeeklyCommitments.weekStart, weekStart),
+    )).limit(1),
+    isSelf ? db.select().from(floorSuggestions).where(and(
+      eq(floorSuggestions.scope, c.scope),
+      eq(floorSuggestions.participantId, participantId),
+      eq(floorSuggestions.status, "pending"),
+    )).orderBy(desc(floorSuggestions.createdAt)).limit(1) : Promise.resolve([]),
+  ]);
+  const { profile, items } = floor;
+  const [checkin] = checkinRows;
+  const [weeklyCommitment] = commitmentRows;
+  const pendingSuggestion = suggestionRows[0]?.profileVersion === (profile?.version ?? 0) ? suggestionRows[0] : undefined;
   const [returned] = checkin ? await db.select().from(floorReturns).where(and(
     eq(floorReturns.scope, c.scope), eq(floorReturns.checkinId, checkin.id),
   )).limit(1) : [];

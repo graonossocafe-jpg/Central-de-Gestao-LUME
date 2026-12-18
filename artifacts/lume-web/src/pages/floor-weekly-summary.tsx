@@ -68,6 +68,15 @@ const responseLabel = (status: string) => ({
   stale: 'Deixou de ser atual após uma mudança no piso',
 }[status] ?? 'Sem resposta');
 
+function formatSaoPauloDate(value: string) {
+  const [year, month, day] = value.slice(0, 10).split('-').map(Number);
+  return new Intl.DateTimeFormat('pt-BR', {
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'America/Sao_Paulo',
+  }).format(new Date(Date.UTC(year, month - 1, day, 12)));
+}
+
 export default function FloorWeeklySummaryPage() {
   const { base } = useMode();
   const me = useGetMe();
@@ -80,7 +89,7 @@ export default function FloorWeeklySummaryPage() {
   const { participants } = query.data;
   return <div className="space-y-5">
     <PageHeader eyebrow="Jornada de Ascensão · calculado agora" title="Piso da semana"
-      lead={`Últimos 7 dias desde ${query.data.lastSevenStart} · semana iniciada em ${query.data.weekStart}.`}>
+      lead={`Últimos 7 dias a partir de ${formatSaoPauloDate(query.data.lastSevenStart)} · semana de ${formatSaoPauloDate(query.data.weekStart)}.`}>
       <Link href={`${base}/iluminados`} className="inline-flex min-h-11 items-center rounded-xl border border-border px-4 text-sm font-semibold hover:bg-secondary">Abrir Iluminados</Link>
     </PageHeader>
     <Section title="Acompanhamento">

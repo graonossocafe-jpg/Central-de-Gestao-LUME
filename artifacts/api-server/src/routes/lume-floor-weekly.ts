@@ -30,14 +30,14 @@ function commitmentDto(row: typeof lumeFloorWeeklyCommitments.$inferSelect) {
   };
 }
 
-function suggestionDto(row: typeof lumeFloorSuggestions.$inferSelect) {
+function suggestionDto(row: typeof lumeFloorSuggestions.$inferSelect, currentProfileVersion?: number) {
   return {
     id: row.id,
     action: row.action,
     message: row.message,
     items: row.proposedItems,
     profileVersion: row.profileVersion,
-    status: row.status,
+    status: row.status === "pending" && currentProfileVersion !== undefined && row.profileVersion !== currentProfileVersion ? "stale" : row.status,
     response: row.response,
     createdAt: row.createdAt.toISOString(),
     answeredAt: row.answeredAt?.toISOString() ?? null,
@@ -48,7 +48,7 @@ function suggestionValues(candidate: FloorSuggestionCandidate) {
   return {
     action: candidate.action,
     message: candidate.message,
-    items: candidate.items,
+    proposedItems: candidate.items,
   };
 }
 
@@ -120,7 +120,7 @@ router.get("/floor/weekly-summary", async (_req, res): Promise<void> => {
   const people = [...visiblePeople.values()];
   const participantIds = people.map((person) => person.participantId);
 
-  const [checkinRows, returnRows, commitmentRows, suggestionRows] = participantIds.length
+  const [checkinRows, returnRows, commitmentRows, suggestionRows, profileRows] = participantIds.length
     ? await Promise.all([
       db.select().from(lumeFloorCheckins).where(and(
         eq(lumeFloorCheckins.scope, c.scope),
@@ -149,10 +149,14 @@ router.get("/floor/weekly-summary", async (_req, res): Promise<void> => {
         inArray(lumeFloorSuggestions.participantId, participantIds),
         inArray(lumeFloorSuggestions.status, ["pending", "accepted", "declined", "stale"]),
       )).orderBy(desc(lumeFloorSuggestions.createdAt)),
+      db.select().from(lumeFloorProfiles).where(and(
+        eq(lumeFloorProfiles.scope, c.scope), inArray(lumeFloorProfiles.participantId, participantIds),
+      )),
     ])
-    : [[], [], [], []] as const;
+    : [[], [], [], [], []] as const;
 
   const commitments = new Map(commitmentRows.map((row) => [row.participantId, commitmentDto(row)]));
+  const profileVersions = new Map(profileRows.map((row) => [row.participantId, row.version]));
   const latestSuggestions = new Map<string, typeof suggestionRows[number]>();
   for (const row of suggestionRows) {
     if (row.action !== "nenhuma" && !latestSuggestions.has(row.participantId)) latestSuggestions.set(row.participantId, row);
@@ -169,7 +173,7 @@ router.get("/floor/weekly-summary", async (_req, res): Promise<void> => {
       difficultCount: checkins.filter((row) => row.state === "difficult").length,
       wantToTalkCount: checkins.filter((row) => row.state === "want_to_talk").length,
       commitment: commitments.get(person.participantId) ?? null,
-      lastSuggestion: suggestion ? suggestionDto(suggestion) : null,
+      lastSuggestion: suggestion ? suggestionDto(suggestion, profileVersions.get(person.participantId)) : null,
     };
   }).sort((a, b) => {
     const rank = (item: typeof summary[number]) =>

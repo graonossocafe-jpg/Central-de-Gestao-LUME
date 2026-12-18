@@ -14,3 +14,15 @@ O ciclo depende de matrícula confirmada e vigente na Jornada de Ascensão. O ch
 **Why:** o benefício não deve nascer de teste grátis ou de uma declaração de produto, e a vela existente continua sendo um sinal manual da equipe.
 
 **How to apply:** valide a matrícula no servidor em toda leitura ou gravação; mantenha dados privados por participante e não misture os estados da chama com a vela da equipe.
+
+O compromisso semanal começa na segunda-feira em America/Sao_Paulo, pertence a cada participante e pode ser registrado por ele ou pela equipe autorizada; autoria vem da sessão do servidor. O resumo da equipe é calculado na consulta, limitado a administração e mentores atribuídos e mostra fatos sem rótulos de julgamento. Pedidos de conversa e dias difíceis aparecem primeiro; retornos vêm em seguida para celebração.
+
+**Why:** o compromisso deve apoiar a conversa ao vivo, e a equipe precisa de contexto útil sem transformar o resumo em placar.
+
+**How to apply:** permita editar o compromisso somente na semana corrente; mantenha resumos por participante e ordene por atenção e depois retorno, sem ocultar fatos nem classificar pessoas.
+
+A Lua pode propor um ajuste do Piso, mas só recebe itens, check-ins recentes e compromisso atual, sem identidade. A pessoa só aceita ou recusa; aceite usa o fluxo versionado e guarda histórico. Não proponha próximo passo após dias difíceis ou pedido de conversa; respeite a pausa mínima e desligue sem erro quando a Lua estiver desativada.
+
+**Why:** a sugestão precisa permanecer leve, privada, não clínica e sob decisão da própria pessoa.
+
+**How to apply:** filtra e valida a resposta no servidor, não libere edição livre ao participante e nunca registre dados de identidade ou credenciais no pedido da IA.

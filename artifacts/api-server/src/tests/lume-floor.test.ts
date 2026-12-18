@@ -189,6 +189,20 @@ test("compromisso semanal registra autoria e o resumo respeita atribuição e or
   assert.equal(edited.status, 200);
   assert.equal(edited.data.version, 2);
   assert.equal(edited.data.authorName, actors.mentor!.name);
+  const thirdCommitmentPath = `/participants/${thirdParticipantId}/floor/weekly-commitment`;
+  assert.equal((await request("admin", thirdCommitmentPath, "PUT", { version: 0, text: "Guardar uma ideia para segunda" })).status, 200);
+  const operationsEdit = await request("operational", thirdCommitmentPath, "PUT", { version: 1, text: "Escolher um passo que caiba" });
+  assert.equal(operationsEdit.status, 200);
+  assert.equal(operationsEdit.data.authorName, actors.operational!.name);
+  const otherCommitmentPath = `/participants/${otherParticipantId}/floor/weekly-commitment`;
+  const concurrentCommitments = await Promise.all([
+    request("otherParticipant", otherCommitmentPath, "PUT", { version: 0, text: "Uma coisa de cada vez" }),
+    request("otherParticipant", otherCommitmentPath, "PUT", { version: 0, text: "Um próximo passo possível" }),
+  ]);
+  assert.deepEqual(concurrentCommitments.map((result) => result.status).sort(), [200, 409]);
+  assert.equal((await db.select().from(lumeFloorWeeklyCommitments).where(and(
+    eq(lumeFloorWeeklyCommitments.scope, scope), eq(lumeFloorWeeklyCommitments.participantId, otherParticipantId),
+  ))).length, 1, "há um único compromisso na semana");
   const todayView = await request("participant", `/participants/${participantId}/floor/today`);
   assert.equal(todayView.data.weeklyCommitment.text, "Fechar um pequeno ciclo");
 
@@ -238,6 +252,9 @@ test("sugestões respeitam intervalo, limite diário, dias difíceis e resposta 
   process.env.LUME_AI_ENABLED = "true";
   process.env.LUME_OPENAI_API_KEY = "fixture-only-not-a-credential";
   providerDelayMs = 25;
+  await db.update(lumeFloorWeeklyCommitments).set({ text: "Fechar um pequeno ciclo, contato pessoa-teste@example.invalid" }).where(and(
+    eq(lumeFloorWeeklyCommitments.scope, scope), eq(lumeFloorWeeklyCommitments.participantId, participantId),
+  ));
 
   await db.update(lumeFloorProfiles).set({ updatedAt: new Date(`${offsetDay(today, -4)}T12:00:00-03:00`) })
     .where(and(eq(lumeFloorProfiles.scope, scope), eq(lumeFloorProfiles.participantId, participantId)));
@@ -253,7 +270,9 @@ test("sugestões respeitam intervalo, limite diário, dias difíceis e resposta 
   const pendingResult = await request("participant", evaluationPath, "POST", {});
   assert.equal(pendingResult.data.suggestion?.status, "pending");
   assert.equal(providerCalls, beforeConcurrentCalls + 1);
-  assert.equal(providerInputs.at(-1)?.includes("Fechar um pequeno ciclo"), true, "a IA recebe apenas o texto do compromisso atual");
+  assert.equal(providerInputs.at(-1)?.includes("Fechar um pequeno ciclo"), true, "a IA recebe o compromisso atual");
+  assert.equal(providerInputs.at(-1)?.includes("[contato removido]"), true);
+  assert.equal(providerInputs.at(-1)?.includes("pessoa-teste@example.invalid"), false);
   assert.equal(providerInputs.at(-1)?.includes("Participante fictício"), false);
   assert.equal(providerInputs.at(-1)?.includes("@example.invalid"), false);
 

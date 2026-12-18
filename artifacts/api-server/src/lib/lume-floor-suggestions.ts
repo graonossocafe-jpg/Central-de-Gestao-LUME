@@ -46,7 +46,19 @@ export type FloorSuggestionInput = {
   weeklyCommitment: string | null;
 };
 
+function minimizePromptText(value: string): string {
+  return value
+    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[contato removido]")
+    .replace(/\b(?:\+?55\s*)?(?:\(?\d{2}\)?\s*)?(?:9?\d{4})[-.\s]?\d{4}\b/g, "[contato removido]")
+    .replace(/\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g, "[dado removido]");
+}
+
 export async function requestFloorSuggestion(apiKey: string, input: FloorSuggestionInput) {
+  const minimizedInput: FloorSuggestionInput = {
+    floorItems: input.floorItems.map((item) => ({ ...item, text: minimizePromptText(item.text) })),
+    checkins: input.checkins,
+    weeklyCommitment: input.weeklyCommitment ? minimizePromptText(input.weeklyCommitment) : null,
+  };
   const response = await callLuaResponsesAPI(apiKey, {
     model: LUME_LUA_MODEL,
     instructions: [
@@ -56,7 +68,7 @@ export async function requestFloorSuggestion(apiKey: string, input: FloorSuggest
       "Use a ferramenta obrigatória para devolver uma ação, de 1 a 3 itens curtos quando houver proposta, e uma mensagem breve em tom de amigo.",
       "Não inclua itens pessoais ou informações que não existam no conteúdo recebido.",
     ].join(" "),
-    input: JSON.stringify(input),
+    input: JSON.stringify(minimizedInput),
     tools: [{
       type: "function",
       name: "propose_floor_adjustment",

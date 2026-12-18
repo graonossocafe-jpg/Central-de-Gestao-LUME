@@ -17,4 +17,4 @@
 - [Escopo da Lua](lua-orb-preview.md) — demo local usa apenas dados fictícios; assistente real exige ativação explícita no servidor e segue desativado por padrão.
 - [Autocadastro e teste LUME](illuminado-trial-signup.md) — novo Iluminado deve entrar direto com teste de 15 dias, sem herdar conta ou dados por coincidência de e-mail.
 - [Otimização web LUME](web-performance.md) — priorize velocidade na web sem abrir mão da identidade visual nem das permissões.
-- [Piso e Retorno](floor-cycle.md) — ciclo diário somente para Jornada vigente, rápido e acolhedor, sem culpa nem contagem de falhas.
+- [Piso e Retorno](floor-cycle.md) — ciclo da Jornada com tom acolhedor, resumo factual e sugestões da Lua sob decisão do participante.
