@@ -16,7 +16,7 @@ import * as V from "@workspace/api-zod";
 import { canSeePerson, context, HttpError, requireRole, type Context } from "../lib/lume-context";
 import { businessDate } from "../lib/lume-catalog";
 import { id, mustPerson } from "../lib/lume-data";
-import { daysAwayAfterReturn, floorFlame } from "../lib/lume-floor-logic";
+import { daysAwayAfterReturn, floorFlame, teamFloorFlame } from "../lib/lume-floor-logic";
 
 const router = Router();
 type FloorItemSnapshot = { id: string; text: string; pillar: string; position: number };
@@ -88,6 +88,7 @@ async function todayDto(c: Context, participantId: string) {
     completedItemIds,
     completed,
     flame: floorFlame(completed, Boolean(returned)),
+    teamFlame: canManageFloor(c, participantId) ? teamFloorFlame(completed, Boolean(returned)) : null,
     returnDays: canManageFloor(c, participantId) ? returned?.daysAway ?? null : null,
     version: checkin?.version ?? 0,
     canManage: canManageFloor(c, participantId),

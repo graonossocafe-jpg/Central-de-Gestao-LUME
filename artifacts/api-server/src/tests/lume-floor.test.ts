@@ -13,7 +13,7 @@ import { ZodError } from "zod";
 import type { Context } from "../lib/lume-context";
 import { HttpError } from "../lib/lume-context";
 import { businessDate } from "../lib/lume-catalog";
-import { calendarDaysBetween, daysAwayAfterReturn, floorFlame } from "../lib/lume-floor-logic";
+import { calendarDaysBetween, daysAwayAfterReturn, floorFlame, teamFloorFlame } from "../lib/lume-floor-logic";
 import floorRoutes from "../routes/lume-floor";
 import attentionRoutes from "../routes/lume-attention";
 
@@ -98,9 +98,11 @@ test("retorno usa dias de calendário e a chama não exibe um estado de culpa", 
   assert.equal(calendarDaysBetween("2026-12-31", "2027-01-01"), 1);
   assert.equal(daysAwayAfterReturn("2026-12-29", "2026-12-01", "2027-01-01"), 2);
   assert.equal(daysAwayAfterReturn(null, "2026-12-31", "2027-01-01"), 0);
-  assert.equal(floorFlame(false, false), "low");
+  assert.equal(floorFlame(false, false), "ready");
   assert.equal(floorFlame(true, false), "lit");
   assert.equal(floorFlame(true, true), "rekindled");
+  assert.equal(teamFloorFlame(false, false), "low");
+  assert.equal(teamFloorFlame(true, true), "rekindled");
 });
 
 test("piso respeita Jornada vigente, vínculo atual e mantém histórico de alterações", async () => {
@@ -151,12 +153,18 @@ test("check-in diário atualiza um registro, registra retorno uma vez e alerta m
     eq(lumeFloorProfiles.scope, scope), eq(lumeFloorProfiles.participantId, participantId),
   ));
   const todayPath = `/participants/${participantId}/floor/today`;
+  const beforeTouch = await request("participant", todayPath);
+  assert.equal(beforeTouch.data.flame, "ready");
+  assert.equal(beforeTouch.data.teamFlame, null, "participante nunca recebe o estado baixo da equipe");
+  const teamBeforeTouch = await request("admin", todayPath);
+  assert.equal(teamBeforeTouch.data.flame, "ready");
+  assert.equal(teamBeforeTouch.data.teamFlame, "low", "estado baixo fica restrito à equipe autorizada");
   const first = await request("participant", todayPath, "PUT", {
     version: 0, state: "want_to_talk", completedItemIds: [floor.data.items[0].id],
   });
   assert.equal(first.status, 200, JSON.stringify(first.data));
   assert.equal(first.data.completed, false);
-  assert.equal(first.data.flame, "low");
+  assert.equal(first.data.flame, "ready");
   assert.equal(first.data.returnDays, null, "participant does not see missed-day counts");
 
   const returned = await request("participant", todayPath, "PUT", {
@@ -166,8 +174,10 @@ test("check-in diário atualiza um registro, registra retorno uma vez e alerta m
   assert.equal(returned.data.completed, true);
   assert.equal(returned.data.flame, "rekindled");
   assert.equal(returned.data.returnDays, null);
+  assert.equal(returned.data.teamFlame, null);
   const staff = await request("mentor", todayPath);
   assert.equal(staff.data.returnDays, 4);
+  assert.equal(staff.data.teamFlame, "rekindled");
 
   const replay = await request("participant", todayPath, "PUT", {
     version: returned.data.version, completedItemIds: returned.data.completedItemIds,

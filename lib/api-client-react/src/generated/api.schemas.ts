@@ -234,8 +234,8 @@ export type FloorFlame = typeof FloorFlame[keyof typeof FloorFlame];
 
 
 export const FloorFlame = {
+  ready: 'ready',
   lit: 'lit',
-  low: 'low',
   rekindled: 'rekindled',
 } as const;
 
@@ -298,6 +298,19 @@ export const ParticipantFloorTodayState = {
   want_to_talk: 'want_to_talk',
 } as const;
 
+/**
+ * @nullable
+ */
+export type ParticipantFloorTodayTeamFlame = typeof ParticipantFloorTodayTeamFlame[keyof typeof ParticipantFloorTodayTeamFlame] | null;
+
+
+export const ParticipantFloorTodayTeamFlame = {
+  low: 'low',
+  ready: 'ready',
+  lit: 'lit',
+  rekindled: 'rekindled',
+} as const;
+
 export interface ParticipantFloorToday {
   participantId: string;
   date: string;
@@ -308,6 +321,8 @@ export interface ParticipantFloorToday {
   completedItemIds: string[];
   completed: boolean;
   flame: FloorFlame;
+  /** @nullable */
+  teamFlame: ParticipantFloorTodayTeamFlame;
   /** @nullable */
   returnDays: number | null;
   version: number;

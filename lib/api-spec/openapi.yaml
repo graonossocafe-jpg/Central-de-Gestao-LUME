@@ -1712,7 +1712,7 @@ components:
       enum: [well, difficult, want_to_talk]
     FloorFlame:
       type: string
-      enum: [lit, low, rekindled]
+      enum: [ready, lit, rekindled]
     FloorItem:
       type: object
       required: [id, text, pillar, position]
@@ -1765,7 +1765,7 @@ components:
           items: { $ref: "#/components/schemas/FloorItemInput" }
     ParticipantFloorToday:
       type: object
-      required: [participantId, date, floorItems, state, completedItemIds, completed, flame, returnDays, version, canManage, canCheckIn]
+      required: [participantId, date, floorItems, state, completedItemIds, completed, flame, teamFlame, returnDays, version, canManage, canCheckIn]
       properties:
         participantId: { type: string }
         date: { type: string, format: date }
@@ -1779,6 +1779,9 @@ components:
           items: { type: string }
         completed: { type: boolean }
         flame: { $ref: "#/components/schemas/FloorFlame" }
+        teamFlame:
+          type: [string, "null"]
+          enum: [low, ready, lit, rekindled, null]
         returnDays: { type: [integer, "null"] }
         version: { type: integer }
         canManage: { type: boolean }

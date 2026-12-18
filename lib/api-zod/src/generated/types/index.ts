@@ -162,6 +162,7 @@ export * from './participantFloorToday';
 export * from './participantFloorTodayInput';
 export * from './participantFloorTodayInputState';
 export * from './participantFloorTodayState';
+export * from './participantFloorTodayTeamFlame';
 export * from './participantInput';
 export * from './participantInputProductId';
 export * from './participantMembershipTenure';

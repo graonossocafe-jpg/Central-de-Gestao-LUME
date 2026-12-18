@@ -445,7 +445,7 @@ function ParticipantHome() {
         lead={pending ? 'Seu acesso está pendente. Nada foi aprovado ou contratado automaticamente: a equipe confirma seu produto e registra sua matrícula.' : 'Sua intenção, seus compromissos e seus próximos encontros.'}>
         <Button data-testid="button-new-task" onClick={() => setNewTask(true)}><Plus className="mr-1.5 h-4 w-4" />Nova tarefa</Button>
       </PageHeader>
-      {p.confirmedProductId === 'jornada' && <div className="rise mb-5"><FloorToday participantId={p.id} /></div>}
+      {p.confirmedProductId === 'jornada' && <div className="rise mb-5"><FloorToday key={p.id} participantId={p.id} /></div>}
       {!p.membershipTenure && (
         <Section className="rise mb-4" title="Há quanto tempo você faz parte da LUME?">
           <p className="mb-3 text-sm text-muted-foreground">Sua resposta fica salva no seu cadastro e ajuda a equipe a confirmar os benefícios de entrada.</p>

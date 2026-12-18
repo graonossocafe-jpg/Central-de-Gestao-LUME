@@ -1,4 +1,5 @@
-export type FloorFlame = "lit" | "low" | "rekindled";
+export type FloorFlame = "ready" | "lit" | "rekindled";
+export type TeamFloorFlame = FloorFlame | "low";
 
 export function calendarDaysBetween(from: string, to: string): number {
   const parse = (value: string) => {
@@ -19,5 +20,9 @@ export function daysAwayAfterReturn(previousCompletedDate: string | null, floorS
 
 export function floorFlame(completed: boolean, returned: boolean): FloorFlame {
   if (completed && returned) return "rekindled";
-  return completed ? "lit" : "low";
+  return completed ? "lit" : "ready";
+}
+
+export function teamFloorFlame(completed: boolean, returned: boolean): TeamFloorFlame {
+  return completed ? floorFlame(true, returned) : "low";
 }

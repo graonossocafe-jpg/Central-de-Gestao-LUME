@@ -8,6 +8,7 @@
 import type { FloorFlame } from './floorFlame';
 import type { FloorItem } from './floorItem';
 import type { ParticipantFloorTodayState } from './participantFloorTodayState';
+import type { ParticipantFloorTodayTeamFlame } from './participantFloorTodayTeamFlame';
 
 export interface ParticipantFloorToday {
   participantId: string;
@@ -19,6 +20,8 @@ export interface ParticipantFloorToday {
   completedItemIds: string[];
   completed: boolean;
   flame: FloorFlame;
+  /** @nullable */
+  teamFlame: ParticipantFloorTodayTeamFlame;
   /** @nullable */
   returnDays: number | null;
   version: number;

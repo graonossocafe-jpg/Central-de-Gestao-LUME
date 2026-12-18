@@ -10,7 +10,7 @@ export type FloorFlame = typeof FloorFlame[keyof typeof FloorFlame];
 
 
 export const FloorFlame = {
+  ready: 'ready',
   lit: 'lit',
-  low: 'low',
   rekindled: 'rekindled',
 } as const;

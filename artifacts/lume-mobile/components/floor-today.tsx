@@ -3,13 +3,21 @@ import { Pressable, Text, View } from "react-native";
 import { useQueryClient } from "@tanstack/react-query";
 import { Ionicons } from "@expo/vector-icons";
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
+import * as Haptics from "expo-haptics";
 import {
+  applyFloorDraft,
+  floorDailyMessage,
+  floorDraftFrom,
+  floorDraftMatches,
+  floorReturnMessage,
+  mergeFloorDraft,
   getGetParticipantFloorTodayQueryKey,
   useGetParticipantFloorToday,
   useUpdateParticipantFloorToday,
   type ParticipantFloorToday,
   type ParticipantFloorTodayInput,
   type ParticipantFloorTodayState,
+  type FloorCheckinDraft,
 } from "@workspace/api-client-react";
 import { Body, Panel, Title } from "@/components/lume";
 import { useColors } from "@/hooks/useColors";
@@ -19,15 +27,6 @@ const actions: Array<{ value: Exclude<ParticipantFloorTodayState, null>; label: 
   { value: "difficult", label: "Foi difícil" },
   { value: "want_to_talk", label: "Quero conversar" },
 ];
-const notes = [
-  "Não precisa fazer tudo. Um passo que cabe já conta.",
-  "Que bom que você chegou. Vamos no ritmo de hoje.",
-  "Seu dia não precisa ser perfeito para ter um começo.",
-  "Pode escolher só o que faz sentido agora.",
-  "Voltar já é um jeito de cuidar de você.",
-];
-const noteForDate = (date: string) => notes[(Number(date.slice(-2)) || 1) % notes.length];
-
 function LoadingFloor() {
   const c = useColors();
   return <Panel>
@@ -49,11 +48,25 @@ export function FloorToday({ participantId }: { participantId: string }) {
     query: { enabled: Boolean(participantId), queryKey },
   });
   const update = useUpdateParticipantFloorToday();
-  const [saveFailure, setSaveFailure] = useState<ParticipantFloorTodayInput | null>(null);
+  const [saveFailure, setSaveFailure] = useState<FloorCheckinDraft | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
   const reducedMotion = useReducedMotion();
   const flameScale = useSharedValue(1);
   const priorFlame = useRef<ParticipantFloorToday["flame"] | null>(null);
   const flameStyle = useAnimatedStyle(() => ({ transform: [{ scale: flameScale.value }] }));
+  const confirmedRef = useRef<ParticipantFloorToday | null>(null);
+  const draftRef = useRef<FloorCheckinDraft | null>(null);
+  const sendingDraftRef = useRef<FloorCheckinDraft | null>(null);
+  const inFlightRef = useRef(false);
+  const pauseAfterErrorRef = useRef(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flushRef = useRef<() => void>(() => {});
+
+  useEffect(() => () => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = null;
+    if (draftRef.current && !inFlightRef.current) flushRef.current();
+  }, []);
 
   useEffect(() => {
     if (data?.flame === "rekindled" && priorFlame.current && priorFlame.current !== "rekindled" && !reducedMotion) {
@@ -61,38 +74,115 @@ export function FloorToday({ participantId }: { participantId: string }) {
         withTiming(1.14, { duration: 180 }),
         withTiming(1, { duration: 340 }),
       );
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => undefined);
     }
     if (data) priorFlame.current = data.flame;
-  }, [data?.flame, data, flameScale, reducedMotion]);
+  }, [data?.flame, flameScale, reducedMotion]);
 
-  const save = (input: ParticipantFloorTodayInput) => {
-    if (!data || !data.canCheckIn || update.isPending) return;
-    const confirmed = queryClient.getQueryData<ParticipantFloorToday>(queryKey) ?? data;
-    const selected = input.completedItemIds ?? confirmed.completedItemIds;
-    const complete = confirmed.floorItems.length > 0 && confirmed.floorItems.every((item) => selected.includes(item.id));
-    const optimistic: ParticipantFloorToday = {
-      ...confirmed,
-      ...(input.state !== undefined ? { state: input.state } : {}),
-      ...(input.completedItemIds !== undefined ? { completedItemIds: input.completedItemIds } : {}),
-      completed: complete,
-      flame: complete ? "lit" : "low",
-    };
-    queryClient.setQueryData(queryKey, optimistic);
+  useEffect(() => {
+    if (!data) return;
+    if (!inFlightRef.current && !draftRef.current) confirmedRef.current = data;
+    const localDraft = draftRef.current ?? (inFlightRef.current ? sendingDraftRef.current : null);
+    if (localDraft && !floorDraftMatches(data, localDraft)) {
+      queryClient.setQueryData(queryKey, applyFloorDraft(data, localDraft));
+    }
+  }, [data, queryClient, queryKey]);
+
+  const scheduleFlush = (delay = 400) => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => {
+      timerRef.current = null;
+      flushRef.current();
+    }, delay);
+  };
+  const isConflict = (error: unknown) =>
+    typeof error === "object" && error !== null && "status" in error && (error as { status?: number }).status === 409;
+  const commitSaved = (result: ParticipantFloorToday) => {
+    confirmedRef.current = result;
+    const latestDraft = draftRef.current;
+    queryClient.setQueryData(queryKey, latestDraft ? applyFloorDraft(result, latestDraft) : result);
     setSaveFailure(null);
-    update.mutate(
-      { id: participantId, data: { version: confirmed.version, ...input } },
-      {
-        onSuccess: (saved) => {
-          setSaveFailure(null);
-          queryClient.setQueryData(queryKey, saved);
-        },
-        onError: () => {
-          queryClient.setQueryData(queryKey, confirmed);
-          void queryClient.invalidateQueries({ queryKey });
-          setSaveFailure(input);
-        },
-      },
-    );
+    pauseAfterErrorRef.current = false;
+  };
+
+  flushRef.current = async () => {
+    if (inFlightRef.current || pauseAfterErrorRef.current) return;
+    const draft = draftRef.current;
+    const base = confirmedRef.current ?? data;
+    if (!draft || !base) return;
+    draftRef.current = null;
+    sendingDraftRef.current = draft;
+    inFlightRef.current = true;
+    setIsSaving(true);
+    const send = (version: number, value: FloorCheckinDraft) => update.mutateAsync({
+      id: participantId,
+      data: { version, state: value.state, completedItemIds: value.completedItemIds },
+    });
+    try {
+      commitSaved(await send(base.version, draft));
+    } catch (error) {
+      if (isConflict(error)) {
+        try {
+          const refreshed = await refetch();
+          if (!refreshed.data) throw error;
+          confirmedRef.current = refreshed.data;
+          const pending = draftRef.current ?? draft;
+          draftRef.current = null;
+          sendingDraftRef.current = pending;
+          queryClient.setQueryData(queryKey, applyFloorDraft(refreshed.data, pending));
+          try {
+            commitSaved(await send(refreshed.data.version, pending));
+          } catch {
+            const latest = draftRef.current ?? pending;
+            draftRef.current = null;
+            queryClient.setQueryData(queryKey, applyFloorDraft(confirmedRef.current ?? refreshed.data, latest));
+            setSaveFailure(latest);
+            pauseAfterErrorRef.current = true;
+          }
+        } catch {
+          const latest = draftRef.current ?? draft;
+          draftRef.current = null;
+          if (confirmedRef.current) queryClient.setQueryData(queryKey, applyFloorDraft(confirmedRef.current, latest));
+          setSaveFailure(latest);
+          pauseAfterErrorRef.current = true;
+        }
+      } else {
+        const latest = draftRef.current ?? draft;
+        draftRef.current = null;
+        if (confirmedRef.current) queryClient.setQueryData(queryKey, applyFloorDraft(confirmedRef.current, latest));
+        setSaveFailure(latest);
+        pauseAfterErrorRef.current = true;
+      }
+    } finally {
+      inFlightRef.current = false;
+      sendingDraftRef.current = null;
+      setIsSaving(false);
+      if (draftRef.current && !pauseAfterErrorRef.current) scheduleFlush();
+    }
+  };
+
+  const save = (patch: ParticipantFloorTodayInput) => {
+    if (!data?.canCheckIn) return;
+    const current = queryClient.getQueryData<ParticipantFloorToday>(queryKey) ?? data;
+    if (!draftRef.current && !inFlightRef.current && !saveFailure) confirmedRef.current = current;
+    const currentDraft = draftRef.current ?? floorDraftFrom(current);
+    const nextDraft = mergeFloorDraft(currentDraft, patch);
+    draftRef.current = nextDraft;
+    queryClient.setQueryData(queryKey, applyFloorDraft(current, nextDraft));
+    setSaveFailure(null);
+    pauseAfterErrorRef.current = false;
+    scheduleFlush();
+  };
+
+  const retrySave = () => {
+    if (!saveFailure) return;
+    const base = confirmedRef.current ?? data;
+    if (!base) return;
+    draftRef.current = saveFailure;
+    queryClient.setQueryData(queryKey, applyFloorDraft(base, saveFailure));
+    setSaveFailure(null);
+    pauseAfterErrorRef.current = false;
+    scheduleFlush(0);
   };
 
   if (isLoading) return <LoadingFloor />;
@@ -106,18 +196,19 @@ export function FloorToday({ participantId }: { participantId: string }) {
   );
 
   const completed = new Set(data.completedItemIds);
-  const flameLabel = data.flame === "rekindled" ? "Reacendida" : data.flame === "lit" ? "Acesa" : "Baixa";
+  const flameLabel = data.flame === "rekindled" ? "Reacendida" : data.flame === "lit" ? "Acesa" : "Pronta para acender";
+  const dailyMessage = data.flame === "rekindled" ? floorReturnMessage(data.date) : floorDailyMessage(data.date);
   return (
     <Panel>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 14 }}>
         <View style={{ flex: 1, gap: 5 }}>
           <Text style={{ color: c.primary, fontFamily: "Manrope_700Bold", fontSize: 11, letterSpacing: 1.1 }}>PISO DE HOJE</Text>
           <Title small>Um dia de cada vez.</Title>
-          <Body muted>{noteForDate(data.date)}</Body>
+          <Body muted>{dailyMessage}</Body>
         </View>
         <View style={{ alignItems: "center", gap: 4 }}>
           <Animated.View style={flameStyle}>
-            <Ionicons name="flame" size={26} color={data.flame === "low" ? c.mutedForeground : c.primary} />
+            <Ionicons name="flame" size={26} color={c.primary} />
           </Animated.View>
           <Text style={{ color: c.mutedForeground, fontSize: 11, fontFamily: "Manrope_600SemiBold" }}>{flameLabel}</Text>
         </View>
@@ -136,14 +227,16 @@ export function FloorToday({ participantId }: { participantId: string }) {
               <Pressable
                 key={item.id}
                 accessibilityRole="checkbox"
-                accessibilityState={{ checked, disabled: !data.canCheckIn || update.isPending }}
+                accessibilityState={{ checked, disabled: !data.canCheckIn }}
                 accessibilityLabel={`${checked ? "Desmarcar" : "Marcar como feito"}: ${item.text}`}
-                disabled={!data.canCheckIn || update.isPending}
+                disabled={!data.canCheckIn}
                 testID={`floor-today-item-${item.id}`}
                 onPress={() => {
-                  const nextIds = checked
-                    ? data.completedItemIds.filter((id) => id !== item.id)
-                    : [...data.completedItemIds, item.id];
+                  const current = draftRef.current ?? floorDraftFrom(queryClient.getQueryData<ParticipantFloorToday>(queryKey) ?? data);
+                  const nextIds = current.completedItemIds.includes(item.id)
+                    ? current.completedItemIds.filter((id) => id !== item.id)
+                    : [...current.completedItemIds, item.id];
+                  if (!reducedMotion) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
                   save({ completedItemIds: nextIds });
                 }}
                 style={({ pressed }) => ({
@@ -169,8 +262,8 @@ export function FloorToday({ participantId }: { participantId: string }) {
             <Pressable
               key={action.value}
               accessibilityRole="button"
-              accessibilityState={{ selected, disabled: !data.canCheckIn || update.isPending }}
-              disabled={!data.canCheckIn || update.isPending}
+              accessibilityState={{ selected, disabled: !data.canCheckIn }}
+              disabled={!data.canCheckIn}
               testID={`floor-today-state-${action.value}`}
               onPress={() => save({ state: action.value })}
               style={({ pressed }) => ({
@@ -185,10 +278,11 @@ export function FloorToday({ participantId }: { participantId: string }) {
           );
         })}
       </View>
+      {isSaving && <Body muted>Salvando seu ritmo de hoje…</Body>}
       {saveFailure && (
         <View style={{ gap: 6 }} accessibilityRole="alert" testID="floor-today-save-error">
-          <Body muted>Não conseguimos salvar. Seus passos voltaram ao que estava confirmado.</Body>
-          <Pressable accessibilityRole="button" testID="floor-today-save-retry" onPress={() => save(saveFailure)} style={{ minHeight: 44, justifyContent: "center" }}>
+          <Body muted>Não conseguimos confirmar a atualização. Seu último toque continua aqui.</Body>
+          <Pressable accessibilityRole="button" testID="floor-today-save-retry" onPress={retrySave} style={{ minHeight: 44, justifyContent: "center" }}>
             <Body>Tentar novamente</Body>
           </Pressable>
         </View>
