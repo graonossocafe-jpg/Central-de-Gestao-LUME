@@ -7,6 +7,8 @@
  */
 import type { FloorFlame } from './floorFlame';
 import type { FloorItem } from './floorItem';
+import type { FloorSuggestion } from './floorSuggestion';
+import type { FloorWeeklyCommitment } from './floorWeeklyCommitment';
 import type { ParticipantFloorTodayState } from './participantFloorTodayState';
 import type { ParticipantFloorTodayTeamFlame } from './participantFloorTodayTeamFlame';
 
@@ -27,4 +29,6 @@ export interface ParticipantFloorToday {
   version: number;
   canManage: boolean;
   canCheckIn: boolean;
+  weeklyCommitment: FloorWeeklyCommitment | null;
+  suggestion: FloorSuggestion | null;
 }

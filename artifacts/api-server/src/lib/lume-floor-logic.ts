@@ -26,3 +26,25 @@ export function floorFlame(completed: boolean, returned: boolean): FloorFlame {
 export function teamFloorFlame(completed: boolean, returned: boolean): TeamFloorFlame {
   return completed ? floorFlame(true, returned) : "low";
 }
+
+export function addCalendarDays(date: string, days: number): string {
+  const value = new Date(`${date}T00:00:00.000Z`);
+  value.setUTCDate(value.getUTCDate() + days);
+  return value.toISOString().slice(0, 10);
+}
+
+export function weekStartInSaoPaulo(date: string): string {
+  const day = new Date(`${date}T00:00:00.000Z`).getUTCDay();
+  return addCalendarDays(date, -((day + 6) % 7));
+}
+
+export function saoPauloDateFromInstant(instant: Date): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(instant);
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
+}

@@ -14,9 +14,10 @@ import { id, listTasksFor, mustPerson, mustTask } from "../lib/lume-data";
 import { canViewBoard } from "../lib/lume-board-access";
 import { getBoardCollaboration } from "../lib/lume-collaboration-access";
 import { resolveTaskPlacement } from "./lume-boards";
+import { callLuaResponsesAPI, getLuaApiKey, LUME_LUA_MODEL } from "../lib/lume-lua-provider";
 
 const router = Router();
-const model = "gpt-6.2-astra";
+const model = LUME_LUA_MODEL;
 const toolArgs = z.object({
   kind: z.enum(["create", "update", "move"]),
   taskId: z.string().max(120).nullable(),
@@ -60,9 +61,7 @@ type VisibleBoardSection = {
 const roles = ["admin", "mentor", "professional", "operational", "participant"] as const;
 
 function openAIKey() {
-  if (process.env.LUME_AI_ENABLED !== "true") return null;
-  const key = process.env.LUME_OPENAI_API_KEY?.trim();
-  return key || null;
+  return getLuaApiKey();
 }
 
 function enabledFor(c: ReturnType<typeof context>) {
@@ -299,22 +298,10 @@ function responseText(payload: { output_text?: unknown; output?: unknown }) {
 }
 
 async function callResponsesAPI(apiKey: string, body: Record<string, unknown>) {
-  let response: Response;
   try {
-    response = await fetch("https://api.openai.com/v1/responses", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(20000),
-    });
+    return await callLuaResponsesAPI(apiKey, body);
   } catch {
     throw new HttpError(503, "A Lua está temporariamente indisponível. Tente novamente.");
-  }
-  if (!response.ok) throw new HttpError(503, "A Lua não conseguiu responder agora. Tente novamente.");
-  try {
-    return await response.json() as { id?: string; output_text?: unknown; output?: unknown };
-  } catch {
-    throw new HttpError(503, "A Lua retornou uma resposta inválida. Tente novamente.");
   }
 }
 

@@ -3,37 +3,26 @@ import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import {
   db,
   lumeAssignments as assignments,
-  lumeEnrollments as enrollments,
   lumeFloorCheckinAlerts as checkinAlerts,
   lumeFloorCheckins as checkins,
   lumeFloorHistory as floorHistory,
   lumeFloorItems as floorItems,
   lumeFloorProfiles as floorProfiles,
   lumeFloorReturns as floorReturns,
+  lumeFloorSuggestions as floorSuggestions,
+  lumeFloorWeeklyCommitments as floorWeeklyCommitments,
   lumeNotifications as notifications,
 } from "@workspace/db";
 import * as V from "@workspace/api-zod";
 import { canSeePerson, context, HttpError, requireRole, type Context } from "../lib/lume-context";
 import { businessDate } from "../lib/lume-catalog";
 import { id, mustPerson } from "../lib/lume-data";
-import { daysAwayAfterReturn, floorFlame, teamFloorFlame } from "../lib/lume-floor-logic";
+import { daysAwayAfterReturn, floorFlame, teamFloorFlame, weekStartInSaoPaulo } from "../lib/lume-floor-logic";
+import { canManageFloor, requireCurrentJourney } from "../lib/lume-floor-access";
+import { persistFloorItems } from "../lib/lume-floor-persistence";
 
 const router = Router();
 type FloorItemSnapshot = { id: string; text: string; pillar: string; position: number };
-const canManageFloor = (c: Context, participantId: string) =>
-  c.role === "admin" || c.role === "operational" || (c.role === "mentor" && c.assignedIds.includes(participantId));
-
-async function requireCurrentJourney(c: Context, participantId: string) {
-  const day = businessDate();
-  const [enrollment] = await db.select({ id: enrollments.id }).from(enrollments).where(and(
-    eq(enrollments.scope, c.scope),
-    eq(enrollments.participantId, participantId),
-    eq(enrollments.productId, "jornada"),
-    sql`${enrollments.ecosystemStart} <= ${day}`,
-    sql`${enrollments.ecosystemEnd} >= ${day}`,
-  )).limit(1);
-  if (!enrollment) throw new HttpError(403, "Este ciclo está disponível para participantes com matrícula vigente na Jornada de Ascensão.");
-}
 
 async function loadFloor(c: Context, participantId: string, query: typeof db = db) {
   const [profile] = await query.select().from(floorProfiles).where(and(
@@ -62,7 +51,7 @@ function floorDto(
     items: items.map((item) => ({ id: item.id, text: item.behavior, pillar: item.pillar, position: item.position })),
     history: history.map((entry) => ({
       id: entry.id, actorId: entry.actorId, actorName: entry.actorName, beforeItems: entry.beforeItems, afterItems: entry.afterItems,
-      createdAt: entry.createdAt.toISOString(),
+      source: entry.source, createdAt: entry.createdAt.toISOString(),
     })),
     canManage: canManageFloor(c, participantId),
   };
@@ -71,6 +60,19 @@ function floorDto(
 async function todayDto(c: Context, participantId: string) {
   const today = businessDate();
   const { profile, items } = await loadFloor(c, participantId);
+  const weekStart = weekStartInSaoPaulo(today);
+  const [weeklyCommitment] = await db.select().from(floorWeeklyCommitments).where(and(
+    eq(floorWeeklyCommitments.scope, c.scope),
+    eq(floorWeeklyCommitments.participantId, participantId),
+    eq(floorWeeklyCommitments.weekStart, weekStart),
+  )).limit(1);
+  const isSelf = c.role === "participant" && c.participantId === participantId;
+  const [pendingSuggestion] = isSelf ? await db.select().from(floorSuggestions).where(and(
+    eq(floorSuggestions.scope, c.scope),
+    eq(floorSuggestions.participantId, participantId),
+    eq(floorSuggestions.status, "pending"),
+    eq(floorSuggestions.profileVersion, profile?.version ?? 0),
+  )).orderBy(desc(floorSuggestions.createdAt)).limit(1) : [];
   const [checkin] = await db.select().from(checkins).where(and(
     eq(checkins.scope, c.scope), eq(checkins.participantId, participantId), eq(checkins.checkinDate, today),
   )).limit(1);
@@ -93,6 +95,16 @@ async function todayDto(c: Context, participantId: string) {
     version: checkin?.version ?? 0,
     canManage: canManageFloor(c, participantId),
     canCheckIn: c.role === "participant" && c.participantId === participantId,
+    weeklyCommitment: weeklyCommitment ? {
+      id: weeklyCommitment.id, participantId, weekStart: weeklyCommitment.weekStart, text: weeklyCommitment.text,
+      version: weeklyCommitment.version, authorName: weeklyCommitment.authorName, updatedAt: weeklyCommitment.updatedAt.toISOString(),
+    } : null,
+    suggestion: pendingSuggestion ? {
+      id: pendingSuggestion.id, action: pendingSuggestion.action, message: pendingSuggestion.message,
+      items: pendingSuggestion.proposedItems, profileVersion: pendingSuggestion.profileVersion,
+      status: pendingSuggestion.status, response: pendingSuggestion.response, createdAt: pendingSuggestion.createdAt.toISOString(),
+      answeredAt: pendingSuggestion.answeredAt?.toISOString() ?? null,
+    } : null,
   };
 }
 
@@ -121,58 +133,7 @@ router.put("/participants/:id/floor", async (req, res): Promise<void> => {
 
   await db.transaction(async (tx) => {
     await tx.execute(sql`select id from lume_participants where id=${participantId} and scope=${c.scope} for update`);
-    const [profile] = await tx.select().from(floorProfiles).where(and(
-      eq(floorProfiles.scope, c.scope), eq(floorProfiles.participantId, participantId),
-    )).limit(1);
-    const currentVersion = profile?.version ?? 0;
-    if (currentVersion !== data.version) throw new HttpError(409, "O piso mudou em outra sessão. Recarregue antes de salvar.");
-    const existing = await tx.select().from(floorItems).where(and(
-      eq(floorItems.scope, c.scope), eq(floorItems.participantId, participantId),
-    ));
-    const existingById = new Map(existing.map((item) => [item.id, item]));
-    for (const item of data.items) {
-      if (item.id && !existingById.get(item.id)?.active) throw new HttpError(400, "Um comportamento informado não pertence ao piso ativo.");
-    }
-    const before = existing.filter((item) => item.active).sort((a, b) => a.position - b.position).map((item) => ({
-      id: item.id, text: item.behavior, pillar: item.pillar, position: item.position,
-    }));
-    const after: FloorItemSnapshot[] = [];
-    for (const [position, input] of data.items.entries()) {
-      const previous = input.id ? existingById.get(input.id) : undefined;
-      const text = input.text.trim();
-      const changedMeaning = Boolean(previous && (previous.behavior !== text || previous.pillar !== input.pillar));
-      const itemId = previous && !changedMeaning ? previous.id : id();
-      const normalized = { id: itemId, text, pillar: input.pillar, position };
-      after.push(normalized);
-      if (previous && !changedMeaning) {
-        await tx.update(floorItems).set({
-          behavior: normalized.text, pillar: normalized.pillar, position, active: true, updatedAt: new Date(),
-        }).where(and(eq(floorItems.scope, c.scope), eq(floorItems.participantId, participantId), eq(floorItems.id, itemId)));
-      } else {
-        await tx.insert(floorItems).values({
-          id: itemId, scope: c.scope, participantId, behavior: normalized.text,
-          pillar: normalized.pillar, position, active: true,
-        });
-      }
-    }
-    const keep = after.map((item) => item.id);
-    for (const item of existing.filter((row) => row.active && !keep.includes(row.id))) {
-      await tx.update(floorItems).set({ active: false, updatedAt: new Date() }).where(and(
-        eq(floorItems.scope, c.scope), eq(floorItems.participantId, participantId), eq(floorItems.id, item.id),
-      ));
-    }
-    const nextVersion = currentVersion + 1;
-    if (profile) {
-      await tx.update(floorProfiles).set({ version: nextVersion, changedBy: c.userId, updatedAt: new Date() })
-        .where(and(eq(floorProfiles.scope, c.scope), eq(floorProfiles.participantId, participantId)));
-    } else {
-      await tx.insert(floorProfiles).values({
-        id: id(), scope: c.scope, participantId, startedOn: businessDate(), version: nextVersion, changedBy: c.userId,
-      });
-    }
-    await tx.insert(floorHistory).values({
-      id: id(), scope: c.scope, participantId, actorId: c.userId, actorName: c.name, beforeItems: before, afterItems: after,
-    });
+    await persistFloorItems(tx, c, participantId, data.version, data.items);
   });
   const { profile, items, history } = await loadFloor(c, participantId);
   res.json(V.SetParticipantFloorResponse.parse(floorDto(c, participantId, profile, items, history)));

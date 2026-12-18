@@ -3,23 +3,26 @@ import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
 import type { AddressInfo } from "node:net";
 import express from "express";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import {
   db, pool, lumeAssignments, lumeEnrollments, lumeFloorCheckinAlerts, lumeFloorCheckins,
   lumeFloorHistory, lumeFloorItems, lumeFloorProfiles, lumeFloorReturns, lumeNotifications,
+  lumeFloorSuggestions, lumeFloorWeeklyCommitments,
   lumeParticipants, lumeUsers,
 } from "@workspace/db";
 import { ZodError } from "zod";
 import type { Context } from "../lib/lume-context";
 import { HttpError } from "../lib/lume-context";
 import { businessDate } from "../lib/lume-catalog";
-import { calendarDaysBetween, daysAwayAfterReturn, floorFlame, teamFloorFlame } from "../lib/lume-floor-logic";
+import { calendarDaysBetween, daysAwayAfterReturn, floorFlame, teamFloorFlame, weekStartInSaoPaulo } from "../lib/lume-floor-logic";
 import floorRoutes from "../routes/lume-floor";
+import floorWeeklyRoutes from "../routes/lume-floor-weekly";
 import attentionRoutes from "../routes/lume-attention";
 
 const scope = `test-floor:${randomUUID()}`;
 const participantId = randomUUID(), otherParticipantId = randomUUID(), mentorId = `mentor:${randomUUID()}`;
-const enrollmentId = randomUUID();
+const thirdParticipantId = randomUUID();
+const enrollmentIds = [randomUUID(), randomUUID(), randomUUID()];
 const personContext = (role: Context["role"], id: string | null, assignedIds: string[] = []): Context => ({
   scope, userId: role === "participant" ? `participant:${id}` : role === "mentor" ? mentorId : `${role}:${randomUUID()}`,
   name: `Conta teste ${role}`, role, demo: false, participantId: id, assignedIds,
@@ -27,6 +30,7 @@ const personContext = (role: Context["role"], id: string | null, assignedIds: st
 const actors: Record<string, Context> = {
   participant: personContext("participant", participantId),
   otherParticipant: personContext("participant", otherParticipantId),
+  thirdParticipant: personContext("participant", thirdParticipantId),
   mentor: personContext("mentor", null, [participantId]),
   stranger: personContext("mentor", null),
   admin: personContext("admin", null),
@@ -47,26 +51,47 @@ const offsetDay = (value: string, offset: number) => {
   date.setUTCDate(date.getUTCDate() + offset);
   return date.toISOString().slice(0, 10);
 };
+const realFetch = globalThis.fetch.bind(globalThis);
+let providerCalls = 0;
+let providerCandidate: unknown = { action: "mais_leve", message: "Vamos deixar isso mais leve?", items: [{ text: "Abrir a agenda", pillar: "agenda" }] };
+let providerDelayMs = 0;
+const providerInputs: string[] = [];
 
 before(async () => {
   const today = businessDate();
   await db.insert(lumeParticipants).values([
     { id: participantId, scope, ownerId: "owner:floor-test", name: "Participante fictício", email: `${participantId}@example.invalid` },
     { id: otherParticipantId, scope, ownerId: "owner:other-test", name: "Outro participante fictício", email: `${otherParticipantId}@example.invalid` },
+    { id: thirdParticipantId, scope, ownerId: "owner:third-test", name: "Terceiro participante fictício", email: `${thirdParticipantId}@example.invalid` },
   ]);
-  await db.insert(lumeEnrollments).values({
-    id: enrollmentId, scope, participantId, productId: "jornada", productName: "Jornada de Ascensão", productVersion: 1,
-    snapshot: {}, mode: "initial", ecosystemStart: offsetDay(today, -10), ecosystemEnd: offsetDay(today, 10),
+  await db.insert(lumeEnrollments).values([participantId, otherParticipantId, thirdParticipantId].map((personId, index) => ({
+    id: enrollmentIds[index], scope, participantId: personId, productId: "jornada", productName: "Jornada de Ascensão", productVersion: 1,
+    snapshot: {}, mode: "initial" as const, ecosystemStart: offsetDay(today, -10), ecosystemEnd: offsetDay(today, 10),
     programStart: null, programEnd: null, sessionsTotal: 0, extraOnboarding: false,
     contractReference: "teste isolado", reason: "fixture", requestId: randomUUID(), authorId: "test:admin",
-  });
+  })));
   await db.insert(lumeUsers).values({ id: mentorId, name: "Mentor teste", email: `${mentorId}@example.invalid` });
   await db.insert(lumeAssignments).values({ id: randomUUID(), scope, userId: mentorId, participantId, kind: "mentor" });
+  process.env.LUME_AI_ENABLED = "false";
+  delete process.env.LUME_OPENAI_API_KEY;
+  globalThis.fetch = (async (input, init) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    if (url === "https://api.openai.com/v1/responses") {
+      providerCalls += 1;
+      const requestBody = typeof init?.body === "string" ? JSON.parse(init.body) as { input?: string } : {};
+      providerInputs.push(typeof requestBody.input === "string" ? requestBody.input : "");
+      if (providerDelayMs) await new Promise((resolve) => setTimeout(resolve, providerDelayMs));
+      return new Response(JSON.stringify({
+        output: [{ type: "function_call", name: "propose_floor_adjustment", arguments: JSON.stringify(providerCandidate) }],
+      }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
+    return realFetch(input, init);
+  }) as typeof fetch;
 
   const app = express();
   app.use(express.json());
   app.use((req, res, next) => { res.locals.lume = actors[req.get("x-test-actor") ?? "stranger"]; next(); });
-  app.use(floorRoutes, attentionRoutes);
+  app.use(floorRoutes, floorWeeklyRoutes, attentionRoutes);
   app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
     const status = error instanceof HttpError ? error.status
       : error instanceof ZodError ? 400
@@ -80,6 +105,11 @@ before(async () => {
 
 after(async () => {
   if (server) await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  globalThis.fetch = realFetch;
+  delete process.env.LUME_AI_ENABLED;
+  delete process.env.LUME_OPENAI_API_KEY;
+  await db.delete(lumeFloorSuggestions).where(eq(lumeFloorSuggestions.scope, scope));
+  await db.delete(lumeFloorWeeklyCommitments).where(eq(lumeFloorWeeklyCommitments.scope, scope));
   await db.delete(lumeNotifications).where(eq(lumeNotifications.scope, scope));
   await db.delete(lumeFloorCheckinAlerts).where(eq(lumeFloorCheckinAlerts.scope, scope));
   await db.delete(lumeFloorReturns).where(eq(lumeFloorReturns.scope, scope));
@@ -127,6 +157,12 @@ test("piso respeita Jornada vigente, vínculo atual e mantém histórico de alte
   assert.equal(edited.data.history.length, 2);
   assert.equal(edited.data.history[0].beforeItems.length, 2);
   assert.equal((await request("mentor", path, "PUT", { version: 1, items: [{ text: "Conflito", pillar: "other" }] })).status, 409);
+  for (const personId of [otherParticipantId, thirdParticipantId]) {
+    const created = await request("admin", `/participants/${personId}/floor`, "PUT", {
+      version: 0, items: [{ text: "Respirar e abrir a agenda", pillar: "morning_ritual" }],
+    });
+    assert.equal(created.status, 200, JSON.stringify(created.data));
+  }
 
   const today = businessDate();
   await db.insert(lumeParticipants).values({
@@ -135,6 +171,168 @@ test("piso respeita Jornada vigente, vínculo atual e mantém histórico de alte
   const unentitled = await db.select({ id: lumeParticipants.id }).from(lumeParticipants)
     .where(and(eq(lumeParticipants.scope, scope), eq(lumeParticipants.name, "Conta teste sem matrícula"))).limit(1);
   assert.equal((await request("admin", `/participants/${unentitled[0]!.id}/floor`)).status, 403, `sem Jornada vigente em ${today}`);
+});
+
+test("compromisso semanal registra autoria e o resumo respeita atribuição e ordena fatos", async () => {
+  const today = businessDate();
+  const commitmentPath = `/participants/${participantId}/floor/weekly-commitment`;
+  const created = await request("participant", commitmentPath, "PUT", { version: 0, text: "Separar um passo possível" });
+  assert.equal(created.status, 200, JSON.stringify(created.data));
+  assert.equal(created.data.text, "Separar um passo possível");
+  const savedAuthor = await db.select().from(lumeFloorWeeklyCommitments).where(and(
+    eq(lumeFloorWeeklyCommitments.scope, scope), eq(lumeFloorWeeklyCommitments.participantId, participantId),
+  )).limit(1);
+  assert.equal(savedAuthor[0]?.authorId, actors.participant!.userId);
+  assert.equal((await request("otherParticipant", commitmentPath, "PUT", { version: 1, text: "Acessar outra conta" })).status, 404);
+  assert.equal((await request("stranger", commitmentPath, "PUT", { version: 1, text: "Sem atribuição" })).status, 404);
+  const edited = await request("mentor", commitmentPath, "PUT", { version: 1, text: "Fechar um pequeno ciclo" });
+  assert.equal(edited.status, 200);
+  assert.equal(edited.data.version, 2);
+  assert.equal(edited.data.authorName, actors.mentor!.name);
+  const todayView = await request("participant", `/participants/${participantId}/floor/today`);
+  assert.equal(todayView.data.weeklyCommitment.text, "Fechar um pequeno ciclo");
+
+  const difficultDate = offsetDay(today, -1);
+  const returnedDate = weekStartInSaoPaulo(today);
+  const difficultCheckinId = randomUUID();
+  const returnedCheckinId = randomUUID();
+  await db.insert(lumeFloorCheckins).values([
+    { id: difficultCheckinId, scope, participantId: otherParticipantId, checkinDate: difficultDate, state: "difficult", completedItems: [], completed: false },
+    { id: returnedCheckinId, scope, participantId: thirdParticipantId, checkinDate: returnedDate, state: "well", completedItems: [], completed: true },
+  ]);
+  await db.insert(lumeFloorReturns).values({
+    id: randomUUID(), scope, participantId: thirdParticipantId, checkinId: returnedCheckinId,
+    previousCompletedDate: offsetDay(returnedDate, -4), daysAway: 3,
+  });
+  const adminSummary = await request("admin", "/floor/weekly-summary");
+  assert.equal(adminSummary.status, 200, JSON.stringify(adminSummary.data));
+  assert.deepEqual(adminSummary.data.participants.map((person: { participantId: string }) => person.participantId), [
+    otherParticipantId, thirdParticipantId, participantId,
+  ]);
+  assert.equal(adminSummary.data.participants[0].difficultCount, 1);
+  assert.equal(adminSummary.data.participants[1].daysCompleted, 1);
+  assert.equal(adminSummary.data.participants[1].returnsThisWeek, 1);
+  assert.equal(adminSummary.data.participants[2].commitment.text, "Fechar um pequeno ciclo");
+
+  const assignedSummary = await request("mentor", "/floor/weekly-summary");
+  assert.equal(assignedSummary.status, 200);
+  assert.deepEqual(assignedSummary.data.participants.map((person: { participantId: string }) => person.participantId), [participantId]);
+  const noAssignments = await request("stranger", "/floor/weekly-summary");
+  assert.equal(noAssignments.status, 200);
+  assert.deepEqual(noAssignments.data.participants, []);
+  assert.equal((await request("participant", "/floor/weekly-summary")).status, 403);
+});
+
+test("avaliação da sugestão não chama a Lua quando ela está desligada", async () => {
+  process.env.LUME_AI_ENABLED = "false";
+  delete process.env.LUME_OPENAI_API_KEY;
+  const beforeCalls = providerCalls;
+  const result = await request("participant", `/participants/${participantId}/floor/suggestion/evaluate`, "POST", {});
+  assert.equal(result.status, 200, JSON.stringify(result.data));
+  assert.deepEqual(result.data, { suggestion: null, evaluated: false });
+  assert.equal(providerCalls, beforeCalls);
+});
+
+test("sugestões respeitam intervalo, limite diário, dias difíceis e resposta do participante", async () => {
+  const today = businessDate();
+  process.env.LUME_AI_ENABLED = "true";
+  process.env.LUME_OPENAI_API_KEY = "fixture-only-not-a-credential";
+  providerDelayMs = 25;
+
+  await db.update(lumeFloorProfiles).set({ updatedAt: new Date(`${offsetDay(today, -4)}T12:00:00-03:00`) })
+    .where(and(eq(lumeFloorProfiles.scope, scope), eq(lumeFloorProfiles.participantId, participantId)));
+  providerCandidate = { action: "mais_leve", message: "Vamos deixar isso mais leve?", items: [{ text: "Abrir a agenda", pillar: "agenda" }] };
+  const beforeConcurrentCalls = providerCalls;
+  const evaluationPath = `/participants/${participantId}/floor/suggestion/evaluate`;
+  const simultaneous = await Promise.all([
+    request("participant", evaluationPath, "POST", {}),
+    request("participant", evaluationPath, "POST", {}),
+  ]);
+  assert.deepEqual(simultaneous.map((result) => result.status), [200, 200], JSON.stringify(simultaneous));
+  assert.equal(providerCalls, beforeConcurrentCalls + 1, "uma chamada de IA por pessoa e dia");
+  const pendingResult = await request("participant", evaluationPath, "POST", {});
+  assert.equal(pendingResult.data.suggestion?.status, "pending");
+  assert.equal(providerCalls, beforeConcurrentCalls + 1);
+  assert.equal(providerInputs.at(-1)?.includes("Fechar um pequeno ciclo"), true, "a IA recebe apenas o texto do compromisso atual");
+  assert.equal(providerInputs.at(-1)?.includes("Participante fictício"), false);
+  assert.equal(providerInputs.at(-1)?.includes("@example.invalid"), false);
+
+  const suggestionId = pendingResult.data.suggestion.id;
+  const responsePath = `/participants/${participantId}/floor/suggestions/${suggestionId}/response`;
+  const accepted = await request("participant", responsePath, "POST", { decision: "accepted" });
+  assert.equal(accepted.status, 200, JSON.stringify(accepted.data));
+  assert.equal(accepted.data.status, "accepted");
+  const updatedProfile = await db.select().from(lumeFloorProfiles).where(and(
+    eq(lumeFloorProfiles.scope, scope), eq(lumeFloorProfiles.participantId, participantId),
+  )).limit(1);
+  assert.equal(updatedProfile[0]?.version, 3);
+  const history = await db.select().from(lumeFloorHistory).where(and(
+    eq(lumeFloorHistory.scope, scope), eq(lumeFloorHistory.participantId, participantId),
+  )).orderBy(desc(lumeFloorHistory.createdAt));
+  assert.equal(history[0]?.source, "lua_accepted");
+  assert.equal((await request("participant", responsePath, "POST", { decision: "accepted" })).status, 200);
+  const afterReplay = await db.select().from(lumeFloorProfiles).where(and(
+    eq(lumeFloorProfiles.scope, scope), eq(lumeFloorProfiles.participantId, participantId),
+  )).limit(1);
+  assert.equal(afterReplay[0]?.version, 3, "reenvio não reaplica o aceite");
+
+  await db.update(lumeFloorProfiles).set({ updatedAt: new Date(`${offsetDay(today, -4)}T12:00:00-03:00`) })
+    .where(and(eq(lumeFloorProfiles.scope, scope), eq(lumeFloorProfiles.participantId, otherParticipantId)));
+  providerCandidate = { action: "proximo_passo", message: "Vamos testar um próximo passo?", items: [{ text: "Planejar o primeiro bloco", pillar: "agenda" }] };
+  const beforeDifficultCall = providerCalls;
+  const blocked = await request("otherParticipant", `/participants/${otherParticipantId}/floor/suggestion/evaluate`, "POST", {});
+  assert.equal(blocked.status, 200);
+  assert.equal(blocked.data.suggestion, null, "a sugestão de próximo passo é bloqueada após dificuldade recente");
+  assert.equal(providerCalls, beforeDifficultCall + 1);
+  const blockedRows = await db.select().from(lumeFloorSuggestions).where(and(
+    eq(lumeFloorSuggestions.scope, scope), eq(lumeFloorSuggestions.participantId, otherParticipantId),
+  ));
+  assert.equal(blockedRows.at(-1)?.action, "nenhuma");
+
+  await db.update(lumeFloorProfiles).set({ updatedAt: new Date(`${offsetDay(today, -2)}T12:00:00-03:00`) })
+    .where(and(eq(lumeFloorProfiles.scope, scope), eq(lumeFloorProfiles.participantId, thirdParticipantId)));
+  const beforeFloorCooldown = providerCalls;
+  const floorCooldown = await request("thirdParticipant", `/participants/${thirdParticipantId}/floor/suggestion/evaluate`, "POST", {});
+  assert.deepEqual(floorCooldown.data, { suggestion: null, evaluated: false });
+  assert.equal(providerCalls, beforeFloorCooldown, "mudança no piso recente inicia intervalo de três dias");
+
+  await db.update(lumeFloorProfiles).set({ updatedAt: new Date(`${offsetDay(today, -10)}T12:00:00-03:00`) })
+    .where(and(eq(lumeFloorProfiles.scope, scope), eq(lumeFloorProfiles.participantId, thirdParticipantId)));
+  const oldSuggestionId = randomUUID();
+  const oldAnswerDate = new Date(`${offsetDay(today, -2)}T12:00:00-03:00`);
+  await db.insert(lumeFloorSuggestions).values({
+    id: oldSuggestionId, scope, participantId: thirdParticipantId, evaluatedOn: offsetDay(today, -5),
+    profileVersion: 1, action: "mais_leve", message: "Uma ideia simples.", proposedItems: [{ text: "Abrir a agenda", pillar: "agenda" }],
+    status: "declined", response: "declined", answeredBy: actors.thirdParticipant!.userId,
+    answeredByName: actors.thirdParticipant!.name, answeredAt: oldAnswerDate,
+  });
+  const beforeAnswerCooldown = providerCalls;
+  const answerCooldown = await request("thirdParticipant", `/participants/${thirdParticipantId}/floor/suggestion/evaluate`, "POST", {});
+  assert.deepEqual(answerCooldown.data, { suggestion: null, evaluated: false });
+  assert.equal(providerCalls, beforeAnswerCooldown, "resposta há dois dias ainda respeita o intervalo");
+  await db.update(lumeFloorSuggestions).set({ answeredAt: new Date(`${offsetDay(today, -3)}T12:00:00-03:00`) })
+    .where(eq(lumeFloorSuggestions.id, oldSuggestionId));
+  providerCandidate = { action: "mais_leve", message: "Um ajuste leve, se fizer sentido.", items: [{ text: "Separar um minuto para a agenda", pillar: "agenda" }] };
+  const eligible = await request("thirdParticipant", `/participants/${thirdParticipantId}/floor/suggestion/evaluate`, "POST", {});
+  assert.equal(eligible.status, 200);
+  assert.equal(eligible.data.suggestion?.status, "pending", "após três dias completos pode surgir nova sugestão");
+  const beforeDeclineProfile = await db.select().from(lumeFloorProfiles).where(and(
+    eq(lumeFloorProfiles.scope, scope), eq(lumeFloorProfiles.participantId, thirdParticipantId),
+  )).limit(1);
+  const beforeDeclineHistory = await db.select().from(lumeFloorHistory).where(and(
+    eq(lumeFloorHistory.scope, scope), eq(lumeFloorHistory.participantId, thirdParticipantId),
+  ));
+  const declined = await request("thirdParticipant", `/participants/${thirdParticipantId}/floor/suggestions/${eligible.data.suggestion.id}/response`, "POST", { decision: "declined" });
+  assert.equal(declined.status, 200);
+  assert.equal(declined.data.response, "declined");
+  const afterDeclineProfile = await db.select().from(lumeFloorProfiles).where(and(
+    eq(lumeFloorProfiles.scope, scope), eq(lumeFloorProfiles.participantId, thirdParticipantId),
+  )).limit(1);
+  const afterDeclineHistory = await db.select().from(lumeFloorHistory).where(and(
+    eq(lumeFloorHistory.scope, scope), eq(lumeFloorHistory.participantId, thirdParticipantId),
+  ));
+  assert.equal(afterDeclineProfile[0]?.version, beforeDeclineProfile[0]?.version);
+  assert.equal(afterDeclineHistory.length, beforeDeclineHistory.length, "recusar não altera o piso nem cria histórico");
 });
 
 test("check-in diário atualiza um registro, registra retorno uma vez e alerta mentores atribuídos", async () => {

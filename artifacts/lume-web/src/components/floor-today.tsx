@@ -8,7 +8,10 @@ import {
   floorReturnMessage,
   mergeFloorDraft,
   getGetParticipantFloorTodayQueryKey,
+  getGetWeeklyFloorSummaryQueryKey,
   useGetParticipantFloorToday,
+  useEvaluateParticipantFloorSuggestion,
+  useRespondToParticipantFloorSuggestion,
   useUpdateParticipantFloorToday,
   type ParticipantFloorToday,
   type ParticipantFloorTodayInput,
@@ -68,10 +71,15 @@ export function FloorToday({ participantId }: FloorTodayProps) {
   const queryKey = getGetParticipantFloorTodayQueryKey(participantId);
   const [saveFailure, setSaveFailure] = useState<FloorCheckinDraft | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [isEvaluatingSuggestion, setIsEvaluatingSuggestion] = useState(false);
+  const [suggestionError, setSuggestionError] = useState<string | null>(null);
+  const [suggestionStatus, setSuggestionStatus] = useState<string | null>(null);
   const { data, isLoading, isError, refetch } = useGetParticipantFloorToday(participantId, {
     query: { enabled: Boolean(participantId), queryKey },
   });
   const update = useUpdateParticipantFloorToday();
+  const evaluateSuggestion = useEvaluateParticipantFloorSuggestion();
+  const respondSuggestion = useRespondToParticipantFloorSuggestion();
   const confirmedRef = useRef<ParticipantFloorToday | null>(null);
   const draftRef = useRef<FloorCheckinDraft | null>(null);
   const sendingDraftRef = useRef<FloorCheckinDraft | null>(null);
@@ -79,6 +87,23 @@ export function FloorToday({ participantId }: FloorTodayProps) {
   const pauseAfterErrorRef = useRef(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flushRef = useRef<() => void>(() => {});
+  const evaluatedDateRef = useRef<string | null>(null);
+  const respondingRef = useRef(false);
+
+  useEffect(() => {
+    if (!data?.canCheckIn || data.suggestion || evaluatedDateRef.current === data.date) return;
+    evaluatedDateRef.current = data.date;
+    setIsEvaluatingSuggestion(true);
+    evaluateSuggestion.mutate({ id: participantId }, {
+      onSuccess: (result) => {
+        if (result.suggestion) {
+          queryClient.setQueryData<ParticipantFloorToday>(queryKey, (current) => current ? { ...current, suggestion: result.suggestion } : current);
+        }
+        setIsEvaluatingSuggestion(false);
+      },
+      onError: () => setIsEvaluatingSuggestion(false),
+    });
+  }, [data?.canCheckIn, data?.date, data?.suggestion, evaluateSuggestion, participantId, queryClient, queryKey]);
 
   useEffect(() => () => {
     if (timerRef.current) clearTimeout(timerRef.current);
@@ -197,6 +222,43 @@ export function FloorToday({ participantId }: FloorTodayProps) {
     scheduleFlush(0);
   };
 
+  const respondToSuggestion = (decision: 'accepted' | 'declined') => {
+    const current = queryClient.getQueryData<ParticipantFloorToday>(queryKey) ?? data;
+    const suggestion = current?.suggestion;
+    if (!suggestion || respondingRef.current) return;
+    respondingRef.current = true;
+    setSuggestionError(null);
+    setSuggestionStatus('Salvando sua escolha…');
+    const before = current;
+    const optimistic: ParticipantFloorToday = {
+      ...current,
+      ...(decision === 'accepted' ? {
+        floorItems: suggestion.items.map((item, position) => ({
+          id: `lua-pending-${suggestion.id}-${position}`, text: item.text, pillar: item.pillar, position,
+        })),
+        completedItemIds: [],
+        completed: false,
+        flame: 'ready',
+      } : {}),
+      suggestion: null,
+    };
+    queryClient.setQueryData(queryKey, optimistic);
+    respondSuggestion.mutate({ id: participantId, suggestionId: suggestion.id, data: { decision } }, {
+      onSuccess: () => {
+        setSuggestionStatus(decision === 'accepted' ? 'Pronto. Seu piso foi atualizado com cuidado.' : 'Tudo bem. Seu piso continua como está.');
+        void queryClient.invalidateQueries({ queryKey });
+        void queryClient.invalidateQueries({ queryKey: getGetWeeklyFloorSummaryQueryKey() });
+      },
+      onError: () => {
+        queryClient.setQueryData(queryKey, before);
+        setSuggestionStatus(null);
+        setSuggestionError('Não conseguimos salvar sua escolha. A proposta continua aqui para você tentar de novo.');
+        void queryClient.invalidateQueries({ queryKey });
+      },
+      onSettled: () => { respondingRef.current = false; },
+    });
+  };
+
   if (isLoading) return <FloorSkeleton />;
 
   if (isError || !data) {
@@ -267,6 +329,30 @@ export function FloorToday({ participantId }: FloorTodayProps) {
             );
           })}
         </ul>}
+
+        {isEvaluatingSuggestion && !data.suggestion && (
+          <div className="mt-5 space-y-2" aria-label="Preparando uma sugestão da Lua" data-testid="floor-suggestion-loading">
+            <div className="h-3 w-36 animate-pulse rounded bg-secondary motion-reduce:animate-none" />
+            <div className="h-14 animate-pulse rounded-xl bg-secondary/60 motion-reduce:animate-none" />
+          </div>
+        )}
+        {data.suggestion && (
+          <section className="mt-5 rounded-xl border border-[hsl(var(--amber)/.28)] bg-[hsl(var(--amber)/.045)] p-4" aria-label="Sugestão da Lua para o seu piso" data-testid="floor-suggestion">
+            <p className="text-xs font-semibold uppercase tracking-wide text-amber">Uma ideia da Lua</p>
+            <p className="mt-1 text-sm leading-relaxed">{data.suggestion.message}</p>
+            <ul className="mt-3 space-y-2">
+              {data.suggestion.items.map((item, index) => <li key={`${item.pillar}-${index}`} className="flex items-start gap-2 text-sm">
+                <span className="mt-0.5 text-amber" aria-hidden="true">•</span><span>{item.text}</span>
+              </li>)}
+            </ul>
+            <div className="mt-4 grid gap-2 sm:grid-cols-2">
+              <button type="button" onClick={() => respondToSuggestion('accepted')} className="min-h-11 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground hover:opacity-90" data-testid="floor-suggestion-accept">Sim, quero assim</button>
+              <button type="button" onClick={() => respondToSuggestion('declined')} className="min-h-11 rounded-xl border border-border px-4 text-sm font-semibold hover:bg-secondary" data-testid="floor-suggestion-decline">Manter como está</button>
+            </div>
+            {suggestionError && <p className="mt-3 text-xs text-destructive" role="alert">{suggestionError}</p>}
+          </section>
+        )}
+        {suggestionStatus && !data.suggestion && <p className="mt-3 text-xs text-muted-foreground" role="status" aria-live="polite">{suggestionStatus}</p>}
 
         <div className="mt-6 border-t border-border/75 pt-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

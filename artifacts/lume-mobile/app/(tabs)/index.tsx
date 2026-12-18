@@ -10,6 +10,7 @@ import { Alert } from "react-native";
 import { saoPauloToday, sortActiveDeterminants } from "@workspace/api-client-react";
 import { LuaOrb, LuaPanel } from "@/components/lua";
 import { FloorToday } from "@/components/floor-today";
+import { WeeklyCommitment } from "@/components/weekly-commitment";
 
 type MembershipTenure = "new" | "one_to_three_months" | "over_three_months";
 const TENURE_OPTIONS: Array<{ value: MembershipTenure; label: string }> = [
@@ -36,6 +37,12 @@ export default function Home() {
     <Body muted>{new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long", day: "numeric", month: "long" })}</Body>
     <Status loading={q.isLoading && !(isIlluminado && participant.data?.participant.confirmedProductId === "jornada")} error={q.error} retry={() => { void q.refetch(); }} />
     {isIlluminado && participant.data?.participant.confirmedProductId === "jornada" && !!participantId && <FloorToday key={participantId} participantId={participantId} />}
+    {isIlluminado && participant.data?.participant.confirmedProductId === "jornada" && !!participantId && <WeeklyCommitment participantId={participantId} />}
+    {["admin", "operational", "mentor"].includes(me.data?.role ?? "") && <Panel>
+      <Title small>Jornada de Ascensão</Title>
+      <Body muted>Prepare o encontro com os dados da semana, sem rótulos.</Body>
+      <Action title="Resumo semanal do piso" secondary onPress={() => router.push("/floor-summary")} />
+    </Panel>}
     {q.data && <>
       {isIlluminado && participant.data && !participant.data.participant.membershipTenure && <Panel><Title small>Há quanto tempo você faz parte da LUME?</Title><Body muted>Essa resposta fica salva no seu cadastro.</Body>{TENURE_OPTIONS.map((option) => <Action key={option.value} title={option.label} secondary={tenureChoice !== option.value} onPress={() => setTenureChoice(option.value)} />)}<Action title={tenureMutation.isPending ? "Salvando…" : "Salvar resposta"} disabled={!tenureChoice || tenureMutation.isPending} onPress={() => { if (!tenureChoice || !participant.data) return; tenureMutation.mutate({ id: participant.data.participant.id, data: { version: participant.data.participant.version, membershipTenure: tenureChoice } }); }} /></Panel>}
       <Panel><View style={common.spaced}><Tag>Presença antes da pressa</Tag><Ionicons name="flame" color={c.primary} size={30} /></View><Title small>O que merece sua atenção hoje?</Title><Body muted>Seus próximos passos vêm dos registros da central.</Body></Panel>

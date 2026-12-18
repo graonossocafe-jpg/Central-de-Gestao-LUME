@@ -256,12 +256,21 @@ export interface FloorItemInput {
   pillar: FloorPillar;
 }
 
+export type FloorHistoryEntrySource = typeof FloorHistoryEntrySource[keyof typeof FloorHistoryEntrySource];
+
+
+export const FloorHistoryEntrySource = {
+  manual: 'manual',
+  lua_accepted: 'lua_accepted',
+} as const;
+
 export interface FloorHistoryEntry {
   id: string;
   actorId: string;
   actorName: string;
   beforeItems: FloorItem[];
   afterItems: FloorItem[];
+  source: FloorHistoryEntrySource;
   createdAt: string;
 }
 
@@ -311,6 +320,74 @@ export const ParticipantFloorTodayTeamFlame = {
   rekindled: 'rekindled',
 } as const;
 
+export interface FloorWeeklyCommitment {
+  id: string;
+  participantId: string;
+  weekStart: string;
+  /** @maxLength 160 */
+  text: string;
+  version: number;
+  authorName: string;
+  updatedAt: string;
+}
+
+export type FloorSuggestionAction = typeof FloorSuggestionAction[keyof typeof FloorSuggestionAction];
+
+
+export const FloorSuggestionAction = {
+  mais_leve: 'mais_leve',
+  proximo_passo: 'proximo_passo',
+} as const;
+
+export interface FloorSuggestionItem {
+  /**
+     * @minLength 2
+     * @maxLength 80
+     */
+  text: string;
+  pillar: FloorPillar;
+}
+
+export type FloorSuggestionStatus = typeof FloorSuggestionStatus[keyof typeof FloorSuggestionStatus];
+
+
+export const FloorSuggestionStatus = {
+  pending: 'pending',
+  accepted: 'accepted',
+  declined: 'declined',
+  stale: 'stale',
+} as const;
+
+/**
+ * @nullable
+ */
+export type FloorSuggestionResponse = typeof FloorSuggestionResponse[keyof typeof FloorSuggestionResponse] | null;
+
+
+export const FloorSuggestionResponse = {
+  accepted: 'accepted',
+  declined: 'declined',
+} as const;
+
+export interface FloorSuggestion {
+  id: string;
+  action: FloorSuggestionAction;
+  /** @maxLength 180 */
+  message: string;
+  /**
+     * @minItems 1
+     * @maxItems 3
+     */
+  items: FloorSuggestionItem[];
+  profileVersion: number;
+  status: FloorSuggestionStatus;
+  /** @nullable */
+  response: FloorSuggestionResponse;
+  createdAt: string;
+  /** @nullable */
+  answeredAt: string | null;
+}
+
 export interface ParticipantFloorToday {
   participantId: string;
   date: string;
@@ -328,6 +405,8 @@ export interface ParticipantFloorToday {
   version: number;
   canManage: boolean;
   canCheckIn: boolean;
+  weeklyCommitment: FloorWeeklyCommitment | null;
+  suggestion: FloorSuggestion | null;
 }
 
 /**
@@ -349,6 +428,51 @@ export interface ParticipantFloorTodayInput {
   state?: ParticipantFloorTodayInputState;
   /** @maxItems 3 */
   completedItemIds?: string[];
+}
+
+export interface FloorWeeklyCommitmentInput {
+  /** @minimum 0 */
+  version: number;
+  /**
+     * @minLength 2
+     * @maxLength 160
+     */
+  text: string;
+}
+
+export type FloorSuggestionResponseInputDecision = typeof FloorSuggestionResponseInputDecision[keyof typeof FloorSuggestionResponseInputDecision];
+
+
+export const FloorSuggestionResponseInputDecision = {
+  accepted: 'accepted',
+  declined: 'declined',
+} as const;
+
+export interface FloorSuggestionResponseInput {
+  decision: FloorSuggestionResponseInputDecision;
+}
+
+export interface EvaluateFloorSuggestionResponse {
+  suggestion: FloorSuggestion | null;
+  evaluated: boolean;
+}
+
+export interface FloorWeeklySummaryParticipant {
+  participantId: string;
+  name: string;
+  daysCompleted: number;
+  returnsThisWeek: number;
+  difficultCount: number;
+  wantToTalkCount: number;
+  commitment: FloorWeeklyCommitment | null;
+  lastSuggestion: FloorSuggestion | null;
+}
+
+export interface FloorWeeklySummary {
+  today: string;
+  weekStart: string;
+  lastSevenStart: string;
+  participants: FloorWeeklySummaryParticipant[];
 }
 
 export interface HealthStatus {

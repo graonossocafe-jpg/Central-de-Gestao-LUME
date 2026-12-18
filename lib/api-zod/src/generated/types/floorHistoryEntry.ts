@@ -5,6 +5,7 @@
  * Serviços compartilhados da Central LUME para web e mobile.
  * OpenAPI spec version: 0.1.0
  */
+import type { FloorHistoryEntrySource } from './floorHistoryEntrySource';
 import type { FloorItem } from './floorItem';
 
 export interface FloorHistoryEntry {
@@ -13,5 +14,6 @@ export interface FloorHistoryEntry {
   actorName: string;
   beforeItems: FloorItem[];
   afterItems: FloorItem[];
+  source: FloorHistoryEntrySource;
   createdAt: Date;
 }

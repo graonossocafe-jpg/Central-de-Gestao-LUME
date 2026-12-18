@@ -34,6 +34,7 @@ function useNav(): Item[] {
     { href: `${base}/produtos`, label: 'Produtos', icon: Gem },
   );
   if (staff) items.push({ href: `${base}/pulse`, label: 'Pulse', icon: Activity });
+  if (isAdmin(me) || me?.role === 'operational' || me?.role === 'mentor') items.push({ href: `${base}/piso-semanal`, label: 'Piso semanal', icon: Activity });
   items.push({ href: `${base}/game`, label: 'Game', icon: Trophy }, { href: `${base}/fases`, label: 'Fases e Lua', icon: Layers });
   if (staff) items.push({ href: `${base}/configuracoes`, label: 'Configurações', icon: Settings2 });
   if (isAdmin(me)) items.push({ href: `${base}/cadastros-boas-vindas`, label: 'Boas-vindas', icon: UserRoundPlus });

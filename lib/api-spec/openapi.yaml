@@ -190,6 +190,62 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ParticipantFloorToday" }
+  /lume/participants/{id}/floor/weekly-commitment:
+    put:
+      operationId: setParticipantWeeklyFloorCommitment
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FloorWeeklyCommitmentInput" }
+      responses:
+        "200":
+          description: Compromisso da semana salvo com autoria do usuário autenticado.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FloorWeeklyCommitment" }
+  /lume/floor/weekly-summary:
+    get:
+      operationId: getWeeklyFloorSummary
+      responses:
+        "200":
+          description: Resumo calculado na consulta para Jornada vigente e participantes autorizados.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FloorWeeklySummary" }
+  /lume/participants/{id}/floor/suggestion/evaluate:
+    post:
+      operationId: evaluateParticipantFloorSuggestion
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "200":
+          description: Avaliação diária idempotente; não chama a Lua quando desativada ou fora do intervalo.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EvaluateFloorSuggestionResponse" }
+  /lume/participants/{id}/floor/suggestions/{suggestionId}/response:
+    post:
+      operationId: respondToParticipantFloorSuggestion
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - name: suggestionId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FloorSuggestionResponseInput" }
+      responses:
+        "200":
+          description: Resposta idempotente; aceitar atualiza o piso com histórico versionado.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FloorSuggestion" }
   /lume/notifications:
     get:
       operationId: listLumeNotifications
@@ -1745,13 +1801,14 @@ components:
         canManage: { type: boolean }
     FloorHistoryEntry:
       type: object
-      required: [id, actorId, actorName, beforeItems, afterItems, createdAt]
+      required: [id, actorId, actorName, beforeItems, afterItems, source, createdAt]
       properties:
         id: { type: string }
         actorId: { type: string }
         actorName: { type: string }
         beforeItems: { type: array, items: { $ref: "#/components/schemas/FloorItem" } }
         afterItems: { type: array, items: { $ref: "#/components/schemas/FloorItem" } }
+        source: { type: string, enum: [manual, lua_accepted] }
         createdAt: { type: string, format: date-time }
     ParticipantFloorInput:
       type: object
@@ -1765,7 +1822,7 @@ components:
           items: { $ref: "#/components/schemas/FloorItemInput" }
     ParticipantFloorToday:
       type: object
-      required: [participantId, date, floorItems, state, completedItemIds, completed, flame, teamFlame, returnDays, version, canManage, canCheckIn]
+      required: [participantId, date, floorItems, state, completedItemIds, completed, flame, teamFlame, returnDays, version, canManage, canCheckIn, weeklyCommitment, suggestion]
       properties:
         participantId: { type: string }
         date: { type: string, format: date }
@@ -1786,6 +1843,8 @@ components:
         version: { type: integer }
         canManage: { type: boolean }
         canCheckIn: { type: boolean }
+        weeklyCommitment: { oneOf: [{ $ref: "#/components/schemas/FloorWeeklyCommitment" }, { type: "null" }] }
+        suggestion: { oneOf: [{ $ref: "#/components/schemas/FloorSuggestion" }, { type: "null" }] }
     ParticipantFloorTodayInput:
       type: object
       properties:
@@ -1796,6 +1855,79 @@ components:
           uniqueItems: true
           maxItems: 3
           items: { type: string }
+    FloorWeeklyCommitment:
+      type: object
+      required: [id, participantId, weekStart, text, version, authorName, updatedAt]
+      properties:
+        id: { type: string }
+        participantId: { type: string }
+        weekStart: { type: string, format: date }
+        text: { type: string, maxLength: 160 }
+        version: { type: integer }
+        authorName: { type: string }
+        updatedAt: { type: string, format: date-time }
+    FloorWeeklyCommitmentInput:
+      type: object
+      required: [version, text]
+      properties:
+        version: { type: integer, minimum: 0 }
+        text: { type: string, minLength: 2, maxLength: 160 }
+    FloorSuggestionItem:
+      type: object
+      required: [text, pillar]
+      properties:
+        text: { type: string, minLength: 2, maxLength: 80 }
+        pillar: { $ref: "#/components/schemas/FloorPillar" }
+    FloorSuggestion:
+      type: object
+      required: [id, action, message, items, profileVersion, status, response, createdAt, answeredAt]
+      properties:
+        id: { type: string }
+        action: { type: string, enum: [mais_leve, proximo_passo] }
+        message: { type: string, maxLength: 180 }
+        items:
+          type: array
+          minItems: 1
+          maxItems: 3
+          items: { $ref: "#/components/schemas/FloorSuggestionItem" }
+        profileVersion: { type: integer }
+        status: { type: string, enum: [pending, accepted, declined, stale] }
+        response: { type: [string, "null"], enum: [accepted, declined, null] }
+        createdAt: { type: string, format: date-time }
+        answeredAt: { type: [string, "null"], format: date-time }
+    FloorSuggestionResponseInput:
+      type: object
+      required: [decision]
+      properties:
+        decision: { type: string, enum: [accepted, declined] }
+    EvaluateFloorSuggestionResponse:
+      type: object
+      required: [suggestion, evaluated]
+      properties:
+        suggestion: { oneOf: [{ $ref: "#/components/schemas/FloorSuggestion" }, { type: "null" }] }
+        evaluated: { type: boolean }
+    FloorWeeklySummaryParticipant:
+      type: object
+      required: [participantId, name, daysCompleted, returnsThisWeek, difficultCount, wantToTalkCount, commitment, lastSuggestion]
+      properties:
+        participantId: { type: string }
+        name: { type: string }
+        daysCompleted: { type: integer }
+        returnsThisWeek: { type: integer }
+        difficultCount: { type: integer }
+        wantToTalkCount: { type: integer }
+        commitment: { oneOf: [{ $ref: "#/components/schemas/FloorWeeklyCommitment" }, { type: "null" }] }
+        lastSuggestion: { oneOf: [{ $ref: "#/components/schemas/FloorSuggestion" }, { type: "null" }] }
+    FloorWeeklySummary:
+      type: object
+      required: [today, weekStart, lastSevenStart, participants]
+      properties:
+        today: { type: string, format: date }
+        weekStart: { type: string, format: date }
+        lastSevenStart: { type: string, format: date }
+        participants:
+          type: array
+          items: { $ref: "#/components/schemas/FloorWeeklySummaryParticipant" }
     HealthStatus:
       type: object
       required: [status]

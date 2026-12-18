@@ -278,6 +278,7 @@ export const GetParticipantFloorResponse = zod.object({
   "pillar": zod.enum(['morning_ritual', 'agenda', 'body', 'other']),
   "position": zod.int()
 })),
+  "source": zod.enum(['manual', 'lua_accepted']),
   "createdAt": zod.coerce.date()
 })),
   "canManage": zod.boolean()
@@ -336,6 +337,7 @@ export const SetParticipantFloorResponse = zod.object({
   "pillar": zod.enum(['morning_ritual', 'agenda', 'body', 'other']),
   "position": zod.int()
 })),
+  "source": zod.enum(['manual', 'lua_accepted']),
   "createdAt": zod.coerce.date()
 })),
   "canManage": zod.boolean()
@@ -347,6 +349,15 @@ export const GetParticipantFloorTodayParams = zod.object({
 })
 
 export const getParticipantFloorTodayResponseFloorItemsMax = 3;
+
+export const getParticipantFloorTodayResponseWeeklyCommitmentOneTextMax = 160;
+
+export const getParticipantFloorTodayResponseSuggestionOneMessageMax = 180;
+
+export const getParticipantFloorTodayResponseSuggestionOneItemsItemTextMin = 2;
+export const getParticipantFloorTodayResponseSuggestionOneItemsItemTextMax = 80;
+
+export const getParticipantFloorTodayResponseSuggestionOneItemsMax = 3;
 
 
 
@@ -367,7 +378,30 @@ export const GetParticipantFloorTodayResponse = zod.object({
   "returnDays": zod.int().nullable(),
   "version": zod.int(),
   "canManage": zod.boolean(),
-  "canCheckIn": zod.boolean()
+  "canCheckIn": zod.boolean(),
+  "weeklyCommitment": zod.union([zod.object({
+  "id": zod.string(),
+  "participantId": zod.string(),
+  "weekStart": zod.coerce.date(),
+  "text": zod.string().max(getParticipantFloorTodayResponseWeeklyCommitmentOneTextMax),
+  "version": zod.int(),
+  "authorName": zod.string(),
+  "updatedAt": zod.coerce.date()
+}),zod.null()]),
+  "suggestion": zod.union([zod.object({
+  "id": zod.string(),
+  "action": zod.enum(['mais_leve', 'proximo_passo']),
+  "message": zod.string().max(getParticipantFloorTodayResponseSuggestionOneMessageMax),
+  "items": zod.array(zod.object({
+  "text": zod.string().min(getParticipantFloorTodayResponseSuggestionOneItemsItemTextMin).max(getParticipantFloorTodayResponseSuggestionOneItemsItemTextMax),
+  "pillar": zod.enum(['morning_ritual', 'agenda', 'body', 'other'])
+})).min(1).max(getParticipantFloorTodayResponseSuggestionOneItemsMax),
+  "profileVersion": zod.int(),
+  "status": zod.enum(['pending', 'accepted', 'declined', 'stale']),
+  "response": zod.union([zod.literal('accepted'),zod.literal('declined'),zod.literal(null)]).nullable(),
+  "createdAt": zod.coerce.date(),
+  "answeredAt": zod.coerce.date().nullable()
+}),zod.null()])
 })
 
 
@@ -389,6 +423,15 @@ export const UpdateParticipantFloorTodayBody = zod.object({
 
 export const updateParticipantFloorTodayResponseFloorItemsMax = 3;
 
+export const updateParticipantFloorTodayResponseWeeklyCommitmentOneTextMax = 160;
+
+export const updateParticipantFloorTodayResponseSuggestionOneMessageMax = 180;
+
+export const updateParticipantFloorTodayResponseSuggestionOneItemsItemTextMin = 2;
+export const updateParticipantFloorTodayResponseSuggestionOneItemsItemTextMax = 80;
+
+export const updateParticipantFloorTodayResponseSuggestionOneItemsMax = 3;
+
 
 
 export const UpdateParticipantFloorTodayResponse = zod.object({
@@ -408,7 +451,176 @@ export const UpdateParticipantFloorTodayResponse = zod.object({
   "returnDays": zod.int().nullable(),
   "version": zod.int(),
   "canManage": zod.boolean(),
-  "canCheckIn": zod.boolean()
+  "canCheckIn": zod.boolean(),
+  "weeklyCommitment": zod.union([zod.object({
+  "id": zod.string(),
+  "participantId": zod.string(),
+  "weekStart": zod.coerce.date(),
+  "text": zod.string().max(updateParticipantFloorTodayResponseWeeklyCommitmentOneTextMax),
+  "version": zod.int(),
+  "authorName": zod.string(),
+  "updatedAt": zod.coerce.date()
+}),zod.null()]),
+  "suggestion": zod.union([zod.object({
+  "id": zod.string(),
+  "action": zod.enum(['mais_leve', 'proximo_passo']),
+  "message": zod.string().max(updateParticipantFloorTodayResponseSuggestionOneMessageMax),
+  "items": zod.array(zod.object({
+  "text": zod.string().min(updateParticipantFloorTodayResponseSuggestionOneItemsItemTextMin).max(updateParticipantFloorTodayResponseSuggestionOneItemsItemTextMax),
+  "pillar": zod.enum(['morning_ritual', 'agenda', 'body', 'other'])
+})).min(1).max(updateParticipantFloorTodayResponseSuggestionOneItemsMax),
+  "profileVersion": zod.int(),
+  "status": zod.enum(['pending', 'accepted', 'declined', 'stale']),
+  "response": zod.union([zod.literal('accepted'),zod.literal('declined'),zod.literal(null)]).nullable(),
+  "createdAt": zod.coerce.date(),
+  "answeredAt": zod.coerce.date().nullable()
+}),zod.null()])
+})
+
+
+export const SetParticipantWeeklyFloorCommitmentParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const setParticipantWeeklyFloorCommitmentBodyVersionMin = 0;
+
+export const setParticipantWeeklyFloorCommitmentBodyTextMin = 2;
+export const setParticipantWeeklyFloorCommitmentBodyTextMax = 160;
+
+
+
+export const SetParticipantWeeklyFloorCommitmentBody = zod.object({
+  "version": zod.int().min(setParticipantWeeklyFloorCommitmentBodyVersionMin),
+  "text": zod.string().min(setParticipantWeeklyFloorCommitmentBodyTextMin).max(setParticipantWeeklyFloorCommitmentBodyTextMax)
+})
+
+export const setParticipantWeeklyFloorCommitmentResponseTextMax = 160;
+
+
+
+export const SetParticipantWeeklyFloorCommitmentResponse = zod.object({
+  "id": zod.string(),
+  "participantId": zod.string(),
+  "weekStart": zod.coerce.date(),
+  "text": zod.string().max(setParticipantWeeklyFloorCommitmentResponseTextMax),
+  "version": zod.int(),
+  "authorName": zod.string(),
+  "updatedAt": zod.coerce.date()
+})
+
+
+export const getWeeklyFloorSummaryResponseParticipantsItemCommitmentOneTextMax = 160;
+
+export const getWeeklyFloorSummaryResponseParticipantsItemLastSuggestionOneMessageMax = 180;
+
+export const getWeeklyFloorSummaryResponseParticipantsItemLastSuggestionOneItemsItemTextMin = 2;
+export const getWeeklyFloorSummaryResponseParticipantsItemLastSuggestionOneItemsItemTextMax = 80;
+
+export const getWeeklyFloorSummaryResponseParticipantsItemLastSuggestionOneItemsMax = 3;
+
+
+
+export const GetWeeklyFloorSummaryResponse = zod.object({
+  "today": zod.coerce.date(),
+  "weekStart": zod.coerce.date(),
+  "lastSevenStart": zod.coerce.date(),
+  "participants": zod.array(zod.object({
+  "participantId": zod.string(),
+  "name": zod.string(),
+  "daysCompleted": zod.int(),
+  "returnsThisWeek": zod.int(),
+  "difficultCount": zod.int(),
+  "wantToTalkCount": zod.int(),
+  "commitment": zod.union([zod.object({
+  "id": zod.string(),
+  "participantId": zod.string(),
+  "weekStart": zod.coerce.date(),
+  "text": zod.string().max(getWeeklyFloorSummaryResponseParticipantsItemCommitmentOneTextMax),
+  "version": zod.int(),
+  "authorName": zod.string(),
+  "updatedAt": zod.coerce.date()
+}),zod.null()]),
+  "lastSuggestion": zod.union([zod.object({
+  "id": zod.string(),
+  "action": zod.enum(['mais_leve', 'proximo_passo']),
+  "message": zod.string().max(getWeeklyFloorSummaryResponseParticipantsItemLastSuggestionOneMessageMax),
+  "items": zod.array(zod.object({
+  "text": zod.string().min(getWeeklyFloorSummaryResponseParticipantsItemLastSuggestionOneItemsItemTextMin).max(getWeeklyFloorSummaryResponseParticipantsItemLastSuggestionOneItemsItemTextMax),
+  "pillar": zod.enum(['morning_ritual', 'agenda', 'body', 'other'])
+})).min(1).max(getWeeklyFloorSummaryResponseParticipantsItemLastSuggestionOneItemsMax),
+  "profileVersion": zod.int(),
+  "status": zod.enum(['pending', 'accepted', 'declined', 'stale']),
+  "response": zod.union([zod.literal('accepted'),zod.literal('declined'),zod.literal(null)]).nullable(),
+  "createdAt": zod.coerce.date(),
+  "answeredAt": zod.coerce.date().nullable()
+}),zod.null()])
+}))
+})
+
+
+export const EvaluateParticipantFloorSuggestionParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const evaluateParticipantFloorSuggestionResponseSuggestionOneMessageMax = 180;
+
+export const evaluateParticipantFloorSuggestionResponseSuggestionOneItemsItemTextMin = 2;
+export const evaluateParticipantFloorSuggestionResponseSuggestionOneItemsItemTextMax = 80;
+
+export const evaluateParticipantFloorSuggestionResponseSuggestionOneItemsMax = 3;
+
+
+
+export const EvaluateParticipantFloorSuggestionResponse = zod.object({
+  "suggestion": zod.union([zod.object({
+  "id": zod.string(),
+  "action": zod.enum(['mais_leve', 'proximo_passo']),
+  "message": zod.string().max(evaluateParticipantFloorSuggestionResponseSuggestionOneMessageMax),
+  "items": zod.array(zod.object({
+  "text": zod.string().min(evaluateParticipantFloorSuggestionResponseSuggestionOneItemsItemTextMin).max(evaluateParticipantFloorSuggestionResponseSuggestionOneItemsItemTextMax),
+  "pillar": zod.enum(['morning_ritual', 'agenda', 'body', 'other'])
+})).min(1).max(evaluateParticipantFloorSuggestionResponseSuggestionOneItemsMax),
+  "profileVersion": zod.int(),
+  "status": zod.enum(['pending', 'accepted', 'declined', 'stale']),
+  "response": zod.union([zod.literal('accepted'),zod.literal('declined'),zod.literal(null)]).nullable(),
+  "createdAt": zod.coerce.date(),
+  "answeredAt": zod.coerce.date().nullable()
+}),zod.null()]),
+  "evaluated": zod.boolean()
+})
+
+
+export const RespondToParticipantFloorSuggestionParams = zod.object({
+  "id": zod.coerce.string(),
+  "suggestionId": zod.coerce.string()
+})
+
+export const RespondToParticipantFloorSuggestionBody = zod.object({
+  "decision": zod.enum(['accepted', 'declined'])
+})
+
+export const respondToParticipantFloorSuggestionResponseMessageMax = 180;
+
+export const respondToParticipantFloorSuggestionResponseItemsItemTextMin = 2;
+export const respondToParticipantFloorSuggestionResponseItemsItemTextMax = 80;
+
+export const respondToParticipantFloorSuggestionResponseItemsMax = 3;
+
+
+
+export const RespondToParticipantFloorSuggestionResponse = zod.object({
+  "id": zod.string(),
+  "action": zod.enum(['mais_leve', 'proximo_passo']),
+  "message": zod.string().max(respondToParticipantFloorSuggestionResponseMessageMax),
+  "items": zod.array(zod.object({
+  "text": zod.string().min(respondToParticipantFloorSuggestionResponseItemsItemTextMin).max(respondToParticipantFloorSuggestionResponseItemsItemTextMax),
+  "pillar": zod.enum(['morning_ritual', 'agenda', 'body', 'other'])
+})).min(1).max(respondToParticipantFloorSuggestionResponseItemsMax),
+  "profileVersion": zod.int(),
+  "status": zod.enum(['pending', 'accepted', 'declined', 'stale']),
+  "response": zod.union([zod.literal('accepted'),zod.literal('declined'),zod.literal(null)]).nullable(),
+  "createdAt": zod.coerce.date(),
+  "answeredAt": zod.coerce.date().nullable()
 })
 
 

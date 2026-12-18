@@ -55,6 +55,12 @@ import type {
   Dashboard,
   Enrollment,
   EnrollmentInput,
+  EvaluateFloorSuggestionResponse,
+  FloorSuggestion,
+  FloorSuggestionResponseInput,
+  FloorWeeklyCommitment,
+  FloorWeeklyCommitmentInput,
+  FloorWeeklySummary,
   Game,
   GameImportBatchList,
   GameImportConfirmInput,
@@ -1329,6 +1335,337 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getUpdateParticipantFloorTodayMutationOptions(options), queryClient);
+    }
+
+export const getSetParticipantWeeklyFloorCommitmentUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/participants/${id}/floor/weekly-commitment`
+}
+
+export const setParticipantWeeklyFloorCommitment = async (id: string,
+    floorWeeklyCommitmentInput: FloorWeeklyCommitmentInput, options?: Parameters<typeof customFetch>[1]): Promise<FloorWeeklyCommitment> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<FloorWeeklyCommitment>(getSetParticipantWeeklyFloorCommitmentUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(floorWeeklyCommitmentInput)
+  }
+);}
+
+
+
+
+
+export const getSetParticipantWeeklyFloorCommitmentMutationKey = () => ['setParticipantWeeklyFloorCommitment'] as const;
+
+export const getSetParticipantWeeklyFloorCommitmentMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setParticipantWeeklyFloorCommitment>>, TError,SetParticipantWeeklyFloorCommitmentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setParticipantWeeklyFloorCommitment>>, TError,SetParticipantWeeklyFloorCommitmentMutationVariables, TContext> => {
+
+const mutationKey = getSetParticipantWeeklyFloorCommitmentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setParticipantWeeklyFloorCommitment>>, SetParticipantWeeklyFloorCommitmentMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  setParticipantWeeklyFloorCommitment(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetParticipantWeeklyFloorCommitmentMutationResult = NonNullable<Awaited<ReturnType<typeof setParticipantWeeklyFloorCommitment>>>
+    export type SetParticipantWeeklyFloorCommitmentMutationBody = BodyType<FloorWeeklyCommitmentInput>
+    export type SetParticipantWeeklyFloorCommitmentMutationError = ErrorType<unknown>
+    export type SetParticipantWeeklyFloorCommitmentMutationVariables = {id: string;data: BodyType<FloorWeeklyCommitmentInput>}
+
+    export const useSetParticipantWeeklyFloorCommitment = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setParticipantWeeklyFloorCommitment>>, TError,SetParticipantWeeklyFloorCommitmentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setParticipantWeeklyFloorCommitment>>,
+        TError,
+        SetParticipantWeeklyFloorCommitmentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetParticipantWeeklyFloorCommitmentMutationOptions(options), queryClient);
+    }
+
+export const getGetWeeklyFloorSummaryUrl = () => {
+
+
+
+
+  return `/api/lume/floor/weekly-summary`
+}
+
+export const getWeeklyFloorSummary = async ( options?: Parameters<typeof customFetch>[1]): Promise<FloorWeeklySummary> => {
+
+  return customFetch<FloorWeeklySummary>(getGetWeeklyFloorSummaryUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetWeeklyFloorSummaryQueryKey = () => {
+    return [
+    `/api/lume/floor/weekly-summary`
+    ] as const;
+    }
+
+
+export const getGetWeeklyFloorSummaryQueryOptions = <TData = Awaited<ReturnType<typeof getWeeklyFloorSummary>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWeeklyFloorSummary>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetWeeklyFloorSummaryQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getWeeklyFloorSummary>>> = ({ signal }) => getWeeklyFloorSummary({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getWeeklyFloorSummary>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetWeeklyFloorSummaryQueryResult = NonNullable<Awaited<ReturnType<typeof getWeeklyFloorSummary>>>
+export type GetWeeklyFloorSummaryQueryError = ErrorType<unknown>
+
+
+export function useGetWeeklyFloorSummary<TData = Awaited<ReturnType<typeof getWeeklyFloorSummary>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWeeklyFloorSummary>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getWeeklyFloorSummary>>,
+          TError,
+          Awaited<ReturnType<typeof getWeeklyFloorSummary>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetWeeklyFloorSummary<TData = Awaited<ReturnType<typeof getWeeklyFloorSummary>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWeeklyFloorSummary>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getWeeklyFloorSummary>>,
+          TError,
+          Awaited<ReturnType<typeof getWeeklyFloorSummary>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetWeeklyFloorSummary<TData = Awaited<ReturnType<typeof getWeeklyFloorSummary>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWeeklyFloorSummary>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetWeeklyFloorSummary<TData = Awaited<ReturnType<typeof getWeeklyFloorSummary>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWeeklyFloorSummary>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetWeeklyFloorSummaryQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getEvaluateParticipantFloorSuggestionUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/participants/${id}/floor/suggestion/evaluate`
+}
+
+export const evaluateParticipantFloorSuggestion = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<EvaluateFloorSuggestionResponse> => {
+
+  return customFetch<EvaluateFloorSuggestionResponse>(getEvaluateParticipantFloorSuggestionUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getEvaluateParticipantFloorSuggestionMutationKey = () => ['evaluateParticipantFloorSuggestion'] as const;
+
+export const getEvaluateParticipantFloorSuggestionMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof evaluateParticipantFloorSuggestion>>, TError,EvaluateParticipantFloorSuggestionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof evaluateParticipantFloorSuggestion>>, TError,EvaluateParticipantFloorSuggestionMutationVariables, TContext> => {
+
+const mutationKey = getEvaluateParticipantFloorSuggestionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof evaluateParticipantFloorSuggestion>>, EvaluateParticipantFloorSuggestionMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  evaluateParticipantFloorSuggestion(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type EvaluateParticipantFloorSuggestionMutationResult = NonNullable<Awaited<ReturnType<typeof evaluateParticipantFloorSuggestion>>>
+
+    export type EvaluateParticipantFloorSuggestionMutationError = ErrorType<unknown>
+    export type EvaluateParticipantFloorSuggestionMutationVariables = {id: string}
+
+    export const useEvaluateParticipantFloorSuggestion = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof evaluateParticipantFloorSuggestion>>, TError,EvaluateParticipantFloorSuggestionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof evaluateParticipantFloorSuggestion>>,
+        TError,
+        EvaluateParticipantFloorSuggestionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getEvaluateParticipantFloorSuggestionMutationOptions(options), queryClient);
+    }
+
+export const getRespondToParticipantFloorSuggestionUrl = (id: string,
+    suggestionId: string,) => {
+
+
+
+
+  return `/api/lume/participants/${id}/floor/suggestions/${suggestionId}/response`
+}
+
+export const respondToParticipantFloorSuggestion = async (id: string,
+    suggestionId: string,
+    floorSuggestionResponseInput: FloorSuggestionResponseInput, options?: Parameters<typeof customFetch>[1]): Promise<FloorSuggestion> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<FloorSuggestion>(getRespondToParticipantFloorSuggestionUrl(id,suggestionId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(floorSuggestionResponseInput)
+  }
+);}
+
+
+
+
+
+export const getRespondToParticipantFloorSuggestionMutationKey = () => ['respondToParticipantFloorSuggestion'] as const;
+
+export const getRespondToParticipantFloorSuggestionMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof respondToParticipantFloorSuggestion>>, TError,RespondToParticipantFloorSuggestionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof respondToParticipantFloorSuggestion>>, TError,RespondToParticipantFloorSuggestionMutationVariables, TContext> => {
+
+const mutationKey = getRespondToParticipantFloorSuggestionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof respondToParticipantFloorSuggestion>>, RespondToParticipantFloorSuggestionMutationVariables> = (props) => {
+          const {id,suggestionId,data} = props ?? {};
+
+          return  respondToParticipantFloorSuggestion(id,suggestionId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RespondToParticipantFloorSuggestionMutationResult = NonNullable<Awaited<ReturnType<typeof respondToParticipantFloorSuggestion>>>
+    export type RespondToParticipantFloorSuggestionMutationBody = BodyType<FloorSuggestionResponseInput>
+    export type RespondToParticipantFloorSuggestionMutationError = ErrorType<unknown>
+    export type RespondToParticipantFloorSuggestionMutationVariables = {id: string;suggestionId: string;data: BodyType<FloorSuggestionResponseInput>}
+
+    export const useRespondToParticipantFloorSuggestion = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof respondToParticipantFloorSuggestion>>, TError,RespondToParticipantFloorSuggestionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof respondToParticipantFloorSuggestion>>,
+        TError,
+        RespondToParticipantFloorSuggestionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRespondToParticipantFloorSuggestionMutationOptions(options), queryClient);
     }
 
 export const getListLumeNotificationsUrl = () => {

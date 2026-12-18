@@ -12,14 +12,17 @@ import {
   floorReturnMessage,
   mergeFloorDraft,
   getGetParticipantFloorTodayQueryKey,
+  getGetWeeklyFloorSummaryQueryKey,
   useGetParticipantFloorToday,
+  useEvaluateParticipantFloorSuggestion,
+  useRespondToParticipantFloorSuggestion,
   useUpdateParticipantFloorToday,
   type ParticipantFloorToday,
   type ParticipantFloorTodayInput,
   type ParticipantFloorTodayState,
   type FloorCheckinDraft,
 } from "@workspace/api-client-react";
-import { Body, Panel, Title } from "@/components/lume";
+import { Action, Body, Panel, Title } from "@/components/lume";
 import { useColors } from "@/hooks/useColors";
 
 const actions: Array<{ value: Exclude<ParticipantFloorTodayState, null>; label: string }> = [
@@ -48,8 +51,13 @@ export function FloorToday({ participantId }: { participantId: string }) {
     query: { enabled: Boolean(participantId), queryKey },
   });
   const update = useUpdateParticipantFloorToday();
+  const evaluateSuggestion = useEvaluateParticipantFloorSuggestion();
+  const respondSuggestion = useRespondToParticipantFloorSuggestion();
   const [saveFailure, setSaveFailure] = useState<FloorCheckinDraft | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [isEvaluatingSuggestion, setIsEvaluatingSuggestion] = useState(false);
+  const [suggestionError, setSuggestionError] = useState<string | null>(null);
+  const [suggestionStatus, setSuggestionStatus] = useState<string | null>(null);
   const reducedMotion = useReducedMotion();
   const flameScale = useSharedValue(1);
   const priorFlame = useRef<ParticipantFloorToday["flame"] | null>(null);
@@ -61,6 +69,23 @@ export function FloorToday({ participantId }: { participantId: string }) {
   const pauseAfterErrorRef = useRef(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flushRef = useRef<() => void>(() => {});
+  const evaluatedDateRef = useRef<string | null>(null);
+  const respondingRef = useRef(false);
+
+  useEffect(() => {
+    if (!data?.canCheckIn || data.suggestion || evaluatedDateRef.current === data.date) return;
+    evaluatedDateRef.current = data.date;
+    setIsEvaluatingSuggestion(true);
+    evaluateSuggestion.mutate({ id: participantId }, {
+      onSuccess: (result) => {
+        if (result.suggestion) {
+          queryClient.setQueryData<ParticipantFloorToday>(queryKey, (current) => current ? { ...current, suggestion: result.suggestion } : current);
+        }
+        setIsEvaluatingSuggestion(false);
+      },
+      onError: () => setIsEvaluatingSuggestion(false),
+    });
+  }, [data?.canCheckIn, data?.date, data?.suggestion, evaluateSuggestion, participantId, queryClient, queryKey]);
 
   useEffect(() => () => {
     if (timerRef.current) clearTimeout(timerRef.current);
@@ -185,6 +210,43 @@ export function FloorToday({ participantId }: { participantId: string }) {
     scheduleFlush(0);
   };
 
+  const respondToSuggestion = (decision: "accepted" | "declined") => {
+    const current = queryClient.getQueryData<ParticipantFloorToday>(queryKey) ?? data;
+    const suggestion = current?.suggestion;
+    if (!suggestion || respondingRef.current) return;
+    respondingRef.current = true;
+    setSuggestionError(null);
+    setSuggestionStatus("Salvando sua escolha…");
+    const before = current;
+    const optimistic: ParticipantFloorToday = {
+      ...current,
+      ...(decision === "accepted" ? {
+        floorItems: suggestion.items.map((item, position) => ({
+          id: `lua-pending-${suggestion.id}-${position}`, text: item.text, pillar: item.pillar, position,
+        })),
+        completedItemIds: [],
+        completed: false,
+        flame: "ready",
+      } : {}),
+      suggestion: null,
+    };
+    queryClient.setQueryData(queryKey, optimistic);
+    respondSuggestion.mutate({ id: participantId, suggestionId: suggestion.id, data: { decision } }, {
+      onSuccess: () => {
+        setSuggestionStatus(decision === "accepted" ? "Pronto. Seu piso foi atualizado com cuidado." : "Tudo bem. Seu piso continua como está.");
+        void queryClient.invalidateQueries({ queryKey });
+        void queryClient.invalidateQueries({ queryKey: getGetWeeklyFloorSummaryQueryKey() });
+      },
+      onError: () => {
+        queryClient.setQueryData(queryKey, before);
+        setSuggestionStatus(null);
+        setSuggestionError("Não conseguimos salvar sua escolha. A proposta continua aqui para você tentar de novo.");
+        void queryClient.invalidateQueries({ queryKey });
+      },
+      onSettled: () => { respondingRef.current = false; },
+    });
+  };
+
   if (isLoading) return <LoadingFloor />;
   if (isError || !data) return (
     <Panel>
@@ -253,6 +315,26 @@ export function FloorToday({ participantId }: { participantId: string }) {
           })}
         </View>
       )}
+
+      {isEvaluatingSuggestion && !data.suggestion && (
+        <View style={{ gap: 8 }} accessibilityLabel="Preparando uma sugestão da Lua" testID="floor-suggestion-loading">
+          <View style={{ height: 10, width: 140, borderRadius: 8, backgroundColor: c.secondary, opacity: 0.7 }} />
+          <View style={{ height: 46, borderRadius: 12, backgroundColor: c.secondary, opacity: 0.55 }} />
+        </View>
+      )}
+      {data.suggestion && (
+        <View style={{ borderWidth: 1, borderColor: `${c.primary}66`, borderRadius: c.radius, backgroundColor: c.secondary, padding: 14, gap: 9 }} testID="floor-suggestion">
+          <Text style={{ color: c.primary, fontFamily: "Manrope_700Bold", fontSize: 11, letterSpacing: 1 }}>UMA IDEIA DA LUA</Text>
+          <Body>{data.suggestion.message}</Body>
+          {data.suggestion.items.map((item, index) => <View key={`${item.pillar}-${index}`} style={{ flexDirection: "row", gap: 8 }}>
+            <Text style={{ color: c.primary }}>•</Text><Body>{item.text}</Body>
+          </View>)}
+          <Action title="Sim, quero assim" onPress={() => respondToSuggestion("accepted")} />
+          <Action title="Manter como está" secondary onPress={() => respondToSuggestion("declined")} />
+          {suggestionError && <Body muted>{suggestionError}</Body>}
+        </View>
+      )}
+      {!!suggestionStatus && !data.suggestion && <Text accessibilityRole="status" style={{ color: c.mutedForeground, fontSize: 12 }}>{suggestionStatus}</Text>}
 
       <View style={{ gap: 8, borderTopWidth: 1, borderColor: c.border, paddingTop: 12 }}>
         <Body>Como você está chegando hoje?</Body>

@@ -36,9 +36,45 @@ export const lumeFloorHistory = pgTable("lume_floor_history", {
   actorName: text("actor_name").notNull().default("Conta autorizada"),
   beforeItems: jsonb("before_items").notNull(),
   afterItems: jsonb("after_items").notNull(),
+  source: text("source").notNull().default("manual"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   index("lume_floor_history_participant").on(t.scope, t.participantId, t.createdAt),
+]);
+
+export const lumeFloorWeeklyCommitments = pgTable("lume_floor_weekly_commitments", {
+  id: text("id").primaryKey(),
+  scope: text("scope").notNull(),
+  participantId: text("participant_id").notNull().references(() => lumeParticipants.id),
+  weekStart: date("week_start", { mode: "string" }).notNull(),
+  text: text("text").notNull(),
+  version: integer("version").notNull().default(1),
+  authorId: text("author_id").notNull(),
+  authorName: text("author_name").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("lume_floor_weekly_commitment_participant").on(t.scope, t.participantId, t.weekStart),
+]);
+
+export const lumeFloorSuggestions = pgTable("lume_floor_suggestions", {
+  id: text("id").primaryKey(),
+  scope: text("scope").notNull(),
+  participantId: text("participant_id").notNull().references(() => lumeParticipants.id),
+  evaluatedOn: date("evaluated_on", { mode: "string" }).notNull(),
+  profileVersion: integer("profile_version").notNull(),
+  action: text("action").notNull().default("nenhuma"),
+  message: text("message").notNull().default(""),
+  proposedItems: jsonb("proposed_items").notNull().default([]),
+  status: text("status").notNull().default("evaluating"),
+  response: text("response"),
+  answeredBy: text("answered_by"),
+  answeredByName: text("answered_by_name"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  answeredAt: timestamp("answered_at", { withTimezone: true }),
+}, (t) => [
+  uniqueIndex("lume_floor_suggestion_daily").on(t.scope, t.participantId, t.evaluatedOn),
+  index("lume_floor_suggestions_latest").on(t.scope, t.participantId, t.createdAt),
 ]);
 
 export const lumeFloorCheckins = pgTable("lume_floor_checkins", {
