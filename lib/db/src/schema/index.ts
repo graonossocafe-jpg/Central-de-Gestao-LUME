@@ -23,6 +23,7 @@ export * from "./lume-work";
 export * from "./lume-task-deliveries";
 export * from "./lume-task-details";
 export * from "./lume-followup";
+export * from "./lume-floor";
 export * from "./lume-collaboration";
 export * from "./lume-google-calendar";
 export * from "./lume-workspace-authorities";

@@ -1,6 +1,7 @@
 import { pgTable, text, integer, timestamp, uniqueIndex, index, boolean } from "drizzle-orm/pg-core";
 import { lumeParticipants } from "./lume-people";
 import { lumeMeetings } from "./lume-work";
+import { lumeFloorCheckinAlerts } from "./lume-floor";
 
 export const lumeParticipantMessages = pgTable("lume_participant_messages", {
   id: text("id").primaryKey(),
@@ -60,7 +61,9 @@ export const lumeAttentionEvents = pgTable("lume_attention_events", {
 export const lumeNotifications = pgTable("lume_notifications", {
   id: text("id").primaryKey(),
   scope: text("scope").notNull(),
-  eventId: text("event_id").notNull().references(() => lumeAttentionEvents.id),
+  eventId: text("event_id").references(() => lumeAttentionEvents.id),
+  floorAlertId: text("floor_alert_id").references(() => lumeFloorCheckinAlerts.id),
+  kind: text("kind").notNull().default("attention"),
   recipientId: text("recipient_id").notNull(),
   participantId: text("participant_id").notNull().references(() => lumeParticipants.id),
   whatsappStatus: text("whatsapp_status").notNull().default("configuration_pending"),
@@ -68,5 +71,6 @@ export const lumeNotifications = pgTable("lume_notifications", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   uniqueIndex("lume_notifications_recipient_event").on(t.scope, t.recipientId, t.eventId),
+  uniqueIndex("lume_notifications_recipient_floor_alert").on(t.scope, t.recipientId, t.floorAlertId),
   index("lume_notifications_inbox").on(t.scope, t.recipientId, t.createdAt),
 ]);

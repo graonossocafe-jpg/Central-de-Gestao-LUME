@@ -183,6 +183,14 @@ export interface ParticipantAttention {
   whatsappStatus: ParticipantAttentionWhatsappStatus;
 }
 
+export type LumeNotificationKind = typeof LumeNotificationKind[keyof typeof LumeNotificationKind];
+
+
+export const LumeNotificationKind = {
+  attention: 'attention',
+  floor_checkin: 'floor_checkin',
+} as const;
+
 export type LumeNotificationWhatsappStatus = typeof LumeNotificationWhatsappStatus[keyof typeof LumeNotificationWhatsappStatus];
 
 
@@ -194,12 +202,128 @@ export const LumeNotificationWhatsappStatus = {
 export interface LumeNotification {
   id: string;
   title: string;
+  kind: LumeNotificationKind;
   createdAt: string;
   /** @nullable */
   readAt: string | null;
   /** @nullable */
   participantId: string | null;
   whatsappStatus: LumeNotificationWhatsappStatus;
+}
+
+export type FloorPillar = typeof FloorPillar[keyof typeof FloorPillar];
+
+
+export const FloorPillar = {
+  morning_ritual: 'morning_ritual',
+  agenda: 'agenda',
+  body: 'body',
+  other: 'other',
+} as const;
+
+export type FloorMood = typeof FloorMood[keyof typeof FloorMood];
+
+
+export const FloorMood = {
+  well: 'well',
+  difficult: 'difficult',
+  want_to_talk: 'want_to_talk',
+} as const;
+
+export type FloorFlame = typeof FloorFlame[keyof typeof FloorFlame];
+
+
+export const FloorFlame = {
+  lit: 'lit',
+  low: 'low',
+  rekindled: 'rekindled',
+} as const;
+
+export interface FloorItem {
+  id: string;
+  text: string;
+  pillar: FloorPillar;
+  position: number;
+}
+
+export interface FloorItemInput {
+  id?: string;
+  /**
+     * @minLength 2
+     * @maxLength 120
+     */
+  text: string;
+  pillar: FloorPillar;
+}
+
+export interface ParticipantFloor {
+  participantId: string;
+  version: number;
+  /** @nullable */
+  startedOn: string | null;
+  /** @maxItems 3 */
+  items: FloorItem[];
+  canManage: boolean;
+}
+
+export interface ParticipantFloorInput {
+  /** @minimum 0 */
+  version: number;
+  /**
+     * @minItems 1
+     * @maxItems 3
+     */
+  items: FloorItemInput[];
+}
+
+/**
+ * @nullable
+ */
+export type ParticipantFloorTodayState = typeof ParticipantFloorTodayState[keyof typeof ParticipantFloorTodayState] | null;
+
+
+export const ParticipantFloorTodayState = {
+  well: 'well',
+  difficult: 'difficult',
+  want_to_talk: 'want_to_talk',
+} as const;
+
+export interface ParticipantFloorToday {
+  participantId: string;
+  date: string;
+  /** @maxItems 3 */
+  floorItems: FloorItem[];
+  /** @nullable */
+  state: ParticipantFloorTodayState;
+  completedItemIds: string[];
+  completed: boolean;
+  flame: FloorFlame;
+  /** @nullable */
+  returnDays: number | null;
+  version: number;
+  canManage: boolean;
+  canCheckIn: boolean;
+}
+
+/**
+ * @nullable
+ */
+export type ParticipantFloorTodayInputState = typeof ParticipantFloorTodayInputState[keyof typeof ParticipantFloorTodayInputState] | null;
+
+
+export const ParticipantFloorTodayInputState = {
+  well: 'well',
+  difficult: 'difficult',
+  want_to_talk: 'want_to_talk',
+} as const;
+
+export interface ParticipantFloorTodayInput {
+  /** @minimum 0 */
+  version?: number;
+  /** @nullable */
+  state?: ParticipantFloorTodayInputState;
+  /** @maxItems 3 */
+  completedItemIds?: string[];
 }
 
 export interface HealthStatus {

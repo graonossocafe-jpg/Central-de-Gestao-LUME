@@ -5,11 +5,13 @@
  * Serviços compartilhados da Central LUME para web e mobile.
  * OpenAPI spec version: 0.1.0
  */
+import type { LumeNotificationKind } from './lumeNotificationKind';
 import type { LumeNotificationWhatsappStatus } from './lumeNotificationWhatsappStatus';
 
 export interface LumeNotification {
   id: string;
   title: string;
+  kind: LumeNotificationKind;
   createdAt: string;
   /** @nullable */
   readAt: string | null;

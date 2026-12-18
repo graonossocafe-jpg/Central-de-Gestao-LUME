@@ -244,9 +244,140 @@ export const SetParticipantAttentionResponse = zod.object({
 })
 
 
+export const GetParticipantFloorParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const getParticipantFloorResponseItemsMax = 3;
+
+
+
+export const GetParticipantFloorResponse = zod.object({
+  "participantId": zod.string(),
+  "version": zod.int(),
+  "startedOn": zod.coerce.date().nullable(),
+  "items": zod.array(zod.object({
+  "id": zod.string(),
+  "text": zod.string(),
+  "pillar": zod.enum(['morning_ritual', 'agenda', 'body', 'other']),
+  "position": zod.int()
+})).max(getParticipantFloorResponseItemsMax),
+  "canManage": zod.boolean()
+})
+
+
+export const SetParticipantFloorParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const setParticipantFloorBodyVersionMin = 0;
+
+export const setParticipantFloorBodyItemsItemTextMin = 2;
+export const setParticipantFloorBodyItemsItemTextMax = 120;
+
+export const setParticipantFloorBodyItemsMax = 3;
+
+
+
+export const SetParticipantFloorBody = zod.object({
+  "version": zod.int().min(setParticipantFloorBodyVersionMin),
+  "items": zod.array(zod.object({
+  "id": zod.string().optional(),
+  "text": zod.string().min(setParticipantFloorBodyItemsItemTextMin).max(setParticipantFloorBodyItemsItemTextMax),
+  "pillar": zod.enum(['morning_ritual', 'agenda', 'body', 'other'])
+})).min(1).max(setParticipantFloorBodyItemsMax)
+})
+
+export const setParticipantFloorResponseItemsMax = 3;
+
+
+
+export const SetParticipantFloorResponse = zod.object({
+  "participantId": zod.string(),
+  "version": zod.int(),
+  "startedOn": zod.coerce.date().nullable(),
+  "items": zod.array(zod.object({
+  "id": zod.string(),
+  "text": zod.string(),
+  "pillar": zod.enum(['morning_ritual', 'agenda', 'body', 'other']),
+  "position": zod.int()
+})).max(setParticipantFloorResponseItemsMax),
+  "canManage": zod.boolean()
+})
+
+
+export const GetParticipantFloorTodayParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const getParticipantFloorTodayResponseFloorItemsMax = 3;
+
+
+
+export const GetParticipantFloorTodayResponse = zod.object({
+  "participantId": zod.string(),
+  "date": zod.coerce.date(),
+  "floorItems": zod.array(zod.object({
+  "id": zod.string(),
+  "text": zod.string(),
+  "pillar": zod.enum(['morning_ritual', 'agenda', 'body', 'other']),
+  "position": zod.int()
+})).max(getParticipantFloorTodayResponseFloorItemsMax),
+  "state": zod.union([zod.literal('well'),zod.literal('difficult'),zod.literal('want_to_talk'),zod.literal(null)]).nullable(),
+  "completedItemIds": zod.array(zod.string()),
+  "completed": zod.boolean(),
+  "flame": zod.enum(['lit', 'low', 'rekindled']),
+  "returnDays": zod.int().nullable(),
+  "version": zod.int(),
+  "canManage": zod.boolean(),
+  "canCheckIn": zod.boolean()
+})
+
+
+export const UpdateParticipantFloorTodayParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const updateParticipantFloorTodayBodyVersionMin = 0;
+
+export const updateParticipantFloorTodayBodyCompletedItemIdsMax = 3;
+
+
+
+export const UpdateParticipantFloorTodayBody = zod.object({
+  "version": zod.int().min(updateParticipantFloorTodayBodyVersionMin).optional(),
+  "state": zod.union([zod.literal('well'),zod.literal('difficult'),zod.literal('want_to_talk'),zod.literal(null)]).nullish(),
+  "completedItemIds": zod.array(zod.string()).max(updateParticipantFloorTodayBodyCompletedItemIdsMax).optional()
+})
+
+export const updateParticipantFloorTodayResponseFloorItemsMax = 3;
+
+
+
+export const UpdateParticipantFloorTodayResponse = zod.object({
+  "participantId": zod.string(),
+  "date": zod.coerce.date(),
+  "floorItems": zod.array(zod.object({
+  "id": zod.string(),
+  "text": zod.string(),
+  "pillar": zod.enum(['morning_ritual', 'agenda', 'body', 'other']),
+  "position": zod.int()
+})).max(updateParticipantFloorTodayResponseFloorItemsMax),
+  "state": zod.union([zod.literal('well'),zod.literal('difficult'),zod.literal('want_to_talk'),zod.literal(null)]).nullable(),
+  "completedItemIds": zod.array(zod.string()),
+  "completed": zod.boolean(),
+  "flame": zod.enum(['lit', 'low', 'rekindled']),
+  "returnDays": zod.int().nullable(),
+  "version": zod.int(),
+  "canManage": zod.boolean(),
+  "canCheckIn": zod.boolean()
+})
+
+
 export const ListLumeNotificationsResponseItem = zod.object({
   "id": zod.string(),
   "title": zod.string(),
+  "kind": zod.enum(['attention', 'floor_checkin']),
   "createdAt": zod.string(),
   "readAt": zod.string().nullable(),
   "participantId": zod.string().nullable(),

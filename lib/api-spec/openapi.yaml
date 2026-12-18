@@ -138,6 +138,58 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ParticipantAttention" }
+  /lume/participants/{id}/floor:
+    get:
+      operationId: getParticipantFloor
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "200":
+          description: Piso ativo e versão para administração autorizada do ciclo.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ParticipantFloor" }
+    put:
+      operationId: setParticipantFloor
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ParticipantFloorInput" }
+      responses:
+        "200":
+          description: Piso atualizado com histórico e controle de versão.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ParticipantFloor" }
+  /lume/participants/{id}/floor/today:
+    get:
+      operationId: getParticipantFloorToday
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "200":
+          description: Piso, check-in do dia em America/Sao_Paulo e estado da chama.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ParticipantFloorToday" }
+    put:
+      operationId: updateParticipantFloorToday
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ParticipantFloorTodayInput" }
+      responses:
+        "200":
+          description: Check-in diário salvo ou atualizado sem duplicar alertas ou retornos.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ParticipantFloorToday" }
   /lume/notifications:
     get:
       operationId: listLumeNotifications
@@ -1643,14 +1695,91 @@ components:
         whatsappStatus: { type: string, enum: [configuration_pending, disabled_demo] }
     LumeNotification:
       type: object
-      required: [id, title, createdAt, readAt, participantId, whatsappStatus]
+      required: [id, title, kind, createdAt, readAt, participantId, whatsappStatus]
       properties:
         id: { type: string }
         title: { type: string }
+        kind: { type: string, enum: [attention, floor_checkin] }
         createdAt: { type: string }
         readAt: { type: [string, "null"] }
         participantId: { type: [string, "null"] }
         whatsappStatus: { type: string, enum: [configuration_pending, disabled_demo] }
+    FloorPillar:
+      type: string
+      enum: [morning_ritual, agenda, body, other]
+    FloorMood:
+      type: string
+      enum: [well, difficult, want_to_talk]
+    FloorFlame:
+      type: string
+      enum: [lit, low, rekindled]
+    FloorItem:
+      type: object
+      required: [id, text, pillar, position]
+      properties:
+        id: { type: string }
+        text: { type: string }
+        pillar: { $ref: "#/components/schemas/FloorPillar" }
+        position: { type: integer }
+    FloorItemInput:
+      type: object
+      required: [text, pillar]
+      properties:
+        id: { type: string }
+        text: { type: string, minLength: 2, maxLength: 120 }
+        pillar: { $ref: "#/components/schemas/FloorPillar" }
+    ParticipantFloor:
+      type: object
+      required: [participantId, version, startedOn, items, canManage]
+      properties:
+        participantId: { type: string }
+        version: { type: integer }
+        startedOn: { type: [string, "null"], format: date }
+        items:
+          type: array
+          maxItems: 3
+          items: { $ref: "#/components/schemas/FloorItem" }
+        canManage: { type: boolean }
+    ParticipantFloorInput:
+      type: object
+      required: [version, items]
+      properties:
+        version: { type: integer, minimum: 0 }
+        items:
+          type: array
+          minItems: 1
+          maxItems: 3
+          items: { $ref: "#/components/schemas/FloorItemInput" }
+    ParticipantFloorToday:
+      type: object
+      required: [participantId, date, floorItems, state, completedItemIds, completed, flame, returnDays, version, canManage, canCheckIn]
+      properties:
+        participantId: { type: string }
+        date: { type: string, format: date }
+        floorItems:
+          type: array
+          maxItems: 3
+          items: { $ref: "#/components/schemas/FloorItem" }
+        state: { type: [string, "null"], enum: [well, difficult, want_to_talk, null] }
+        completedItemIds:
+          type: array
+          items: { type: string }
+        completed: { type: boolean }
+        flame: { $ref: "#/components/schemas/FloorFlame" }
+        returnDays: { type: [integer, "null"] }
+        version: { type: integer }
+        canManage: { type: boolean }
+        canCheckIn: { type: boolean }
+    ParticipantFloorTodayInput:
+      type: object
+      properties:
+        version: { type: integer, minimum: 0 }
+        state: { type: [string, "null"], enum: [well, difficult, want_to_talk, null] }
+        completedItemIds:
+          type: array
+          uniqueItems: true
+          maxItems: 3
+          items: { type: string }
     HealthStatus:
       type: object
       required: [status]
