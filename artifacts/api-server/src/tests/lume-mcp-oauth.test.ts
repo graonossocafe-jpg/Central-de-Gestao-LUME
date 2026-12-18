@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import type { AddressInfo } from "node:net";
 import express from "express";
@@ -49,6 +50,13 @@ const sha256 = (value: string) => createHash("sha256").update(value, "ascii").di
 const json = (value: unknown) => JSON.stringify(value);
 let server: ReturnType<ReturnType<typeof express>["listen"]> | undefined;
 let clientId = "";
+
+test("Replit production routes both OAuth discovery prefixes to the JSON API", () => {
+  const config = readFileSync(new URL("../../.replit-artifact/artifact.toml", import.meta.url), "utf8");
+  const paths = config.match(/paths\s*=\s*\[([^\]]+)\]/)?.[1] ?? "";
+  assert.match(paths, /"\/\.well-known\/oauth-authorization-server"/);
+  assert.match(paths, /"\/\.well-known\/oauth-protected-resource"/);
+});
 
 test("OAuth MCP descobre, registra ChatGPT, exige consentimento e aplica escopos/rotação/revogação", async (t) => {
   t.after(async () => {
