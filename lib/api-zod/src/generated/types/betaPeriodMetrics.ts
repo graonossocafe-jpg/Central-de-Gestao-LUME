@@ -95,4 +95,8 @@ export interface BetaPeriodMetrics {
   luaTaskProposalsConfirmed: number;
   /** @minimum 0 */
   luaTaskProposalsCancelled: number;
+  /** @minimum 0 */
+  voiceCalls: number;
+  /** @minimum 0 */
+  voiceMinutes: number;
 }

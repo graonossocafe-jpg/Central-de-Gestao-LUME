@@ -756,6 +756,10 @@ export const getBetaDashboardResponseCurrentLuaTaskProposalsConfirmedMin = 0;
 
 export const getBetaDashboardResponseCurrentLuaTaskProposalsCancelledMin = 0;
 
+export const getBetaDashboardResponseCurrentVoiceCallsMin = 0;
+
+export const getBetaDashboardResponseCurrentVoiceMinutesMin = 0;
+
 export const getBetaDashboardResponsePreviousOneActiveParticipantsMin = 0;
 
 export const getBetaDashboardResponsePreviousOnePossibleDaysMin = 0;
@@ -841,6 +845,10 @@ export const getBetaDashboardResponsePreviousOneLuaTaskProposalsConfirmedMin = 0
 
 export const getBetaDashboardResponsePreviousOneLuaTaskProposalsCancelledMin = 0;
 
+export const getBetaDashboardResponsePreviousOneVoiceCallsMin = 0;
+
+export const getBetaDashboardResponsePreviousOneVoiceMinutesMin = 0;
+
 
 
 export const GetBetaDashboardResponse = zod.object({
@@ -893,7 +901,9 @@ export const GetBetaDashboardResponse = zod.object({
   "careClaimMaxMinutes": zod.number().min(getBetaDashboardResponseCurrentCareClaimMaxMinutesMin).nullable(),
   "luaConversationsStarted": zod.int().min(getBetaDashboardResponseCurrentLuaConversationsStartedMin),
   "luaTaskProposalsConfirmed": zod.int().min(getBetaDashboardResponseCurrentLuaTaskProposalsConfirmedMin),
-  "luaTaskProposalsCancelled": zod.int().min(getBetaDashboardResponseCurrentLuaTaskProposalsCancelledMin)
+  "luaTaskProposalsCancelled": zod.int().min(getBetaDashboardResponseCurrentLuaTaskProposalsCancelledMin),
+  "voiceCalls": zod.int().min(getBetaDashboardResponseCurrentVoiceCallsMin),
+  "voiceMinutes": zod.number().min(getBetaDashboardResponseCurrentVoiceMinutesMin)
 }),
   "previous": zod.union([zod.object({
   "activeParticipants": zod.int().min(getBetaDashboardResponsePreviousOneActiveParticipantsMin),
@@ -937,8 +947,145 @@ export const GetBetaDashboardResponse = zod.object({
   "careClaimMaxMinutes": zod.number().min(getBetaDashboardResponsePreviousOneCareClaimMaxMinutesMin).nullable(),
   "luaConversationsStarted": zod.int().min(getBetaDashboardResponsePreviousOneLuaConversationsStartedMin),
   "luaTaskProposalsConfirmed": zod.int().min(getBetaDashboardResponsePreviousOneLuaTaskProposalsConfirmedMin),
-  "luaTaskProposalsCancelled": zod.int().min(getBetaDashboardResponsePreviousOneLuaTaskProposalsCancelledMin)
+  "luaTaskProposalsCancelled": zod.int().min(getBetaDashboardResponsePreviousOneLuaTaskProposalsCancelledMin),
+  "voiceCalls": zod.int().min(getBetaDashboardResponsePreviousOneVoiceCallsMin),
+  "voiceMinutes": zod.number().min(getBetaDashboardResponsePreviousOneVoiceMinutesMin)
 }),zod.null()])
+})
+
+
+export const getLuaVoiceStatusResponseDailyLimitMinutesMax = 60;
+
+export const getLuaVoiceStatusResponseRemainingSecondsMin = 0;
+export const getLuaVoiceStatusResponseRemainingSecondsMax = 3600;
+
+
+
+export const GetLuaVoiceStatusResponse = zod.object({
+  "available": zod.boolean(),
+  "consentAccepted": zod.boolean(),
+  "dailyLimitMinutes": zod.int().min(1).max(getLuaVoiceStatusResponseDailyLimitMinutesMax),
+  "remainingSeconds": zod.int().min(getLuaVoiceStatusResponseRemainingSecondsMin).max(getLuaVoiceStatusResponseRemainingSecondsMax)
+})
+
+
+export const AcceptLuaVoiceConsentBody = zod.object({
+  "accepted": zod.literal(true)
+})
+
+export const acceptLuaVoiceConsentResponseDailyLimitMinutesMax = 60;
+
+export const acceptLuaVoiceConsentResponseRemainingSecondsMin = 0;
+export const acceptLuaVoiceConsentResponseRemainingSecondsMax = 3600;
+
+
+
+export const AcceptLuaVoiceConsentResponse = zod.object({
+  "available": zod.boolean(),
+  "consentAccepted": zod.boolean(),
+  "dailyLimitMinutes": zod.int().min(1).max(acceptLuaVoiceConsentResponseDailyLimitMinutesMax),
+  "remainingSeconds": zod.int().min(acceptLuaVoiceConsentResponseRemainingSecondsMin).max(acceptLuaVoiceConsentResponseRemainingSecondsMax)
+})
+
+
+export const listLuaVoiceEligibilityResponseEligibleCountMin = 0;
+export const listLuaVoiceEligibilityResponseEligibleCountMax = 10;
+
+
+
+export const ListLuaVoiceEligibilityResponse = zod.object({
+  "participants": zod.array(zod.object({
+  "participantId": zod.string(),
+  "name": zod.string(),
+  "eligible": zod.boolean(),
+  "consentAccepted": zod.boolean()
+})),
+  "enabled": zod.boolean(),
+  "eligibleCount": zod.int().min(listLuaVoiceEligibilityResponseEligibleCountMin).max(listLuaVoiceEligibilityResponseEligibleCountMax),
+  "maxEligible": zod.literal(10)
+})
+
+
+export const setLuaVoiceEligibilityPathParticipantIdMax = 120;
+
+
+
+export const SetLuaVoiceEligibilityParams = zod.object({
+  "participantId": zod.coerce.string().min(1).max(setLuaVoiceEligibilityPathParticipantIdMax)
+})
+
+export const SetLuaVoiceEligibilityBody = zod.object({
+  "eligible": zod.boolean()
+})
+
+export const SetLuaVoiceEligibilityResponse = zod.object({
+  "participantId": zod.string(),
+  "name": zod.string(),
+  "eligible": zod.boolean(),
+  "consentAccepted": zod.boolean()
+})
+
+
+export const startLuaVoiceCallBodyOfferSdpMin = 20;
+export const startLuaVoiceCallBodyOfferSdpMax = 120000;
+
+
+
+export const StartLuaVoiceCallBody = zod.object({
+  "offerSdp": zod.string().min(startLuaVoiceCallBodyOfferSdpMin).max(startLuaVoiceCallBodyOfferSdpMax)
+})
+
+export const startLuaVoiceCallResponseAnswerSdpMin = 20;
+export const startLuaVoiceCallResponseAnswerSdpMax = 120000;
+
+export const startLuaVoiceCallResponseAllowedSecondsMax = 600;
+
+
+
+export const StartLuaVoiceCallResponse = zod.object({
+  "callId": zod.string(),
+  "answerSdp": zod.string().min(startLuaVoiceCallResponseAnswerSdpMin).max(startLuaVoiceCallResponseAnswerSdpMax),
+  "expiresAt": zod.coerce.date(),
+  "allowedSeconds": zod.int().min(1).max(startLuaVoiceCallResponseAllowedSecondsMax)
+})
+
+
+export const streamLuaVoiceCallEventsPathCallIdMin = 8;
+export const streamLuaVoiceCallEventsPathCallIdMax = 120;
+
+
+
+export const StreamLuaVoiceCallEventsParams = zod.object({
+  "callId": zod.coerce.string().min(streamLuaVoiceCallEventsPathCallIdMin).max(streamLuaVoiceCallEventsPathCallIdMax)
+})
+
+export const StreamLuaVoiceCallEventsResponse = zod.unknown()
+
+
+export const endLuaVoiceCallPathCallIdMin = 8;
+export const endLuaVoiceCallPathCallIdMax = 120;
+
+
+
+export const EndLuaVoiceCallParams = zod.object({
+  "callId": zod.coerce.string().min(endLuaVoiceCallPathCallIdMin).max(endLuaVoiceCallPathCallIdMax)
+})
+
+export const endLuaVoiceCallResponseSummaryMax = 400;
+
+export const endLuaVoiceCallResponseDurationSecondsMin = 0;
+export const endLuaVoiceCallResponseDurationSecondsMax = 600;
+
+export const endLuaVoiceCallResponseRemainingSecondsMin = 0;
+export const endLuaVoiceCallResponseRemainingSecondsMax = 3600;
+
+
+
+export const EndLuaVoiceCallResponse = zod.object({
+  "summary": zod.string().max(endLuaVoiceCallResponseSummaryMax).nullable(),
+  "suggestOrganizeDay": zod.boolean(),
+  "durationSeconds": zod.int().min(endLuaVoiceCallResponseDurationSecondsMin).max(endLuaVoiceCallResponseDurationSecondsMax),
+  "remainingSeconds": zod.int().min(endLuaVoiceCallResponseRemainingSecondsMin).max(endLuaVoiceCallResponseRemainingSecondsMax)
 })
 
 

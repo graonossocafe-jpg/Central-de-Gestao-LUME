@@ -716,6 +716,10 @@ export interface BetaPeriodMetrics {
   luaTaskProposalsConfirmed: number;
   /** @minimum 0 */
   luaTaskProposalsCancelled: number;
+  /** @minimum 0 */
+  voiceCalls: number;
+  /** @minimum 0 */
+  voiceMinutes: number;
 }
 
 export type BetaDashboardPeriod = typeof BetaDashboardPeriod[keyof typeof BetaDashboardPeriod];
@@ -1940,6 +1944,123 @@ export interface TaskUpdate {
 
 export interface LuaStatus {
   enabled: boolean;
+}
+
+export interface LuaVoiceStatus {
+  available: boolean;
+  consentAccepted: boolean;
+  /**
+     * @minimum 1
+     * @maximum 60
+     */
+  dailyLimitMinutes: number;
+  /**
+     * @minimum 0
+     * @maximum 3600
+     */
+  remainingSeconds: number;
+}
+
+export interface LuaVoiceConsentInput {
+  accepted: true;
+}
+
+export interface LuaVoiceEligibilityItem {
+  participantId: string;
+  name: string;
+  eligible: boolean;
+  consentAccepted: boolean;
+}
+
+export type LuaVoiceEligibilityListMaxEligible = typeof LuaVoiceEligibilityListMaxEligible[keyof typeof LuaVoiceEligibilityListMaxEligible];
+
+
+export const LuaVoiceEligibilityListMaxEligible = {
+  NUMBER_10: 10,
+} as const;
+
+export interface LuaVoiceEligibilityList {
+  participants: LuaVoiceEligibilityItem[];
+  enabled: boolean;
+  /**
+     * @minimum 0
+     * @maximum 10
+     */
+  eligibleCount: number;
+  maxEligible: LuaVoiceEligibilityListMaxEligible;
+}
+
+export interface LuaVoiceEligibilityInput {
+  eligible: boolean;
+}
+
+export interface LuaVoiceCallInput {
+  /**
+     * @minLength 20
+     * @maxLength 120000
+     */
+  offerSdp: string;
+}
+
+export interface LuaVoiceCall {
+  callId: string;
+  /**
+     * @minLength 20
+     * @maxLength 120000
+     */
+  answerSdp: string;
+  expiresAt: string;
+  /**
+     * @minimum 1
+     * @maximum 600
+     */
+  allowedSeconds: number;
+}
+
+export type LuaVoiceEventType = typeof LuaVoiceEventType[keyof typeof LuaVoiceEventType];
+
+
+export const LuaVoiceEventType = {
+  ready: 'ready',
+  input_caption: 'input_caption',
+  output_caption: 'output_caption',
+  warning: 'warning',
+  care_alert: 'care_alert',
+  ended: 'ended',
+  error: 'error',
+} as const;
+
+export interface LuaVoiceEvent {
+  /** @minimum 1 */
+  sequence: number;
+  type: LuaVoiceEventType;
+  /** @maxLength 2000 */
+  text?: string;
+  /**
+     * @minimum 0
+     * @maximum 600
+     */
+  secondsRemaining?: number;
+  careUrgent?: boolean;
+}
+
+export interface LuaVoiceCallEnd {
+  /**
+     * @maxLength 400
+     * @nullable
+     */
+  summary: string | null;
+  suggestOrganizeDay: boolean;
+  /**
+     * @minimum 0
+     * @maximum 600
+     */
+  durationSeconds: number;
+  /**
+     * @minimum 0
+     * @maximum 3600
+     */
+  remainingSeconds: number;
 }
 
 export type LuaChatMessageRole = typeof LuaChatMessageRole[keyof typeof LuaChatMessageRole];

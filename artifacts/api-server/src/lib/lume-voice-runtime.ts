@@ -1,0 +1,441 @@
+import { z } from "zod";
+import { callLuaResponsesAPI, LUME_LUA_MODEL } from "./lume-lua-provider";
+import { containsCareRiskSignal } from "./lume-floor-messages";
+import type { RealtimeEvent, VoiceSideband } from "./lume-voice-provider";
+
+export const LUA_VOICE_MAX_CALL_SECONDS = 10 * 60;
+export const LUA_VOICE_MAX_BETA_PARTICIPANTS = 10;
+
+export function luaVoiceDailyLimitMinutes(env: NodeJS.ProcessEnv = process.env): number {
+  const value = Number(env.LUME_VOICE_DAILY_LIMIT_MINUTES ?? 15);
+  return Number.isInteger(value) && value >= 1 && value <= 60 ? value : 15;
+}
+
+export function luaVoiceFeatureEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.LUME_VOICE_ENABLED === "true" && env.LUME_AI_ENABLED === "true";
+}
+
+export type LuaVoiceEvent = {
+  sequence: number;
+  type: "ready" | "input_caption" | "output_caption" | "warning" | "care_alert" | "ended" | "error";
+  text?: string;
+  secondsRemaining?: number;
+  careUrgent?: boolean;
+  summary?: string | null;
+  suggestOrganizeDay?: boolean;
+  durationSeconds?: number;
+};
+
+export type LuaVoiceTurn = { role: "user" | "assistant"; content: string };
+
+const summarySchema = z.object({
+  summary: z.string().trim().min(1).max(400),
+  suggestOrganizeDay: z.boolean(),
+}).strict();
+
+const unsafeSummary = /(diagn[oó]stic|tdah|medicamento|medica[cç][aã]o|dosagem|\bdose\b|tratamento|terapia|cura\b|promet|garantid|suic[ií]d|autoles|me matar|tirar minha vida)/i;
+
+function redactSummary(value: string) {
+  return value
+    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[contato removido]")
+    .replace(/\b(?:\+?55\s*)?(?:\(?\d{2}\)?\s*)?(?:9?\d{4})[-.\s]?\d{4}\b/g, "[contato removido]")
+    .replace(/\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g, "[dado removido]");
+}
+
+export async function summarizeLuaVoiceCall(apiKey: string, turns: LuaVoiceTurn[]) {
+  const safeTurns = turns.slice(-24).map(({ role, content }) => ({
+    role,
+    content: redactSummary(content.slice(0, 1200)),
+  })).filter(({ content }) => content.trim());
+  if (!safeTurns.length) {
+    return { summary: "A ligação terminou. Você pode continuar pelo chat quando fizer sentido.", suggestOrganizeDay: false };
+  }
+  const result = await callLuaResponsesAPI(apiKey, {
+    model: LUME_LUA_MODEL,
+    instructions: [
+      "Resuma em português do Brasil, em uma ou duas frases, o que a própria pessoa combinou e o próximo passo.",
+      "Use somente a conversa recebida. Não inclua nomes, e-mails, telefones, diagnósticos, conteúdo clínico, remédios, doses ou promessas.",
+      "Marque suggestOrganizeDay true apenas quando a conversa indicar que a pessoa falou de tarefas ou quer colocar passos em ordem.",
+      "Não julgue nem cobre. O resumo será mostrado somente à própria pessoa e não será enviado à mentoria.",
+    ].join(" "),
+    input: JSON.stringify({ turns: safeTurns }),
+    tools: [{
+      type: "function",
+      name: "summarize_voice_call",
+      description: "Gera um resumo privado e curto da ligação.",
+      strict: true,
+      parameters: {
+        type: "object",
+        properties: { summary: { type: "string" }, suggestOrganizeDay: { type: "boolean" } },
+        required: ["summary", "suggestOrganizeDay"],
+        additionalProperties: false,
+      },
+    }],
+    tool_choice: { type: "function", name: "summarize_voice_call" },
+    max_output_tokens: 150,
+  });
+  const outputs = Array.isArray(result.output) ? result.output as Array<Record<string, unknown>> : [];
+  const tool = outputs.find((item) => item.type === "function_call" && item.name === "summarize_voice_call");
+  if (typeof tool?.arguments !== "string") throw new Error("invalid_voice_summary");
+  const parsed = summarySchema.safeParse(JSON.parse(tool.arguments) as unknown);
+  if (!parsed.success || unsafeSummary.test(parsed.data.summary)) {
+    return { summary: "Combinamos um próximo passo pequeno. Você pode continuar pelo chat quando fizer sentido.", suggestOrganizeDay: false };
+  }
+  return { summary: redactSummary(parsed.data.summary), suggestOrganizeDay: parsed.data.suggestOrganizeDay };
+}
+
+type CallCallbacks = {
+  classifyRisk: (transcript: string) => Promise<boolean>;
+  onRisk: () => Promise<{ reply: string; notified: boolean }>;
+  summarize: (turns: LuaVoiceTurn[]) => Promise<{ summary: string; suggestOrganizeDay: boolean }>;
+  hangup: () => Promise<void>;
+  persist: (callId: string, startedAt: Date, alertTriggered: boolean) => Promise<number>;
+  onFinished?: (callId: string) => void;
+};
+
+export type ActiveLuaVoiceCall = {
+  callId: string;
+  scope: string;
+  participantHash: string;
+  startedAt: Date;
+  expiresAt: Date;
+  sideband: VoiceSideband;
+  callbacks: CallCallbacks;
+  privateName: string;
+};
+
+type RuntimeState = ActiveLuaVoiceCall & {
+  sequence: number;
+  events: LuaVoiceEvent[];
+  listeners: Set<(event: LuaVoiceEvent) => void>;
+  partialInputs: Map<string, string>;
+  assistantOutputs: Map<string, string>;
+  turns: LuaVoiceTurn[];
+  alertTriggered: boolean;
+  ending: Promise<{ summary: string | null; suggestOrganizeDay: boolean; durationSeconds: number }> | null;
+  timeoutTimers: ReturnType<typeof setTimeout>[];
+  removeSidebandListener: (() => void) | null;
+  removeClientListeners: (() => void) | null;
+  client: { send(data: string): void; close(): void } | null;
+  inputBufferHasAudio: boolean;
+  inputBytes: number;
+  audioWindowAt: number;
+  audioFramesInWindow: number;
+  assistantSpeaking: boolean;
+};
+
+const MAX_AUDIO_CHUNK_BASE64 = 16_384;
+const MAX_AUDIO_BYTES_PER_CALL = 32 * 1024 * 1024;
+const MAX_AUDIO_FRAMES_PER_SECOND = 30;
+
+export class LuaVoiceRuntime {
+  private readonly calls = new Map<string, RuntimeState>();
+  private readonly finished = new Map<string, {
+    reply: { summary: string | null; suggestOrganizeDay: boolean; durationSeconds: number };
+    expiresAt: number;
+  }>();
+
+  addCall(call: ActiveLuaVoiceCall): void {
+    const state: RuntimeState = {
+      ...call,
+      sequence: 0,
+      events: [],
+      listeners: new Set(),
+      partialInputs: new Map(),
+      assistantOutputs: new Map(),
+      turns: [],
+      alertTriggered: false,
+      ending: null,
+      timeoutTimers: [],
+      removeSidebandListener: null,
+      removeClientListeners: null,
+      client: null,
+      inputBufferHasAudio: false,
+      inputBytes: 0,
+      audioWindowAt: Date.now(),
+      audioFramesInWindow: 0,
+      assistantSpeaking: false,
+    };
+    this.calls.set(state.callId, state);
+    state.removeSidebandListener = state.sideband.onMessage((event) => { void this.handleEvent(state, event); });
+    const now = Date.now();
+    const warningDelay = state.expiresAt.getTime() - now - 60_000;
+    if (warningDelay >= 0) {
+      state.timeoutTimers.push(setTimeout(() => {
+        if (!state.ending) this.emit(state, { type: "warning", text: "Falta cerca de um minuto para encerrar.", secondsRemaining: 60 });
+      }, warningDelay));
+    }
+    state.timeoutTimers.push(setTimeout(() => { void this.end(state.callId, "timeout"); },
+      Math.max(0, state.expiresAt.getTime() - now)));
+    this.emit(state, { type: "ready", text: "A Lua está aqui com você." });
+  }
+
+  getCall(callId: string): RuntimeState | undefined {
+    return this.calls.get(callId);
+  }
+
+  isCallOwnedBy(callId: string, scope: string, participantHash: string): boolean {
+    const state = this.calls.get(callId);
+    return Boolean(state && state.scope === scope && state.participantHash === participantHash && !state.ending);
+  }
+
+  attachAudioClient(callId: string, client: { send(data: string): void; close(): void }): boolean {
+    const state = this.calls.get(callId);
+    if (!state || state.ending || state.client) return false;
+    state.client = client;
+    const removeEvents = this.subscribe(callId, (event) => {
+      try { client.send(JSON.stringify({ type: "event", event })); } catch { /* closed client */ }
+    });
+    const removeAudio = state.sideband.onMessage((event) => {
+      if (event.type !== "response.output_audio.delta" || typeof event.delta !== "string") return;
+      if (event.delta.length > 48_000) return;
+      try { client.send(JSON.stringify({ type: "audio", audio: event.delta, sampleRate: 24_000 })); } catch { /* closed client */ }
+    });
+    state.removeClientListeners = () => {
+      removeEvents?.();
+      removeAudio();
+    };
+    try {
+      client.send(JSON.stringify({ type: "connected" }));
+    } catch {
+      state.removeClientListeners();
+      state.removeClientListeners = null;
+      state.client = null;
+      return false;
+    }
+    return true;
+  }
+
+  handleAudioClientMessage(callId: string, data: string): void {
+    const state = this.calls.get(callId);
+    if (!state || state.ending || !state.client) return;
+    if (data.length > MAX_AUDIO_CHUNK_BASE64 + 100) {
+      void this.end(callId, "error");
+      return;
+    }
+    let message: unknown;
+    try { message = JSON.parse(data); } catch { void this.end(callId, "error"); return; }
+    if (!message || typeof message !== "object" || Array.isArray(message)) {
+      void this.end(callId, "error");
+      return;
+    }
+    const record = message as Record<string, unknown>;
+    if (record.type === "audio" && Object.keys(record).every((key) => ["type", "audio"].includes(key))) {
+      const audio = record.audio;
+      if (typeof audio !== "string" || !audio.length || audio.length > MAX_AUDIO_CHUNK_BASE64 ||
+          audio.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(audio)) {
+        void this.end(callId, "error");
+        return;
+      }
+      const now = Date.now();
+      if (now - state.audioWindowAt >= 1_000) {
+        state.audioWindowAt = now;
+        state.audioFramesInWindow = 0;
+      }
+      state.audioFramesInWindow += 1;
+      const byteLength = Math.floor(audio.length * 3 / 4);
+      state.inputBytes += byteLength;
+      if (state.audioFramesInWindow > MAX_AUDIO_FRAMES_PER_SECOND || state.inputBytes > MAX_AUDIO_BYTES_PER_CALL) {
+        void this.end(callId, "error");
+        return;
+      }
+      try {
+        if (state.assistantSpeaking) {
+          state.sideband.send({ type: "response.cancel" });
+          state.assistantSpeaking = false;
+        }
+        state.sideband.send({ type: "input_audio_buffer.append", audio });
+        state.inputBufferHasAudio = true;
+      } catch {
+        void this.end(callId, "error");
+      }
+      return;
+    }
+    if (record.type === "commit" && Object.keys(record).length === 1) {
+      if (!state.inputBufferHasAudio) return;
+      state.inputBufferHasAudio = false;
+      try { state.sideband.send({ type: "input_audio_buffer.commit" }); }
+      catch { void this.end(callId, "error"); }
+      return;
+    }
+    if (record.type === "end" && Object.keys(record).length === 1) {
+      void this.end(callId, "participant");
+      return;
+    }
+    // The browser may relay PCM and request a turn boundary only. It cannot
+    // submit transcripts, tools, response.create, or arbitrary events.
+    void this.end(callId, "error");
+  }
+
+  getFinished(callId: string) {
+    const result = this.finished.get(callId);
+    if (!result || result.expiresAt <= Date.now()) {
+      this.finished.delete(callId);
+      return undefined;
+    }
+    return result.reply;
+  }
+
+  subscribe(callId: string, listener: (event: LuaVoiceEvent) => void, afterSequence = 0): (() => void) | null {
+    const state = this.calls.get(callId);
+    if (!state) return null;
+    for (const event of state.events) if (event.sequence > afterSequence) listener(event);
+    state.listeners.add(listener);
+    return () => state.listeners.delete(listener);
+  }
+
+  async end(callId: string, reason: "participant" | "timeout" | "care" | "error" = "participant") {
+    const state = this.calls.get(callId);
+    if (!state) return this.getFinished(callId) ?? null;
+    if (state.ending) return state.ending;
+    state.ending = this.finish(state, reason);
+    return state.ending;
+  }
+
+  private async handleEvent(state: RuntimeState, event: RealtimeEvent) {
+    if (state.ending) return;
+    if (event.type === "conversation.item.input_audio_transcription.delta") {
+      const itemId = typeof event.item_id === "string" ? event.item_id : "current";
+      const delta = typeof event.delta === "string" ? event.delta : "";
+      if (!delta) return;
+      const next = `${state.partialInputs.get(itemId) ?? ""}${delta}`.slice(-4000);
+      state.partialInputs.set(itemId, next);
+      this.emit(state, { type: "input_caption", text: delta });
+      if (containsCareRiskSignal(next)) await this.triggerCare(state, next);
+      return;
+    }
+    if (event.type === "conversation.item.input_audio_transcription.completed") {
+      const itemId = typeof event.item_id === "string" ? event.item_id : "current";
+      const transcript = (typeof event.transcript === "string" ? event.transcript : state.partialInputs.get(itemId) ?? "").trim();
+      state.partialInputs.delete(itemId);
+      if (!transcript || state.ending) return;
+      state.turns.push({ role: "user", content: transcript });
+      if (containsCareRiskSignal(transcript)) {
+        await this.triggerCare(state, transcript);
+        return;
+      }
+      let risk: boolean;
+      try {
+        risk = await state.callbacks.classifyRisk(transcript);
+      } catch {
+        this.emit(state, { type: "error", text: "Não consegui verificar sua fala com cuidado agora. A ligação foi encerrada; você pode continuar pelo chat." });
+        await this.end(state.callId, "error");
+        return;
+      }
+      if (state.ending) return;
+      if (risk) {
+        await this.triggerCare(state, transcript);
+        return;
+      }
+      try {
+        state.sideband.send({ type: "response.create" });
+      } catch {
+        this.emit(state, { type: "error", text: "A conexão ficou instável. Você pode continuar pelo chat." });
+        await this.end(state.callId, "error");
+      }
+      return;
+    }
+    if (event.type === "conversation.item.input_audio_transcription.failed") {
+      this.emit(state, { type: "error", text: "Não consegui entender essa fala com segurança. Você pode tentar pelo chat." });
+      await this.end(state.callId, "error");
+      return;
+    }
+    if (event.type === "response.output_audio_transcript.delta") {
+      const itemId = typeof event.item_id === "string" ? event.item_id : "current";
+      const delta = typeof event.delta === "string" ? event.delta : "";
+      if (!delta) return;
+      state.assistantOutputs.set(itemId, `${state.assistantOutputs.get(itemId) ?? ""}${delta}`.slice(-4000));
+      this.emit(state, { type: "output_caption", text: delta });
+      return;
+    }
+    if (event.type === "response.output_audio_transcript.done") {
+      const itemId = typeof event.item_id === "string" ? event.item_id : "current";
+      const transcript = typeof event.transcript === "string" ? event.transcript.trim() : state.assistantOutputs.get(itemId)?.trim();
+      state.assistantOutputs.delete(itemId);
+      if (transcript) state.turns.push({ role: "assistant", content: transcript });
+      return;
+    }
+    if (event.type === "response.created") {
+      state.assistantSpeaking = true;
+      return;
+    }
+    if (event.type === "response.done" || event.type === "response.cancelled") {
+      state.assistantSpeaking = false;
+      return;
+    }
+    if (event.type === "error") {
+      this.emit(state, { type: "error", text: "A conexão caiu. Você pode continuar pelo chat." });
+      await this.end(state.callId, "error");
+    }
+  }
+
+  private async triggerCare(state: RuntimeState, transcript: string) {
+    if (state.ending || state.alertTriggered) return;
+    state.alertTriggered = true;
+    let result: { reply: string; notified: boolean };
+    try {
+      result = await state.callbacks.onRisk();
+    } catch {
+      result = { reply: "Você não está só. O CVV atende gratuitamente pelo 188, 24 horas, e pelo chat em cvv.org.br. Em uma emergência, ligue para o SAMU no 192. Não consegui avisar a equipe por aqui agora.", notified: false };
+    }
+    if (state.ending) return;
+    this.emit(state, { type: "care_alert", text: result.reply, careUrgent: true });
+    await this.end(state.callId, "care");
+    void transcript;
+  }
+
+  private async finish(state: RuntimeState, reason: "participant" | "timeout" | "care" | "error") {
+    for (const timer of state.timeoutTimers) clearTimeout(timer);
+    state.timeoutTimers = [];
+    let summary: string | null = null;
+    let suggestOrganizeDay = false;
+    try { await state.callbacks.hangup(); } catch { /* The local call still closes and its usage is recorded. */ }
+    if (reason !== "care" && reason !== "error") {
+      try {
+        const result = await state.callbacks.summarize(state.turns);
+        summary = result.summary;
+        suggestOrganizeDay = result.suggestOrganizeDay;
+      } catch {
+        summary = state.turns.length
+          ? "A ligação terminou. Você pode continuar pelo chat com o próximo passo."
+          : null;
+      }
+    }
+    let durationSeconds = Math.max(0, Math.min(600, Math.floor((Date.now() - state.startedAt.getTime()) / 1000)));
+    try {
+      durationSeconds = await state.callbacks.persist(state.callId, state.startedAt, state.alertTriggered);
+    } catch {
+      // No transcription is persisted even if telemetry cannot be written.
+    }
+    const reply = { summary, suggestOrganizeDay, durationSeconds };
+    this.emit(state, {
+      type: "ended",
+      summary,
+      suggestOrganizeDay,
+      durationSeconds,
+      text: reason === "timeout" ? "A ligação chegou ao limite e foi encerrada." : undefined,
+    });
+    state.removeSidebandListener?.();
+    state.removeClientListeners?.();
+    state.removeClientListeners = null;
+    state.sideband.close();
+    try { state.client?.close(); } catch { /* closed client */ }
+    state.client = null;
+    state.partialInputs.clear();
+    state.assistantOutputs.clear();
+    state.turns.length = 0;
+    state.events.length = 0;
+    state.listeners.clear();
+    this.calls.delete(state.callId);
+    this.finished.set(state.callId, { reply, expiresAt: Date.now() + 60_000 });
+    state.callbacks.onFinished?.(state.callId);
+    return reply;
+  }
+
+  private emit(state: RuntimeState, partial: Omit<LuaVoiceEvent, "sequence">) {
+    const event: LuaVoiceEvent = { sequence: ++state.sequence, ...partial };
+    state.events.push(event);
+    if (state.events.length > 200) state.events.splice(0, state.events.length - 200);
+    for (const listener of state.listeners) listener(event);
+  }
+}

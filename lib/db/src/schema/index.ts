@@ -38,3 +38,4 @@ export * from "./lume-game";
 export * from "./lume-mcp-credentials";
 export * from "./lume-mcp-oauth";
 export * from "./lume-lua-images";
+export * from "./lume-voice";

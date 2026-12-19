@@ -100,6 +100,15 @@ import type {
   LuaProposalDecisionResponse,
   LuaStatus,
   LuaStreamEvent,
+  LuaVoiceCall,
+  LuaVoiceCallEnd,
+  LuaVoiceCallInput,
+  LuaVoiceConsentInput,
+  LuaVoiceEligibilityInput,
+  LuaVoiceEligibilityItem,
+  LuaVoiceEligibilityList,
+  LuaVoiceEvent,
+  LuaVoiceStatus,
   LumeCareClaim,
   LumeNotification,
   McpCredentialInput,
@@ -2056,6 +2065,606 @@ export function useGetBetaDashboard<TData = Awaited<ReturnType<typeof getBetaDas
 
 
 
+
+export const getGetLuaVoiceStatusUrl = () => {
+
+
+
+
+  return `/api/lume/lua/voice/status`
+}
+
+export const getLuaVoiceStatus = async ( options?: Parameters<typeof customFetch>[1]): Promise<LuaVoiceStatus> => {
+
+  return customFetch<LuaVoiceStatus>(getGetLuaVoiceStatusUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetLuaVoiceStatusQueryKey = () => {
+    return [
+    `/api/lume/lua/voice/status`
+    ] as const;
+    }
+
+
+export const getGetLuaVoiceStatusQueryOptions = <TData = Awaited<ReturnType<typeof getLuaVoiceStatus>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLuaVoiceStatus>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetLuaVoiceStatusQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getLuaVoiceStatus>>> = ({ signal }) => getLuaVoiceStatus({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getLuaVoiceStatus>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetLuaVoiceStatusQueryResult = NonNullable<Awaited<ReturnType<typeof getLuaVoiceStatus>>>
+export type GetLuaVoiceStatusQueryError = ErrorType<unknown>
+
+
+export function useGetLuaVoiceStatus<TData = Awaited<ReturnType<typeof getLuaVoiceStatus>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLuaVoiceStatus>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getLuaVoiceStatus>>,
+          TError,
+          Awaited<ReturnType<typeof getLuaVoiceStatus>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetLuaVoiceStatus<TData = Awaited<ReturnType<typeof getLuaVoiceStatus>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLuaVoiceStatus>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getLuaVoiceStatus>>,
+          TError,
+          Awaited<ReturnType<typeof getLuaVoiceStatus>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetLuaVoiceStatus<TData = Awaited<ReturnType<typeof getLuaVoiceStatus>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLuaVoiceStatus>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetLuaVoiceStatus<TData = Awaited<ReturnType<typeof getLuaVoiceStatus>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLuaVoiceStatus>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetLuaVoiceStatusQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getAcceptLuaVoiceConsentUrl = () => {
+
+
+
+
+  return `/api/lume/lua/voice/consent`
+}
+
+export const acceptLuaVoiceConsent = async (luaVoiceConsentInput: LuaVoiceConsentInput, options?: Parameters<typeof customFetch>[1]): Promise<LuaVoiceStatus> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<LuaVoiceStatus>(getAcceptLuaVoiceConsentUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(luaVoiceConsentInput)
+  }
+);}
+
+
+
+
+
+export const getAcceptLuaVoiceConsentMutationKey = () => ['acceptLuaVoiceConsent'] as const;
+
+export const getAcceptLuaVoiceConsentMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof acceptLuaVoiceConsent>>, TError,AcceptLuaVoiceConsentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof acceptLuaVoiceConsent>>, TError,AcceptLuaVoiceConsentMutationVariables, TContext> => {
+
+const mutationKey = getAcceptLuaVoiceConsentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof acceptLuaVoiceConsent>>, AcceptLuaVoiceConsentMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  acceptLuaVoiceConsent(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AcceptLuaVoiceConsentMutationResult = NonNullable<Awaited<ReturnType<typeof acceptLuaVoiceConsent>>>
+    export type AcceptLuaVoiceConsentMutationBody = BodyType<LuaVoiceConsentInput>
+    export type AcceptLuaVoiceConsentMutationError = ErrorType<unknown>
+    export type AcceptLuaVoiceConsentMutationVariables = {data: BodyType<LuaVoiceConsentInput>}
+
+    export const useAcceptLuaVoiceConsent = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof acceptLuaVoiceConsent>>, TError,AcceptLuaVoiceConsentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof acceptLuaVoiceConsent>>,
+        TError,
+        AcceptLuaVoiceConsentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAcceptLuaVoiceConsentMutationOptions(options), queryClient);
+    }
+
+export const getListLuaVoiceEligibilityUrl = () => {
+
+
+
+
+  return `/api/lume/lua/voice/eligibility`
+}
+
+export const listLuaVoiceEligibility = async ( options?: Parameters<typeof customFetch>[1]): Promise<LuaVoiceEligibilityList> => {
+
+  return customFetch<LuaVoiceEligibilityList>(getListLuaVoiceEligibilityUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListLuaVoiceEligibilityQueryKey = () => {
+    return [
+    `/api/lume/lua/voice/eligibility`
+    ] as const;
+    }
+
+
+export const getListLuaVoiceEligibilityQueryOptions = <TData = Awaited<ReturnType<typeof listLuaVoiceEligibility>>, TError = ErrorType<void>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLuaVoiceEligibility>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListLuaVoiceEligibilityQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listLuaVoiceEligibility>>> = ({ signal }) => listLuaVoiceEligibility({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listLuaVoiceEligibility>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListLuaVoiceEligibilityQueryResult = NonNullable<Awaited<ReturnType<typeof listLuaVoiceEligibility>>>
+export type ListLuaVoiceEligibilityQueryError = ErrorType<void>
+
+
+export function useListLuaVoiceEligibility<TData = Awaited<ReturnType<typeof listLuaVoiceEligibility>>, TError = ErrorType<void>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLuaVoiceEligibility>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listLuaVoiceEligibility>>,
+          TError,
+          Awaited<ReturnType<typeof listLuaVoiceEligibility>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListLuaVoiceEligibility<TData = Awaited<ReturnType<typeof listLuaVoiceEligibility>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLuaVoiceEligibility>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listLuaVoiceEligibility>>,
+          TError,
+          Awaited<ReturnType<typeof listLuaVoiceEligibility>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListLuaVoiceEligibility<TData = Awaited<ReturnType<typeof listLuaVoiceEligibility>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLuaVoiceEligibility>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListLuaVoiceEligibility<TData = Awaited<ReturnType<typeof listLuaVoiceEligibility>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLuaVoiceEligibility>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListLuaVoiceEligibilityQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSetLuaVoiceEligibilityUrl = (participantId: string,) => {
+
+
+
+
+  return `/api/lume/lua/voice/eligibility/${participantId}`
+}
+
+export const setLuaVoiceEligibility = async (participantId: string,
+    luaVoiceEligibilityInput: LuaVoiceEligibilityInput, options?: Parameters<typeof customFetch>[1]): Promise<LuaVoiceEligibilityItem> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<LuaVoiceEligibilityItem>(getSetLuaVoiceEligibilityUrl(participantId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(luaVoiceEligibilityInput)
+  }
+);}
+
+
+
+
+
+export const getSetLuaVoiceEligibilityMutationKey = () => ['setLuaVoiceEligibility'] as const;
+
+export const getSetLuaVoiceEligibilityMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setLuaVoiceEligibility>>, TError,SetLuaVoiceEligibilityMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setLuaVoiceEligibility>>, TError,SetLuaVoiceEligibilityMutationVariables, TContext> => {
+
+const mutationKey = getSetLuaVoiceEligibilityMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setLuaVoiceEligibility>>, SetLuaVoiceEligibilityMutationVariables> = (props) => {
+          const {participantId,data} = props ?? {};
+
+          return  setLuaVoiceEligibility(participantId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetLuaVoiceEligibilityMutationResult = NonNullable<Awaited<ReturnType<typeof setLuaVoiceEligibility>>>
+    export type SetLuaVoiceEligibilityMutationBody = BodyType<LuaVoiceEligibilityInput>
+    export type SetLuaVoiceEligibilityMutationError = ErrorType<void>
+    export type SetLuaVoiceEligibilityMutationVariables = {participantId: string;data: BodyType<LuaVoiceEligibilityInput>}
+
+    export const useSetLuaVoiceEligibility = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setLuaVoiceEligibility>>, TError,SetLuaVoiceEligibilityMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setLuaVoiceEligibility>>,
+        TError,
+        SetLuaVoiceEligibilityMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetLuaVoiceEligibilityMutationOptions(options), queryClient);
+    }
+
+export const getStartLuaVoiceCallUrl = () => {
+
+
+
+
+  return `/api/lume/lua/voice/calls`
+}
+
+export const startLuaVoiceCall = async (luaVoiceCallInput: LuaVoiceCallInput, options?: Parameters<typeof customFetch>[1]): Promise<LuaVoiceCall> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<LuaVoiceCall>(getStartLuaVoiceCallUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(luaVoiceCallInput)
+  }
+);}
+
+
+
+
+
+export const getStartLuaVoiceCallMutationKey = () => ['startLuaVoiceCall'] as const;
+
+export const getStartLuaVoiceCallMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startLuaVoiceCall>>, TError,StartLuaVoiceCallMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof startLuaVoiceCall>>, TError,StartLuaVoiceCallMutationVariables, TContext> => {
+
+const mutationKey = getStartLuaVoiceCallMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof startLuaVoiceCall>>, StartLuaVoiceCallMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  startLuaVoiceCall(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type StartLuaVoiceCallMutationResult = NonNullable<Awaited<ReturnType<typeof startLuaVoiceCall>>>
+    export type StartLuaVoiceCallMutationBody = BodyType<LuaVoiceCallInput>
+    export type StartLuaVoiceCallMutationError = ErrorType<void>
+    export type StartLuaVoiceCallMutationVariables = {data: BodyType<LuaVoiceCallInput>}
+
+    export const useStartLuaVoiceCall = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startLuaVoiceCall>>, TError,StartLuaVoiceCallMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof startLuaVoiceCall>>,
+        TError,
+        StartLuaVoiceCallMutationVariables,
+        TContext
+      > => {
+      return useMutation(getStartLuaVoiceCallMutationOptions(options), queryClient);
+    }
+
+export const getStreamLuaVoiceCallEventsUrl = (callId: string,) => {
+
+
+
+
+  return `/api/lume/lua/voice/calls/${callId}/events`
+}
+
+export const streamLuaVoiceCallEvents = async (callId: string, options?: Parameters<typeof customFetch>[1]): Promise<LuaVoiceEvent> => {
+
+  return customFetch<LuaVoiceEvent>(getStreamLuaVoiceCallEventsUrl(callId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getStreamLuaVoiceCallEventsQueryKey = (callId: string,) => {
+    return [
+    `/api/lume/lua/voice/calls/${callId}/events`
+    ] as const;
+    }
+
+
+export const getStreamLuaVoiceCallEventsQueryOptions = <TData = Awaited<ReturnType<typeof streamLuaVoiceCallEvents>>, TError = ErrorType<void>>(callId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof streamLuaVoiceCallEvents>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getStreamLuaVoiceCallEventsQueryKey(callId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof streamLuaVoiceCallEvents>>> = ({ signal }) => streamLuaVoiceCallEvents(callId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: callId !== null && callId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof streamLuaVoiceCallEvents>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type StreamLuaVoiceCallEventsQueryResult = NonNullable<Awaited<ReturnType<typeof streamLuaVoiceCallEvents>>>
+export type StreamLuaVoiceCallEventsQueryError = ErrorType<void>
+
+
+export function useStreamLuaVoiceCallEvents<TData = Awaited<ReturnType<typeof streamLuaVoiceCallEvents>>, TError = ErrorType<void>>(
+ callId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof streamLuaVoiceCallEvents>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof streamLuaVoiceCallEvents>>,
+          TError,
+          Awaited<ReturnType<typeof streamLuaVoiceCallEvents>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useStreamLuaVoiceCallEvents<TData = Awaited<ReturnType<typeof streamLuaVoiceCallEvents>>, TError = ErrorType<void>>(
+ callId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof streamLuaVoiceCallEvents>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof streamLuaVoiceCallEvents>>,
+          TError,
+          Awaited<ReturnType<typeof streamLuaVoiceCallEvents>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useStreamLuaVoiceCallEvents<TData = Awaited<ReturnType<typeof streamLuaVoiceCallEvents>>, TError = ErrorType<void>>(
+ callId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof streamLuaVoiceCallEvents>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useStreamLuaVoiceCallEvents<TData = Awaited<ReturnType<typeof streamLuaVoiceCallEvents>>, TError = ErrorType<void>>(
+ callId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof streamLuaVoiceCallEvents>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getStreamLuaVoiceCallEventsQueryOptions(callId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getEndLuaVoiceCallUrl = (callId: string,) => {
+
+
+
+
+  return `/api/lume/lua/voice/calls/${callId}/end`
+}
+
+export const endLuaVoiceCall = async (callId: string, options?: Parameters<typeof customFetch>[1]): Promise<LuaVoiceCallEnd> => {
+
+  return customFetch<LuaVoiceCallEnd>(getEndLuaVoiceCallUrl(callId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getEndLuaVoiceCallMutationKey = () => ['endLuaVoiceCall'] as const;
+
+export const getEndLuaVoiceCallMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof endLuaVoiceCall>>, TError,EndLuaVoiceCallMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof endLuaVoiceCall>>, TError,EndLuaVoiceCallMutationVariables, TContext> => {
+
+const mutationKey = getEndLuaVoiceCallMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof endLuaVoiceCall>>, EndLuaVoiceCallMutationVariables> = (props) => {
+          const {callId} = props ?? {};
+
+          return  endLuaVoiceCall(callId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type EndLuaVoiceCallMutationResult = NonNullable<Awaited<ReturnType<typeof endLuaVoiceCall>>>
+
+    export type EndLuaVoiceCallMutationError = ErrorType<void>
+    export type EndLuaVoiceCallMutationVariables = {callId: string}
+
+    export const useEndLuaVoiceCall = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof endLuaVoiceCall>>, TError,EndLuaVoiceCallMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof endLuaVoiceCall>>,
+        TError,
+        EndLuaVoiceCallMutationVariables,
+        TContext
+      > => {
+      return useMutation(getEndLuaVoiceCallMutationOptions(options), queryClient);
+    }
 
 export const getEvaluateParticipantFloorSuggestionUrl = (id: string,) => {
 

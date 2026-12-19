@@ -298,6 +298,110 @@ paths:
               schema: { $ref: "#/components/schemas/BetaDashboard" }
         "403":
           description: Somente administração e operação.
+  /lume/lua/voice/status:
+    get:
+      operationId: getLuaVoiceStatus
+      responses:
+        "200":
+          description: Elegibilidade pessoal e cota diária, sem configuração de provedor
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LuaVoiceStatus" }
+  /lume/lua/voice/consent:
+    post:
+      operationId: acceptLuaVoiceConsent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LuaVoiceConsentInput" }
+      responses:
+        "200":
+          description: Consentimento registrado para a conta autenticada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LuaVoiceStatus" }
+  /lume/lua/voice/eligibility:
+    get:
+      operationId: listLuaVoiceEligibility
+      responses:
+        "200":
+          description: Participantes vigentes da Jornada, disponível apenas para administração e operação
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LuaVoiceEligibilityList" }
+        "403":
+          description: Mentoria e participantes não podem administrar a elegibilidade.
+  /lume/lua/voice/eligibility/{participantId}:
+    patch:
+      operationId: setLuaVoiceEligibility
+      parameters:
+        - name: participantId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 120 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LuaVoiceEligibilityInput" }
+      responses:
+        "200":
+          description: Acesso beta atualizado; limite de dez participantes aplicado no servidor
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LuaVoiceEligibilityItem" }
+        "403":
+          description: Somente administração e operação podem alterar acesso.
+        "409":
+          description: O grupo beta já atingiu o limite.
+  /lume/lua/voice/calls:
+    post:
+      operationId: startLuaVoiceCall
+      responses:
+        "201":
+          description: Sessão Realtime iniciada no servidor; o áudio será retransmitido pelo WebSocket autenticado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LuaVoiceCall" }
+        "403":
+          description: Requer participante elegível, consentimento e matrícula vigente na Jornada.
+        "429":
+          description: Limite diário ou de ligação atingido.
+  /lume/lua/voice/calls/{callId}/socket-ticket:
+    post:
+      operationId: createLuaVoiceSocketTicket
+      parameters:
+        - name: callId
+          in: path
+          required: true
+          schema: { type: string, minLength: 8, maxLength: 120 }
+      responses:
+        "201":
+          description: Ticket de uso único com validade de 30 segundos para abrir o WebSocket de áudio da própria pessoa
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LuaVoiceSocketTicket" }
+        "403":
+          description: A ligação pertence a outra conta ou não está disponível.
+        "410":
+          description: A ligação expirou ou o ticket não está mais disponível.
+  /lume/lua/voice/calls/{callId}/end:
+    post:
+      operationId: endLuaVoiceCall
+      parameters:
+        - name: callId
+          in: path
+          required: true
+          schema: { type: string, minLength: 8, maxLength: 120 }
+      responses:
+        "200":
+          description: Ligação encerrada; apenas o resumo curto é retornado ao próprio participante
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LuaVoiceCallEnd" }
+        "403":
+          description: A ligação pertence a outra conta ou não está disponível.
   /lume/participants/{id}/floor/suggestion/evaluate:
     post:
       operationId: evaluateParticipantFloorSuggestion
@@ -2150,7 +2254,7 @@ components:
         declinePercent: { type: number, minimum: 0, maximum: 100, nullable: true }
     BetaPeriodMetrics:
       type: object
-      required: [activeParticipants, possibleDays, daysWithCheckin, checkinPercent, daysWithFloorCompleted, floorCompletedPercent, returns, averageReturnDays, friendMessages, friendMessagesResponded, friendMessageResponsePercent, friendResponseDone, friendResponseNotYet, friendResponseWantToTalk, floorSuggestions, floorSuggestionsAccepted, floorSuggestionsDeclined, floorSuggestionAcceptancePercent, floorSuggestionDeclinePercent, lighterSuggestions, nextStepSuggestions, wantToTalkRequests, difficultCheckins, totalSupportRequests, urgentCareAlerts, careClaimMedianMinutes, careClaimMaxMinutes, luaConversationsStarted, luaTaskProposalsConfirmed, luaTaskProposalsCancelled]
+      required: [activeParticipants, possibleDays, daysWithCheckin, checkinPercent, daysWithFloorCompleted, floorCompletedPercent, returns, averageReturnDays, friendMessages, friendMessagesResponded, friendMessageResponsePercent, friendResponseDone, friendResponseNotYet, friendResponseWantToTalk, floorSuggestions, floorSuggestionsAccepted, floorSuggestionsDeclined, floorSuggestionAcceptancePercent, floorSuggestionDeclinePercent, lighterSuggestions, nextStepSuggestions, wantToTalkRequests, difficultCheckins, totalSupportRequests, urgentCareAlerts, careClaimMedianMinutes, careClaimMaxMinutes, luaConversationsStarted, luaTaskProposalsConfirmed, luaTaskProposalsCancelled, voiceCalls, voiceMinutes]
       properties:
         activeParticipants: { type: integer, minimum: 0 }
         possibleDays: { type: integer, minimum: 0 }
@@ -2182,6 +2286,8 @@ components:
         luaConversationsStarted: { type: integer, minimum: 0 }
         luaTaskProposalsConfirmed: { type: integer, minimum: 0 }
         luaTaskProposalsCancelled: { type: integer, minimum: 0 }
+        voiceCalls: { type: integer, minimum: 0 }
+        voiceMinutes: { type: number, minimum: 0 }
     BetaDashboard:
       type: object
       required: [period, betaStartDate, startDate, endDate, previousStartDate, previousEndDate, comparisonAvailable, current, previous]
@@ -2660,6 +2766,74 @@ components:
       required: [enabled]
       properties:
         enabled: { type: boolean }
+    LuaVoiceStatus:
+      type: object
+      required: [available, consentAccepted, dailyLimitMinutes, remainingSeconds]
+      properties:
+        available: { type: boolean }
+        consentAccepted: { type: boolean }
+        dailyLimitMinutes: { type: integer, minimum: 1, maximum: 60 }
+        remainingSeconds: { type: integer, minimum: 0, maximum: 3600 }
+    LuaVoiceConsentInput:
+      type: object
+      required: [accepted]
+      additionalProperties: false
+      properties:
+        accepted: { type: boolean, enum: [true] }
+    LuaVoiceEligibilityItem:
+      type: object
+      required: [participantId, name, eligible, consentAccepted]
+      properties:
+        participantId: { type: string }
+        name: { type: string }
+        eligible: { type: boolean }
+        consentAccepted: { type: boolean }
+    LuaVoiceEligibilityList:
+      type: object
+      required: [participants, enabled, eligibleCount, maxEligible]
+      properties:
+        participants:
+          type: array
+          items: { $ref: "#/components/schemas/LuaVoiceEligibilityItem" }
+        enabled: { type: boolean }
+        eligibleCount: { type: integer, minimum: 0, maximum: 10 }
+        maxEligible: { type: integer, enum: [10] }
+    LuaVoiceEligibilityInput:
+      type: object
+      required: [eligible]
+      additionalProperties: false
+      properties:
+        eligible: { type: boolean }
+    LuaVoiceCall:
+      type: object
+      required: [callId, expiresAt, allowedSeconds]
+      properties:
+        callId: { type: string }
+        expiresAt: { type: string, format: date-time }
+        allowedSeconds: { type: integer, minimum: 1, maximum: 600 }
+    LuaVoiceSocketTicket:
+      type: object
+      required: [ticket, expiresAt]
+      properties:
+        ticket: { type: string, minLength: 40, maxLength: 100 }
+        expiresAt: { type: string, format: date-time }
+    LuaVoiceEvent:
+      type: object
+      required: [sequence, type]
+      properties:
+        sequence: { type: integer, minimum: 1 }
+        type: { type: string, enum: [ready, input_caption, output_caption, warning, care_alert, ended, error] }
+        text: { type: string, maxLength: 2000 }
+        secondsRemaining: { type: integer, minimum: 0, maximum: 600 }
+        careUrgent: { type: boolean }
+    LuaVoiceCallEnd:
+      type: object
+      required: [summary, suggestOrganizeDay, durationSeconds, remainingSeconds]
+      properties:
+        summary: { type: [string, "null"], maxLength: 400 }
+        suggestOrganizeDay: { type: boolean }
+        durationSeconds: { type: integer, minimum: 0, maximum: 600 }
+        remainingSeconds: { type: integer, minimum: 0, maximum: 3600 }
     LuaChatMessage:
       type: object
       required: [role, content]
