@@ -1,27 +1,32 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useAuth } from '@clerk/react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowDownLeft, ArrowUpRight, Check, LoaderCircle, RotateCcw, Send, X } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Camera, Check, ImagePlus, LoaderCircle, RotateCcw, Send, X } from 'lucide-react';
 import {
   getGetDashboardQueryKey,
-  getGetLuaStatusQueryKey,
   getGetParticipantQueryKey,
+  getGetLuaStatusQueryKey,
   getListTasksQueryKey,
+  readLuaMessageStream,
   useCreateTask,
+  useCompleteLuaImageUpload,
+  useDeleteLuaImageUpload,
   useGetLuaStatus,
   useGetMe,
-  useGetParticipant,
   useListTasks,
-  useSendLuaMessage,
+  useRequestLuaImageUpload,
   useUpdateTask,
+  type LuaActionTask,
   type LuaActionProposal,
   type LuaChatMessage,
-  type Task,
+  type LuaImageInputContentType,
+  type LuaStreamEvent,
 } from '@workspace/api-client-react';
 import { Link } from 'wouter';
 import { useMode } from '@/lib/lume';
 import { saoPauloToday, sortActiveDeterminants } from '@/lib/determinant-tasks';
 
-type ChatLine = { role: 'user' | 'assistant'; content: string };
+type ChatLine = { role: 'user' | 'assistant'; content: string; imageUrls?: string[] };
 type DemoTask = { id: string; title: string; board: string; section: string; due: string | null; determinant: boolean };
 type DemoBatch = { id: string; tasks: DemoTask[]; dueDate: string | null };
 
@@ -76,7 +81,7 @@ function Orb({ size = 'large' }: { size?: 'large' | 'small' }) {
   );
 }
 
-function DockFrame({ children, onClose, demo = false, hidden = false }: { children: ReactNode; onClose: () => void; demo?: boolean; hidden?: boolean }) {
+function DockFrame({ children, onClose, demo = false, hidden = false, style }: { children: ReactNode; onClose: () => void; demo?: boolean; hidden?: boolean; style?: React.CSSProperties }) {
   const dockRef = useRef<HTMLElement>(null);
   useEffect(() => {
     if (hidden) return;
@@ -87,7 +92,7 @@ function DockFrame({ children, onClose, demo = false, hidden = false }: { childr
   }, [hidden]);
 
   return (
-    <section ref={dockRef} id="lua-panel" className="lua-dock" aria-label="Lua, apoio para tarefas" data-testid="panel-lua" hidden={hidden}>
+    <section ref={dockRef} id="lua-panel" className="lua-dock" style={style} aria-label="Lua, apoio para tarefas" data-testid="panel-lua" hidden={hidden}>
       <header className="lua-head">
         <div className="flex min-w-0 items-center gap-3">
           <Orb size="small" />
@@ -112,10 +117,113 @@ function OrbLauncher({ open, onClick }: { open: boolean; onClick: () => void }) 
   );
 }
 
+type OrbPoint = { x: number; y: number };
+const LUA_ORB_SIZE = 58;
+function clampLuaOrbPoint(point: OrbPoint, width = window.innerWidth, height = window.innerHeight): OrbPoint {
+  const margin = 12;
+  const bottomClearance = width < 768 ? 92 : 54;
+  return {
+    x: Math.max(margin, Math.min(width - LUA_ORB_SIZE - margin, point.x)),
+    y: Math.max(margin, Math.min(height - LUA_ORB_SIZE - bottomClearance, point.y)),
+  };
+}
+
+function snapLuaOrbPoint(point: OrbPoint): OrbPoint {
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  const safe = clampLuaOrbPoint(point, width, height);
+  const edges = [
+    { distance: safe.x, point: { ...safe, x: 12 } },
+    { distance: width - LUA_ORB_SIZE - safe.x, point: { ...safe, x: width - LUA_ORB_SIZE - 12 } },
+    { distance: safe.y, point: { ...safe, y: 12 } },
+    { distance: height - LUA_ORB_SIZE - 92 - safe.y, point: { ...safe, y: height - LUA_ORB_SIZE - (width < 768 ? 92 : 54) } },
+  ];
+  const nearest = edges.reduce((best, edge) => edge.distance < best.distance ? edge : best);
+  return clampLuaOrbPoint(nearest.point, width, height);
+}
+
+function DraggableOrbLauncher({ open, position, onPositionChange, onClick }: {
+  open: boolean;
+  position: OrbPoint | null;
+  onPositionChange: (point: OrbPoint, persist: boolean) => void;
+  onClick: () => void;
+}) {
+  const drag = useRef<{ pointerId: number; startX: number; startY: number; originX: number; originY: number; current: OrbPoint; moved: boolean } | null>(null);
+  const suppressClickUntil = useRef(0);
+  const [dragging, setDragging] = useState(false);
+  return <button
+    type="button"
+    className={`lua-launcher lua-launcher-draggable${dragging ? ' is-dragging' : ''}`}
+    style={position ? { left: position.x, top: position.y, right: 'auto', bottom: 'auto', touchAction: 'none' } : { touchAction: 'none' }}
+    onPointerDown={(event) => {
+      if (event.button !== 0) return;
+      const rect = event.currentTarget.getBoundingClientRect();
+      drag.current = {
+        pointerId: event.pointerId, startX: event.clientX, startY: event.clientY,
+        originX: rect.left, originY: rect.top, current: { x: rect.left, y: rect.top }, moved: false,
+      };
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }}
+    onPointerMove={(event) => {
+      const current = drag.current;
+      if (!current || current.pointerId !== event.pointerId) return;
+      const dx = event.clientX - current.startX;
+      const dy = event.clientY - current.startY;
+      if (!current.moved && Math.hypot(dx, dy) < 8) return;
+      current.moved = true;
+      event.preventDefault();
+      setDragging(true);
+      current.current = clampLuaOrbPoint({ x: current.originX + dx, y: current.originY + dy });
+      onPositionChange(current.current, false);
+    }}
+    onPointerUp={(event) => {
+      const current = drag.current;
+      if (!current || current.pointerId !== event.pointerId) return;
+      if (current.moved) {
+        suppressClickUntil.current = Date.now() + 350;
+        onPositionChange(snapLuaOrbPoint(current.current), true);
+      }
+      drag.current = null;
+      setDragging(false);
+    }}
+    onPointerCancel={() => { drag.current = null; setDragging(false); }}
+    onClick={() => {
+      if (Date.now() < suppressClickUntil.current) return;
+      onClick();
+    }}
+    aria-label="Abrir Lua"
+    aria-expanded={open}
+    aria-controls="lua-panel"
+    data-testid="button-open-lua"
+  >
+    <Orb size="small" />
+    <span className="sr-only">Abrir Lua</span>
+  </button>;
+}
+
 export function LuaExperience() {
   const { base } = useMode();
+  const { isLoaded, isSignedIn, userId } = useAuth();
   const [open, setOpen] = useState(false);
   const [initialPrompt, setInitialPrompt] = useState<string | undefined>();
+  const [position, setPosition] = useState<OrbPoint | null>(null);
+  const storageKey = userId ? `lume-lua-orb:v1:${userId}` : null;
+  useEffect(() => {
+    if (!isLoaded || !isSignedIn || !storageKey) {
+      setOpen(false);
+      setPosition(null);
+      setInitialPrompt(undefined);
+      return;
+    }
+    try {
+      const saved = localStorage.getItem(storageKey);
+      if (!saved) { setPosition(null); return; }
+      const parsed = JSON.parse(saved) as OrbPoint;
+      if (Number.isFinite(parsed.x) && Number.isFinite(parsed.y)) setPosition(clampLuaOrbPoint(parsed));
+    } catch {
+      setPosition(null);
+    }
+  }, [isLoaded, isSignedIn, storageKey]);
   useEffect(() => {
     const onContext = (event: Event) => {
       const prompt = (event as CustomEvent<{ prompt?: unknown }>).detail?.prompt;
@@ -126,8 +234,23 @@ export function LuaExperience() {
     window.addEventListener('lume:open-lua-context', onContext);
     return () => window.removeEventListener('lume:open-lua-context', onContext);
   }, []);
-  if (base !== '/app') return null;
-  return <RealLuaDock open={open} setOpen={setOpen} initialPrompt={initialPrompt} />;
+  if (base !== '/app' || !isLoaded || !isSignedIn || !userId) return null;
+  const savePosition = (next: OrbPoint, persist: boolean) => {
+    const clamped = clampLuaOrbPoint(next);
+    setPosition(clamped);
+    if (persist && storageKey) {
+      try { localStorage.setItem(storageKey, JSON.stringify(clamped)); } catch { /* Local storage can be unavailable in private browsing. */ }
+    }
+  };
+  return <RealLuaDock
+    key={userId}
+    userId={userId}
+    open={open}
+    setOpen={setOpen}
+    initialPrompt={initialPrompt}
+    position={position}
+    onPositionChange={savePosition}
+  />;
 }
 
 export function LuaDemoHome() {
@@ -201,18 +324,49 @@ export function LuaDemoHome() {
   );
 }
 
-function RealLuaDock({ open, setOpen, initialPrompt }: { open: boolean; setOpen: (v: boolean) => void; initialPrompt?: string }) {
+function RealLuaDock({ userId, open, setOpen, initialPrompt, position, onPositionChange }: {
+  userId: string; open: boolean; setOpen: (v: boolean) => void; initialPrompt?: string;
+  position: OrbPoint | null; onPositionChange: (point: OrbPoint, persist: boolean) => void;
+}) {
+  const abortRef = useRef<AbortController | null>(null);
   const status = useGetLuaStatus({ query: { queryKey: getGetLuaStatusQueryKey(), retry: false } });
   // Status is deliberately fail-closed for Lua only; never for the authenticated home.
   if (!status.data?.enabled) return null;
-  return <><OrbLauncher open={open} onClick={() => setOpen(!open)} /><DockFrame hidden={!open} onClose={() => setOpen(false)}><RealLua initialPrompt={initialPrompt} /></DockFrame></>;
+  const viewportWidth = window.innerWidth;
+  const viewportHeight = window.innerHeight;
+  const mobile = viewportWidth < 768;
+  const point = position ?? { x: viewportWidth - LUA_ORB_SIZE - 18, y: viewportHeight - LUA_ORB_SIZE - 100 };
+  const panelWidth = Math.min(388, viewportWidth - 28);
+  const panelHeight = Math.min(680, viewportHeight - 28);
+  const panelLeft = point.x + LUA_ORB_SIZE / 2 > viewportWidth / 2
+    ? point.x - panelWidth - 14
+    : point.x + LUA_ORB_SIZE + 14;
+  const panelStyle: React.CSSProperties | undefined = mobile ? undefined : {
+    left: Math.max(14, Math.min(viewportWidth - panelWidth - 14, panelLeft)),
+    top: Math.max(14, Math.min(viewportHeight - panelHeight - 14, point.y - panelHeight / 2 + LUA_ORB_SIZE / 2)),
+    right: 'auto',
+    bottom: 'auto',
+  };
+  const close = () => {
+    abortRef.current?.abort();
+    setOpen(false);
+  };
+  return <>
+    <DraggableOrbLauncher open={open} position={position} onPositionChange={onPositionChange} onClick={() => open ? close() : setOpen(true)} />
+    <DockFrame hidden={!open} style={panelStyle} onClose={close}>
+      <RealLua key={userId} initialPrompt={initialPrompt} abortRef={abortRef} />
+    </DockFrame>
+  </>;
 }
 
-function ProposalCard({ proposal, demo, base, savedTaskId, onOpenTask, onPrepare, prepared, onConfirm, onCancel, pending, success, error, onRetry }: {
-  proposal: LuaActionProposal; demo?: boolean; base?: string; savedTaskId?: string; onOpenTask?: () => void; onPrepare?: () => void; prepared?: boolean; onConfirm?: () => void; onCancel?: () => void;
+function ProposalCard({ proposal, demo, base, savedTaskId, onOpenTask, onPrepare, prepared, directConfirm, onConfirm, onCancel, pending, success, error, onRetry }: {
+  proposal: LuaActionProposal; demo?: boolean; base?: string; savedTaskId?: string; onOpenTask?: () => void; onPrepare?: () => void; prepared?: boolean; directConfirm?: boolean; onConfirm?: () => void; onCancel?: () => void;
   pending?: boolean; success?: boolean; error?: string; onRetry?: () => void;
 }) {
-  const kind = proposal.kind === 'create' ? 'Criar tarefa' : proposal.kind === 'move' ? 'Mover tarefa' : 'Editar tarefa';
+  const kind = proposal.kind === 'create' ? 'Criar tarefa'
+    : proposal.kind === 'move' ? 'Mover tarefa'
+      : proposal.kind === 'archive' ? 'Arquivar tarefa'
+        : proposal.kind === 'organize_day' ? 'Organizar meu dia' : 'Editar tarefa';
   const resultTaskId = savedTaskId ?? proposal.taskId;
   return (
     <div className="lua-proposal" data-testid="lua-proposal-card">
@@ -221,19 +375,26 @@ function ProposalCard({ proposal, demo, base, savedTaskId, onOpenTask, onPrepare
       </div>
       <h3 className="mt-2 text-sm font-semibold leading-snug">{proposal.title || proposal.summary}</h3>
       {proposal.description && <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{proposal.description}</p>}
-      <dl className="lua-proposal-meta">
-        <div><dt>Quadro</dt><dd>{proposal.boardName}</dd></div>
-        <div><dt>Coluna</dt><dd>{proposal.sectionName}</dd></div>
-        {proposal.dueDate && <div><dt>Prazo</dt><dd>{proposal.dueDate}</dd></div>}
-      </dl>
+      {proposal.kind === 'organize_day' && <ol className="mt-3 space-y-2" data-testid="lua-day-plan-list">
+        {proposal.tasks.map((task: LuaActionTask, index) => <li key={`${task.boardId}-${index}`} className="lua-batch-task">
+          <p className="text-sm font-semibold">{index + 1}. {task.title}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{task.boardName} · {task.sectionName}{task.dueDate ? ` · ${task.dueDate}${task.dueTime ? ` às ${task.dueTime}` : ''}` : ''}</p>
+        </li>)}
+      </ol>}
+      {proposal.kind === 'archive' && <p className="mt-2 rounded-lg border border-amber/20 px-3 py-2 text-xs text-muted-foreground">A tarefa será arquivada e sairá do quadro. Você pode cancelar agora.</p>}
+      {proposal.kind !== 'organize_day' && <dl className="lua-proposal-meta">
+        {proposal.boardName && <div><dt>Quadro</dt><dd>{proposal.boardName}</dd></div>}
+        {proposal.sectionName && <div><dt>Coluna</dt><dd>{proposal.sectionName}</dd></div>}
+        {proposal.dueDate && <div><dt>Prazo</dt><dd>{proposal.dueDate}{proposal.dueTime ? ` · ${proposal.dueTime}` : ''}</dd></div>}
+      </dl>}
       {!demo && <p className="mt-2 text-xs text-muted-foreground">{proposal.summary}</p>}
       {success ? <div className="mt-3 space-y-2" role="status"><p className="flex items-center gap-2 text-xs text-emerald-300"><Check className="h-4 w-4" />{demo ? 'Alteração aplicada ao exemplo.' : 'Alteração salva no quadro.'}</p>
         {demo && onOpenTask ? <button type="button" onClick={onOpenTask} className="lua-text-button inline-flex items-center gap-1">Abrir tarefa <ArrowUpRight className="h-3.5 w-3.5" /></button>
           : !demo && base && resultTaskId && <Link href={`${base}/quadro?tarefa=${encodeURIComponent(resultTaskId)}`} className="lua-text-button inline-flex min-h-9 items-center gap-1">Abrir tarefa <ArrowUpRight className="h-3.5 w-3.5" /></Link>}
       </div>
         : error ? <div className="mt-3 rounded-lg border border-destructive/40 p-2 text-xs text-destructive-foreground" role="alert"><p>{error}</p><div className="mt-2 flex flex-wrap gap-3"><button type="button" data-testid="button-lua-retry" onClick={onRetry} className="inline-flex min-h-9 items-center gap-1 text-amber"><RotateCcw className="h-3.5 w-3.5" />Tentar novamente</button><button type="button" onClick={onCancel} className="min-h-9 text-muted-foreground">Cancelar proposta</button></div></div>
-        : prepared ? <div className="mt-3 flex gap-2">
-          <button type="button" data-testid="button-lua-confirm-proposal" onClick={onConfirm} disabled={pending} className="lua-primary-button">{pending ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}{pending ? 'Salvando…' : demo ? 'Confirmar no exemplo' : 'Confirmar alteração'}</button>
+         : prepared || directConfirm ? <div className="mt-3 flex gap-2">
+           <button type="button" data-testid="button-lua-confirm-proposal" onClick={onConfirm} disabled={pending} className="lua-primary-button">{pending ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}{pending ? 'Salvando…' : proposal.kind === 'archive' ? 'Apagar esta tarefa' : demo ? 'Confirmar no exemplo' : 'Confirmar'}</button>
           <button type="button" data-testid="button-lua-cancel-proposal" onClick={onCancel} disabled={pending} className="lua-secondary-button">Cancelar</button>
         </div>
         : <div className="mt-3 flex flex-wrap gap-2"><button type="button" data-testid="button-lua-review-proposal" onClick={onPrepare} className="lua-primary-button"><ArrowDownLeft className="h-4 w-4" />Revisar proposta</button><button type="button" data-testid="button-lua-cancel-proposal" onClick={onCancel} className="lua-secondary-button">Cancelar</button></div>}
@@ -241,13 +402,13 @@ function ProposalCard({ proposal, demo, base, savedTaskId, onOpenTask, onPrepare
   );
 }
 
-function ChatTranscript({ lines, waiting, card, onOpenCard }: { lines: ChatLine[]; waiting?: boolean; card?: React.ReactNode; onOpenCard?: () => void }) {
+function ChatTranscript({ lines, waiting, statusMessage, card }: { lines: ChatLine[]; waiting?: boolean; statusMessage?: string; card?: ReactNode; onOpenCard?: () => void }) {
   return (
     <div className="lua-transcript" aria-live="polite" data-testid="lua-conversation">
-      {!lines.length && <div className="lua-welcome"><p className="text-sm font-medium">Em que você quer avançar hoje?</p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">Posso olhar seu Ponto B, ajudar num bloqueio ou organizar uma tarefa no quadro.</p></div>}
-      {lines.map((line, index) => <div key={`${index}-${line.role}`} className={`lua-message lua-message-${line.role}`} data-testid={`lua-message-${index}`}><span className="lua-message-by">{line.role === 'user' ? 'Você' : 'Lua'}</span><p>{line.content}</p></div>)}
-      {waiting && <div className="lua-message lua-message-assistant" role="status"><span className="lua-message-by">Lua</span><div className="flex items-center gap-2 text-xs text-muted-foreground"><span className="lua-wait-pip" />Um instante, estou olhando seu contexto…</div></div>}
-      {card && <div className="lua-card-link"><div><span className="lua-kicker">Tarefa relacionada</span>{card}</div><button type="button" aria-label="Abrir esta tarefa" onClick={onOpenCard} className="lua-icon-button"><ArrowUpRight className="h-4 w-4" /></button></div>}
+      {!lines.length && <div className="lua-welcome"><p className="text-sm font-medium">Oi, estou por aqui.</p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">O que você gostaria de organizar hoje?</p></div>}
+      {lines.map((line, index) => <div key={`${index}-${line.role}`} className={`lua-message lua-message-${line.role}`} data-testid={`lua-message-${index}`}><span className="lua-message-by">{line.role === 'user' ? 'Você' : 'Lua'}</span><p>{line.content}</p>{!!line.imageUrls?.length && <div className="lua-message-images">{line.imageUrls.map((url, imageIndex) => <img key={`${index}-${imageIndex}`} src={url} alt={`Imagem anexada ${imageIndex + 1}`} />)}</div>}</div>)}
+      {waiting && <div className="lua-message lua-message-assistant" role="status"><span className="lua-message-by">Lua</span><div className="flex items-center gap-2 text-xs text-muted-foreground"><span className="lua-wait-pip" />{statusMessage || 'Estou aqui, acompanhando…'}</div></div>}
+      {card && <div className="lua-demo-related">{card}</div>}
     </div>
   );
 }
@@ -259,10 +420,29 @@ function Shortcuts({ onPrompt }: { onPrompt: (value: string) => void }) {
   </div>;
 }
 
-function Composer({ onSend, disabled, value, setValue, placeholder = 'Escreva para a Lua…' }: {
+function RealShortcuts({ onPrompt }: { onPrompt: (value: string) => void }) {
+  return <div className="lua-shortcuts">
+    <button type="button" onClick={() => onPrompt('O que faço agora?')} data-testid="button-lua-next">O que faço agora?</button>
+    <button type="button" onClick={() => onPrompt('Travei')} data-testid="button-lua-stuck">Travei</button>
+    <button type="button" onClick={() => onPrompt('Organizar meu dia')} data-testid="button-lua-organize-day">Organizar meu dia</button>
+  </div>;
+}
+
+type ComposerImage = { key: string; previewUrl: string; name: string };
+function Composer({ onSend, disabled, value, setValue, placeholder = 'Escreva para a Lua…', images = [], onPickImages, onTakePhoto, onRemoveImage }: {
   onSend: (event: FormEvent) => void; disabled?: boolean; value: string; setValue: (v: string) => void; placeholder?: string;
+  images?: ComposerImage[]; onPickImages?: () => void; onTakePhoto?: () => void; onRemoveImage?: (key: string) => void;
 }) {
-  return <form onSubmit={onSend} className="lua-composer">
+  return <>
+  {images.length > 0 && <div className="lua-attachment-strip" aria-label="Imagens anexadas">
+    {images.map((image) => <div key={image.key} className="lua-attachment-preview">
+      <img src={image.previewUrl} alt={`Prévia de ${image.name}`} />
+      <button type="button" onClick={() => onRemoveImage?.(image.key)} aria-label={`Remover ${image.name}`} disabled={disabled}><X className="h-3 w-3" /></button>
+    </div>)}
+  </div>}
+  <form onSubmit={onSend} className="lua-composer">
+    {onPickImages && <button type="button" className="lua-attach-button" aria-label="Escolher fotos" title="Escolher fotos" onClick={onPickImages} disabled={disabled}><ImagePlus className="h-4 w-4" /></button>}
+    {onTakePhoto && <button type="button" className="lua-attach-button lua-camera-button" aria-label="Tirar foto" title="Tirar foto" onClick={onTakePhoto} disabled={disabled}><Camera className="h-4 w-4" /></button>}
     <label className="sr-only" htmlFor="lua-input">Mensagem para Lua</label>
     <textarea
       id="lua-input"
@@ -281,8 +461,9 @@ function Composer({ onSend, disabled, value, setValue, placeholder = 'Escreva pa
       placeholder={placeholder}
       disabled={disabled}
     />
-    <button type="submit" aria-label="Enviar mensagem" disabled={disabled || !value.trim()} data-testid="button-send-lua"><Send className="h-4 w-4" /></button>
-  </form>;
+    <button type="submit" aria-label="Enviar mensagem" disabled={disabled || (!value.trim() && images.length === 0)} data-testid="button-send-lua"><Send className="h-4 w-4" /></button>
+  </form>
+  </>;
 }
 
 function DemoLua({
@@ -382,8 +563,10 @@ function DemoLua({
         title: move ? target.title : edit ? 'Escrever 3 tópicos para a proposta' : 'Escrever três tópicos sobre a cliente',
         description: 'Rascunho breve para avançar em direção ao Ponto B.',
         dueDate: move || edit ? target.due : dueDate,
+        dueTime: null,
         priority: 'medium',
         status: destination === 'Em andamento' ? 'progress' : 'week',
+        tasks: [],
       });
       setBatch(null);
       setPrepared(false);
@@ -458,26 +641,42 @@ function DemoLua({
   </>;
 }
 
-function RealLua({ initialPrompt }: { initialPrompt?: string }) {
+type RealLuaImage = ComposerImage & {
+  file: File;
+  uploadId?: string;
+  uploadUrl?: string;
+  uploaded?: boolean;
+};
+
+function RealLua({ initialPrompt, abortRef }: { initialPrompt?: string; abortRef: React.MutableRefObject<AbortController | null> }) {
   const { base } = useMode();
   const { data: me } = useGetMe();
   const participantId = me?.participantId ?? '';
   const tasksQuery = useListTasks(undefined, { query: { queryKey: getListTasksQueryKey(), enabled: true } });
   const tasks = tasksQuery.data ?? [];
   const determinant = sortActiveDeterminants(tasks, saoPauloToday())[0];
-  const contextParticipantId = participantId || determinant?.participantId || tasks.find((task) => task.participantId)?.participantId || '';
-  const participant = useGetParticipant(contextParticipantId, { query: { enabled: !!contextParticipantId, queryKey: getGetParticipantQueryKey(contextParticipantId) } });
   const [lines, setLines] = useState<ChatLine[]>([]);
   const [input, setInput] = useState('');
   const [proposal, setProposal] = useState<LuaActionProposal | null>(null);
-  const [prepared, setPrepared] = useState(false);
   const [sentMessage, setSentMessage] = useState('');
   const [lastError, setLastError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
-  const [cardOpen, setCardOpen] = useState(false);
   const [savedTaskId, setSavedTaskId] = useState<string | undefined>();
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  const [statusMessage, setStatusMessage] = useState('');
+  const [images, setImages] = useState<RealLuaImage[]>([]);
   const bodyRef = useRef<HTMLDivElement>(null);
-  const send = useSendLuaMessage();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
+  const previewUrlsRef = useRef(new Set<string>());
+  const uploadImage = useRequestLuaImageUpload();
+  const completeImage = useCompleteLuaImageUpload();
+  const deleteImage = useDeleteLuaImageUpload();
+  useEffect(() => () => {
+    for (const url of previewUrlsRef.current) URL.revokeObjectURL(url);
+    previewUrlsRef.current.clear();
+  }, []);
   useEffect(() => {
     if (initialPrompt) setInput(initialPrompt);
   }, [initialPrompt]);
@@ -485,61 +684,173 @@ function RealLua({ initialPrompt }: { initialPrompt?: string }) {
   const update = useUpdateTask();
   const qc = useQueryClient();
   const activeTask = determinant ?? tasks.find((task) => task.id === proposal?.taskId);
-  const busy = send.isPending;
   useEffect(() => {
     const body = bodyRef.current;
-    if (body) body.scrollTo({ top: body.scrollHeight, behavior: 'smooth' });
-  }, [lines.length, proposal, lastError, success, cardOpen]);
-  const sendText = (message: string) => {
-    const history: LuaChatMessage[] = lines.slice(-12).map((line) => ({ role: line.role, content: line.content }));
-    setLines((old) => [...old, { role: 'user', content: message }]);
+    if (body) body.scrollTo({ top: body.scrollHeight, behavior: 'auto' });
+  }, [lines, proposal, lastError, success]);
+  const sendText = async (message: string, retry = false) => {
+    if (busyRef.current) return false;
+    const previous = retry && lines.at(-1)?.role === 'assistant' && !lines.at(-1)?.content
+      ? lines.slice(0, -2)
+      : lines;
+    const history: LuaChatMessage[] = previous.filter((line) => line.content.trim()).slice(-12).map((line) => ({ role: line.role, content: line.content }));
+    setLines([...previous, { role: 'user', content: message, imageUrls: images.map((image) => image.previewUrl) }, { role: 'assistant', content: '' }]);
     setSentMessage(message);
     setLastError(null);
-    send.mutate({ data: { message, ...(activeTask?.id ? { contextTaskId: activeTask.id } : {}), history } }, {
-      onSuccess: (response) => {
-        setLines((old) => [...old, { role: 'assistant', content: response.message }]);
-        setProposal(response.proposal);
-        setPrepared(false);
-        setSuccess(false);
-        setSavedTaskId(undefined);
-      },
-      onError: () => setLastError('A Lua não conseguiu responder agora. Sua mensagem continua aqui para tentar novamente.'),
-    });
+    setProposal(null);
+    setSuccess(false);
+    setSavedTaskId(undefined);
+    busyRef.current = true;
+    setBusy(true);
+    setStatusMessage('Estou aqui, acompanhando…');
+    const controller = new AbortController();
+    abortRef.current = controller;
+    try {
+      const imageIds: string[] = [];
+      for (const image of images) {
+        if (controller.signal.aborted) throw new Error('aborted');
+        if (image.uploaded && image.uploadId) {
+          imageIds.push(image.uploadId);
+          continue;
+        }
+        let uploadId = image.uploadId;
+        let uploadUrl = image.uploadUrl;
+        try {
+          if (!uploadId || !uploadUrl) {
+            const uploaded = await uploadImage.mutateAsync({ data: { name: image.name, size: image.file.size, contentType: image.file.type as LuaImageInputContentType } });
+            uploadId = uploaded.id;
+            uploadUrl = uploaded.uploadUrl;
+            setImages((old) => old.map((item) => item.key === image.key ? { ...item, uploadId, uploadUrl } : item));
+          }
+          const result = await fetch(uploadUrl, {
+            method: 'PUT',
+            headers: { 'Content-Type': image.file.type },
+            body: image.file,
+            signal: controller.signal,
+          });
+          if (!result.ok) throw new Error('Não foi possível enviar uma imagem.');
+          await completeImage.mutateAsync({ id: uploadId });
+          setImages((old) => old.map((item) => item.key === image.key ? { ...item, uploadId, uploadUrl, uploaded: true } : item));
+          imageIds.push(uploadId);
+        } catch (error) {
+          if (uploadId) await deleteImage.mutateAsync({ id: uploadId }).catch(() => undefined);
+          setImages((old) => old.map((item) => item.key === image.key ? { ...item, uploadId: undefined, uploadUrl: undefined, uploaded: false } : item));
+          throw error;
+        }
+      }
+      const response = await readLuaMessageStream({
+        message,
+        ...(activeTask?.id ? { contextTaskId: activeTask.id } : {}),
+        history,
+        ...(imageIds.length ? { imageIds } : {}),
+      }, (event: LuaStreamEvent) => {
+        if (event.type === 'status') setStatusMessage(event.message ?? 'Estou aqui, acompanhando…');
+        if (event.type === 'delta' && event.text) {
+          setLines((old) => {
+            const next = [...old];
+            const last = next[next.length - 1];
+            if (last?.role === 'assistant') next[next.length - 1] = { ...last, content: last.content + event.text };
+            return next;
+          });
+        }
+      }, controller.signal);
+      setLines((old) => {
+        const next = [...old];
+        const last = next[next.length - 1];
+        if (last?.role === 'assistant') next[next.length - 1] = { ...last, content: response.message };
+        return next;
+      });
+      setProposal(response.proposal);
+      setSuccess(false);
+      setSavedTaskId(undefined);
+      setImages([]);
+    } catch {
+      if (!controller.signal.aborted) setLastError('A Lua não conseguiu responder agora. Sua mensagem continua aqui para tentar novamente.');
+    } finally {
+      if (abortRef.current === controller) abortRef.current = null;
+      busyRef.current = false;
+      setBusy(false);
+      setStatusMessage('');
+    }
+    return true;
   };
   const lastUser = [...lines].reverse().find((line) => line.role === 'user')?.content ?? sentMessage;
-  const submit = (event: FormEvent) => { event.preventDefault(); const clean = input.trim(); if (!clean) return; setInput(''); sendText(clean); };
-  const apply = () => {
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const clean = input.trim() || (images.length ? 'Pode me ajudar a organizar o que aparece nesta imagem?' : '');
+    if (!clean || busy) return;
+    setInput('');
+    void sendText(clean);
+  };
+  const apply = async () => {
     if (!proposal) return;
     setLastError(null);
-    if (proposal.kind === 'create') {
-      create.mutate({ data: {
-        title: proposal.title ?? proposal.summary,
-        description: proposal.description ?? '',
-        boardId: proposal.boardId,
-        sectionId: proposal.sectionId,
-        dueDate: proposal.dueDate,
-        priority: proposal.priority ?? 'medium',
-        status: proposal.status ?? 'week',
-        visibility: 'private',
-        idempotencyKey: proposal.id,
-      } }, { onSuccess: (task) => { setSavedTaskId(task.id); finishMutation(); }, onError: () => setLastError('A tarefa não foi criada. Você pode tentar novamente; nenhuma alteração foi confirmada.') });
-      return;
-    }
-    if (!proposal.taskId || proposal.version == null) {
-      setLastError('Esta proposta chegou sem a versão necessária. Peça à Lua para preparar novamente.');
-      return;
-    }
-    const data = proposal.kind === 'move'
-      ? { version: proposal.version, boardId: proposal.boardId, sectionId: proposal.sectionId }
-      : {
-          version: proposal.version,
-          title: proposal.title ?? undefined,
-          description: proposal.description ?? undefined,
+    try {
+      if (proposal.kind === 'organize_day') {
+        if (proposal.tasks.length < 1 || proposal.tasks.length > 5) throw new Error('A proposta precisa ter de uma a cinco tarefas.');
+        let firstTaskId: string | undefined;
+        for (const [index, task] of proposal.tasks.entries()) {
+          const created = await create.mutateAsync({ data: {
+            title: task.title,
+            description: task.description,
+            boardId: task.boardId,
+            sectionId: task.sectionId,
+            dueDate: task.dueDate,
+            dueTime: task.dueTime,
+            priority: task.priority,
+            status: task.status,
+            visibility: 'private',
+            idempotencyKey: `${proposal.id}-${index + 1}`,
+          } });
+          firstTaskId ??= created.id;
+        }
+        setSavedTaskId(firstTaskId);
+        finishMutation();
+        return;
+      }
+      if (proposal.kind === 'create') {
+        if (!proposal.boardId || !proposal.sectionId) throw new Error('Esta proposta chegou sem um quadro ou coluna válidos.');
+        const task = await create.mutateAsync({ data: {
+          title: proposal.title ?? proposal.summary,
+          description: proposal.description ?? '',
+          boardId: proposal.boardId,
+          sectionId: proposal.sectionId,
           dueDate: proposal.dueDate,
-          priority: proposal.priority ?? undefined,
-          status: proposal.status ?? undefined,
-        };
-    update.mutate({ id: proposal.taskId, data }, { onSuccess: () => finishMutation(), onError: () => setLastError('A alteração não foi salva. Revise o card e tente novamente.') });
+          dueTime: proposal.dueTime,
+          priority: proposal.priority ?? 'medium',
+          status: proposal.status ?? 'week',
+          visibility: 'private',
+          idempotencyKey: proposal.id,
+        } });
+        setSavedTaskId(task.id);
+        finishMutation();
+        return;
+      }
+      if (!proposal.taskId || proposal.version == null) throw new Error('Esta proposta chegou sem a versão necessária. Peça à Lua para preparar novamente.');
+      const data = proposal.kind === 'move'
+        ? { version: proposal.version, boardId: proposal.boardId!, sectionId: proposal.sectionId! }
+        : proposal.kind === 'archive'
+          ? { version: proposal.version, archived: true }
+          : {
+              version: proposal.version,
+              title: proposal.title ?? undefined,
+              description: proposal.description ?? undefined,
+              dueDate: proposal.dueDate,
+              dueTime: proposal.dueTime,
+              priority: proposal.priority ?? undefined,
+              status: proposal.status ?? undefined,
+            };
+      await update.mutateAsync({ id: proposal.taskId, data });
+      finishMutation();
+    } catch {
+      setLastError(proposal.kind === 'archive'
+        ? 'A tarefa não foi arquivada. Confira o acesso e tente novamente.'
+        : proposal.kind === 'organize_day'
+          ? 'Nem todas as tarefas foram salvas. Tente novamente; os itens já confirmados não serão duplicados.'
+          : proposal.kind === 'create'
+            ? 'A tarefa não foi criada. Você pode tentar novamente; nenhuma alteração foi confirmada.'
+            : 'A alteração não foi salva. Revise a proposta e tente novamente.');
+    }
   };
   const finishMutation = () => {
     void qc.invalidateQueries({ queryKey: getListTasksQueryKey() });
@@ -549,32 +860,52 @@ function RealLua({ initialPrompt }: { initialPrompt?: string }) {
     setLastError(null);
   };
   const mutationPending = create.isPending || update.isPending;
-  const pointB = participant.data?.participant.pointB;
-  const taskCard = activeTask && <button type="button" className="lua-task-card" onClick={() => setCardOpen(true)} data-testid={`lua-task-card-${activeTask.id}`}>
-    <span>{activeTask.title}</span><small>{activeTask.boardId ? 'Tarefa do seu quadro' : 'Tarefa da sua rotina'}{activeTask.dueDate ? ` · prazo ${activeTask.dueDate}` : ''}</small>
-  </button>;
+  const addImages = (files: FileList | null) => {
+    if (!files?.length) return;
+    const available = Math.max(0, 3 - images.length);
+    const selected = Array.from(files);
+    const accepted: RealLuaImage[] = [];
+    for (const file of selected.slice(0, available)) {
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024 || file.size < 1) {
+        setLastError('Escolha imagens JPEG, PNG ou WebP de até 10 MB.');
+        continue;
+      }
+      const previewUrl = URL.createObjectURL(file);
+      previewUrlsRef.current.add(previewUrl);
+      accepted.push({ key: crypto.randomUUID(), file, name: file.name, previewUrl });
+    }
+    if (selected.length > available) setLastError('Você pode anexar até três imagens por mensagem.');
+    setImages((old) => [...old, ...accepted]);
+  };
+  const removeImage = (key: string) => {
+    const image = images.find((item) => item.key === key);
+    if (!image) return;
+    URL.revokeObjectURL(image.previewUrl);
+    previewUrlsRef.current.delete(image.previewUrl);
+    if (image.uploadId) void deleteImage.mutateAsync({ id: image.uploadId }).catch(() => undefined);
+    setImages((old) => old.filter((item) => item.key !== key));
+  };
   return <>
     <div className="lua-content" ref={bodyRef} data-testid="lua-scroll-body">
-      <Shortcuts onPrompt={sendText} />
-      <div className="lua-context-strip">
-        {pointB ? <><span className="lua-kicker">Ponto B</span><p>{pointB}</p></> : <p className="text-xs text-muted-foreground" data-testid="lua-no-point-b">Ponto B ainda não foi registrado no seu perfil.</p>}
-      </div>
-      {!tasksQuery.isLoading && !determinant && <div className="lua-empty-determinant" data-testid="lua-no-determinant"><p>Nenhuma Determinante ativa no seu quadro. Você ainda pode conversar livremente.</p><Link href={`${base}/quadro`} className="lua-text-button mt-2 inline-flex">Abrir Quadros</Link></div>}
-      {tasksQuery.isError && <p className="lua-error-inline" role="alert">Não foi possível carregar as tarefas para contexto. A conversa continua disponível.</p>}
-      <ChatTranscript lines={lines} waiting={busy} card={taskCard} onOpenCard={() => setCardOpen(true)} />
-      {cardOpen && activeTask && <RealTaskCard task={activeTask} onClose={() => setCardOpen(false)} />}
-      {lastError && !proposal && <div className="lua-error-inline" role="alert"><p>{lastError}</p><button type="button" className="lua-text-button mt-2" onClick={() => sendText(lastUser)}><RotateCcw className="mr-1 inline h-3.5 w-3.5" />Tentar novamente</button></div>}
-      {proposal && <ProposalCard proposal={proposal} base={base} savedTaskId={savedTaskId} prepared={prepared} onPrepare={() => setPrepared(true)} onCancel={() => { setProposal(null); setPrepared(false); setLastError(null); }} onConfirm={apply} pending={mutationPending} success={success} error={lastError ?? undefined} onRetry={apply} />}
+      <RealShortcuts onPrompt={(value) => { void sendText(value); }} />
+      {tasksQuery.isError && <p className="lua-error-inline" role="alert">Não foi possível carregar o contexto agora. A conversa continua disponível.</p>}
+      <ChatTranscript lines={lines} waiting={busy} statusMessage={statusMessage} />
+      {lastError && !proposal && <div className="lua-error-inline" role="alert"><p>{lastError}</p><button type="button" className="lua-text-button mt-2" onClick={() => void sendText(lastUser, true)}><RotateCcw className="mr-1 inline h-3.5 w-3.5" />Tentar novamente</button></div>}
+      {proposal && <ProposalCard proposal={proposal} base={base} savedTaskId={savedTaskId} directConfirm onCancel={() => { setProposal(null); setLastError(null); }} onConfirm={() => void apply()} pending={mutationPending} success={success} error={lastError ?? undefined} onRetry={() => void apply()} />}
     </div>
-    <div className="lua-footer"><Composer value={input} setValue={setInput} onSend={submit} disabled={busy} /></div>
+    <div className="lua-footer">
+      <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/webp" multiple className="sr-only" tabIndex={-1} onChange={(event) => { addImages(event.currentTarget.files); event.currentTarget.value = ''; }} />
+      <input ref={cameraInputRef} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" className="sr-only" tabIndex={-1} onChange={(event) => { addImages(event.currentTarget.files); event.currentTarget.value = ''; }} />
+      <Composer
+        value={input}
+        setValue={setInput}
+        onSend={submit}
+        disabled={busy}
+        images={images}
+        onPickImages={() => fileInputRef.current?.click()}
+        onTakePhoto={() => cameraInputRef.current?.click()}
+        onRemoveImage={removeImage}
+      />
+    </div>
   </>;
-}
-
-function RealTaskCard({ task, onClose }: { task: Task; onClose: () => void }) {
-  const { base } = useMode();
-  return <div className="lua-card-detail" role="dialog" aria-label="Detalhes da tarefa">
-    <div className="flex items-start justify-between gap-3"><div><span className="lua-kicker">Tarefa relacionada</span><h3 className="mt-1 text-sm font-semibold">{task.title}</h3></div><button type="button" aria-label="Fechar tarefa" onClick={onClose} className="lua-icon-button"><X className="h-4 w-4" /></button></div>
-    <p className="mt-2 text-xs text-muted-foreground">{task.dueDate ? `Prazo ${task.dueDate}` : 'Sem prazo registrado'} · {task.status}</p>
-    <Link href={`${base}/quadro?tarefa=${encodeURIComponent(task.id)}`} onClick={onClose} className="lua-text-button mt-2 inline-flex items-center gap-1">Abrir no quadro <ArrowUpRight className="h-3.5 w-3.5" /></Link>
-  </div>;
 }

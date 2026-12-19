@@ -1,7 +1,8 @@
 export * from "./generated/api";
 export * from "./generated/api.schemas";
-export { setBaseUrl, setAuthTokenGetter, setDemoMode } from "./custom-fetch";
+export { setBaseUrl, setAuthTokenGetter, setDemoMode, customFetchStream } from "./custom-fetch";
 export type { AuthTokenGetter } from "./custom-fetch";
+export { readLuaMessageStream } from "./lua-stream";
 export { saoPauloToday, sortActiveDeterminants, taskAgendaDateTime } from "./task-utils";
 export {
   applyFloorDraft,

@@ -395,3 +395,46 @@ export async function customFetch<T = unknown>(
 
   return (await parseSuccessBody(response, responseType, requestInfo)) as T;
 }
+
+/** Return the raw authenticated response for endpoints such as Server-Sent Events. */
+export async function customFetchStream(
+  input: RequestInfo | URL,
+  options: CustomFetchOptions = {},
+  fetchImpl: typeof fetch = fetch,
+): Promise<Response> {
+  input = applyBaseUrl(input);
+  const { responseType: _responseType, headers: headersInit, ...init } = options;
+  const method = resolveMethod(input, init.method);
+  if (init.body != null && (method === "GET" || method === "HEAD")) {
+    throw new TypeError(`customFetchStream: ${method} requests cannot have a body.`);
+  }
+
+  const headers = mergeHeaders(isRequest(input) ? input.headers : undefined, headersInit);
+  if (_demoMode) headers.set("x-lume-demo", "true");
+  if (typeof init.body === "string" && !headers.has("content-type") && looksLikeJson(init.body)) {
+    headers.set("content-type", "application/json");
+  }
+  if (_authTokenGetter && !headers.has("authorization")) {
+    const token = await _authTokenGetter();
+    if (token) headers.set("authorization", `Bearer ${token}`);
+  }
+  const requestInfo = { method, url: resolveUrl(input) };
+  if (_demoMode && requestInfo.url.includes("/api/lume/")) {
+    if (!_demoBootstrap) {
+      const bootstrapUrl = requestInfo.url.split("/api/lume/")[0] + "/api/lume/me";
+      _demoBootstrap = fetchImpl(bootstrapUrl, {
+        credentials: "include",
+        headers: { "x-lume-demo": "true" },
+      }).then(async (response) => {
+        if (!response.ok) throw new ApiError(response, await response.json(), { method: "GET", url: bootstrapUrl });
+      }).catch((error) => {
+        _demoBootstrap = null;
+        throw error;
+      });
+    }
+    await _demoBootstrap;
+  }
+  const response = await fetchImpl(input, { credentials: "include", ...init, method, headers });
+  if (!response.ok) throw new ApiError(response, await parseErrorBody(response, method), requestInfo);
+  return response;
+}

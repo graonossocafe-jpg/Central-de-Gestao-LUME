@@ -1,14 +1,13 @@
 import React, { useState } from "react";
-import { View, Text, Pressable } from "react-native";
+import { View, Text, Pressable, DeviceEventEmitter } from "react-native";
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { getListTasksQueryKey, useGetDashboard, useGetLuaStatus, useGetMe, useGetParticipant, useListTasks, useUpdateTask, useUpdateParticipant } from "@workspace/api-client-react";
+import { getListTasksQueryKey, useGetDashboard, useGetMe, useGetParticipant, useListTasks, useUpdateTask, useUpdateParticipant } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Page, Panel, Title, Body, Tag, Status, Action, dateLabel, common } from "@/components/lume";
 import { useColors } from "@/hooks/useColors";
 import { Alert } from "react-native";
 import { saoPauloToday, sortActiveDeterminants } from "@workspace/api-client-react";
-import { LuaOrb, LuaPanel } from "@/components/lua";
 import { FloorToday } from "@/components/floor-today";
 import { WeeklyCommitment } from "@/components/weekly-commitment";
 import { CareUrgentAlerts } from "@/components/care-urgent-alerts";
@@ -22,12 +21,9 @@ const TENURE_OPTIONS: Array<{ value: MembershipTenure; label: string }> = [
 
 export default function Home() {
   const c = useColors(); const client = useQueryClient();
-  const [luaOpen, setLuaOpen] = useState(false);
-  const [luaPrompt, setLuaPrompt] = useState<string | undefined>();
   const [tenureChoice, setTenureChoice] = useState<MembershipTenure | "">("");
   const me = useGetMe(); const q = useGetDashboard({ query: { refetchInterval: 30000 } });
   const isIlluminado = me.data?.role === "participant";
-  const luaStatus = useGetLuaStatus({ query: { enabled: isIlluminado, retry: false } });
   const participantId = me.data?.participantId ?? "";
   const participant = useGetParticipant(participantId, { query: { enabled: isIlluminado && !!participantId } });
   const visibleTasks = useListTasks(undefined, { query: { enabled: isIlluminado && !!participantId, queryKey: getListTasksQueryKey() } });
@@ -39,7 +35,7 @@ export default function Home() {
     <Body muted>{new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long", day: "numeric", month: "long" })}</Body>
     <Status loading={q.isLoading && !(isIlluminado && participant.data?.participant.confirmedProductId === "jornada")} error={q.error} retry={() => { void q.refetch(); }} />
     {["admin", "mentor"].includes(me.data?.role ?? "") && <CareUrgentAlerts />}
-    {isIlluminado && participant.data?.participant.confirmedProductId === "jornada" && !!participantId && <FloorToday key={participantId} participantId={participantId} onOpenLua={(prompt) => { setLuaPrompt(prompt); setLuaOpen(true); }} />}
+    {isIlluminado && participant.data?.participant.confirmedProductId === "jornada" && !!participantId && <FloorToday key={participantId} participantId={participantId} onOpenLua={(prompt) => DeviceEventEmitter.emit("lume:open-lua-context", prompt)} />}
     {isIlluminado && participant.data?.participant.confirmedProductId === "jornada" && !!participantId && <WeeklyCommitment participantId={participantId} />}
     {["admin", "operational", "mentor"].includes(me.data?.role ?? "") && <Panel>
       <Title small>Jornada de Ascensão</Title>
@@ -77,22 +73,7 @@ export default function Home() {
         </Panel>
       ))}
     </>}
-    {isIlluminado && luaStatus.data?.enabled === true && <View style={{ height: 65 }} />}
     <Action title="Conhecer os produtos" secondary onPress={() => router.push("/products")} />
     </Page>
-    {isIlluminado && luaStatus.data?.enabled === true && (
-      <>
-        <LuaOrb onPress={() => setLuaOpen(true)} />
-        <LuaPanel
-          visible={luaOpen}
-          initialPrompt={luaPrompt}
-          onClose={() => setLuaOpen(false)}
-          onOpenTask={(id) => {
-            setLuaOpen(false);
-            router.push({ pathname: "/task", params: { id } });
-          }}
-        />
-      </>
-    )}
   </>;
 }

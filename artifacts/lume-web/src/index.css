@@ -624,7 +624,7 @@ html.task-card-dragging * {
 /* Lua: a quiet, task-aware lunar desk rather than a generic chat bubble. */
 .lua-launcher {
   position: fixed;
-  z-index: 39;
+  z-index: 45;
   right: max(1.25rem, env(safe-area-inset-right));
   bottom: max(1.25rem, env(safe-area-inset-bottom));
   display: grid;
@@ -638,6 +638,8 @@ html.task-card-dragging * {
   transition: transform .2s ease, border-color .2s ease;
 }
 .lua-launcher:hover { transform: translateY(-2px); border-color: hsl(var(--amber) / .55); }
+.lua-launcher-draggable { cursor: grab; will-change: left, top; transition: left .16s ease-out, top .16s ease-out, border-color .2s ease; }
+.lua-launcher-draggable.is-dragging { cursor: grabbing; transition: none; }
 .lua-orb { position: relative; display: block; flex: none; border-radius: 50%; isolation: isolate; }
 .lua-orb::before {
   content: ""; position: absolute; z-index: -1; inset: 10%; border-radius: 50%;
@@ -659,7 +661,7 @@ html.task-card-dragging * {
 .lua-launcher .lua-orb { animation: lua-float 6.5s ease-in-out infinite; }
 @keyframes lua-float { 50% { transform: translateY(-3px); } }
 .lua-dock {
-  position: fixed; z-index: 41; right: max(1rem, env(safe-area-inset-right)); bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 4.5rem);
+  position: fixed; z-index: 49; right: max(1rem, env(safe-area-inset-right)); bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 4.5rem);
   display: flex; width: min(390px, calc(100vw - 2rem)); max-height: min(76dvh, 650px); flex-direction: column;
   overflow: hidden; border: 1px solid hsl(var(--amber) / .2); border-radius: 1.15rem;
   background: linear-gradient(145deg, hsl(24 9% 14%), hsl(24 9% 10%) 82%);
@@ -676,12 +678,15 @@ html.task-card-dragging * {
 .lua-demo-note, .lua-context-strip { padding: .65rem .75rem; border: 1px solid hsl(var(--amber) / .15); border-radius: .8rem; background: hsl(var(--amber) / .035); }
 .lua-demo-note p, .lua-context-strip p { margin-top: .25rem; font-size: .75rem; line-height: 1.5; }
 .lua-shortcuts { display: grid; grid-template-columns: 1fr 1fr; gap: .45rem; }
+.lua-shortcuts:has([data-testid="button-lua-organize-day"]) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .lua-shortcuts button { min-height: 2.65rem; border: 1px solid hsl(var(--border)); border-radius: .7rem; padding: .4rem .55rem; color: hsl(var(--foreground)); text-align: left; font-size: .7rem; font-weight: 650; transition: border-color .16s, background .16s; }
 .lua-shortcuts button:hover { border-color: hsl(var(--amber) / .5); background: hsl(var(--amber) / .05); }
 .lua-transcript { display: flex; height: max-content; min-height: max-content; flex: 0 0 auto; flex-direction: column; gap: .55rem; }
 .lua-welcome { padding: .55rem .1rem .25rem; }
 .lua-message { max-width: 94%; flex: none; border: 1px solid hsl(var(--border) / .72); border-radius: .8rem; padding: .55rem .7rem; }
 .lua-message p { overflow-wrap: anywhere; white-space: pre-wrap; font-size: .75rem; line-height: 1.55; }
+.lua-message-images { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .45rem; }
+.lua-message-images img { width: 4.4rem; height: 4.4rem; border: 1px solid hsl(var(--border)); border-radius: .55rem; object-fit: cover; }
 .lua-message-by { display: block; margin-bottom: .2rem; color: hsl(var(--muted-foreground)); font: 9px var(--app-font-mono); letter-spacing: .07em; text-transform: uppercase; }
 .lua-message-assistant { align-self: flex-start; background: hsl(24 9% 17% / .75); }
 .lua-message-user { align-self: flex-end; border-color: hsl(var(--amber) / .2); background: hsl(var(--amber) / .07); }
@@ -707,7 +712,14 @@ html.task-card-dragging * {
 .lua-composer textarea { min-width: 0; min-height: 2.8rem; max-height: 7rem; flex: 1; resize: none; border: 0; background: transparent; padding: .35rem; color: hsl(var(--foreground)); font-size: .75rem; line-height: 1.45; outline: none; }
 .lua-composer textarea::placeholder { color: hsl(var(--muted-foreground)); }
 .lua-composer button { display: grid; width: 2.35rem; height: 2.35rem; flex: none; place-items: center; border-radius: .65rem; background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); }
+.lua-composer .lua-attach-button { width: 2.15rem; height: 2.15rem; align-self: flex-end; border: 1px solid hsl(var(--border)); background: hsl(var(--secondary) / .55); color: hsl(var(--muted-foreground)); }
+.lua-composer .lua-attach-button:hover { color: hsl(var(--amber)); border-color: hsl(var(--amber) / .4); }
+.lua-composer .lua-camera-button { display: none; }
 .lua-composer button:disabled { opacity: .42; }
+.lua-attachment-strip { display: flex; gap: .5rem; overflow-x: auto; padding: .15rem 0 .4rem; }
+.lua-attachment-preview { position: relative; width: 3.6rem; height: 3.6rem; flex: none; }
+.lua-attachment-preview img { width: 100%; height: 100%; border: 1px solid hsl(var(--border)); border-radius: .65rem; object-fit: cover; }
+.lua-attachment-preview button { position: absolute; top: -.3rem; right: -.3rem; display: grid; width: 1.25rem; height: 1.25rem; place-items: center; border: 1px solid hsl(var(--border)); border-radius: 999px; background: hsl(24 9% 12%); color: hsl(var(--foreground)); }
 .lua-demo-hero { border-bottom: 1px solid hsl(var(--border)); padding: 1rem 0 1.3rem; }
 .lua-demo-layout { display: grid; gap: 1rem; }
 .lua-demo-board, .lua-demo-explainer { border: 1px solid hsl(var(--card-border)); border-radius: 1rem; background: linear-gradient(145deg, hsl(24 9% 14%), hsl(24 8% 11%)); padding: 1.1rem; }
@@ -722,7 +734,9 @@ html.task-card-dragging * {
 }
 @media (max-width: 767px) {
   .lua-launcher { right: max(.8rem, env(safe-area-inset-right)); bottom: calc(max(.8rem, env(safe-area-inset-bottom)) + 3.8rem); width: 3.35rem; height: 3.35rem; }
-  .lua-dock { top: max(.5rem, env(safe-area-inset-top)); right: max(.55rem, env(safe-area-inset-right)); bottom: calc(max(.65rem, env(safe-area-inset-bottom)) + 5.2rem); left: max(.55rem, env(safe-area-inset-left)); width: auto; max-height: none; min-height: 0; border-radius: 1rem; }
+  .lua-dock { top: max(.5rem, env(safe-area-inset-top)); right: max(.55rem, env(safe-area-inset-right)); bottom: max(.55rem, env(safe-area-inset-bottom)); left: max(.55rem, env(safe-area-inset-left)); width: auto; max-height: none; min-height: 0; border-radius: 1rem; }
+  .lua-shortcuts:has([data-testid="button-lua-organize-day"]) { grid-template-columns: 1fr; }
+  .lua-composer .lua-camera-button { display: grid; }
   .lua-head { padding: .7rem .85rem .65rem; }
   .lua-content { padding: .65rem .85rem .8rem; }
   .lua-footer { padding: .55rem .85rem .7rem; }

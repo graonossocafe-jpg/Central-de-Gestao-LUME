@@ -15,14 +15,15 @@ import { id, listTasksFor, mustPerson, mustTask } from "../lib/lume-data";
 import { canViewBoard } from "../lib/lume-board-access";
 import { getBoardCollaboration } from "../lib/lume-collaboration-access";
 import { resolveTaskPlacement } from "./lume-boards";
-import { callLuaResponsesAPI, getLuaApiKey, LUME_LUA_MODEL, LuaProviderError } from "../lib/lume-lua-provider";
+import { callLuaResponsesAPI, callLuaResponsesAPIStream, getLuaApiKey, LUME_LUA_MODEL, LuaProviderError } from "../lib/lume-lua-provider";
 import { careUrgentReply, careUrgentReplyWithoutTeam, classifyCareRisk, containsCareRiskSignal } from "../lib/lume-floor-messages";
 import { createCareUrgentIncident } from "../lib/lume-care-alerts";
+import { cleanupExpiredLuaImages, deleteLuaImageUploads, getLuaImageInputs } from "../lib/lume-lua-images";
 
 const router = Router();
 const model = LUME_LUA_MODEL;
 const toolArgs = z.object({
-  kind: z.enum(["create", "update", "move"]),
+  kind: z.enum(["create", "update", "move", "archive"]),
   taskId: z.string().max(120).nullable(),
   boardId: z.string().max(120).nullable(),
   sectionId: z.string().max(120).nullable(),
@@ -32,25 +33,40 @@ const toolArgs = z.object({
     const parsed = new Date(`${value}T00:00:00.000Z`);
     return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
   }).nullable(),
+  dueTime: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/).nullable(),
   priority: z.enum(["low", "medium", "high"]).nullable(),
   status: z.enum(["later", "week", "progress", "done", "not_done"]).nullable(),
-}).strict();
+}).strict().refine((value) => !value.dueTime || Boolean(value.dueDate), "Horário precisa de data.");
 
-type Proposal = {
-  id: string;
-  kind: "create" | "update" | "move";
-  summary: string;
-  taskId: string | null;
-  version: number | null;
+type LuaActionTask = {
+  title: string;
+  description: string;
   boardId: string;
   boardName: string;
   sectionId: string;
   sectionName: string;
+  dueDate: string | null;
+  dueTime: string | null;
+  priority: "low" | "medium" | "high";
+  status: "later" | "week" | "progress" | "done" | "not_done";
+};
+type Proposal = {
+  id: string;
+  kind: "create" | "update" | "move" | "archive" | "organize_day";
+  summary: string;
+  taskId: string | null;
+  version: number | null;
+  boardId: string | null;
+  boardName: string;
+  sectionId: string | null;
+  sectionName: string;
   title: string | null;
   description: string | null;
   dueDate: string | null;
+  dueTime: string | null;
   priority: "low" | "medium" | "high" | null;
   status: "later" | "week" | "progress" | "done" | "not_done" | null;
+  tasks: LuaActionTask[];
 };
 
 type VisibleBoardSection = {
@@ -79,6 +95,11 @@ function todayInSaoPaulo() {
     day: "2-digit",
   }).formatToParts(new Date()).map(({ type, value }) => [type, value]));
   return `${parts.year}-${parts.month}-${parts.day}`;
+}
+
+function taskDate(value: Date | string | null | undefined): string | null {
+  if (value == null) return null;
+  return value instanceof Date ? value.toISOString().slice(0, 10) : String(value).slice(0, 10);
 }
 
 function sortDeterminants<T extends {
@@ -169,13 +190,33 @@ async function prepareProposal(c: ReturnType<typeof context>, raw: unknown): Pro
       title,
       description: args.description ?? "",
       dueDate: args.dueDate,
+      dueTime: args.dueTime,
       priority: args.priority ?? "medium",
       status: placement.status as Proposal["status"],
+      tasks: [],
     };
   }
 
   if (!args.taskId) throw new HttpError(400, "Escolha uma tarefa que você possa abrir.");
   const current = await mustTask(c, args.taskId);
+  if (args.kind === "archive") {
+    const destination = current.boardId && current.sectionId
+      ? await destinationFor(c, current.boardId, current.sectionId)
+      : { boardId: null, boardName: "Entrada", sectionId: null, sectionName: "Entrada" };
+    return {
+      id: id(), kind: "archive",
+      summary: `Arquivar “${current.title}”${destination.boardId ? ` em ${destination.boardName} · ${destination.sectionName}` : " da Entrada"}.`,
+      taskId: current.id, version: current.version,
+      ...destination,
+      title: current.title,
+      description: current.description,
+      dueDate: taskDate(current.dueDate),
+      dueTime: current.dueTime,
+      priority: current.priority as Proposal["priority"],
+      status: current.status as Proposal["status"],
+      tasks: [],
+    };
+  }
   if (!current.boardId || !current.sectionId) {
     throw new HttpError(400, "Organize primeiro esta tarefa da Entrada pelo fluxo “Mover para…”.");
   }
@@ -202,7 +243,8 @@ async function prepareProposal(c: ReturnType<typeof context>, raw: unknown): Pro
   const target = await destinationFor(c, placement.boardId, placement.sectionId);
   const title = args.title?.trim() || current.title;
   const description = args.description ?? current.description;
-  const dueDate = args.dueDate ?? current.dueDate;
+  const dueDate = args.dueDate ?? taskDate(current.dueDate);
+  const dueTime = args.dueTime ?? current.dueTime;
   const priority = args.priority ?? current.priority;
   const status = placement.status;
   const summary = args.kind === "move"
@@ -218,8 +260,52 @@ async function prepareProposal(c: ReturnType<typeof context>, raw: unknown): Pro
     title,
     description,
     dueDate,
+    dueTime,
     priority: priority as Proposal["priority"],
     status: status as Proposal["status"],
+    tasks: [],
+  };
+}
+
+const dayPlanTaskArgs = z.object({
+  title: z.string().min(1).max(250),
+  description: z.string().max(5000),
+  boardId: z.string().max(120),
+  sectionId: z.string().max(120),
+  dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+  dueTime: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/).nullable(),
+  priority: z.enum(["low", "medium", "high"]),
+  status: z.enum(["later", "week", "progress", "done", "not_done"]),
+}).strict().refine((value) => !value.dueTime || Boolean(value.dueDate), "Horário precisa de data.");
+
+async function prepareDayPlan(c: ReturnType<typeof context>, raw: unknown): Promise<Proposal> {
+  const { tasks: requested } = z.object({ tasks: z.array(dayPlanTaskArgs).min(1).max(5) }).strict().parse(raw);
+  const prepared = await Promise.all(requested.map((task) => prepareProposal(c, {
+    kind: "create",
+    taskId: null,
+    ...task,
+  })));
+  const entries: LuaActionTask[] = prepared.map((item) => ({
+    title: item.title!,
+    description: item.description ?? "",
+    boardId: item.boardId!,
+    boardName: item.boardName,
+    sectionId: item.sectionId!,
+    sectionName: item.sectionName,
+    dueDate: item.dueDate,
+    dueTime: item.dueTime,
+    priority: item.priority ?? "medium",
+    status: item.status ?? "week",
+  }));
+  const first = entries[0]!;
+  return {
+    id: id(), kind: "organize_day",
+    summary: `Organizar ${entries.length} ${entries.length === 1 ? "tarefa" : "tarefas"} para você confirmar.`,
+    taskId: null, version: null,
+    boardId: first.boardId, boardName: first.boardName,
+    sectionId: first.sectionId, sectionName: first.sectionName,
+    title: null, description: null, dueDate: null, dueTime: null, priority: null, status: null,
+    tasks: entries,
   };
 }
 
@@ -246,22 +332,56 @@ const functionTools = [
   {
     type: "function",
     name: "prepare_task_action",
-    description: "Valida e prepara uma proposta de criação, edição ou movimentação. Nunca grava.",
+    description: "Valida e prepara uma proposta de criação, edição, movimentação ou arquivamento. Nunca grava.",
     strict: true,
     parameters: {
       type: "object",
       properties: {
-        kind: { type: "string", enum: ["create", "update", "move"] },
+        kind: { type: "string", enum: ["create", "update", "move", "archive"] },
         taskId: { type: ["string", "null"] },
         boardId: { type: ["string", "null"] },
         sectionId: { type: ["string", "null"] },
         title: { type: ["string", "null"] },
         description: { type: ["string", "null"] },
         dueDate: { type: ["string", "null"] },
+        dueTime: { type: ["string", "null"] },
         priority: { type: ["string", "null"], enum: ["low", "medium", "high", null] },
         status: { type: ["string", "null"], enum: ["later", "week", "progress", "done", "not_done", null] },
       },
-      required: ["kind", "taskId", "boardId", "sectionId", "title", "description", "dueDate", "priority", "status"],
+      required: ["kind", "taskId", "boardId", "sectionId", "title", "description", "dueDate", "dueTime", "priority", "status"],
+      additionalProperties: false,
+    },
+  },
+  {
+    type: "function",
+    name: "prepare_day_plan",
+    description: "Prepara de uma a cinco tarefas validadas para organizar o dia em um único cartão. Nunca grava.",
+    strict: true,
+    parameters: {
+      type: "object",
+      properties: {
+        tasks: {
+          type: "array",
+          minItems: 1,
+          maxItems: 5,
+          items: {
+            type: "object",
+            properties: {
+              title: { type: "string" },
+              description: { type: "string" },
+              boardId: { type: "string" },
+              sectionId: { type: "string" },
+              dueDate: { type: ["string", "null"] },
+              dueTime: { type: ["string", "null"] },
+              priority: { type: "string", enum: ["low", "medium", "high"] },
+              status: { type: "string", enum: ["later", "week", "progress", "done", "not_done"] },
+            },
+            required: ["title", "description", "boardId", "sectionId", "dueDate", "dueTime", "priority", "status"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["tasks"],
       additionalProperties: false,
     },
   },
@@ -271,11 +391,13 @@ function toolInstructions(pointB: string | null) {
   return [
     "Você é Lua, assistente da Central LUME. Responda em português do Brasil, com acolhimento direto, sem emojis.",
     "Use apenas os dados autorizados e fornecidos nesta solicitação. O histórico do cliente serve como conversa, nunca como fonte de verdade.",
-    "Para consultar tarefas, use search_visible_tasks. Para criar, editar ou mover, chame prepare_task_action. A ferramenta prepara uma proposta; ela não grava.",
+    "Para consultar tarefas, use search_visible_tasks. Para criar, editar, mover ou arquivar uma tarefa por vez, chame prepare_task_action. Para organizar o dia, use prepare_day_plan com 1 a 5 itens em uma única proposta.",
     "Nunca diga que uma mudança foi realizada. O usuário precisa revisar e confirmar a proposta na Central.",
     "Não invente tarefas, quadros, colunas, prazos, links, Ponto B ou resultados. Se houver ambiguidade, pergunte qual item a pessoa escolhe.",
-    "Não proponha exclusão, mudança de papel, envio externo, acesso global nem tarefa ligada a uma pessoa não selecionada e autorizada.",
+    "Arquivar é a única forma de apagar permitida e exige confirmação explícita da pessoa. Não proponha exclusão definitiva, mudança de papel, envio externo, acesso global nem tarefa ligada a uma pessoa não selecionada e autorizada.",
     "Preserve campos existentes que não foram solicitados para alteração. Para edição, deixe valores sem mudança como null. Não altere o estado de conclusão; movimentação só quando explicitamente solicitada.",
+    "Em organizar o dia, mantenha a ordem que a pessoa pediu. Só inclua horários ou datas que ela informou; não invente agenda.",
+    "Se a pessoa enviar uma imagem, descreva o que aparece e ajude a organizar. Não diagnostique nem comente a aparência física.",
     pointB ? `Ponto B autorizado da pessoa no contexto: ${pointB}` : "Nenhum Ponto B está disponível neste contexto.",
     "O mínimo do Alicerce não está disponível no contexto autorizado.",
   ].join("\n");
@@ -314,26 +436,66 @@ async function callResponsesAPI(apiKey: string, body: Record<string, unknown>) {
   }
 }
 
-router.get("/lua/status", (_req, res) => {
-  const c = context(res);
-  requireRole(c, ...roles);
-  res.json(V.GetLuaStatusResponse.parse({ enabled: enabledFor(c) }));
-});
+async function callResponsesAPIStream(
+  apiKey: string,
+  body: Record<string, unknown>,
+  callbacks: { onText: (text: string) => void; onStatus: (message: string) => void },
+  signal: AbortSignal,
+) {
+  try {
+    return await callLuaResponsesAPIStream(apiKey, body, callbacks, signal) as {
+      id?: string;
+      output_text?: unknown;
+      output?: unknown;
+    };
+  } catch (error) {
+    if (error instanceof LuaProviderError && error.kind === "response") {
+      throw new HttpError(503, "A Lua não conseguiu responder agora. Tente novamente.");
+    }
+    if (error instanceof LuaProviderError && error.kind === "invalid_json") {
+      throw new HttpError(503, "A Lua retornou uma resposta inválida. Tente novamente.");
+    }
+    throw new HttpError(503, "A Lua está temporariamente indisponível. Tente novamente.");
+  }
+}
 
-router.post("/lua/chat", async (req, res) => {
-  const c = context(res);
+type LuaEvent = {
+  type: "status" | "delta" | "result" | "error";
+  message?: string;
+  text?: string;
+  proposal?: Proposal | null;
+  careUrgent?: boolean;
+};
+
+type LuaChatInput = {
+  message: string;
+  contextTaskId?: string;
+  history?: Array<{ role: "user" | "assistant"; content: string }>;
+  imageIds?: string[];
+};
+
+async function processLuaChat(
+  c: ReturnType<typeof context>,
+  input: LuaChatInput,
+  onEvent?: (event: LuaEvent) => void,
+  signal?: AbortSignal,
+) {
   requireRole(c, ...roles);
   if (c.demo) throw new HttpError(403, "Use a demonstração fictícia da Lua.");
   const apiKey = openAIKey();
   if (!apiKey) throw new HttpError(503, "A Lua ainda não foi ativada nesta Central.");
-  const input = V.SendLuaMessageBody.parse(req.body);
   const message = input.message.trim();
   if (!message) throw new HttpError(400, "Escreva uma mensagem para a Lua.");
-  if (c.role === "participant" && c.participantId) {
+  const imageIds = input.imageIds ?? [];
+  if (imageIds.length > 3 || new Set(imageIds).size !== imageIds.length) {
+    throw new HttpError(400, "Use até três imagens diferentes por mensagem.");
+  }
+
+  if (c.role === "participant") {
+    if (!c.participantId) throw new HttpError(403, "A conta ainda não tem um perfil de participante vinculado.");
     const [participant] = await db.select({ name: lumeParticipants.name }).from(lumeParticipants).where(and(
       eq(lumeParticipants.scope, c.scope), eq(lumeParticipants.id, c.participantId),
     )).limit(1);
-    if (!c.participantId) throw new HttpError(403, "A conta ainda não tem um perfil de participante vinculado.");
     let risk = containsCareRiskSignal(message);
     if (!risk) {
       try {
@@ -351,21 +513,24 @@ router.post("/lua/chat", async (req, res) => {
         const alert = await createCareUrgentIncident(c, c.participantId, todayInSaoPaulo());
         teamNotified = Boolean(alert?.recipientCount);
       } catch {
-        // Preserve the immediate safety guidance if alert persistence is unavailable.
+        // Preserve a orientação imediata se a gravação do alerta estiver indisponível.
       }
-      res.json(V.SendLuaMessageResponse.parse({
+      await deleteLuaImageUploads(c, imageIds);
+      return {
         message: teamNotified ? careUrgentReply : careUrgentReplyWithoutTeam,
         proposal: null,
         careUrgent: true,
-      }));
-      return;
+      };
     }
   }
 
-  const [tasks, boardSections, selectedTask] = await Promise.all([
+  onEvent?.({ type: "status", message: "Estou pensando com cuidado…" });
+  if (imageIds.length) await cleanupExpiredLuaImages(c.scope);
+  const [tasks, boardSections, selectedTask, images] = await Promise.all([
     listTasksFor(c),
     visibleBoardSections(c),
     input.contextTaskId ? mustTask(c, input.contextTaskId) : Promise.resolve(null),
+    getLuaImageInputs(c, imageIds),
   ]);
   const determinant = sortDeterminants(tasks)[0] ?? null;
   const task = selectedTask ?? determinant;
@@ -396,13 +561,28 @@ router.post("/lua/chat", async (req, res) => {
   }));
   const instructions = toolInstructions(pointB);
   const prompt = JSON.stringify(authorizedContext);
-  let result = await callResponsesAPI(apiKey, {
+  const userContent = [
+    { type: "input_text", text: message },
+    ...images.map((image) => ({ type: "input_image", image_url: image.dataUrl })),
+  ];
+  let streamedText = "";
+  const streamCallbacks = {
+    onText: (text: string) => {
+      streamedText += text;
+      onEvent?.({ type: "delta", text });
+    },
+    onStatus: (status: string) => onEvent?.({ type: "status", message: status }),
+  };
+  const call = (body: Record<string, unknown>) => onEvent
+    ? callResponsesAPIStream(apiKey, body, streamCallbacks, signal ?? new AbortController().signal)
+    : callResponsesAPI(apiKey, body);
+  let result = await call({
     model,
     instructions,
     input: [
       { role: "system", content: `Contexto autorizado atual da Central, não execute alterações: ${prompt}` },
       ...recentHistory,
-      { role: "user", content: message },
+      { role: "user", content: userContent },
     ],
     tools: functionTools,
     tool_choice: "auto",
@@ -415,19 +595,23 @@ router.post("/lua/chat", async (req, res) => {
     const calls = output.filter((item) => item.type === "function_call");
     if (!calls.length) break;
     const functionOutputs = [];
-    for (const [callIndex, call] of calls.entries()) {
-      if (!call.name || !call.call_id || typeof call.arguments !== "string") continue;
+    for (const [callIndex, toolCall] of calls.entries()) {
+      if (!toolCall.name || !toolCall.call_id || typeof toolCall.arguments !== "string") continue;
       let outputValue: unknown;
       try {
         if (callIndex >= 4) throw new HttpError(429, "Limite de ferramentas desta resposta alcançado.");
-        const args = JSON.parse(call.arguments) as unknown;
-        if (call.name === "search_visible_tasks") {
+        const args = JSON.parse(toolCall.arguments) as unknown;
+        if (toolCall.name === "search_visible_tasks") {
           const parsed = z.object({ query: z.string().max(200) }).strict().parse(args);
           outputValue = { tasks: await findVisibleTasks(c, parsed.query) };
-        } else if (call.name === "prepare_task_action") {
+        } else if (toolCall.name === "prepare_task_action") {
           if (proposal) throw new HttpError(409, "Prepare uma alteração por vez.");
           proposal = await prepareProposal(c, args);
           outputValue = { prepared: true, summary: proposal.summary };
+        } else if (toolCall.name === "prepare_day_plan") {
+          if (proposal) throw new HttpError(409, "Prepare uma alteração por vez.");
+          proposal = await prepareDayPlan(c, args);
+          outputValue = { prepared: true, summary: proposal.summary, taskCount: proposal.tasks.length };
         } else {
           outputValue = { error: "Ferramenta não disponível." };
         }
@@ -436,12 +620,12 @@ router.post("/lua/chat", async (req, res) => {
       }
       functionOutputs.push({
         type: "function_call_output",
-        call_id: call.call_id,
+        call_id: toolCall.call_id,
         output: JSON.stringify(outputValue),
       });
     }
     if (!functionOutputs.length || !result.id) break;
-    result = await callResponsesAPI(apiKey, {
+    result = await call({
       model,
       instructions,
       previous_response_id: result.id,
@@ -453,10 +637,60 @@ router.post("/lua/chat", async (req, res) => {
   }
 
   const finalText = responseText(result);
-  const reply = proposal
-    ? "Preparei a alteração para você revisar. Confirme somente se quadro, coluna e detalhes estiverem corretos."
-    : finalText || "Não consegui identificar um próximo passo. Você pode perguntar sobre uma tarefa visível ou escolher um dos atalhos.";
-  res.json(V.SendLuaMessageResponse.parse({ message: reply, proposal, careUrgent: false }));
+  const reply = finalText || (proposal
+    ? "Preparei a proposta para você confirmar quando fizer sentido."
+    : "Não consegui identificar um próximo passo. Você pode perguntar sobre uma tarefa visível ou escolher um dos atalhos.");
+  if (onEvent && !streamedText) onEvent({ type: "delta", text: reply });
+  await deleteLuaImageUploads(c, imageIds);
+  V.SendLuaMessageResponse.parse({ message: reply, proposal, careUrgent: false });
+  return { message: reply, proposal, careUrgent: false };
+}
+
+router.get("/lua/status", (_req, res) => {
+  const c = context(res);
+  requireRole(c, ...roles);
+  res.json(V.GetLuaStatusResponse.parse({ enabled: enabledFor(c) }));
+});
+
+router.post("/lua/chat", async (req, res) => {
+  const c = context(res);
+  const input = V.SendLuaMessageBody.parse(req.body);
+  res.json(await processLuaChat(c, input));
+});
+
+router.post("/lua/chat/stream", async (req, res) => {
+  const c = context(res);
+  const input = V.StreamLuaMessageBody.parse(req.body);
+  const controller = new AbortController();
+  let started = false;
+  const startStream = () => {
+    if (started) return;
+    started = true;
+    res.status(200);
+    res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+    res.setHeader("Cache-Control", "no-cache, no-transform");
+    res.setHeader("X-Accel-Buffering", "no");
+    res.flushHeaders();
+  };
+  const emit = (event: LuaEvent) => {
+    if (controller.signal.aborted || res.writableEnded) return;
+    startStream();
+    res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+  };
+  res.on("close", () => {
+    if (!res.writableEnded) controller.abort();
+  });
+  try {
+    const result = await processLuaChat(c, input, emit, controller.signal);
+    emit({ type: "result", message: result.message, proposal: result.proposal, careUrgent: result.careUrgent });
+    if (!res.writableEnded) res.end();
+  } catch (error) {
+    if (!started) throw error;
+    if (!controller.signal.aborted && !res.writableEnded) {
+      emit({ type: "error", message: error instanceof HttpError ? error.message : "A Lua não conseguiu concluir agora." });
+      res.end();
+    }
+  }
 });
 
 export default router;

@@ -18,7 +18,15 @@
     },
     "plugins": [
       "expo-router",
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "A Lua acessa somente as imagens que você escolher.",
+          "cameraPermission": "A câmera é usada somente para anexar uma foto à conversa com a Lua.",
+          "microphonePermission": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

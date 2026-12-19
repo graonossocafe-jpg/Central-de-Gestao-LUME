@@ -5,7 +5,7 @@ import {
   Home, Users, UserRound, UserRoundPlus, KanbanSquare, CalendarDays, Gem, Activity, Trophy, Layers, Settings2,
   PanelLeftClose, PanelLeftOpen, MoreHorizontal, LogOut, LogIn, Inbox, LayoutGrid,
 } from 'lucide-react';
-import { useGetMe } from '@workspace/api-client-react';
+import { useGetLuaStatus, useGetMe } from '@workspace/api-client-react';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Flame, Initials, Wordmark } from '@/components/lume-ui';
@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils';
 import { NotificationInbox } from '@/components/notification-inbox';
 
 const InboxPage = lazy(() => import('@/pages/inbox'));
+const LuaExperience = lazy(() => import('@/components/lua-experience').then((module) => ({ default: module.LuaExperience })));
 
 type Item = { href: string; label: string; icon: typeof Home; exact?: boolean };
 
@@ -67,6 +68,7 @@ function SignOutButton({ collapsed }: { collapsed: boolean }) {
 export function Shell({ children }: { children: ReactNode }) {
   const { base, demo, publicHome } = useMode();
   const [location, setLocation] = useLocation();
+  const luaStatus = useGetLuaStatus({ query: { enabled: !demo && !publicHome, retry: false } });
   const nav = useNav();
   const active = useActive();
   const { data: me } = useGetMe();
@@ -243,6 +245,7 @@ export function Shell({ children }: { children: ReactNode }) {
           {!demo && <div className="mt-3"><SignOutButton collapsed={false} /></div>}
         </SheetContent>
       </Sheet>
+      {!demo && !publicHome && luaStatus.data?.enabled === true && <Suspense fallback={null}><LuaExperience /></Suspense>}
     </div>
   );
 }

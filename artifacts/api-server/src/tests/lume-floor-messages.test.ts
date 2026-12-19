@@ -8,7 +8,7 @@ import { clerkClient } from "@clerk/express";
 import {
   db, pool, lumeAssignments, lumeCareIncidents, lumeEnrollments, lumeFloorCheckinAlerts,
   lumeFloorCheckins, lumeFloorDailyMessages, lumeFloorMessagePreferences, lumeFloorWeeklyCommitments,
-  lumeNotifications, lumeParticipants, lumeUsers,
+  lumeBoardRooms, lumeBoards, lumeBoardSections, lumeLuaImages, lumeNotifications, lumeParticipants, lumeTasks, lumeUsers,
 } from "@workspace/db";
 import { ZodError } from "zod";
 import type { Context } from "../lib/lume-context";
@@ -20,6 +20,7 @@ import { weekStartInSaoPaulo } from "../lib/lume-floor-logic";
 import floorMessageRoutes from "../routes/lume-floor-messages";
 import attentionRoutes from "../routes/lume-attention";
 import luaRoutes from "../routes/lume-lua";
+import luaImageRoutes from "../routes/lume-lua-images";
 
 const scope = `test-floor-message:${randomUUID()}`;
 const demoScope = `test-floor-message-demo:${randomUUID()}`;
@@ -27,6 +28,11 @@ const participantId = randomUUID();
 const otherParticipantId = randomUUID();
 const isolatedParticipantId = randomUUID();
 const demoParticipantId = randomUUID();
+const privateImageId = randomUUID();
+const luaRoomId = randomUUID();
+const luaBoardId = randomUUID();
+const luaSectionId = randomUUID();
+const luaAdminTaskId = randomUUID();
 const disabledParticipantId = randomUUID();
 const mentorId = `mentor:${randomUUID()}`;
 const adminId = `admin:${randomUUID()}`;
@@ -59,6 +65,8 @@ const usersApi = clerkClient.users as unknown as { getUserList: (...args: any[])
 const originalGetUserList = usersApi.getUserList;
 let providerCalls = 0;
 let providerDelayMs = 0;
+let streamProviderFails = false;
+let nextLuaToolCall: { name: string; arguments: unknown } | null = null;
 let friendCandidate: unknown = { message: "{primeiro_nome}, {compromisso}, como foi?", usesCommitment: true };
 let classifierRisk = true;
 const providerInputs: string[] = [];
@@ -72,6 +80,14 @@ const request = async (which: string, path: string, method = "GET", body?: unkno
   });
   return { status: response.status, data: await response.json() as any };
 };
+const requestStream = async (which: string, path: string, body: unknown) => {
+  const response = await fetch(`${base}${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "text/event-stream", "x-test-actor": which },
+    body: JSON.stringify(body),
+  });
+  return { status: response.status, contentType: response.headers.get("content-type"), text: await response.text() };
+};
 
 before(async () => {
   await db.insert(lumeParticipants).values([
@@ -83,6 +99,13 @@ before(async () => {
   await db.insert(lumeParticipants).values({
     id: demoParticipantId, scope: demoScope, ownerId: "owner:message-demo",
     name: "Demonstração Fictícia", email: `${demoParticipantId}@example.invalid`,
+  });
+  await db.insert(lumeBoardRooms).values({ id: luaRoomId, scope, ownerId: adminId, name: "Quadros de teste", visibility: "private" });
+  await db.insert(lumeBoards).values({ id: luaBoardId, scope, roomId: luaRoomId, name: "Quadro fictício" });
+  await db.insert(lumeBoardSections).values({ id: luaSectionId, scope, boardId: luaBoardId, name: "Hoje", status: "week" });
+  await db.insert(lumeTasks).values({
+    id: luaAdminTaskId, scope, ownerId: adminId, boardId: luaBoardId, sectionId: luaSectionId,
+    title: "Tarefa fictícia privada", status: "week", visibility: "private",
   });
   await db.insert(lumeEnrollments).values([participantId, otherParticipantId, isolatedParticipantId, disabledParticipantId].map((id) => ({
     id: randomUUID(), scope, participantId: id, productId: "jornada", productName: "Jornada de Ascensão", productVersion: 1,
@@ -123,15 +146,38 @@ before(async () => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
     if (url === "https://api.openai.com/v1/responses") {
       providerCalls += 1;
-      const body = typeof init?.body === "string" ? JSON.parse(init.body) as { input?: unknown; tools?: Array<{ name?: string }> } : {};
+      const body = typeof init?.body === "string" ? JSON.parse(init.body) as { input?: unknown; tools?: Array<{ name?: string }>; stream?: boolean } : {};
       providerInputs.push(typeof body.input === "string" ? body.input : JSON.stringify(body.input));
       const toolName = body.tools?.[0]?.name ?? "";
       providerTools.push(toolName);
       if (providerDelayMs) await new Promise((resolve) => setTimeout(resolve, providerDelayMs));
-      const args = toolName === "write_friend_message" ? friendCandidate : { risk: classifierRisk };
-      return new Response(JSON.stringify({
-        output: [{ type: "function_call", name: toolName, arguments: JSON.stringify(args) }],
-      }), { status: 200, headers: { "Content-Type": "application/json" } });
+      if (body.stream) {
+        if (streamProviderFails) return new Response("{}", { status: 503 });
+        return new Response([
+          `event: response.output_text.delta\ndata: ${JSON.stringify({ type: "response.output_text.delta", delta: "Uma resposta em andamento." })}\n\n`,
+          `event: response.completed\ndata: ${JSON.stringify({ type: "response.completed", response: { id: "stream-test", output_text: "Uma resposta em andamento." } })}\n\n`,
+        ].join(""), { status: 200, headers: { "Content-Type": "text/event-stream" } });
+      }
+      if (toolName === "write_friend_message") {
+        return new Response(JSON.stringify({ output: [{ type: "function_call", name: toolName, arguments: JSON.stringify(friendCandidate) }] }), {
+          status: 200, headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (toolName === "classify_care_risk") {
+        return new Response(JSON.stringify({ output: [{ type: "function_call", name: toolName, arguments: JSON.stringify({ risk: classifierRisk }) }] }), {
+          status: 200, headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (nextLuaToolCall) {
+        const action = nextLuaToolCall;
+        nextLuaToolCall = null;
+        return new Response(JSON.stringify({ id: "lua-tools-fixture", output: [{
+          type: "function_call", call_id: "lua-fixture-call", name: action.name, arguments: JSON.stringify(action.arguments),
+        }] }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      return new Response(JSON.stringify({ output_text: "Vamos por partes." }), {
+        status: 200, headers: { "Content-Type": "application/json" },
+      });
     }
     return realFetch(input, init);
   }) as typeof fetch;
@@ -142,7 +188,7 @@ before(async () => {
     res.locals.lume = actors[req.get("x-test-actor") ?? "stranger"];
     next();
   });
-  app.use(floorMessageRoutes, attentionRoutes, luaRoutes);
+  app.use(floorMessageRoutes, attentionRoutes, luaRoutes, luaImageRoutes);
   app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
     const status = error instanceof HttpError ? error.status
       : error instanceof ZodError ? 400
@@ -168,13 +214,96 @@ after(async () => {
   await db.delete(lumeFloorCheckins).where(eq(lumeFloorCheckins.scope, scope));
   await db.delete(lumeFloorWeeklyCommitments).where(eq(lumeFloorWeeklyCommitments.scope, scope));
   await db.delete(lumeAssignments).where(eq(lumeAssignments.scope, scope));
+  await db.delete(lumeTasks).where(eq(lumeTasks.scope, scope));
+  await db.delete(lumeBoardSections).where(eq(lumeBoardSections.scope, scope));
+  await db.delete(lumeBoards).where(eq(lumeBoards.scope, scope));
+  await db.delete(lumeBoardRooms).where(eq(lumeBoardRooms.scope, scope));
   await db.delete(lumeEnrollments).where(eq(lumeEnrollments.scope, scope));
   await db.delete(lumeParticipants).where(eq(lumeParticipants.scope, scope));
   await db.delete(lumeUsers).where(eq(lumeUsers.id, mentorId));
   await db.delete(lumeFloorDailyMessages).where(eq(lumeFloorDailyMessages.scope, demoScope));
+  await db.delete(lumeLuaImages).where(eq(lumeLuaImages.scope, scope));
   await db.delete(lumeEnrollments).where(eq(lumeEnrollments.scope, demoScope));
   await db.delete(lumeParticipants).where(eq(lumeParticipants.scope, demoScope));
   await pool.end();
+});
+
+test("uploads temporários validam formato, tamanho, isolamento por conta e demo fechada", async () => {
+  const wrongType = await request("participant", "/lua/images", "POST", {
+    name: "foto.gif", size: 100, contentType: "image/gif",
+  });
+  assert.equal(wrongType.status, 400);
+  const tooLarge = await request("participant", "/lua/images", "POST", {
+    name: "foto.jpg", size: 10 * 1024 * 1024 + 1, contentType: "image/jpeg",
+  });
+  assert.equal(tooLarge.status, 400);
+  const demoUpload = await request("demoParticipant", "/lua/images", "POST", {
+    name: "foto.jpg", size: 100, contentType: "image/jpeg",
+  });
+  assert.equal(demoUpload.status, 403);
+
+  await db.insert(lumeLuaImages).values({
+    id: privateImageId,
+    scope,
+    ownerId: actors.participant!.userId,
+    name: "fixture-private.jpg",
+    size: 100,
+    contentType: "image/jpeg",
+    objectPath: "private/test-only/never-download.jpg",
+    ready: false,
+    expiresAt: new Date(Date.now() + 60_000),
+  });
+  const crossAccount = await request("otherParticipant", `/lua/images/${privateImageId}/complete`, "POST");
+  assert.equal(crossAccount.status, 404, "outra conta não descobre nem conclui o anexo");
+});
+
+test("organizar o dia valida até cinco destinos e propostas de arquivo respeitam a conta", async () => {
+  const task = (title: string) => ({
+    title,
+    description: "",
+    boardId: luaBoardId,
+    sectionId: luaSectionId,
+    dueDate: null,
+    dueTime: null,
+    priority: "medium",
+    status: "week",
+  });
+  nextLuaToolCall = {
+    name: "prepare_day_plan",
+    arguments: { tasks: [1, 2, 3, 4, 5].map((index) => task(`Passo fictício ${index}`)) },
+  };
+  const plan = await request("admin", "/lua/chat", "POST", { message: "Organizar meu dia em alguns passos." });
+  assert.equal(plan.status, 200, JSON.stringify(plan.data));
+  assert.equal(plan.data.proposal.kind, "organize_day");
+  assert.equal(plan.data.proposal.tasks.length, 5);
+  assert.equal((await db.select().from(lumeTasks).where(eq(lumeTasks.scope, scope))).length, 1, "preparar não cria tarefas");
+
+  nextLuaToolCall = {
+    name: "prepare_day_plan",
+    arguments: { tasks: [1, 2, 3, 4, 5, 6].map((index) => task(`Passo fictício ${index}`)) },
+  };
+  const tooMany = await request("admin", "/lua/chat", "POST", { message: "Organizar seis passos." });
+  assert.equal(tooMany.status, 200);
+  assert.equal(tooMany.data.proposal, null);
+  assert.equal((await db.select().from(lumeTasks).where(eq(lumeTasks.scope, scope))).length, 1);
+
+  const archiveArgs = {
+    kind: "archive", taskId: luaAdminTaskId, boardId: null, sectionId: null,
+    title: null, description: null, dueDate: null, dueTime: null, priority: null, status: null,
+  };
+  nextLuaToolCall = { name: "prepare_task_action", arguments: archiveArgs };
+  const archive = await request("admin", "/lua/chat", "POST", { message: "Arquive esta tarefa." });
+  assert.equal(archive.status, 200);
+  assert.equal(archive.data.proposal.kind, "archive");
+  assert.equal((await db.select().from(lumeTasks).where(eq(lumeTasks.id, luaAdminTaskId)))[0]?.archived, false);
+
+  classifierRisk = false;
+  nextLuaToolCall = { name: "prepare_task_action", arguments: archiveArgs };
+  const privateTask = await request("participant", "/lua/chat", "POST", { message: "Arquive a tarefa privada de outra conta." });
+  classifierRisk = true;
+  assert.equal(privateTask.status, 200);
+  assert.equal(privateTask.data.proposal, null);
+  assert.doesNotMatch(privateTask.data.message, /Tarefa fictícia privada/);
 });
 
 test("a mensagem inicial abre como fallback e fica em cache sem uma segunda chamada", async () => {
@@ -455,4 +584,46 @@ test("sinais por expressão e classificação criam alertas urgentes deduplicado
   assert.equal(noTeam.status, 200);
   assert.match(noTeam.data.message, /CVV.*188.*SAMU.*192/i);
   assert.match(noTeam.data.message, /não consegui avisar a equipe/i);
+});
+
+test("stream só começa depois da verificação de cuidado e transmite erro sem esconder a falha", async () => {
+  const beforeExplicit = providerCalls;
+  const explicit = await requestStream("participant", "/lua/chat/stream", { message: "Não quero mais viver." });
+  assert.equal(explicit.status, 200);
+  assert.match(explicit.contentType ?? "", /^text\/event-stream/);
+  const explicitEvents = explicit.text.split(/\r?\n\r?\n/).filter(Boolean).map((block) =>
+    JSON.parse(block.split(/\r?\n/).find((line) => line.startsWith("data:"))!.slice(5)) as Record<string, unknown>);
+  assert.equal(explicitEvents.some((event) => event.type === "delta" || event.type === "status"), false);
+  const explicitResult = explicitEvents.find((event) => event.type === "result");
+  assert.equal(explicitResult?.careUrgent, true);
+  assert.match(String(explicitResult?.message), /CVV.*188.*24 horas.*SAMU.*192/i);
+  assert.equal(providerCalls, beforeExplicit, "expressão direta não chama IA antes da orientação");
+
+  classifierRisk = true;
+  const beforeClassified = providerCalls;
+  const classified = await requestStream("participant", "/lua/chat/stream", { message: "Uma frase que depende da classificação." });
+  const classifiedEvents = classified.text.split(/\r?\n\r?\n/).filter(Boolean).map((block) =>
+    JSON.parse(block.split(/\r?\n/).find((line) => line.startsWith("data:"))!.slice(5)) as Record<string, unknown>);
+  assert.equal(providerCalls, beforeClassified + 1, "a classificação de cuidado termina antes de qualquer evento");
+  assert.equal(classifiedEvents.some((event) => event.type === "status" || event.type === "delta"), false);
+  assert.equal(classifiedEvents.find((event) => event.type === "result")?.careUrgent, true);
+
+  const normal = await requestStream("admin", "/lua/chat/stream", { message: "Me ajude com um próximo passo." });
+  assert.equal(normal.status, 200);
+  const normalEvents = normal.text.split(/\r?\n\r?\n/).filter(Boolean).map((block) =>
+    JSON.parse(block.split(/\r?\n/).find((line) => line.startsWith("data:"))!.slice(5)) as Record<string, unknown>);
+  assert.ok(normalEvents.some((event) => event.type === "status"));
+  assert.equal(normalEvents.find((event) => event.type === "delta")?.text, "Uma resposta em andamento.");
+  assert.ok(normalEvents.some((event) => event.type === "result"));
+
+  streamProviderFails = true;
+  try {
+    const failed = await requestStream("admin", "/lua/chat/stream", { message: "Tente de novo." });
+    const failedEvents = failed.text.split(/\r?\n\r?\n/).filter(Boolean).map((block) =>
+      JSON.parse(block.split(/\r?\n/).find((line) => line.startsWith("data:"))!.slice(5)) as Record<string, unknown>);
+    assert.ok(failedEvents.some((event) => event.type === "error"));
+    assert.equal(failedEvents.some((event) => event.type === "result"), false);
+  } finally {
+    streamProviderFails = false;
+  }
 });

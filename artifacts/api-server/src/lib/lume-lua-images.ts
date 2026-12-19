@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray, lt } from "drizzle-orm";
+import { and, eq, gt, inArray, lt } from "drizzle-orm";
 import { db, lumeLuaImages } from "@workspace/db";
 import { HttpError, type Context } from "./lume-context";
 import { ObjectStorageService } from "./objectStorage";
@@ -121,7 +121,7 @@ export async function getLuaImageInputs(c: Context, imageIds: string[]) {
     eq(lumeLuaImages.ownerId, c.userId),
     eq(lumeLuaImages.ready, true),
     inArray(lumeLuaImages.id, imageIds),
-    lt(new Date(), lumeLuaImages.expiresAt),
+    gt(lumeLuaImages.expiresAt, new Date()),
   ));
   if (rows.length !== imageIds.length) throw new HttpError(404, "Uma imagem expirou ou não pertence a esta conta.");
   const byId = new Map(rows.map((row) => [row.id, row]));

@@ -61,7 +61,7 @@ export async function callLuaResponsesAPIStream(
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
-  let completed: { id?: string; output_text?: unknown; output?: unknown } | null = null;
+  const state: { completed: { id?: string; output_text?: unknown; output?: unknown } | null } = { completed: null };
 
   const processBlock = (block: string) => {
     const data = block.split(/\r?\n/)
@@ -89,7 +89,7 @@ export async function callLuaResponsesAPIStream(
       return;
     }
     if (event.type === "response.completed" && event.response && typeof event.response === "object") {
-      completed = event.response as { id?: string; output_text?: unknown; output?: unknown };
+      state.completed = event.response as { id?: string; output_text?: unknown; output?: unknown };
       return;
     }
     if (event.type === "response.failed" || event.type === "error") throw new LuaProviderError("response");
@@ -110,6 +110,6 @@ export async function callLuaResponsesAPIStream(
     if (error instanceof LuaProviderError) throw error;
     throw new LuaProviderError("connection");
   }
-  if (!completed) throw new LuaProviderError("stream_incomplete");
-  return completed;
+  if (!state.completed) throw new LuaProviderError("stream_incomplete");
+  return state.completed;
 }

@@ -10,7 +10,7 @@ import { TaskDialog } from '@/components/dialogs';
 import { useMode, isAdmin, isStaff, fAgo, fDateTime, fDate, isOverdue, PRIORITY, TASK_STATUS, MEETING_TYPE, PRODUCT_LABEL, useMutationFeedback } from '@/lib/lume';
 import { cn } from '@/lib/utils';
 import { saoPauloToday, sortActiveDeterminants } from '@/lib/determinant-tasks';
-import { LuaDemoHome, LuaExperience } from '@/components/lua-experience';
+import { LuaDemoHome } from '@/components/lua-experience';
 import { taskAgendaLabel, taskAgendaValue } from '@/lib/task-agenda';
 import { FloorToday } from '@/components/floor-today';
 import { WeeklyCommitment } from '@/components/weekly-commitment';
@@ -66,7 +66,6 @@ function StaffHome() {
 
   return (
     <div>
-      <LuaExperience />
       <PageHeader eyebrow={`${fDate(new Date().toISOString(), "EEEE, d 'de' MMMM")} · atualizado ${fAgo(data.updatedAt)}`}
         title={<>{greeting()}, <span className="italic text-amber">{me?.name.split(' ')[0] ?? 'equipe'}</span>.</>}
         lead="O que foi prometido, o que está marcado e quem precisa de você hoje.">
@@ -441,7 +440,6 @@ function ParticipantHome() {
 
   return (
     <div>
-      <LuaExperience />
       <PageHeader eyebrow={pending ? 'Aguardando confirmação da equipe' : 'Sua jornada'} title={<>{greeting()}, <span className="italic text-amber">{p.name.split(' ')[0]}</span>.</>}
         lead={pending ? 'Seu acesso está pendente. Nada foi aprovado ou contratado automaticamente: a equipe confirma seu produto e registra sua matrícula.' : 'Sua intenção, seus compromissos e seus próximos encontros.'}>
         <Button data-testid="button-new-task" onClick={() => setNewTask(true)}><Plus className="mr-1.5 h-4 w-4" />Nova tarefa</Button>

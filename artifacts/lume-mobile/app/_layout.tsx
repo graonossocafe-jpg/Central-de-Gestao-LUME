@@ -10,6 +10,7 @@ import { ClerkProvider } from '@clerk/expo';
 import { tokenCache } from '@clerk/expo/token-cache';
 import { setBaseUrl } from '@workspace/api-client-react';
 import { ApiBridge } from '@/components/api-bridge';
+import { LuaGlobal } from '@/components/lua';
 import colors from '@/constants/colors';
 import { Platform } from 'react-native';
 import { Stack } from 'expo-router';
@@ -56,7 +57,8 @@ export default function RootLayout() {
           <GestureHandlerRootView>
             <KeyboardProvider>
               <ApiBridge>
-              <RootLayoutNav />
+                <RootLayoutNav />
+                <LuaGlobal />
               </ApiBridge>
             </KeyboardProvider>
           </GestureHandlerRootView>
