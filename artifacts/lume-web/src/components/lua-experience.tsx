@@ -255,7 +255,23 @@ function Composer({ onSend, disabled, value, setValue, placeholder = 'Escreva pa
 }) {
   return <form onSubmit={onSend} className="lua-composer">
     <label className="sr-only" htmlFor="lua-input">Mensagem para Lua</label>
-    <textarea id="lua-input" data-testid="input-lua-message" rows={2} maxLength={1200} value={value} onChange={(event) => setValue(event.target.value)} placeholder={placeholder} disabled={disabled} />
+    <textarea
+      id="lua-input"
+      data-testid="input-lua-message"
+      rows={2}
+      maxLength={1200}
+      value={value}
+      onChange={(event) => setValue(event.target.value)}
+      onKeyDown={(event) => {
+        if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
+        event.preventDefault();
+        event.currentTarget.form?.requestSubmit();
+      }}
+      aria-keyshortcuts="Enter"
+      aria-description="Enter envia a mensagem. Shift+Enter cria uma nova linha."
+      placeholder={placeholder}
+      disabled={disabled}
+    />
     <button type="submit" aria-label="Enviar mensagem" disabled={disabled || !value.trim()} data-testid="button-send-lua"><Send className="h-4 w-4" /></button>
   </form>;
 }
