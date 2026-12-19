@@ -38,3 +38,9 @@ O protocolo técnico não deve inventar responsáveis, prazo de resposta nem esc
 **Why:** a equipe não forneceu ainda essas decisões operacionais.
 
 **How to apply:** preserve os campos em branco nos materiais e não apresente tempos de resposta como política aprovada.
+
+O beta do ciclo Piso e Retorno começa em 4 de janeiro de 2027; o painel é somente agregado, visível à administração e operação, e usa datas de São Paulo. Retornos são o principal sinal de tendência; percentuais ficam como “Dados insuficientes” abaixo de três participantes ativos.
+
+**Why:** a equipe quer avaliar o beta sem expor participantes nem transformar a experiência em ranking.
+
+**How to apply:** mantenha o painel fora da visão de mentores, participantes e da demonstração; não retorne nomes, identificadores ou textos pessoais em consultas agregadas.

@@ -13,4 +13,16 @@ export interface BetaSuggestionActionMetrics {
   accepted: number;
   /** @minimum 0 */
   declined: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     * @nullable
+     */
+  acceptancePercent: number | null;
+  /**
+     * @minimum 0
+     * @maximum 100
+     * @nullable
+     */
+  declinePercent: number | null;
 }

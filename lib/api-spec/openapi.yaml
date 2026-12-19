@@ -2141,11 +2141,13 @@ components:
           items: { $ref: "#/components/schemas/FloorWeeklySummaryParticipant" }
     BetaSuggestionActionMetrics:
       type: object
-      required: [total, accepted, declined]
+      required: [total, accepted, declined, acceptancePercent, declinePercent]
       properties:
         total: { type: integer, minimum: 0 }
         accepted: { type: integer, minimum: 0 }
         declined: { type: integer, minimum: 0 }
+        acceptancePercent: { type: number, minimum: 0, maximum: 100, nullable: true }
+        declinePercent: { type: number, minimum: 0, maximum: 100, nullable: true }
     BetaPeriodMetrics:
       type: object
       required: [activeParticipants, possibleDays, daysWithCheckin, checkinPercent, daysWithFloorCompleted, floorCompletedPercent, returns, averageReturnDays, friendMessages, friendMessagesResponded, friendMessageResponsePercent, friendResponseDone, friendResponseNotYet, friendResponseWantToTalk, floorSuggestions, floorSuggestionsAccepted, floorSuggestionsDeclined, floorSuggestionAcceptancePercent, floorSuggestionDeclinePercent, lighterSuggestions, nextStepSuggestions, wantToTalkRequests, difficultCheckins, totalSupportRequests, urgentCareAlerts, careClaimMedianMinutes, careClaimMaxMinutes, luaConversationsStarted, luaTaskProposalsConfirmed, luaTaskProposalsCancelled]

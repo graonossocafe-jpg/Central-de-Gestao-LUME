@@ -25,6 +25,7 @@ const Game = lazy(() => import('@/pages/game'));
 const Configuracoes = lazy(() => import('@/pages/configuracoes'));
 const Fases = lazy(() => import('@/pages/fases'));
 const PisoSemanal = lazy(() => import('@/pages/floor-weekly-summary'));
+const BetaDashboard = lazy(() => import('@/pages/beta'));
 const Perfil = lazy(() => import('@/pages/perfil'));
 const InvitationLanding = lazy(() => import('@/pages/invitation').then((module) => ({ default: module.InvitationLanding })));
 const RedeemInvitation = lazy(() => import('@/pages/invitation').then((module) => ({ default: module.RedeemInvitation })));
@@ -274,6 +275,7 @@ function Pages({ base }: { base: '/demo' | '/app' }) {
         <Route path={`${base}/configuracoes`} component={Configuracoes} />
         <Route path={`${base}/fases`} component={Fases} />
         <Route path={`${base}/piso-semanal`} component={PisoSemanal} />
+        {base === '/app' && <Route path="/app/beta" component={BetaDashboard} />}
         {base === '/app' && <Route path="/app/perfil" component={Perfil} />}
         <Route component={NotFound} />
       </Switch>

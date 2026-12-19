@@ -720,11 +720,23 @@ export const getBetaDashboardResponseCurrentLighterSuggestionsAcceptedMin = 0;
 
 export const getBetaDashboardResponseCurrentLighterSuggestionsDeclinedMin = 0;
 
+export const getBetaDashboardResponseCurrentLighterSuggestionsAcceptancePercentMin = 0;
+export const getBetaDashboardResponseCurrentLighterSuggestionsAcceptancePercentMax = 100;
+
+export const getBetaDashboardResponseCurrentLighterSuggestionsDeclinePercentMin = 0;
+export const getBetaDashboardResponseCurrentLighterSuggestionsDeclinePercentMax = 100;
+
 export const getBetaDashboardResponseCurrentNextStepSuggestionsTotalMin = 0;
 
 export const getBetaDashboardResponseCurrentNextStepSuggestionsAcceptedMin = 0;
 
 export const getBetaDashboardResponseCurrentNextStepSuggestionsDeclinedMin = 0;
+
+export const getBetaDashboardResponseCurrentNextStepSuggestionsAcceptancePercentMin = 0;
+export const getBetaDashboardResponseCurrentNextStepSuggestionsAcceptancePercentMax = 100;
+
+export const getBetaDashboardResponseCurrentNextStepSuggestionsDeclinePercentMin = 0;
+export const getBetaDashboardResponseCurrentNextStepSuggestionsDeclinePercentMax = 100;
 
 export const getBetaDashboardResponseCurrentWantToTalkRequestsMin = 0;
 
@@ -793,11 +805,23 @@ export const getBetaDashboardResponsePreviousOneLighterSuggestionsAcceptedMin = 
 
 export const getBetaDashboardResponsePreviousOneLighterSuggestionsDeclinedMin = 0;
 
+export const getBetaDashboardResponsePreviousOneLighterSuggestionsAcceptancePercentMin = 0;
+export const getBetaDashboardResponsePreviousOneLighterSuggestionsAcceptancePercentMax = 100;
+
+export const getBetaDashboardResponsePreviousOneLighterSuggestionsDeclinePercentMin = 0;
+export const getBetaDashboardResponsePreviousOneLighterSuggestionsDeclinePercentMax = 100;
+
 export const getBetaDashboardResponsePreviousOneNextStepSuggestionsTotalMin = 0;
 
 export const getBetaDashboardResponsePreviousOneNextStepSuggestionsAcceptedMin = 0;
 
 export const getBetaDashboardResponsePreviousOneNextStepSuggestionsDeclinedMin = 0;
+
+export const getBetaDashboardResponsePreviousOneNextStepSuggestionsAcceptancePercentMin = 0;
+export const getBetaDashboardResponsePreviousOneNextStepSuggestionsAcceptancePercentMax = 100;
+
+export const getBetaDashboardResponsePreviousOneNextStepSuggestionsDeclinePercentMin = 0;
+export const getBetaDashboardResponsePreviousOneNextStepSuggestionsDeclinePercentMax = 100;
 
 export const getBetaDashboardResponsePreviousOneWantToTalkRequestsMin = 0;
 
@@ -850,12 +874,16 @@ export const GetBetaDashboardResponse = zod.object({
   "lighterSuggestions": zod.object({
   "total": zod.int().min(getBetaDashboardResponseCurrentLighterSuggestionsTotalMin),
   "accepted": zod.int().min(getBetaDashboardResponseCurrentLighterSuggestionsAcceptedMin),
-  "declined": zod.int().min(getBetaDashboardResponseCurrentLighterSuggestionsDeclinedMin)
+  "declined": zod.int().min(getBetaDashboardResponseCurrentLighterSuggestionsDeclinedMin),
+  "acceptancePercent": zod.number().min(getBetaDashboardResponseCurrentLighterSuggestionsAcceptancePercentMin).max(getBetaDashboardResponseCurrentLighterSuggestionsAcceptancePercentMax).nullable(),
+  "declinePercent": zod.number().min(getBetaDashboardResponseCurrentLighterSuggestionsDeclinePercentMin).max(getBetaDashboardResponseCurrentLighterSuggestionsDeclinePercentMax).nullable()
 }),
   "nextStepSuggestions": zod.object({
   "total": zod.int().min(getBetaDashboardResponseCurrentNextStepSuggestionsTotalMin),
   "accepted": zod.int().min(getBetaDashboardResponseCurrentNextStepSuggestionsAcceptedMin),
-  "declined": zod.int().min(getBetaDashboardResponseCurrentNextStepSuggestionsDeclinedMin)
+  "declined": zod.int().min(getBetaDashboardResponseCurrentNextStepSuggestionsDeclinedMin),
+  "acceptancePercent": zod.number().min(getBetaDashboardResponseCurrentNextStepSuggestionsAcceptancePercentMin).max(getBetaDashboardResponseCurrentNextStepSuggestionsAcceptancePercentMax).nullable(),
+  "declinePercent": zod.number().min(getBetaDashboardResponseCurrentNextStepSuggestionsDeclinePercentMin).max(getBetaDashboardResponseCurrentNextStepSuggestionsDeclinePercentMax).nullable()
 }),
   "wantToTalkRequests": zod.int().min(getBetaDashboardResponseCurrentWantToTalkRequestsMin),
   "difficultCheckins": zod.int().min(getBetaDashboardResponseCurrentDifficultCheckinsMin),
@@ -890,12 +918,16 @@ export const GetBetaDashboardResponse = zod.object({
   "lighterSuggestions": zod.object({
   "total": zod.int().min(getBetaDashboardResponsePreviousOneLighterSuggestionsTotalMin),
   "accepted": zod.int().min(getBetaDashboardResponsePreviousOneLighterSuggestionsAcceptedMin),
-  "declined": zod.int().min(getBetaDashboardResponsePreviousOneLighterSuggestionsDeclinedMin)
+  "declined": zod.int().min(getBetaDashboardResponsePreviousOneLighterSuggestionsDeclinedMin),
+  "acceptancePercent": zod.number().min(getBetaDashboardResponsePreviousOneLighterSuggestionsAcceptancePercentMin).max(getBetaDashboardResponsePreviousOneLighterSuggestionsAcceptancePercentMax).nullable(),
+  "declinePercent": zod.number().min(getBetaDashboardResponsePreviousOneLighterSuggestionsDeclinePercentMin).max(getBetaDashboardResponsePreviousOneLighterSuggestionsDeclinePercentMax).nullable()
 }),
   "nextStepSuggestions": zod.object({
   "total": zod.int().min(getBetaDashboardResponsePreviousOneNextStepSuggestionsTotalMin),
   "accepted": zod.int().min(getBetaDashboardResponsePreviousOneNextStepSuggestionsAcceptedMin),
-  "declined": zod.int().min(getBetaDashboardResponsePreviousOneNextStepSuggestionsDeclinedMin)
+  "declined": zod.int().min(getBetaDashboardResponsePreviousOneNextStepSuggestionsDeclinedMin),
+  "acceptancePercent": zod.number().min(getBetaDashboardResponsePreviousOneNextStepSuggestionsAcceptancePercentMin).max(getBetaDashboardResponsePreviousOneNextStepSuggestionsAcceptancePercentMax).nullable(),
+  "declinePercent": zod.number().min(getBetaDashboardResponsePreviousOneNextStepSuggestionsDeclinePercentMin).max(getBetaDashboardResponsePreviousOneNextStepSuggestionsDeclinePercentMax).nullable()
 }),
   "wantToTalkRequests": zod.int().min(getBetaDashboardResponsePreviousOneWantToTalkRequestsMin),
   "difficultCheckins": zod.int().min(getBetaDashboardResponsePreviousOneDifficultCheckinsMin),

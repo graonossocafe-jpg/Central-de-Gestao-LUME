@@ -28,7 +28,13 @@ export type BetaInput = {
   }>;
 };
 
-export type BetaActionMetrics = { total: number; accepted: number; declined: number };
+export type BetaActionMetrics = {
+  total: number;
+  accepted: number;
+  declined: number;
+  acceptancePercent: number | null;
+  declinePercent: number | null;
+};
 export type BetaPeriodMetrics = {
   activeParticipants: number;
   possibleDays: number;
@@ -88,7 +94,7 @@ export function betaDateRanges(
   betaStart = LUME_BETA_START_DATE,
 ): { current: BetaDateRange; previous: BetaDateRange | null } {
   if (today < betaStart) {
-    return { current: { startDate: betaStart, endDate: today, days: 0 }, previous: null };
+    return { current: { startDate: today, endDate: today, days: 0 }, previous: null };
   }
   const elapsedDays = calendarDaysBetween(betaStart, today) + 1;
   const requestedDays = period === "7d" ? 7 : period === "28d" ? 28 : elapsedDays;
@@ -158,18 +164,28 @@ function metricRange(input: BetaInput, range: BetaDateRange): BetaPeriodMetrics 
     && ["pending", "accepted", "declined", "stale"].includes(row.status));
   const acceptedSuggestions = suggestions.filter((row) => row.status === "accepted");
   const declinedSuggestions = suggestions.filter((row) => row.status === "declined");
+  const privacySuppressed = activeOnEnd.size < 3;
   const actionMetrics = (action: "mais_leve" | "proximo_passo"): BetaActionMetrics => {
     const rows = suggestions.filter((row) => row.action === action);
+    const accepted = rows.filter((row) => row.status === "accepted").length;
+    const declined = rows.filter((row) => row.status === "declined").length;
+    const answered = accepted + declined;
     return {
       total: rows.length,
-      accepted: rows.filter((row) => row.status === "accepted").length,
-      declined: rows.filter((row) => row.status === "declined").length,
+      accepted,
+      declined,
+      acceptancePercent: percent(accepted, answered, privacySuppressed),
+      declinePercent: percent(declined, answered, privacySuppressed),
     };
   };
 
-  const difficultCheckins = checkins.filter((row) => row.state === "difficult").length;
-  const wantToTalkRequests = checkins.filter((row) => row.state === "want_to_talk").length
-    + messages.filter((row) => row.response === "want_to_talk").length;
+  const difficultCheckins = new Set(checkins
+    .filter((row) => row.state === "difficult")
+    .map((row) => `${row.participantId}:${row.date}`)).size;
+  const wantToTalkRequests = new Set([
+    ...checkins.filter((row) => row.state === "want_to_talk").map((row) => `${row.participantId}:${row.date}`),
+    ...messages.filter((row) => row.response === "want_to_talk").map((row) => `${row.participantId}:${row.date}`),
+  ]).size;
   const incidents = input.careIncidents.filter((row) =>
     inRange(row.date, range) && possibleKeys.has(`${row.participantId}:${row.date}`));
   const claimDurations = incidents.flatMap((row) => row.claimedAt
@@ -186,8 +202,6 @@ function metricRange(input: BetaInput, range: BetaDateRange): BetaPeriodMetrics 
     && participantIdsByHash.has(row.participantHash)
     && possibleKeys.has(`${participantIdsByHash.get(row.participantHash)}:${row.date}`));
   const denominatorResponses = acceptedSuggestions.length + declinedSuggestions.length;
-  const privacySuppressed = activeOnEnd.size < 3;
-
   return {
     activeParticipants: activeOnEnd.size,
     possibleDays: possibleKeys.size,

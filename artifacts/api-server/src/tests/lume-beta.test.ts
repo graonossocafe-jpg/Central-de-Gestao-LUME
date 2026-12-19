@@ -84,6 +84,8 @@ function fixture(activeCount: number): { input: BetaInput; windows: BetaParticip
 }
 
 test("datas do período seguem America/Sao_Paulo e a comparação usa a janela anterior inteira", () => {
+  assert.notEqual(betaParticipantHash(scope, "same-id"), betaParticipantHash(`${scope}-other`, "same-id"));
+  assert.notEqual(betaActorHash(scope, "same-user"), betaActorHash(`${scope}-other`, "same-user"));
   assert.equal(saoPauloDateFromInstant(new Date("2027-01-04T02:59:59.000Z")), "2027-01-03");
   assert.equal(saoPauloDateFromInstant(new Date("2027-01-04T03:00:00.000Z")), "2027-01-04");
   assert.deepEqual(betaDateRanges("7d", "2027-01-20"), {
@@ -95,6 +97,10 @@ test("datas do período seguem America/Sao_Paulo e a comparação usa a janela a
     previous: null,
   });
   assert.equal(betaDateRanges("7d", "2027-01-10").previous, null, "não compara com dias anteriores ao beta");
+  assert.deepEqual(betaDateRanges("7d", "2026-12-19"), {
+    current: { startDate: "2026-12-19", endDate: "2026-12-19", days: 0 },
+    previous: null,
+  });
 });
 
 test("painel agrega tendências sem devolver identidades e calcula pedidos, retornos e Lua", () => {
@@ -154,8 +160,11 @@ test("painel agrega tendências sem devolver identidades e calcula pedidos, reto
   assert.equal(result.current.floorSuggestions, 3);
   assert.equal(result.current.floorSuggestionAcceptancePercent, 50);
   assert.equal(result.current.lighterSuggestions.accepted, 1);
+  assert.equal(result.current.lighterSuggestions.acceptancePercent, 100);
   assert.equal(result.current.nextStepSuggestions.declined, 1);
-  assert.equal(result.current.totalSupportRequests, 3);
+  assert.equal(result.current.nextStepSuggestions.declinePercent, 100);
+  assert.equal(result.current.wantToTalkRequests, 1, "pedido repetido no mesmo dia é contado uma vez");
+  assert.equal(result.current.totalSupportRequests, 2);
   assert.equal(result.current.urgentCareAlerts, 2);
   assert.equal(result.current.careClaimMedianMinutes, 20);
   assert.equal(result.current.careClaimMaxMinutes, 30);
@@ -181,6 +190,7 @@ test("percentuais ficam como dados insuficientes com menos de três participante
   assert.equal(metrics.floorCompletedPercent, null);
   assert.equal(metrics.friendMessageResponsePercent, null);
   assert.equal(metrics.floorSuggestionAcceptancePercent, null);
+  assert.equal(metrics.lighterSuggestions.acceptancePercent, null);
   assert.equal(metrics.daysWithCheckin, 1);
 });
 

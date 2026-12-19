@@ -87,6 +87,7 @@ function MetricCard({
   format = 'count',
   comparison,
   detail,
+  featured = false,
 }: {
   label: string;
   current: unknown;
@@ -94,12 +95,13 @@ function MetricCard({
   format?: MetricFormat;
   comparison: boolean;
   detail?: string;
+  featured?: boolean;
 }) {
   const value = metricText(current, format);
   return (
-    <article className="lift rounded-2xl border border-border/80 bg-[linear-gradient(145deg,hsl(24_10%_15%),hsl(24_8%_11%))] p-4 transition-transform sm:p-5" data-testid={`card-beta-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}>
+    <article className={`lift rounded-2xl border p-4 transition-transform sm:p-5 ${featured ? 'border-[hsl(var(--amber)/.5)] bg-[linear-gradient(145deg,hsl(24_13%_18%),hsl(24_9%_12%))]' : 'border-border/80 bg-[linear-gradient(145deg,hsl(24_10%_15%),hsl(24_8%_11%))]'}`} data-testid={`card-beta-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}>
       <p className="text-xs font-medium leading-relaxed text-muted-foreground">{label}</p>
-      <p className={`mt-2 font-display text-[30px] leading-none tabular-nums sm:text-[34px] ${value === 'Dados insuficientes' ? 'text-muted-foreground' : 'text-foreground'}`} data-testid={`value-beta-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}>
+      <p className={`mt-2 font-display leading-none tabular-nums ${featured ? 'text-[36px] sm:text-[42px]' : 'text-[30px] sm:text-[34px]'} ${value === 'Dados insuficientes' ? 'text-muted-foreground' : 'text-foreground'}`} data-testid={`value-beta-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}>
         {value}
       </p>
       <div className="mt-3 flex min-h-4 flex-wrap items-center gap-x-2 gap-y-1">
@@ -127,19 +129,36 @@ function BetaSkeleton() {
   );
 }
 
-function SuggestionsBlock({ title, metrics }: { title: string; metrics: BetaPeriodMetrics['lighterSuggestions'] }) {
+function SuggestionsBlock({
+  title,
+  metrics,
+  previous,
+  comparison,
+}: {
+  title: string;
+  metrics: BetaPeriodMetrics['lighterSuggestions'];
+  previous?: BetaPeriodMetrics['lighterSuggestions'];
+  comparison: boolean;
+}) {
   const valid = typeof metrics === 'object' && metrics !== null
     && validNumber(metrics.total, 'count')
     && validNumber(metrics.accepted, 'count')
-    && validNumber(metrics.declined, 'count');
+    && validNumber(metrics.declined, 'count')
+    && (metrics.acceptancePercent === null || validNumber(metrics.acceptancePercent, 'percent'))
+    && (metrics.declinePercent === null || validNumber(metrics.declinePercent, 'percent'));
   return (
     <div className="rounded-xl border border-border/70 bg-background/25 p-3.5">
       <h3 className="text-sm font-semibold">{title}</h3>
+      <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+        {title === 'Mais leve' ? 'Sugestões para reduzir ou simplificar o piso.' : 'Sugestões de um próximo passo para o piso.'}
+      </p>
       {valid ? (
-        <dl className="mt-3 grid grid-cols-3 gap-2">
-          <div><dt className="text-[11px] text-muted-foreground">Total</dt><dd className="mt-1 font-mono text-sm tabular-nums">{metricText(metrics.total, 'count')}</dd></div>
-          <div><dt className="text-[11px] text-muted-foreground">Aceitas</dt><dd className="mt-1 font-mono text-sm tabular-nums">{metricText(metrics.accepted, 'count')}</dd></div>
-          <div><dt className="text-[11px] text-muted-foreground">Recusadas</dt><dd className="mt-1 font-mono text-sm tabular-nums">{metricText(metrics.declined, 'count')}</dd></div>
+        <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <div><dt className="text-[11px] text-muted-foreground">Total</dt><dd className="mt-1 font-mono text-sm tabular-nums">{metricText(metrics.total, 'count')}</dd>{comparison && <Comparison current={metrics.total} previous={previous?.total} format="count" />}</div>
+          <div><dt className="text-[11px] text-muted-foreground">Aceitas</dt><dd className="mt-1 font-mono text-sm tabular-nums">{metricText(metrics.accepted, 'count')}</dd>{comparison && <Comparison current={metrics.accepted} previous={previous?.accepted} format="count" />}</div>
+          <div><dt className="text-[11px] text-muted-foreground">Recusadas</dt><dd className="mt-1 font-mono text-sm tabular-nums">{metricText(metrics.declined, 'count')}</dd>{comparison && <Comparison current={metrics.declined} previous={previous?.declined} format="count" />}</div>
+          <div><dt className="text-[11px] text-muted-foreground">Taxa de aceitação</dt><dd className="mt-1 font-mono text-sm tabular-nums">{metricText(metrics.acceptancePercent, 'percent')}</dd>{comparison && <Comparison current={metrics.acceptancePercent} previous={previous?.acceptancePercent} format="percent" />}</div>
+          <div><dt className="text-[11px] text-muted-foreground">Taxa de recusa</dt><dd className="mt-1 font-mono text-sm tabular-nums">{metricText(metrics.declinePercent, 'percent')}</dd>{comparison && <Comparison current={metrics.declinePercent} previous={previous?.declinePercent} format="percent" />}</div>
         </dl>
       ) : <p className="mt-3 text-sm text-muted-foreground">Dados insuficientes</p>}
     </div>
@@ -153,37 +172,38 @@ function DashboardContent({ data, period, onPeriodChange }: { data: BetaDashboar
   const dateRange = periodRange(data.startDate, data.endDate);
   const betaStart = formatDate(data.betaStartDate);
   const previousRange = periodRange(data.previousStartDate, data.previousEndDate);
+  const betaHasStarted = validDate(data.endDate) && validDate(data.betaStartDate) && data.endDate >= data.betaStartDate;
 
   const coreMetrics: { label: string; key: MetricKey; format?: MetricFormat; detail?: string }[] = [
-    { label: 'Participantes ativos', key: 'activeParticipants' },
-    { label: 'Dias possíveis', key: 'possibleDays' },
-    { label: 'Check-ins registrados', key: 'daysWithCheckin' },
-    { label: 'Check-ins sobre dias possíveis', key: 'checkinPercent', format: 'percent' },
-    { label: 'Dias com piso concluído', key: 'daysWithFloorCompleted' },
-    { label: 'Conclusão do piso', key: 'floorCompletedPercent', format: 'percent' },
-    { label: 'Retornos', key: 'returns' },
-    { label: 'Intervalo médio até o retorno', key: 'averageReturnDays', format: 'days' },
+    { label: 'Retornos', key: 'returns', detail: 'Piso concluído depois de um intervalo sem conclusão.' },
+    { label: 'Intervalo médio até o retorno', key: 'averageReturnDays', format: 'days', detail: 'Média dos dias sem conclusão antes de cada retorno.' },
+    { label: 'Participantes ativos', key: 'activeParticipants', detail: 'Matrícula vigente na Jornada e piso definido com item ativo.' },
+    { label: 'Dias possíveis', key: 'possibleDays', detail: 'Dias elegíveis conforme matrícula e início do piso.' },
+    { label: 'Check-ins registrados', key: 'daysWithCheckin', detail: 'Dias possíveis com um check-in registrado.' },
+    { label: 'Check-ins sobre dias possíveis', key: 'checkinPercent', format: 'percent', detail: 'Dias com check-in divididos pelos dias possíveis.' },
+    { label: 'Dias com piso concluído', key: 'daysWithFloorCompleted', detail: 'Dias em que todos os itens ativos do piso foram cumpridos.' },
+    { label: 'Conclusão do piso', key: 'floorCompletedPercent', format: 'percent', detail: 'Dias com piso concluído divididos pelos dias possíveis.' },
   ];
   const supportMetrics: { label: string; key: MetricKey; format?: MetricFormat; detail?: string }[] = [
-    { label: 'Mensagens de acompanhamento', key: 'friendMessages' },
-    { label: 'Mensagens respondidas', key: 'friendMessagesResponded' },
-    { label: 'Taxa de resposta', key: 'friendMessageResponsePercent', format: 'percent' },
-    { label: 'Respostas: concluído', key: 'friendResponseDone' },
-    { label: 'Respostas: ainda não', key: 'friendResponseNotYet' },
-    { label: 'Respostas: quero conversar', key: 'friendResponseWantToTalk' },
-    { label: 'Pedidos de conversa', key: 'wantToTalkRequests' },
-    { label: 'Check-ins difíceis', key: 'difficultCheckins' },
+    { label: 'Mensagens de acompanhamento', key: 'friendMessages', detail: 'Mensagens diárias preparadas para participantes ativos.' },
+    { label: 'Mensagens respondidas', key: 'friendMessagesResponded', detail: 'Mensagens com uma resposta rápida registrada.' },
+    { label: 'Taxa de resposta', key: 'friendMessageResponsePercent', format: 'percent', detail: 'Mensagens respondidas divididas pelo total.' },
+    { label: 'Respostas: deu certo', key: 'friendResponseDone', detail: 'Resposta rápida “Deu certo”.' },
+    { label: 'Respostas: ainda não', key: 'friendResponseNotYet', detail: 'Resposta rápida “Ainda não”.' },
+    { label: 'Respostas: quero conversar', key: 'friendResponseWantToTalk', detail: 'Resposta rápida na mensagem de acompanhamento.' },
+    { label: 'Pedidos de conversa', key: 'wantToTalkRequests', detail: 'Pedidos no check-in ou na mensagem da Lua.' },
+    { label: 'Check-ins difíceis', key: 'difficultCheckins', detail: 'Check-ins marcados como “Foi difícil”.' },
   ];
-  const careMetrics: { label: string; key: MetricKey; format?: MetricFormat }[] = [
-    { label: 'Pedidos de suporte', key: 'totalSupportRequests' },
-    { label: 'Alertas de cuidado urgente', key: 'urgentCareAlerts' },
-    { label: 'Tempo mediano até acolhimento', key: 'careClaimMedianMinutes', format: 'minutes' },
-    { label: 'Maior tempo até acolhimento', key: 'careClaimMaxMinutes', format: 'minutes' },
+  const careMetrics: { label: string; key: MetricKey; format?: MetricFormat; detail?: string }[] = [
+    { label: 'Pedidos de suporte', key: 'totalSupportRequests', detail: 'Pedidos de conversa mais check-ins difíceis.' },
+    { label: 'Alertas de cuidado urgente', key: 'urgentCareAlerts', detail: 'Alertas urgentes registrados no período.' },
+    { label: 'Tempo mediano até acolhimento', key: 'careClaimMedianMinutes', format: 'minutes', detail: 'Mediana entre criação e alguém assumir o alerta.' },
+    { label: 'Maior tempo até acolhimento', key: 'careClaimMaxMinutes', format: 'minutes', detail: 'Maior intervalo entre criação e alguém assumir.' },
   ];
-  const luaMetrics: { label: string; key: MetricKey }[] = [
-    { label: 'Conversas iniciadas com Lua', key: 'luaConversationsStarted' },
-    { label: 'Propostas de tarefa confirmadas', key: 'luaTaskProposalsConfirmed' },
-    { label: 'Propostas de tarefa canceladas', key: 'luaTaskProposalsCancelled' },
+  const luaMetrics: { label: string; key: MetricKey; detail: string }[] = [
+    { label: 'Conversas iniciadas com Lua', key: 'luaConversationsStarted', detail: 'Conversas únicas iniciadas no período.' },
+    { label: 'Propostas de tarefa confirmadas', key: 'luaTaskProposalsConfirmed', detail: 'Propostas que a pessoa confirmou.' },
+    { label: 'Propostas de tarefa canceladas', key: 'luaTaskProposalsCancelled', detail: 'Propostas que a pessoa cancelou.' },
   ];
 
   const renderMetric = (item: { label: string; key: MetricKey; format?: MetricFormat; detail?: string }) => (
@@ -195,6 +215,7 @@ function DashboardContent({ data, period, onPeriodChange }: { data: BetaDashboar
       format={item.format}
       comparison={compare}
       detail={item.detail}
+      featured={item.key === 'returns' || item.key === 'averageReturnDays'}
     />
   );
 
@@ -217,7 +238,7 @@ function DashboardContent({ data, period, onPeriodChange }: { data: BetaDashboar
       <div className="panel flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5" data-testid="text-beta-period-context">
         <div>
           <p className="eyebrow">Janela observada</p>
-          <p className="mt-1 text-sm font-semibold">{dateRange ?? 'Período indisponível'}</p>
+          <p className="mt-1 text-sm font-semibold">{betaHasStarted ? dateRange ?? 'Período indisponível' : betaStart ? `O beta começa em ${betaStart}.` : 'Período indisponível'}</p>
           <p className="mt-1 text-xs text-muted-foreground">{betaStart ? `Beta iniciado em ${betaStart}.` : 'Data de início do beta indisponível.'}</p>
         </div>
         <div className="max-w-md border-l-2 border-[hsl(var(--amber)/.45)] pl-3 text-sm leading-relaxed text-muted-foreground">
@@ -245,8 +266,8 @@ function DashboardContent({ data, period, onPeriodChange }: { data: BetaDashboar
             <MetricCard label="Taxa de recusa" current={current.floorSuggestionDeclinePercent} previous={previous?.floorSuggestionDeclinePercent} format="percent" comparison={compare} />
           </div>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <SuggestionsBlock title="Mais leve" metrics={current.lighterSuggestions} />
-            <SuggestionsBlock title="Próximo passo" metrics={current.nextStepSuggestions} />
+            <SuggestionsBlock title="Mais leve" metrics={current.lighterSuggestions} previous={previous?.lighterSuggestions} comparison={compare} />
+            <SuggestionsBlock title="Próximo passo" metrics={current.nextStepSuggestions} previous={previous?.nextStepSuggestions} comparison={compare} />
           </div>
         </Section>
         <Section title="Cuidado e suporte">
