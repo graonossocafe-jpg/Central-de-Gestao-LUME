@@ -3,6 +3,9 @@ import { after, before, test } from "node:test";
 import type { AddressInfo } from "node:net";
 import express from "express";
 import { ZodError } from "zod";
+import { db, lumeConsents, pool } from "@workspace/db";
+import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import type { Context } from "../lib/lume-context";
 import { HttpError } from "../lib/lume-context";
 import lua from "../routes/lume-lua";
@@ -38,6 +41,17 @@ let server: ReturnType<ReturnType<typeof express>["listen"]>;
 let base = "";
 
 before(async () => {
+  await db.insert(lumeConsents).values(["participant", "otherParticipant"].map((profile) => {
+    const c = contexts[profile]!;
+    return {
+      id: randomUUID(),
+      scope: c.scope,
+      userId: c.userId,
+      participantId: null,
+      termVersion: "beta-2027-01",
+      acceptedAt: new Date(),
+    };
+  }));
   // Keep the feature explicitly off; the API route returns before reading its key or contacting a provider.
   process.env.LUME_AI_ENABLED = "false";
   globalThis.fetch = (async () => {
@@ -66,6 +80,9 @@ after(async () => {
   globalThis.fetch = originalProviderFetch;
   if (previousEnabledFlag === undefined) delete process.env.LUME_AI_ENABLED;
   else process.env.LUME_AI_ENABLED = previousEnabledFlag;
+  await db.delete(lumeConsents).where(eq(lumeConsents.scope, contexts.participant!.scope));
+  await db.delete(lumeConsents).where(eq(lumeConsents.scope, contexts.otherParticipant!.scope));
+  await pool.end();
 });
 
 async function api(path: string, profile: string, method = "GET", body?: unknown) {

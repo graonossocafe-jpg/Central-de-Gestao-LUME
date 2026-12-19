@@ -6,7 +6,7 @@ import express from "express";
 import { and, eq } from "drizzle-orm";
 import { clerkClient } from "@clerk/express";
 import {
-  db, pool, lumeAssignments, lumeCareIncidents, lumeEnrollments, lumeFloorCheckinAlerts,
+  db, pool, lumeAssignments, lumeCareIncidents, lumeConsents, lumeEnrollments, lumeFloorCheckinAlerts,
   lumeFloorCheckins, lumeFloorDailyMessages, lumeFloorMessagePreferences, lumeFloorWeeklyCommitments,
   lumeBoardRooms, lumeBoards, lumeBoardSections, lumeLuaImages, lumeNotifications, lumeParticipants, lumeTasks, lumeUsers,
 } from "@workspace/db";
@@ -96,6 +96,10 @@ before(async () => {
     { id: isolatedParticipantId, scope, ownerId: "owner:message-isolated", name: "Conta Isolada", email: `${isolatedParticipantId}@example.invalid` },
     { id: disabledParticipantId, scope, ownerId: "owner:message-disabled", name: "Conta Lua Desligada", email: `${disabledParticipantId}@example.invalid` },
   ]);
+  await db.insert(lumeConsents).values([participantId, otherParticipantId, isolatedParticipantId, disabledParticipantId].map((id) => ({
+    id: randomUUID(), scope, userId: `participant:${id}`, participantId: null,
+    termVersion: "beta-2027-01", acceptedAt: new Date(),
+  })));
   await db.insert(lumeParticipants).values({
     id: demoParticipantId, scope: demoScope, ownerId: "owner:message-demo",
     name: "Demonstração Fictícia", email: `${demoParticipantId}@example.invalid`,
@@ -207,6 +211,7 @@ after(async () => {
   delete process.env.LUME_AI_ENABLED;
   delete process.env.LUME_OPENAI_API_KEY;
   await db.delete(lumeNotifications).where(eq(lumeNotifications.scope, scope));
+  await db.delete(lumeConsents).where(eq(lumeConsents.scope, scope));
   await db.delete(lumeCareIncidents).where(eq(lumeCareIncidents.scope, scope));
   await db.delete(lumeFloorDailyMessages).where(eq(lumeFloorDailyMessages.scope, scope));
   await db.delete(lumeFloorMessagePreferences).where(eq(lumeFloorMessagePreferences.scope, scope));

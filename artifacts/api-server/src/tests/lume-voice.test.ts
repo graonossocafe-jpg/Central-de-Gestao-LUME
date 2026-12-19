@@ -11,6 +11,7 @@ import {
   pool,
   lumeAssignments,
   lumeCareIncidents,
+  lumeConsents,
   lumeEnrollments,
   lumeNotifications,
   lumeParticipants,
@@ -133,6 +134,9 @@ before(async () => {
     email: `${p.id}@example.invalid`,
     pointB: "Construir rotina sustentável sem sobrecarga",
   })));
+  await db.insert(lumeConsents).values([
+    { id: randomUUID(), scope, userId: actors.participant!.userId, participantId, termVersion: "beta-2027-01", acceptedAt: new Date() },
+  ]);
   await db.insert(lumeParticipants).values({
     id: demoParticipantId,
     scope: demoScope,
@@ -241,6 +245,7 @@ after(async () => {
   await db.delete(lumeVoiceCallMetrics).where(eq(lumeVoiceCallMetrics.scope, scope));
   await db.delete(lumeVoiceActiveCalls).where(eq(lumeVoiceActiveCalls.scope, scope));
   await db.delete(lumeVoiceEligibility).where(eq(lumeVoiceEligibility.scope, scope));
+  await db.delete(lumeConsents).where(eq(lumeConsents.scope, scope));
   await db.delete(lumeAssignments).where(eq(lumeAssignments.scope, scope));
   await db.delete(lumeEnrollments).where(eq(lumeEnrollments.scope, scope));
   await db.delete(lumeParticipants).where(eq(lumeParticipants.scope, scope));

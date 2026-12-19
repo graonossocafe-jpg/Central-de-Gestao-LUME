@@ -18,3 +18,4 @@
 - [Autocadastro e teste LUME](illuminado-trial-signup.md) — novo Iluminado deve entrar direto com teste de 15 dias, sem herdar conta ou dados por coincidência de e-mail.
 - [Otimização web LUME](web-performance.md) — priorize velocidade na web sem abrir mão da identidade visual nem das permissões.
 - [Piso e Retorno](floor-cycle.md) — ciclo da Jornada com mensagens acolhedoras cacheadas, alertas internos de cuidado e operação sem prazos inventados.
+- [Consentimento beta](beta-consent.md) — o aceite LGPD pertence à conta autenticada e à versão do termo, sem ser transferido por vínculo de participante.

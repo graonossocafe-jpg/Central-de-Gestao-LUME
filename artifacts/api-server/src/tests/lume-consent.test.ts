@@ -11,6 +11,7 @@ import {
   lumeAssignments,
   lumeConsents,
   lumeEnrollments,
+  lumeFloorDailyMessages,
   lumeParticipants,
   lumeSettings,
   lumeUsers,
@@ -129,6 +130,7 @@ after(async () => {
   delete process.env.LUME_BETA_TERM_VERSION;
   if (server) await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   await db.delete(lumeConsents).where(eq(lumeConsents.scope, scope));
+  await db.delete(lumeFloorDailyMessages).where(eq(lumeFloorDailyMessages.scope, scope));
   await db.delete(lumeAssignments).where(eq(lumeAssignments.scope, scope));
   await db.delete(lumeEnrollments).where(eq(lumeEnrollments.scope, scope));
   await db.delete(lumeParticipants).where(eq(lumeParticipants.scope, scope));
@@ -158,6 +160,8 @@ test("participante sem aceite recebe 403 consent_required em todas as rotas prot
     { name: "POST lua/chat", res: request("participant", "/lua/chat", "POST", { message: "Oi Lua" }) },
     { name: "POST lua/chat/stream", res: request("participant", "/lua/chat/stream", "POST", { message: "Oi Lua" }) },
     { name: "POST lua/images", res: request("participant", "/lua/images", "POST", { filename: "foto.jpg", contentType: "image/jpeg", sizeBytes: 1024 }) },
+    { name: "POST lua/images/:id/complete", res: request("participant", `/lua/images/${randomUUID()}/complete`, "POST") },
+    { name: "DELETE lua/images/:id", res: request("participant", `/lua/images/${randomUUID()}`, "DELETE") },
     { name: "POST lua/voice/calls", res: request("participant", "/lua/voice/calls", "POST") },
     { name: "POST lua/voice/socket-ticket", res: request("participant", `/lua/voice/calls/${randomUUID()}/socket-ticket`, "POST") },
   ];
@@ -167,6 +171,8 @@ test("participante sem aceite recebe 403 consent_required em todas as rotas prot
     assert.equal(out.status, 403, `${check.name} deve retornar 403`);
     assert.equal(out.data?.code, "consent_required", `${check.name} deve retornar code consent_required`);
   }
+  const unsolicitedMessages = await db.select().from(lumeFloorDailyMessages).where(eq(lumeFloorDailyMessages.scope, scope));
+  assert.equal(unsolicitedMessages.length, 0, "nenhuma mensagem automática é criada antes do aceite");
 });
 
 test("papéis de equipe (admin, operação e mentor) são isentos do termo e admin edita os campos do termo", async () => {
@@ -180,6 +186,8 @@ test("papéis de equipe (admin, operação e mentor) são isentos do termo e adm
   // Mentor/admin/operational can read participant floor without accepting participant consent
   assert.equal((await request("mentor", `/participants/${participantId}/floor`)).status, 200);
   assert.equal((await request("operational", `/participants/${participantId}/floor`)).status, 200);
+  const before = await request("admin", "/settings");
+  assert.equal((await request("operational", "/settings", "PATCH", { version: before.data.version, betaEndDate: "01/03/2027" })).status, 403);
 
   // Admin updates beta term settings
   const current = await request("admin", "/settings");

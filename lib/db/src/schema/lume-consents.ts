@@ -1,4 +1,4 @@
-import { index, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import { lumeParticipants } from "./lume-people";
 
 export const lumeConsents = pgTable("lume_consents", {
@@ -10,6 +10,5 @@ export const lumeConsents = pgTable("lume_consents", {
   acceptedAt: timestamp("accepted_at", { withTimezone: true }).notNull().defaultNow(),
   revokedAt: timestamp("revoked_at", { withTimezone: true }),
 }, (t) => [
-  index("lume_consents_scope_user_version_idx").on(t.scope, t.userId, t.termVersion),
-  index("lume_consents_scope_participant_version_idx").on(t.scope, t.participantId, t.termVersion),
+  uniqueIndex("lume_consents_scope_user_version_unique").on(t.scope, t.userId, t.termVersion),
 ]);

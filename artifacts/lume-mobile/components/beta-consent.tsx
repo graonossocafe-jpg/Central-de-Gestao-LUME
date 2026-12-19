@@ -36,7 +36,6 @@ export function BetaConsentScreen({
       onSuccess: (updated) => {
         setError("");
         qc.setQueryData(getGetMyBetaConsentQueryKey(), updated);
-        void qc.invalidateQueries();
       },
       onError: () => {
         setError("Não foi possível registrar seu aceite agora. Tente novamente em instantes.");
@@ -54,19 +53,21 @@ export function BetaConsentScreen({
         contentContainerStyle={{
           paddingTop: Math.max(insets.top, 20) + 12,
           paddingBottom: Math.max(insets.bottom, 20) + 28,
-          paddingHorizontal: 22,
-          gap: 20,
+          paddingHorizontal: 20,
+          gap: 22,
+          flexGrow: 1,
         }}
-        showsVerticalScrollIndicator={false}
+        showsVerticalScrollIndicator
+        contentInsetAdjustmentBehavior="automatic"
       >
-        <View style={{ gap: 8 }}>
+        <View style={[styles.headerCard, { backgroundColor: c.card, borderColor: c.border }]}>
           <Text style={[styles.eyebrow, { color: c.accent }]}>CENTRAL LUME · BETA</Text>
-          <Text style={[styles.title, { color: c.foreground }]} testID="heading-beta-consent">
+          <Text accessibilityRole="header" style={[styles.title, { color: c.foreground }]} testID="heading-beta-consent">
             Bem-vindo ao beta da Central LUME
           </Text>
         </View>
 
-        <View style={{ gap: 10 }}>
+        <View style={[styles.introCopy, { backgroundColor: c.card, borderColor: c.border }]}>
           <Text style={[styles.body, { color: c.foreground }]}>
             Que bom ter você aqui. A Central é um espaço para te ajudar a cuidar do seu piso, voltar a ele quando a vida desorganizar e ficar perto do seu mentor. Você está entre as primeiras pessoas a usar, e o que você sentir aqui vai moldar o que ela vai ser.
           </Text>
@@ -76,21 +77,21 @@ export function BetaConsentScreen({
         </View>
 
         <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: c.foreground }]}>O que a Central guarda</Text>
+          <Text accessibilityRole="header" style={[styles.sectionTitle, { color: c.foreground }]}>O que a Central guarda</Text>
           <Bullet color={c.foreground} text="Seu piso, seus check-ins diários e seu compromisso da semana." />
           <Bullet color={c.foreground} text="Suas tarefas e as conversas por escrito com a Lua." />
           <Bullet color={c.foreground} text="Quando você volta ao piso depois de alguns dias fora, para mostrar sua evolução." />
         </View>
 
         <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: c.foreground }]}>Quem vê</Text>
+          <Text accessibilityRole="header" style={[styles.sectionTitle, { color: c.foreground }]}>Quem vê</Text>
           <Bullet color={c.foreground} text="Você, sempre." />
           <Bullet color={c.foreground} text="Seu mentor e a equipe de operação da LUME veem um resumo semanal do seu piso e dos seus check-ins, para saber onde estar presente." />
           <Bullet color={c.foreground} text="Ninguém além da equipe LUME tem acesso aos seus dados." />
         </View>
 
         <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: c.foreground }]}>A Lua e a inteligência artificial</Text>
+          <Text accessibilityRole="header" style={[styles.sectionTitle, { color: c.foreground }]}>A Lua e a inteligência artificial</Text>
           <Text style={[styles.body, { color: c.foreground }]}>
             A Lua usa a tecnologia da OpenAI para conversar com você. Para responder, o que você escreve, as fotos que envia e o que fala nas ligações passam pelos servidores da OpenAI.
           </Text>
@@ -101,7 +102,7 @@ export function BetaConsentScreen({
         </View>
 
         <View style={[styles.careCard, { backgroundColor: c.card, borderColor: c.accent }]}>
-          <Text style={[styles.sectionTitle, { color: c.foreground }]}>A Lua não substitui cuidado profissional</Text>
+          <Text accessibilityRole="header" style={[styles.sectionTitle, { color: c.foreground }]}>A Lua não substitui cuidado profissional</Text>
           <Text style={[styles.body, { color: c.foreground }]}>
             A Lua é uma companhia para o dia a dia. Ela não é psicóloga, médica nem terapeuta, e não faz diagnóstico.
           </Text>
@@ -114,7 +115,7 @@ export function BetaConsentScreen({
         </View>
 
         <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: c.foreground }]}>Você está no controle</Text>
+          <Text accessibilityRole="header" style={[styles.sectionTitle, { color: c.foreground }]}>Você está no controle</Text>
           <Bullet color={c.foreground} text="Pode pausar as mensagens da Lua quando quiser, nas configurações." />
           {contactEmail ? (
             <Bullet
@@ -126,7 +127,7 @@ export function BetaConsentScreen({
         </View>
 
         <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: c.foreground }]}>Sobre ser beta</Text>
+          <Text accessibilityRole="header" style={[styles.sectionTitle, { color: c.foreground }]}>Sobre ser beta</Text>
           <Text style={[styles.body, { color: c.foreground }]}>
             A Central está em teste até {betaEndDate}. Pode ter algum erro ou mudança no caminho. Durante o beta, o uso é gratuito e faz parte da sua Jornada. A gente pode te chamar para uma conversa rápida sobre a sua experiência, e ouvir você é a parte mais importante disso tudo.
           </Text>
@@ -137,7 +138,7 @@ export function BetaConsentScreen({
           ) : null}
         </View>
 
-        {error ? <Text style={[styles.error, { color: c.destructive }]}>{error}</Text> : null}
+        {error ? <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={[styles.error, { color: c.destructive }]}>{error}</Text> : null}
 
         {readOnly ? (
           <View style={{ gap: 10, paddingTop: 6 }}>
@@ -148,6 +149,7 @@ export function BetaConsentScreen({
             </Text>
             <Pressable
               accessibilityRole="button"
+              accessibilityLabel="Fechar termo do beta"
               testID="button-close-beta-consent"
               onPress={onClose}
               style={[styles.secondaryBtn, { borderColor: c.border, backgroundColor: c.card }]}
@@ -158,13 +160,15 @@ export function BetaConsentScreen({
         ) : (
           <Pressable
             accessibilityRole="button"
+            accessibilityLabel={accept.isPending ? "Registrando seu aceite" : "Entendi e quero participar"}
+            accessibilityState={{ disabled: accept.isPending, busy: accept.isPending }}
             disabled={accept.isPending}
             testID="button-accept-beta-consent"
             onPress={() => accept.mutate()}
             style={[styles.primaryBtn, { backgroundColor: c.primary, opacity: accept.isPending ? 0.65 : 1 }]}
           >
             {accept.isPending ? (
-              <ActivityIndicator color={c.primaryForeground} />
+              <ActivityIndicator color={c.primaryForeground} accessibilityLabel="Registrando seu aceite" />
             ) : (
               <Text style={[styles.primaryBtnText, { color: c.primaryForeground }]}>Entendi e quero participar</Text>
             )}
@@ -177,19 +181,21 @@ export function BetaConsentScreen({
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  eyebrow: { fontFamily: "Manrope_600SemiBold", fontSize: 11, letterSpacing: 1.6 },
-  title: { fontFamily: "Fraunces_500Medium", fontSize: 28, lineHeight: 34 },
-  section: { gap: 8 },
-  sectionTitle: { fontFamily: "Fraunces_500Medium", fontSize: 19, lineHeight: 25 },
-  body: { fontFamily: "Manrope_400Regular", fontSize: 15, lineHeight: 23 },
+  headerCard: { borderWidth: 1, borderRadius: 22, padding: 19, gap: 12 },
+  eyebrow: { fontFamily: "Manrope_600SemiBold", fontSize: 11, letterSpacing: 1.6, lineHeight: 17 },
+  title: { fontFamily: "Fraunces_500Medium", fontSize: 29, lineHeight: 36, flexShrink: 1 },
+  introCopy: { borderWidth: 1, borderRadius: 18, padding: 16, gap: 9 },
+  section: { gap: 10, paddingBottom: 20 },
+  sectionTitle: { fontFamily: "Fraunces_500Medium", fontSize: 20, lineHeight: 27, marginBottom: 1 },
+  body: { fontFamily: "Manrope_400Regular", fontSize: 15, lineHeight: 24, includeFontPadding: true },
   bodyStrong: { fontFamily: "Manrope_600SemiBold", fontSize: 15, lineHeight: 23 },
   meta: { fontFamily: "Manrope_400Regular", fontSize: 13, lineHeight: 19 },
-  bulletRow: { flexDirection: "row", gap: 8, alignItems: "flex-start" },
-  bulletDot: { fontFamily: "Manrope_700Bold", fontSize: 16, lineHeight: 22 },
-  careCard: { borderWidth: 1, borderRadius: 18, padding: 16, gap: 10 },
-  error: { fontFamily: "Manrope_500Medium", fontSize: 14, lineHeight: 20 },
-  primaryBtn: { minHeight: 54, borderRadius: 16, alignItems: "center", justifyContent: "center", paddingHorizontal: 20, marginTop: 6 },
-  primaryBtnText: { fontFamily: "Manrope_700Bold", fontSize: 16 },
+  bulletRow: { flexDirection: "row", gap: 10, alignItems: "flex-start" },
+  bulletDot: { fontFamily: "Manrope_700Bold", fontSize: 17, lineHeight: 24 },
+  careCard: { borderWidth: 1, borderRadius: 18, padding: 17, gap: 11 },
+  error: { fontFamily: "Manrope_500Medium", fontSize: 14, lineHeight: 21, borderWidth: 1, borderColor: "#d96b6b70", borderRadius: 14, padding: 13 },
+  primaryBtn: { minHeight: 60, borderRadius: 17, alignItems: "center", justifyContent: "center", paddingHorizontal: 20, marginTop: 4 },
+  primaryBtnText: { fontFamily: "Manrope_700Bold", fontSize: 16, textAlign: "center" },
   secondaryBtn: { minHeight: 48, borderRadius: 14, borderWidth: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 20 },
   secondaryBtnText: { fontFamily: "Manrope_600SemiBold", fontSize: 15 },
 });

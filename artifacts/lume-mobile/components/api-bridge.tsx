@@ -25,6 +25,9 @@ export function ApiBridge({ children }: { children: ReactNode }) {
     query: {
       enabled: isParticipant,
       queryKey: getGetMyBetaConsentQueryKey(),
+      staleTime: 0,
+      refetchInterval: 60_000,
+      refetchOnMount: "always",
     },
   });
   useEffect(() => {

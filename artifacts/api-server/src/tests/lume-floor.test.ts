@@ -8,7 +8,7 @@ import {
   db, pool, lumeAssignments, lumeEnrollments, lumeFloorCheckinAlerts, lumeFloorCheckins,
   lumeFloorHistory, lumeFloorItems, lumeFloorProfiles, lumeFloorReturns, lumeNotifications,
   lumeFloorSuggestions, lumeFloorWeeklyCommitments,
-  lumeParticipants, lumeUsers,
+  lumeParticipants, lumeUsers, lumeConsents,
 } from "@workspace/db";
 import { ZodError } from "zod";
 import type { Context } from "../lib/lume-context";
@@ -64,6 +64,10 @@ before(async () => {
     { id: otherParticipantId, scope, ownerId: "owner:other-test", name: "Outro participante fictício", email: `${otherParticipantId}@example.invalid` },
     { id: thirdParticipantId, scope, ownerId: "owner:third-test", name: "Terceiro participante fictício", email: `${thirdParticipantId}@example.invalid` },
   ]);
+  await db.insert(lumeConsents).values([participantId, otherParticipantId, thirdParticipantId].map((id) => ({
+    id: randomUUID(), scope, userId: `participant:${id}`, participantId: null,
+    termVersion: "beta-2027-01", acceptedAt: new Date(),
+  })));
   await db.insert(lumeEnrollments).values([participantId, otherParticipantId, thirdParticipantId].map((personId, index) => ({
     id: enrollmentIds[index], scope, participantId: personId, productId: "jornada", productName: "Jornada de Ascensão", productVersion: 1,
     snapshot: {}, mode: "initial" as const, ecosystemStart: offsetDay(today, -10), ecosystemEnd: offsetDay(today, 10),
@@ -117,6 +121,7 @@ after(async () => {
   await db.delete(lumeFloorHistory).where(eq(lumeFloorHistory.scope, scope));
   await db.delete(lumeFloorItems).where(eq(lumeFloorItems.scope, scope));
   await db.delete(lumeFloorProfiles).where(eq(lumeFloorProfiles.scope, scope));
+  await db.delete(lumeConsents).where(eq(lumeConsents.scope, scope));
   await db.delete(lumeAssignments).where(eq(lumeAssignments.scope, scope));
   await db.delete(lumeEnrollments).where(eq(lumeEnrollments.scope, scope));
   await db.delete(lumeParticipants).where(eq(lumeParticipants.scope, scope));

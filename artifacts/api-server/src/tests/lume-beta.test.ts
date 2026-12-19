@@ -4,7 +4,7 @@ import { after, before, test } from "node:test";
 import type { AddressInfo } from "node:net";
 import express from "express";
 import { and, eq } from "drizzle-orm";
-import { db, lumeBetaLuaUsage, pool } from "@workspace/db";
+import { db, lumeBetaLuaUsage, lumeConsents, pool } from "@workspace/db";
 import { ZodError } from "zod";
 import { businessDate } from "../lib/lume-catalog";
 import { HttpError, type Context } from "../lib/lume-context";
@@ -42,6 +42,15 @@ const request = async (actor: string, path: string, method = "GET", body?: unkno
 };
 
 before(async () => {
+  const participant = actors.participant!;
+  await db.insert(lumeConsents).values({
+    id: crypto.randomUUID(),
+    scope,
+    userId: participant.userId,
+    participantId: null,
+    termVersion: "beta-2027-01",
+    acceptedAt: new Date(),
+  });
   const app = express();
   app.use(express.json());
   app.use((req, res, next) => { res.locals.lume = actors[req.get("x-test-actor") ?? "stranger"]; next(); });
@@ -58,6 +67,7 @@ before(async () => {
 after(async () => {
   if (server) await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   await db.delete(lumeBetaLuaUsage).where(eq(lumeBetaLuaUsage.scope, scope));
+  await db.delete(lumeConsents).where(eq(lumeConsents.scope, scope));
   await pool.end();
 });
 

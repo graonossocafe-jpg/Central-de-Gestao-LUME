@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, isNull, or } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import { db, lumeConsents, lumeSettings } from "@workspace/db";
 import { HttpError, type Context } from "./lume-context";
 
@@ -16,14 +16,11 @@ export function betaConsentRequiredFor(c: Context): boolean {
 }
 
 export async function findActiveBetaConsent(c: Context, version = currentBetaTermVersion()) {
-  const identityMatch = c.participantId
-    ? or(eq(lumeConsents.userId, c.userId), eq(lumeConsents.participantId, c.participantId))
-    : eq(lumeConsents.userId, c.userId);
   const [row] = await db.select().from(lumeConsents).where(and(
     eq(lumeConsents.scope, c.scope),
     eq(lumeConsents.termVersion, version),
     isNull(lumeConsents.revokedAt),
-    identityMatch,
+    eq(lumeConsents.userId, c.userId),
   )).orderBy(desc(lumeConsents.acceptedAt)).limit(1);
   return row ?? null;
 }
@@ -82,7 +79,7 @@ export async function acceptBetaConsent(c: Context) {
         participantId: c.participantId,
         termVersion,
         acceptedAt: new Date(),
-      });
+      }).onConflictDoNothing();
     }
   }
   return betaConsentStatusFor(c);

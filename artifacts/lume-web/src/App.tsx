@@ -219,7 +219,12 @@ function AuthenticatedArea({ children, location }: { children: ReactNode; locati
   const isParticipant = me.data?.role === 'participant';
   const trialExpired = me.data?.trialExpired ?? false;
   const consent = useGetMyBetaConsent({
-    query: { enabled: isParticipant && !trialExpired, queryKey: getGetMyBetaConsentQueryKey() },
+    query: {
+      enabled: isParticipant && !trialExpired,
+      queryKey: getGetMyBetaConsentQueryKey(),
+      staleTime: 0,
+      refetchInterval: 60_000,
+    },
   });
   const welcome = useGetWelcome({
     query: { enabled: WELCOME_ENTRY_GATE_ENABLED && isParticipant && !trialExpired && Boolean(consent.data?.accepted), queryKey: getGetWelcomeQueryKey() },
