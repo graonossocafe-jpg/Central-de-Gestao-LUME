@@ -5,6 +5,7 @@ import {
   FlatList,
   Image,
   Keyboard,
+  Linking,
   Modal,
   PanResponder,
   Pressable,
@@ -28,6 +29,7 @@ import { router } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   getGetDashboardQueryKey,
+  getGetLuaVoiceStatusQueryKey,
   getListTasksQueryKey,
   readLuaMessageStream,
   useCompleteLuaImageUpload,
@@ -35,6 +37,7 @@ import {
   useDecideLuaProposal,
   useDeleteLuaImageUpload,
   useGetLuaStatus,
+  useGetLuaVoiceStatus,
   useGetMe,
   useRequestLuaImageUpload,
   useUpdateTask,
@@ -429,6 +432,11 @@ export function LuaPanel({ visible, onClose, onOpenTask, initialPrompt }: { visi
   const sendingRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
   const me = useGetMe();
+  const voiceStatus = useGetLuaVoiceStatus({
+    query: { enabled: me.data?.role === "participant", queryKey: getGetLuaVoiceStatusQueryKey(), retry: false },
+  });
+  const [voiceNoticeOpen, setVoiceNoticeOpen] = useState(false);
+  const webAppUrl = process.env.EXPO_PUBLIC_DOMAIN ? `https://${process.env.EXPO_PUBLIC_DOMAIN}/app` : null;
   const uploadImage = useRequestLuaImageUpload();
   const completeImage = useCompleteLuaImageUpload();
   const deleteImage = useDeleteLuaImageUpload();
@@ -629,17 +637,53 @@ export function LuaPanel({ visible, onClose, onOpenTask, initialPrompt }: { visi
                   <Text style={[styles.panelSubhead, { color: colors.mutedForeground }]}>Um próximo passo, com calma.</Text>
                 </View>
               </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Fechar Lua"
-                testID="close-lua"
-                onPress={handleClose}
-                hitSlop={12}
-                style={[styles.closeButton, { backgroundColor: colors.secondary }]}
-              >
-                <Ionicons name="close" size={21} color={colors.foreground} />
-              </Pressable>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                {voiceStatus.data?.available && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Ligar para a Lua"
+                    testID="mobile-call-lua"
+                    onPress={() => setVoiceNoticeOpen((open) => !open)}
+                    hitSlop={10}
+                    style={[styles.closeButton, { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.accent }]}
+                  >
+                    <Ionicons name="call-outline" size={18} color={colors.accent} />
+                  </Pressable>
+                )}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Fechar Lua"
+                  testID="close-lua"
+                  onPress={handleClose}
+                  hitSlop={12}
+                  style={[styles.closeButton, { backgroundColor: colors.secondary }]}
+                >
+                  <Ionicons name="close" size={21} color={colors.foreground} />
+                </Pressable>
+              </View>
             </View>
+            {voiceStatus.data?.available && voiceNoticeOpen && (
+              <View style={{ marginHorizontal: 16, marginBottom: 10, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, gap: 8 }}>
+                <Text style={{ color: colors.foreground, fontSize: 13, lineHeight: 18 }}>
+                  A ligação com a Lua está disponível pelo navegador.
+                </Text>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                  {webAppUrl && (
+                    <Pressable
+                      accessibilityRole="link"
+                      testID="open-lua-voice-web"
+                      onPress={() => { void Linking.openURL(webAppUrl).catch(() => undefined); }}
+                      style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, backgroundColor: colors.primary }}
+                    >
+                      <Text style={{ color: colors.primaryForeground, fontSize: 12, fontWeight: "600" }}>Abrir no navegador</Text>
+                    </Pressable>
+                  )}
+                  <Pressable accessibilityRole="button" onPress={() => setVoiceNoticeOpen(false)}>
+                    <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>Fechar aviso</Text>
+                  </Pressable>
+                </View>
+              </View>
+            )}
             <View style={[styles.divider, { backgroundColor: colors.border }]} />
             <FlatList
               data={[...messages].reverse()}

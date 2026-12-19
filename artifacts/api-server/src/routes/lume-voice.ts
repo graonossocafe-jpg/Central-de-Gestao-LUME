@@ -133,17 +133,39 @@ async function finalizeExpiredReservation(row: typeof lumeVoiceActiveCalls.$infe
 
 router.get("/lua/voice/status", async (_req, res): Promise<void> => {
   const c = context(res);
-  const participantId = requireParticipant(c);
+  const dailyLimitMinutes = luaVoiceDailyLimitMinutes();
+  const unavailable = () => {
+    res.json(V.GetLuaVoiceStatusResponse.parse({
+      available: false,
+      consentAccepted: false,
+      dailyLimitMinutes,
+      remainingSeconds: 0,
+    }));
+  };
+  if (c.demo || c.role !== "participant" || !c.participantId || !featureReady()) {
+    unavailable();
+    return;
+  }
   const day = businessDate();
-  await requireCurrentJourney(c, participantId);
-  const access = await participantEligible(c.scope, participantId);
-  const available = Boolean(featureReady() && access?.eligible);
-  const hash = betaParticipantHash(c.scope, participantId);
+  const [enrollment] = await db.select({ id: lumeEnrollments.id }).from(lumeEnrollments).where(and(
+    eq(lumeEnrollments.scope, c.scope),
+    eq(lumeEnrollments.participantId, c.participantId),
+    eq(lumeEnrollments.productId, "jornada"),
+    lte(lumeEnrollments.ecosystemStart, day),
+    gte(lumeEnrollments.ecosystemEnd, day),
+  )).limit(1);
+  if (!enrollment) {
+    unavailable();
+    return;
+  }
+  const access = await participantEligible(c.scope, c.participantId);
+  const available = Boolean(access?.eligible);
+  const hash = betaParticipantHash(c.scope, c.participantId);
   const remainingSeconds = available ? await remainingVoiceSeconds(c.scope, hash, day) : 0;
   res.json(V.GetLuaVoiceStatusResponse.parse({
     available,
     consentAccepted: Boolean(access?.consentedAt),
-    dailyLimitMinutes: luaVoiceDailyLimitMinutes(),
+    dailyLimitMinutes,
     remainingSeconds,
   }));
 });

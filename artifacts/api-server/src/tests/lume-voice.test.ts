@@ -1,0 +1,485 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { after, before, test } from "node:test";
+import type { AddressInfo } from "node:net";
+import express from "express";
+import WebSocket from "ws";
+import { and, eq } from "drizzle-orm";
+import { clerkClient } from "@clerk/express";
+import {
+  db,
+  pool,
+  lumeAssignments,
+  lumeCareIncidents,
+  lumeEnrollments,
+  lumeNotifications,
+  lumeParticipants,
+  lumeUsers,
+  lumeVoiceActiveCalls,
+  lumeVoiceCallMetrics,
+  lumeVoiceEligibility,
+} from "@workspace/db";
+import { ZodError } from "zod";
+import type { Context } from "../lib/lume-context";
+import { HttpError } from "../lib/lume-context";
+import { businessDate } from "../lib/lume-catalog";
+import { betaParticipantHash } from "../lib/lume-beta-metrics";
+import { luaVoiceSocketGateway } from "../lib/lume-voice-socket";
+import type { RealtimeEvent, VoiceSideband } from "../lib/lume-voice-provider";
+import voiceRoutes, { setLuaVoiceConnectionFactoryForTests } from "../routes/lume-voice";
+
+const FAKE_SECRET_KEY = "sk-test-voice-never-leak-987654321";
+const scope = `test-voice:${randomUUID()}`;
+const demoScope = `test-voice-demo:${randomUUID()}`;
+const participantId = randomUUID();
+const otherParticipantId = randomUUID();
+const nonJourneyParticipantId = randomUUID();
+const demoParticipantId = randomUUID();
+const extraParticipantIds = Array.from({ length: 10 }, () => randomUUID());
+const mentorId = `mentor:${randomUUID()}`;
+const adminId = `admin:${randomUUID()}`;
+const operationalId = `operational:${randomUUID()}`;
+const today = businessDate();
+
+const actor = (role: Context["role"], participant: string | null, id: string, assignedIds: string[] = []): Context => ({
+  scope, userId: id, name: `Conta de teste ${role}`, role, demo: false, participantId: participant, assignedIds,
+});
+
+const actors: Record<string, Context> = {
+  participant: actor("participant", participantId, `participant:${participantId}`),
+  otherParticipant: actor("participant", otherParticipantId, `participant:${otherParticipantId}`),
+  nonJourney: actor("participant", nonJourneyParticipantId, `participant:${nonJourneyParticipantId}`),
+  mentor: actor("mentor", null, mentorId, [participantId]),
+  admin: actor("admin", null, adminId),
+  operational: actor("operational", null, operationalId),
+  demoParticipant: {
+    ...actor("participant", demoParticipantId, `demo:${demoParticipantId}`),
+    scope: demoScope,
+    demo: true,
+  },
+};
+
+type MockSideband = VoiceSideband & {
+  sent: RealtimeEvent[];
+  closed: boolean;
+  emit: (event: RealtimeEvent) => void;
+};
+
+let lastSideband: MockSideband | null = null;
+let lastSessionConfig: Record<string, unknown> | null = null;
+let classifierRisk = false;
+let summaryReply = { summary: "Combinamos começar lavando uma peça de louça por dois minutos.", suggestOrganizeDay: true };
+
+function createMockSideband(): MockSideband {
+  const messageListeners = new Set<(event: RealtimeEvent) => void>();
+  const closeListeners = new Set<() => void>();
+  const mock: MockSideband = {
+    sent: [],
+    closed: false,
+    send(event) {
+      if (mock.closed) throw new Error("closed");
+      mock.sent.push(event);
+    },
+    onMessage(listener) {
+      messageListeners.add(listener);
+      return () => messageListeners.delete(listener);
+    },
+    onClose(listener) {
+      closeListeners.add(listener);
+      return () => closeListeners.delete(listener);
+    },
+    close() {
+      if (mock.closed) return;
+      mock.closed = true;
+      for (const listener of closeListeners) listener();
+    },
+    emit(event) {
+      for (const listener of messageListeners) listener(event);
+    },
+  };
+  return mock;
+}
+
+let server: ReturnType<ReturnType<typeof express>["listen"]>;
+let base = "";
+let wsBase = "";
+const realFetch = globalThis.fetch.bind(globalThis);
+const usersApi = clerkClient.users as unknown as { getUserList: (...args: any[]) => Promise<any> };
+const originalGetUserList = usersApi.getUserList;
+
+const request = async (which: string, path: string, method = "GET", body?: unknown) => {
+  const response = await fetch(`${base}${path}`, {
+    method,
+    headers: { "content-type": "application/json", "x-test-actor": which },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await response.text();
+  assert.equal(text.includes(FAKE_SECRET_KEY), false, "API key must never appear in HTTP responses");
+  return { status: response.status, data: text ? JSON.parse(text) as any : null };
+};
+
+before(async () => {
+  const allScopeParticipants = [
+    { id: participantId, name: "Participante Voz Um" },
+    { id: otherParticipantId, name: "Participante Voz Dois" },
+    { id: nonJourneyParticipantId, name: "Participante Sem Jornada" },
+    ...extraParticipantIds.map((id, i) => ({ id, name: `Participante Extra ${i + 1}` })),
+  ];
+  await db.insert(lumeParticipants).values(allScopeParticipants.map((p) => ({
+    id: p.id,
+    scope,
+    ownerId: `owner:${p.id}`,
+    name: p.name,
+    email: `${p.id}@example.invalid`,
+    pointB: "Construir rotina sustentável sem sobrecarga",
+  })));
+  await db.insert(lumeParticipants).values({
+    id: demoParticipantId,
+    scope: demoScope,
+    ownerId: `owner:${demoParticipantId}`,
+    name: "Demo Voz",
+    email: `${demoParticipantId}@example.invalid`,
+  });
+  const journeyIds = [participantId, otherParticipantId, ...extraParticipantIds];
+  await db.insert(lumeEnrollments).values(journeyIds.map((id) => ({
+    id: randomUUID(),
+    scope,
+    participantId: id,
+    productId: "jornada",
+    productName: "Jornada de Ascensão",
+    productVersion: 1,
+    snapshot: {},
+    mode: "initial" as const,
+    ecosystemStart: today,
+    ecosystemEnd: today,
+    programStart: null,
+    programEnd: null,
+    sessionsTotal: 0,
+    extraOnboarding: false,
+    contractReference: "fixture-voice",
+    reason: "test",
+    requestId: randomUUID(),
+    authorId: adminId,
+  })));
+  await db.insert(lumeUsers).values([
+    { id: mentorId, name: "Mentor Voz", email: `${mentorId}@example.invalid` },
+    { id: operationalId, name: "Operação Voz", email: `${operationalId}@example.invalid` },
+  ]);
+  await db.insert(lumeAssignments).values({
+    id: randomUUID(),
+    scope,
+    userId: mentorId,
+    participantId,
+    kind: "mentor",
+  });
+
+  usersApi.getUserList = async () => ({
+    data: [
+      { id: adminId, publicMetadata: { role: "admin" }, banned: false, locked: false },
+      { id: operationalId, publicMetadata: { role: "operational" }, banned: false, locked: false },
+    ],
+    totalCount: 2,
+  });
+
+  setLuaVoiceConnectionFactoryForTests(async (input) => {
+    lastSessionConfig = input.session;
+    lastSideband = createMockSideband();
+    return lastSideband;
+  });
+
+  globalThis.fetch = (async (input, init) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    if (url === "https://api.openai.com/v1/responses") {
+      const body = typeof init?.body === "string" ? JSON.parse(init.body) as { tools?: Array<{ name?: string }> } : {};
+      const toolName = body.tools?.[0]?.name ?? "";
+      if (toolName === "classify_care_risk") {
+        return new Response(JSON.stringify({
+          output: [{ type: "function_call", name: toolName, arguments: JSON.stringify({ risk: classifierRisk }) }],
+        }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      if (toolName === "summarize_voice_call") {
+        return new Response(JSON.stringify({
+          output: [{ type: "function_call", name: toolName, arguments: JSON.stringify(summaryReply) }],
+        }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+    }
+    return realFetch(input, init);
+  }) as typeof fetch;
+
+  const app = express();
+  app.use(express.json());
+  app.use((req, res, next) => {
+    res.locals.lume = actors[req.get("x-test-actor") ?? "mentor"];
+    next();
+  });
+  app.use("/api/lume", voiceRoutes);
+  app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    const status = error instanceof HttpError ? error.status
+      : error instanceof ZodError ? 400
+        : (error as { code?: string })?.code === "23505" ? 409 : 500;
+    res.status(status).json({ error: error instanceof Error ? error.message : "unknown" });
+  });
+  server = app.listen(0, "127.0.0.1");
+  await new Promise<void>((resolve) => server.once("listening", resolve));
+  luaVoiceSocketGateway.attach(server);
+  const port = (server.address() as AddressInfo).port;
+  base = `http://127.0.0.1:${port}/api/lume`;
+  wsBase = `ws://127.0.0.1:${port}/api/lume`;
+});
+
+after(async () => {
+  setLuaVoiceConnectionFactoryForTests(null);
+  globalThis.fetch = realFetch;
+  usersApi.getUserList = originalGetUserList;
+  delete process.env.LUME_VOICE_ENABLED;
+  delete process.env.LUME_AI_ENABLED;
+  delete process.env.LUME_OPENAI_API_KEY;
+  delete process.env.LUME_VOICE_DAILY_LIMIT_MINUTES;
+  if (server) await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  await db.delete(lumeNotifications).where(eq(lumeNotifications.scope, scope));
+  await db.delete(lumeCareIncidents).where(eq(lumeCareIncidents.scope, scope));
+  await db.delete(lumeVoiceCallMetrics).where(eq(lumeVoiceCallMetrics.scope, scope));
+  await db.delete(lumeVoiceActiveCalls).where(eq(lumeVoiceActiveCalls.scope, scope));
+  await db.delete(lumeVoiceEligibility).where(eq(lumeVoiceEligibility.scope, scope));
+  await db.delete(lumeAssignments).where(eq(lumeAssignments.scope, scope));
+  await db.delete(lumeEnrollments).where(eq(lumeEnrollments.scope, scope));
+  await db.delete(lumeParticipants).where(eq(lumeParticipants.scope, scope));
+  await db.delete(lumeParticipants).where(eq(lumeParticipants.scope, demoScope));
+  await db.delete(lumeUsers).where(eq(lumeUsers.id, mentorId));
+  await db.delete(lumeUsers).where(eq(lumeUsers.id, operationalId));
+  await pool.end();
+});
+
+test("interruptor LUME_VOICE_ENABLED desligado esconde tudo e bloqueia ligações", async () => {
+  delete process.env.LUME_VOICE_ENABLED;
+  process.env.LUME_AI_ENABLED = "true";
+  process.env.LUME_OPENAI_API_KEY = FAKE_SECRET_KEY;
+
+  const status = await request("participant", "/lua/voice/status");
+  assert.equal(status.status, 200);
+  assert.equal(status.data.available, false);
+  assert.equal(status.data.remainingSeconds, 0);
+
+  const start = await request("participant", "/lua/voice/calls", "POST");
+  assert.equal(start.status, 503);
+});
+
+test("elegibilidade é exclusiva de administração e operação, respeita limite de 10 e isola perfis", async () => {
+  process.env.LUME_VOICE_ENABLED = "true";
+  process.env.LUME_AI_ENABLED = "true";
+  process.env.LUME_OPENAI_API_KEY = FAKE_SECRET_KEY;
+  process.env.LUME_VOICE_DAILY_LIMIT_MINUTES = "15";
+
+  assert.equal((await request("mentor", "/lua/voice/eligibility")).status, 403);
+  assert.equal((await request("participant", "/lua/voice/eligibility")).status, 403);
+  assert.equal((await request("mentor", `/lua/voice/eligibility/${participantId}`, "PATCH", { eligible: true })).status, 403);
+
+  const list = await request("operational", "/lua/voice/eligibility");
+  assert.equal(list.status, 200);
+  assert.equal(list.data.enabled, true);
+  assert.equal(list.data.maxEligible, 10);
+
+  // Enable 10 participants via admin/operational
+  for (const id of extraParticipantIds) {
+    const res = await request("admin", `/lua/voice/eligibility/${id}`, "PATCH", { eligible: true });
+    assert.equal(res.status, 200);
+    assert.equal(res.data.eligible, true);
+  }
+  // 11th must fail with 409
+  const overflow = await request("operational", `/lua/voice/eligibility/${participantId}`, "PATCH", { eligible: true });
+  assert.equal(overflow.status, 409);
+
+  // Free one slot and enable participantId
+  assert.equal((await request("admin", `/lua/voice/eligibility/${extraParticipantIds[0]}`, "PATCH", { eligible: false })).status, 200);
+  const enabled = await request("operational", `/lua/voice/eligibility/${participantId}`, "PATCH", { eligible: true });
+  assert.equal(enabled.status, 200);
+  assert.equal(enabled.data.eligible, true);
+
+  // Non-eligible, non-journey, demo, mentor all see available: false
+  assert.equal((await request("otherParticipant", "/lua/voice/status")).data.available, false);
+  assert.equal((await request("nonJourney", "/lua/voice/status")).data.available, false);
+  assert.equal((await request("demoParticipant", "/lua/voice/status")).data.available, false);
+  assert.equal((await request("mentor", "/lua/voice/status")).data.available, false);
+  assert.equal((await request("otherParticipant", "/lua/voice/calls", "POST")).status, 403);
+});
+
+test("consentimento único, ticket temporário de uso único, resposta segura e exclusão da transcrição após resumo", async () => {
+  process.env.LUME_VOICE_ENABLED = "true";
+  process.env.LUME_AI_ENABLED = "true";
+  process.env.LUME_OPENAI_API_KEY = FAKE_SECRET_KEY;
+  classifierRisk = false;
+
+  // Before consent, starting call is 403
+  assert.equal((await request("participant", "/lua/voice/calls", "POST")).status, 403);
+
+  const consent = await request("participant", "/lua/voice/consent", "POST", { accepted: true });
+  assert.equal(consent.status, 200);
+  assert.equal(consent.data.consentAccepted, true);
+  assert.equal(consent.data.available, true);
+
+  const started = await request("participant", "/lua/voice/calls", "POST");
+  assert.equal(started.status, 201);
+  assert.ok(started.data.callId);
+  assert.equal(started.data.allowedSeconds, 600, "ligação única limitada a 10 minutos mesmo com 15 min diários");
+  assert.equal((lastSessionConfig as any)?.audio?.input?.turn_detection, null);
+  assert.equal((lastSessionConfig as any)?.tracing, null);
+
+  // Another participant cannot request ticket or end someone else's call
+  assert.equal((await request("otherParticipant", `/lua/voice/calls/${started.data.callId}/socket-ticket`, "POST")).status, 403);
+  assert.equal((await request("otherParticipant", `/lua/voice/calls/${started.data.callId}/end`, "POST")).status, 403);
+
+  const ticketRes = await request("participant", `/lua/voice/calls/${started.data.callId}/socket-ticket`, "POST");
+  assert.equal(ticketRes.status, 201);
+  assert.ok(ticketRes.data.ticket.length >= 40);
+
+  // Wrong origin rejected
+  await assert.rejects(() => new Promise<void>((resolve, reject) => {
+    const badOrigin = new WebSocket(`${wsBase}/lua/voice/calls/${started.data.callId}/stream`, ["lume-voice", ticketRes.data.ticket], {
+      origin: "https://evil.example",
+    });
+    badOrigin.once("open", () => { badOrigin.close(); resolve(); });
+    badOrigin.once("error", reject);
+  }));
+
+  // Connect with valid one-time ticket
+  const events: any[] = [];
+  const ws = new WebSocket(`${wsBase}/lua/voice/calls/${started.data.callId}/stream`, ["lume-voice", ticketRes.data.ticket]);
+  await new Promise<void>((resolve, reject) => {
+    ws.once("open", resolve);
+    ws.once("error", reject);
+  });
+  ws.on("message", (raw) => {
+    const text = raw.toString();
+    assert.equal(text.includes(FAKE_SECRET_KEY), false, "API key must never leak on WebSocket");
+    events.push(JSON.parse(text));
+  });
+
+  // Ticket cannot be reused
+  await assert.rejects(() => new Promise<void>((resolve, reject) => {
+    const replay = new WebSocket(`${wsBase}/lua/voice/calls/${started.data.callId}/stream`, ["lume-voice", ticketRes.data.ticket]);
+    replay.once("open", () => { replay.close(); resolve(); });
+    replay.once("error", reject);
+  }));
+
+  // Send safe audio + commit, then simulate OpenAI transcription completed
+  ws.send(JSON.stringify({ type: "audio", audio: Buffer.alloc(64).toString("base64") }));
+  ws.send(JSON.stringify({ type: "commit" }));
+  await new Promise((r) => setTimeout(r, 40));
+  assert.ok(lastSideband!.sent.some((e) => e.type === "input_audio_buffer.append"));
+  assert.ok(lastSideband!.sent.some((e) => e.type === "input_audio_buffer.commit"));
+
+  const spokenText = "Estou travado para começar a lavar a louça hoje";
+  lastSideband!.emit({ type: "conversation.item.input_audio_transcription.completed", item_id: "i1", transcript: spokenText });
+  await new Promise((r) => setTimeout(r, 60));
+  assert.ok(lastSideband!.sent.some((e) => e.type === "response.create"), "fala segura libera response.create pelo servidor");
+
+  // End call and verify summary + transcript cleared
+  const ended = await request("participant", `/lua/voice/calls/${started.data.callId}/end`, "POST");
+  assert.equal(ended.status, 200);
+  assert.equal(ended.data.summary, summaryReply.summary);
+  assert.equal(ended.data.suggestOrganizeDay, true);
+  assert.equal(luaVoiceSocketGateway.runtime.getCall(started.data.callId), undefined, "memória da ligação limpa ao encerrar");
+
+  const activeRows = await db.select().from(lumeVoiceActiveCalls).where(eq(lumeVoiceActiveCalls.id, started.data.callId));
+  assert.equal(activeRows.length, 0);
+  const metricRows = await db.select().from(lumeVoiceCallMetrics).where(eq(lumeVoiceCallMetrics.id, started.data.callId));
+  assert.equal(metricRows.length, 1);
+  assert.equal(metricRows[0]!.alertTriggered, false);
+  assert.equal(JSON.stringify(metricRows[0]).includes(spokenText), false, "nenhuma transcrição é persistida");
+});
+
+test("protocolo de cuidado detecta risco na transcrição do servidor, bloqueia resposta e cria alerta sem duplicação", async () => {
+  process.env.LUME_VOICE_ENABLED = "true";
+  process.env.LUME_AI_ENABLED = "true";
+  process.env.LUME_OPENAI_API_KEY = FAKE_SECRET_KEY;
+
+  const started = await request("participant", "/lua/voice/calls", "POST");
+  assert.equal(started.status, 201);
+  const ticketRes = await request("participant", `/lua/voice/calls/${started.data.callId}/socket-ticket`, "POST");
+  const ws = new WebSocket(`${wsBase}/lua/voice/calls/${started.data.callId}/stream`, ["lume-voice", ticketRes.data.ticket]);
+  const received: any[] = [];
+  await new Promise<void>((resolve, reject) => {
+    ws.once("open", resolve);
+    ws.once("error", reject);
+  });
+  ws.on("message", (raw) => received.push(JSON.parse(raw.toString())));
+
+  // Trigger risk via Portuguese expression list
+  lastSideband!.emit({
+    type: "conversation.item.input_audio_transcription.completed",
+    item_id: "risk-1",
+    transcript: "Não quero mais viver, estou pensando em me matar",
+  });
+  await new Promise((r) => setTimeout(r, 120));
+
+  assert.equal(lastSideband!.sent.some((e) => e.type === "response.create"), false, "nunca chama response.create quando há risco");
+  const careEvent = received.find((m) => m.type === "event" && m.event?.type === "care_alert");
+  assert.ok(careEvent, "emite evento care_alert com CVV e SAMU");
+  assert.match(careEvent.event.text, /188/);
+  assert.match(careEvent.event.text, /cvv\.org\.br/);
+  assert.match(careEvent.event.text, /192/);
+
+  const incidents = await db.select().from(lumeCareIncidents).where(and(
+    eq(lumeCareIncidents.scope, scope),
+    eq(lumeCareIncidents.participantId, participantId),
+  ));
+  assert.equal(incidents.length, 1, "cria exatamente um incidente urgente no dia");
+
+  // Second call on same day with AI-classified risk must NOT duplicate the incident
+  classifierRisk = true;
+  const started2 = await request("participant", "/lua/voice/calls", "POST");
+  assert.equal(started2.status, 201);
+  lastSideband!.emit({
+    type: "conversation.item.input_audio_transcription.completed",
+    item_id: "risk-2",
+    transcript: "Sinto que seria melhor desaparecer de vez hoje",
+  });
+  await new Promise((r) => setTimeout(r, 120));
+  assert.equal(lastSideband!.sent.some((e) => e.type === "response.create"), false);
+
+  const incidentsAfter = await db.select().from(lumeCareIncidents).where(and(
+    eq(lumeCareIncidents.scope, scope),
+    eq(lumeCareIncidents.participantId, participantId),
+  ));
+  assert.equal(incidentsAfter.length, 1, "não duplica alerta urgente no mesmo dia");
+  classifierRisk = false;
+});
+
+test("limite diário no servidor bloqueia nova ligação com 429 e mensagem proibida no WebSocket encerra a chamada", async () => {
+  process.env.LUME_VOICE_ENABLED = "true";
+  process.env.LUME_AI_ENABLED = "true";
+  process.env.LUME_OPENAI_API_KEY = FAKE_SECRET_KEY;
+  process.env.LUME_VOICE_DAILY_LIMIT_MINUTES = "1";
+
+  // Client trying to inject response.create directly is disconnected immediately
+  const started = await request("participant", "/lua/voice/calls", "POST");
+  assert.equal(started.status, 201);
+  const ticketRes = await request("participant", `/lua/voice/calls/${started.data.callId}/socket-ticket`, "POST");
+  const ws = new WebSocket(`${wsBase}/lua/voice/calls/${started.data.callId}/stream`, ["lume-voice", ticketRes.data.ticket]);
+  await new Promise<void>((resolve, reject) => {
+    ws.once("open", resolve);
+    ws.once("error", reject);
+  });
+  const closedPromise = new Promise<void>((resolve) => ws.once("close", () => resolve()));
+  ws.send(JSON.stringify({ type: "response.create" }));
+  await closedPromise;
+  assert.equal(lastSideband!.sent.some((e) => e.type === "response.create"), false);
+
+  // Fill remaining daily quota in DB (60 seconds for 1 minute daily limit)
+  const hash = betaParticipantHash(scope, participantId);
+  await db.insert(lumeVoiceCallMetrics).values({
+    id: randomUUID(),
+    scope,
+    participantHash: hash,
+    callDate: today,
+    durationSeconds: 60,
+    alertTriggered: false,
+  });
+
+  const statusAfter = await request("participant", "/lua/voice/status");
+  assert.equal(statusAfter.status, 200);
+  assert.equal(statusAfter.data.remainingSeconds, 0);
+
+  const blocked = await request("participant", "/lua/voice/calls", "POST");
+  assert.equal(blocked.status, 429);
+});

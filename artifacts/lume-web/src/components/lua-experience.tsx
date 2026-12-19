@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useAuth } from '@clerk/react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowDownLeft, ArrowUpRight, Camera, Check, ImagePlus, LoaderCircle, RotateCcw, Send, X } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Camera, Check, ImagePlus, LoaderCircle, Phone, RotateCcw, Send, X } from 'lucide-react';
 import {
   getGetDashboardQueryKey,
   getGetParticipantQueryKey,
   getGetLuaStatusQueryKey,
+  getGetLuaVoiceStatusQueryKey,
   getListTasksQueryKey,
   readLuaMessageStream,
   useCreateTask,
@@ -13,6 +14,7 @@ import {
   useCompleteLuaImageUpload,
   useDeleteLuaImageUpload,
   useGetLuaStatus,
+  useGetLuaVoiceStatus,
   useGetMe,
   useListTasks,
   useRequestLuaImageUpload,
@@ -26,8 +28,9 @@ import {
 import { Link } from 'wouter';
 import { useMode } from '@/lib/lume';
 import { saoPauloToday, sortActiveDeterminants } from '@/lib/determinant-tasks';
+import { LuaVoiceCallModal, LuaVoiceConsentModal, useLuaVoiceLauncher, type LuaVoiceCallSummary } from '@/components/lua-voice';
 
-type ChatLine = { role: 'user' | 'assistant'; content: string; imageUrls?: string[] };
+type ChatLine = { role: 'user' | 'assistant'; content: string; imageUrls?: string[]; suggestOrganizeDay?: boolean };
 type DemoTask = { id: string; title: string; board: string; section: string; due: string | null; determinant: boolean };
 type DemoBatch = { id: string; tasks: DemoTask[]; dueDate: string | null };
 
@@ -403,11 +406,11 @@ function ProposalCard({ proposal, demo, base, savedTaskId, onOpenTask, onPrepare
   );
 }
 
-function ChatTranscript({ lines, waiting, statusMessage, card }: { lines: ChatLine[]; waiting?: boolean; statusMessage?: string; card?: ReactNode; onOpenCard?: () => void }) {
+function ChatTranscript({ lines, waiting, statusMessage, card, onOrganizeDay }: { lines: ChatLine[]; waiting?: boolean; statusMessage?: string; card?: ReactNode; onOpenCard?: () => void; onOrganizeDay?: () => void }) {
   return (
     <div className="lua-transcript" aria-live="polite" data-testid="lua-conversation">
       {!lines.length && <div className="lua-welcome"><p className="text-sm font-medium">Oi, estou por aqui.</p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">O que você gostaria de organizar hoje?</p></div>}
-      {lines.map((line, index) => <div key={`${index}-${line.role}`} className={`lua-message lua-message-${line.role}`} data-testid={`lua-message-${index}`}><span className="lua-message-by">{line.role === 'user' ? 'Você' : 'Lua'}</span><p>{line.content}</p>{!!line.imageUrls?.length && <div className="lua-message-images">{line.imageUrls.map((url, imageIndex) => <img key={`${index}-${imageIndex}`} src={url} alt={`Imagem anexada ${imageIndex + 1}`} />)}</div>}</div>)}
+      {lines.map((line, index) => <div key={`${index}-${line.role}`} className={`lua-message lua-message-${line.role}`} data-testid={`lua-message-${index}`}><span className="lua-message-by">{line.role === 'user' ? 'Você' : 'Lua'}</span><p>{line.content}</p>{!!line.imageUrls?.length && <div className="lua-message-images">{line.imageUrls.map((url, imageIndex) => <img key={`${index}-${imageIndex}`} src={url} alt={`Imagem anexada ${imageIndex + 1}`} />)}</div>}{line.suggestOrganizeDay && onOrganizeDay && <button type="button" onClick={onOrganizeDay} data-testid="button-lua-voice-organize-day" className="lua-primary-button mt-2.5">Organizar meu dia</button>}</div>)}
       {waiting && <div className="lua-message lua-message-assistant" role="status"><span className="lua-message-by">Lua</span><div className="flex items-center gap-2 text-xs text-muted-foreground"><span className="lua-wait-pip" />{statusMessage || 'Estou aqui, acompanhando…'}</div></div>}
       {card && <div className="lua-demo-related">{card}</div>}
     </div>
@@ -653,6 +656,11 @@ function RealLua({ initialPrompt, abortRef }: { initialPrompt?: string; abortRef
   const { base } = useMode();
   const { data: me } = useGetMe();
   const participantId = me?.participantId ?? '';
+  const voiceStatusQuery = useGetLuaVoiceStatus({
+    query: { enabled: me?.role === 'participant', queryKey: getGetLuaVoiceStatusQueryKey(), retry: false },
+  });
+  const voiceStatus = voiceStatusQuery.data;
+  const voice = useLuaVoiceLauncher(voiceStatus);
   const tasksQuery = useListTasks(undefined, { query: { queryKey: getListTasksQueryKey(), enabled: true } });
   const tasks = tasksQuery.data ?? [];
   const determinant = sortActiveDeterminants(tasks, saoPauloToday())[0];
@@ -900,14 +908,68 @@ function RealLua({ initialPrompt, abortRef }: { initialPrompt?: string; abortRef
     if (image.uploadId) void deleteImage.mutateAsync({ id: image.uploadId }).catch(() => undefined);
     setImages((old) => old.filter((item) => item.key !== key));
   };
+  const handleVoiceCallEnded = (result: LuaVoiceCallSummary) => {
+    if (!result.summary) return;
+    setLines((old) => [
+      ...old,
+      {
+        role: 'assistant',
+        content: result.summary!,
+        suggestOrganizeDay: result.suggestOrganizeDay,
+      },
+    ]);
+  };
   return <>
     <div className="lua-content" ref={bodyRef} data-testid="lua-scroll-body">
+      {voiceStatus?.available && (
+        <div className="mb-2 flex items-center justify-between gap-2 rounded-2xl border border-[hsl(var(--amber)/.32)] bg-[hsl(var(--amber)/.08)] px-3 py-2">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-foreground">Ligação ao vivo</p>
+            <p className="text-[11px] text-muted-foreground">
+              {voiceStatus.remainingSeconds > 0
+                ? `${Math.ceil(voiceStatus.remainingSeconds / 60)} min disponíveis hoje`
+                : 'Limite diário atingido hoje'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={voice.openVoice}
+            disabled={voiceStatus.remainingSeconds <= 0}
+            data-testid="button-call-lua"
+            className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl bg-primary px-3 text-xs font-semibold text-primary-foreground hover:brightness-110 disabled:opacity-50"
+          >
+            <Phone className="h-3.5 w-3.5" />
+            Ligar para a Lua
+          </button>
+        </div>
+      )}
       <RealShortcuts onPrompt={(value) => { void sendText(value); }} />
       {tasksQuery.isError && <p className="lua-error-inline" role="alert">Não foi possível carregar o contexto agora. A conversa continua disponível.</p>}
-      <ChatTranscript lines={lines} waiting={busy} statusMessage={statusMessage} />
+      <ChatTranscript
+        lines={lines}
+        waiting={busy}
+        statusMessage={statusMessage}
+        onOrganizeDay={() => { void sendText('Organizar meu dia com o que combinamos na ligação'); }}
+      />
       {lastError && !proposal && <div className="lua-error-inline" role="alert"><p>{lastError}</p><button type="button" className="lua-text-button mt-2" onClick={() => void sendText(lastUser, true)}><RotateCcw className="mr-1 inline h-3.5 w-3.5" />Tentar novamente</button></div>}
       {proposal && <ProposalCard proposal={proposal} base={base} savedTaskId={savedTaskId} directConfirm onCancel={() => { void recordProposalDecision(proposal, 'cancelled'); setProposal(null); setLastError(null); }} onConfirm={() => void apply()} pending={mutationPending} success={success} error={lastError ?? undefined} onRetry={() => void apply()} />}
     </div>
+    {voice.consentOpen && voiceStatus && (
+      <LuaVoiceConsentModal
+        dailyLimitMinutes={voiceStatus.dailyLimitMinutes}
+        pending={voice.acceptingConsent}
+        error={voice.consentError}
+        onAccept={() => void voice.confirmConsent()}
+        onCancel={() => voice.setConsentOpen(false)}
+      />
+    )}
+    {voice.callOpen && voiceStatus && (
+      <LuaVoiceCallModal
+        voiceStatus={voiceStatus}
+        onClose={() => voice.setCallOpen(false)}
+        onCallEnded={handleVoiceCallEnded}
+      />
+    )}
     <div className="lua-footer">
       <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/webp" multiple className="sr-only" tabIndex={-1} onChange={(event) => { addImages(event.currentTarget.files); event.currentTarget.value = ''; }} />
       <input ref={cameraInputRef} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" className="sr-only" tabIndex={-1} onChange={(event) => { addImages(event.currentTarget.files); event.currentTarget.value = ''; }} />

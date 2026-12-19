@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link } from 'wouter';
-import { Check, Clipboard, ExternalLink, Image as ImageIcon, KeyRound, Plus, Save, ShieldCheck, Trash2 } from 'lucide-react';
+import { Check, Clipboard, ExternalLink, Image as ImageIcon, KeyRound, Phone, Plus, Save, ShieldCheck, Trash2 } from 'lucide-react';
 import {
   getGetGoogleCalendarStatusQueryKey,
   getGetSettingsQueryKey,
+  getListLuaVoiceEligibilityQueryKey,
   getListMcpCredentialsQueryKey,
   getListMcpOAuthConnectionsQueryKey,
   type McpCredentialIssue,
@@ -12,10 +13,12 @@ import {
   useGetGoogleCalendarStatus,
   useGetMe,
   useGetSettings,
+  useListLuaVoiceEligibility,
   useListMcpCredentials,
   useListMcpOAuthConnections,
   useRevokeMcpCredential,
   useRevokeMcpOAuthConnection,
+  useSetLuaVoiceEligibility,
   useUpdateSettings,
 } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
@@ -40,10 +43,26 @@ export default function Configuracoes() {
   const { data: me } = useGetMe();
   const staff = isStaff(me);
   const admin = me?.role === 'admin';
+  const canManageVoiceBeta = (me?.role === 'admin' || me?.role === 'operational') && !demo;
   const { data, isLoading, isError, refetch } = useGetSettings();
   const { data: googleStatus } = useGetGoogleCalendarStatus({ query: { enabled: staff, queryKey: getGetGoogleCalendarStatusQueryKey() } });
   const mcpCredentials = useListMcpCredentials({ query: { enabled: admin && !demo, queryKey: getListMcpCredentialsQueryKey() } });
   const mcpOAuthConnections = useListMcpOAuthConnections({ query: { enabled: admin && !demo, queryKey: getListMcpOAuthConnectionsQueryKey() } });
+  const voiceEligibility = useListLuaVoiceEligibility({ query: { enabled: canManageVoiceBeta, queryKey: getListLuaVoiceEligibilityQueryKey() } });
+  const setVoiceEligibility = useSetLuaVoiceEligibility({
+    mutation: {
+      onSuccess: async () => {
+        setError('');
+        await qc.invalidateQueries({ queryKey: getListLuaVoiceEligibilityQueryKey() });
+      },
+      onError: (err: unknown) => {
+        const status = (err as { status?: number })?.status;
+        setError(status === 409
+          ? 'O grupo beta de voz já atingiu o limite de dez participantes.'
+          : 'Não foi possível atualizar o acesso à voz beta. Tente novamente.');
+      },
+    },
+  });
   const update = useUpdateSettings();
   const [form, setForm] = useState<Form | null>(null);
   const [error, setError] = useState('');
@@ -259,6 +278,40 @@ export default function Configuracoes() {
               </div>
             </div>
           </>}
+        </Section>}
+        {canManageVoiceBeta && <Section title="Voz beta com a Lua" aside={voiceEligibility.data ? <Pill tone={voiceEligibility.data.enabled ? 'ok' : 'muted'}>{voiceEligibility.data.enabled ? `${voiceEligibility.data.eligibleCount} / ${voiceEligibility.data.maxEligible} liberados` : 'desligada no ambiente'}</Pill> : null}>
+          <div className="space-y-3" data-testid="section-lua-voice-eligibility">
+            <p className="text-sm text-muted-foreground">
+              Escolha até dez participantes com matrícula vigente na Jornada para testar a ligação de voz ao vivo com a Lua. Desmarcar alguém encerra a ligação ativa.
+            </p>
+            {voiceEligibility.isLoading ? <p className="text-xs text-muted-foreground">Carregando participantes vigentes…</p>
+              : voiceEligibility.isError ? <Button type="button" variant="outline" size="sm" onClick={() => void voiceEligibility.refetch()}>Tentar carregar novamente</Button>
+                : voiceEligibility.data?.participants.length ? <div className="space-y-2">
+                  {voiceEligibility.data.participants.map((person) => {
+                    const limitReached = !person.eligible && voiceEligibility.data!.eligibleCount >= voiceEligibility.data!.maxEligible;
+                    return <div key={person.participantId} data-testid={`row-voice-eligibility-${person.participantId}`} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-3">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-medium">{person.name}</span>
+                          <Pill tone={person.eligible ? 'ok' : 'muted'}>{person.eligible ? 'voz liberada' : 'sem voz'}</Pill>
+                          {person.consentAccepted && <Pill tone="muted">consentimento aceito</Pill>}
+                        </div>
+                      </div>
+                      <Button
+                        type="button"
+                        variant={person.eligible ? 'outline' : 'default'}
+                        size="sm"
+                        disabled={setVoiceEligibility.isPending || limitReached}
+                        data-testid={`button-toggle-voice-${person.participantId}`}
+                        onClick={() => setVoiceEligibility.mutate({ participantId: person.participantId, data: { eligible: !person.eligible } })}
+                      >
+                        <Phone className="mr-1.5 h-3.5 w-3.5" />
+                        {person.eligible ? 'Remover acesso' : 'Liberar voz'}
+                      </Button>
+                    </div>;
+                  })}
+                </div> : <p className="text-xs text-muted-foreground">Nenhum participante com matrícula vigente na Jornada encontrado.</p>}
+          </div>
         </Section>}
         <Section title={`Dependências · ${data.dependencies.length}`}>
           <ul className="space-y-3">{data.dependencies.map((dependency) => <li key={dependency.id} className="rounded-xl border border-border p-3" data-testid={`row-dependency-${dependency.id}`}><div className="flex items-center justify-between gap-2"><span className="text-sm font-medium">{dependency.title}</span><Pill tone={dependency.status === 'done' || dependency.status === 'ok' ? 'ok' : 'amber'}>{dependency.status}</Pill></div><p className="mt-1 text-xs text-muted-foreground">{dependency.description}</p><div className="eyebrow mt-1.5 !text-[9.5px]">responsável · {dependency.owner}</div></li>)}</ul>

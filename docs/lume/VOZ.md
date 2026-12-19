@@ -5,7 +5,7 @@
 - A voz fica desligada por padrão. Para habilitá-la no desenvolvimento, configure `LUME_VOICE_ENABLED=true` e mantenha `LUME_AI_ENABLED=true` com a chave Lua já usada pelo servidor.
 - `LUME_VOICE_MODEL` aceita `gpt-realtime-2.1` (padrão) ou `gpt-realtime-2.1-mini`.
 - `LUME_VOICE_DAILY_LIMIT_MINUTES` configura o limite diário por pessoa; o padrão é 15 minutos e o intervalo aceito é de 1 a 60.
-- Administração e operação selecionam até dez participantes com matrícula vigente na Jornada na tela **Voz beta**. Desmarcar alguém encerra a ligação ativa. Mentores não administram essa lista.
+- Administração e operação selecionam até dez participantes com matrícula vigente na Jornada em **Configurações → Voz beta com a Lua**. Desmarcar alguém encerra a ligação ativa. Mentores não administram essa lista.
 - Cada ligação termina em até dez minutos e o servidor encerra a sessão ao atingir o limite.
 
 ## Privacidade e protocolo de cuidado
