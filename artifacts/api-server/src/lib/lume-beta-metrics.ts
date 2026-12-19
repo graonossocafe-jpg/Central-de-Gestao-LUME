@@ -26,6 +26,7 @@ export type BetaInput = {
     proposalKind: string | null;
     outcome: string;
   }>;
+  voiceCalls: Array<{ participantHash: string; date: string; durationSeconds: number }>;
 };
 
 export type BetaActionMetrics = {
@@ -66,6 +67,8 @@ export type BetaPeriodMetrics = {
   luaConversationsStarted: number;
   luaTaskProposalsConfirmed: number;
   luaTaskProposalsCancelled: number;
+  voiceCalls: number;
+  voiceMinutes: number;
 };
 
 export type BetaDashboardMetrics = {
@@ -201,6 +204,9 @@ function metricRange(input: BetaInput, range: BetaDateRange): BetaPeriodMetrics 
     inRange(row.date, range) && row.participantHash !== null
     && participantIdsByHash.has(row.participantHash)
     && possibleKeys.has(`${participantIdsByHash.get(row.participantHash)}:${row.date}`));
+  const voiceCalls = input.voiceCalls.filter((row) =>
+    inRange(row.date, range) && participantIdsByHash.has(row.participantHash)
+    && possibleKeys.has(`${participantIdsByHash.get(row.participantHash)}:${row.date}`));
   const denominatorResponses = acceptedSuggestions.length + declinedSuggestions.length;
   return {
     activeParticipants: activeOnEnd.size,
@@ -233,6 +239,8 @@ function metricRange(input: BetaInput, range: BetaDateRange): BetaPeriodMetrics 
     luaConversationsStarted: usage.filter((row) => row.kind === "conversation_started").length,
     luaTaskProposalsConfirmed: usage.filter((row) => row.kind === "task_proposal" && row.outcome === "confirmed").length,
     luaTaskProposalsCancelled: usage.filter((row) => row.kind === "task_proposal" && row.outcome === "cancelled").length,
+    voiceCalls: voiceCalls.length,
+    voiceMinutes: rounded(voiceCalls.reduce((total, row) => total + row.durationSeconds, 0) / 60),
   };
 }
 

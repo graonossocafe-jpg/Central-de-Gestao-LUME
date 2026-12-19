@@ -1994,27 +1994,23 @@ export interface LuaVoiceEligibilityInput {
   eligible: boolean;
 }
 
-export interface LuaVoiceCallInput {
-  /**
-     * @minLength 20
-     * @maxLength 120000
-     */
-  offerSdp: string;
-}
-
 export interface LuaVoiceCall {
   callId: string;
-  /**
-     * @minLength 20
-     * @maxLength 120000
-     */
-  answerSdp: string;
   expiresAt: string;
   /**
      * @minimum 1
      * @maximum 600
      */
   allowedSeconds: number;
+}
+
+export interface LuaVoiceSocketTicket {
+  /**
+     * @minLength 40
+     * @maxLength 100
+     */
+  ticket: string;
+  expiresAt: string;
 }
 
 export type LuaVoiceEventType = typeof LuaVoiceEventType[keyof typeof LuaVoiceEventType];

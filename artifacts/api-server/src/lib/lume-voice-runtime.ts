@@ -115,6 +115,7 @@ type RuntimeState = ActiveLuaVoiceCall & {
   ending: Promise<{ summary: string | null; suggestOrganizeDay: boolean; durationSeconds: number }> | null;
   timeoutTimers: ReturnType<typeof setTimeout>[];
   removeSidebandListener: (() => void) | null;
+  removeSidebandCloseListener: (() => void) | null;
   removeClientListeners: (() => void) | null;
   client: { send(data: string): void; close(): void } | null;
   inputBufferHasAudio: boolean;
@@ -148,6 +149,7 @@ export class LuaVoiceRuntime {
       ending: null,
       timeoutTimers: [],
       removeSidebandListener: null,
+      removeSidebandCloseListener: null,
       removeClientListeners: null,
       client: null,
       inputBufferHasAudio: false,
@@ -158,6 +160,11 @@ export class LuaVoiceRuntime {
     };
     this.calls.set(state.callId, state);
     state.removeSidebandListener = state.sideband.onMessage((event) => { void this.handleEvent(state, event); });
+    state.removeSidebandCloseListener = state.sideband.onClose(() => {
+      if (state.ending) return;
+      this.emit(state, { type: "error", text: "A conexão caiu. Você pode continuar pelo chat." });
+      void this.end(state.callId, "error");
+    });
     const now = Date.now();
     const warningDelay = state.expiresAt.getTime() - now - 60_000;
     if (warningDelay >= 0) {
@@ -389,6 +396,8 @@ export class LuaVoiceRuntime {
     state.timeoutTimers = [];
     let summary: string | null = null;
     let suggestOrganizeDay = false;
+    state.removeSidebandCloseListener?.();
+    state.removeSidebandCloseListener = null;
     try { await state.callbacks.hangup(); } catch { /* The local call still closes and its usage is recorded. */ }
     if (reason !== "care" && reason !== "error") {
       try {

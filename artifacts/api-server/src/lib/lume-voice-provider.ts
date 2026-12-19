@@ -6,6 +6,7 @@ export type RealtimeEvent = Record<string, unknown>;
 export type VoiceSideband = {
   send(event: RealtimeEvent): void;
   onMessage(listener: (event: RealtimeEvent) => void): () => void;
+  onClose(listener: () => void): () => void;
   close(): void;
 };
 
@@ -39,6 +40,7 @@ export function luaVoiceSessionConfig(input: {
     max_output_tokens: 180,
     tool_choice: "none",
     tools: [],
+    tracing: null,
     audio: {
       input: {
         format: { type: "audio/pcm", rate: 24_000 },
@@ -114,6 +116,15 @@ export function createOpenAIRealtimeConnection(input: {
               };
               socket.on("message", handler);
               return () => socket.off("message", handler);
+            },
+            onClose(listener) {
+              const handler = () => listener();
+              socket.on("close", handler);
+              socket.on("error", handler);
+              return () => {
+                socket.off("close", handler);
+                socket.off("error", handler);
+              };
             },
             close() {
               if (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING) socket.close();

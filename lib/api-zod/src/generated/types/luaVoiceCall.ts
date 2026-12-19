@@ -8,11 +8,6 @@
 
 export interface LuaVoiceCall {
   callId: string;
-  /**
-     * @minLength 20
-     * @maxLength 120000
-     */
-  answerSdp: string;
   expiresAt: Date;
   /**
      * @minimum 1

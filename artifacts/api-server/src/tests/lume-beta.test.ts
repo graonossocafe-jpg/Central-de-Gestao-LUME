@@ -79,6 +79,7 @@ function fixture(activeCount: number): { input: BetaInput; windows: BetaParticip
     suggestions: [],
     careIncidents: [],
     luaUsage: [],
+    voiceCalls: [],
   };
   return { input, windows };
 }
@@ -144,6 +145,11 @@ test("painel agrega tendências sem devolver identidades e calcula pedidos, reto
     { participantHash: windows[1]!.participantHash, date: "2027-01-20", kind: "task_proposal", proposalKind: "move", outcome: "cancelled" },
     { participantHash: null, date: "2027-01-20", kind: "conversation_started", proposalKind: null, outcome: "started" },
   );
+  input.voiceCalls.push(
+    { participantHash: windows[0]!.participantHash, date: "2027-01-20", durationSeconds: 120 },
+    { participantHash: windows[1]!.participantHash, date: "2027-01-20", durationSeconds: 90 },
+    { participantHash: windows[0]!.participantHash, date: "2027-01-13", durationSeconds: 30 },
+  );
 
   const result = aggregateBetaDashboard(input, "7d", "2027-01-20");
   assert.equal(result.current.activeParticipants, 3);
@@ -171,10 +177,14 @@ test("painel agrega tendências sem devolver identidades e calcula pedidos, reto
   assert.equal(result.current.luaConversationsStarted, 2);
   assert.equal(result.current.luaTaskProposalsConfirmed, 1);
   assert.equal(result.current.luaTaskProposalsCancelled, 1);
+  assert.equal(result.current.voiceCalls, 2);
+  assert.equal(result.current.voiceMinutes, 3.5);
   assert.equal(result.current.daysWithCheckin, 3, "eventos anteriores não alteram o total da semana corrente");
   assert.equal(result.comparisonAvailable, true);
   assert.equal(result.previous?.daysWithCheckin, 21);
   assert.equal(result.previous?.floorCompletedPercent, 71.4);
+  assert.equal(result.previous?.voiceCalls, 1);
+  assert.equal(result.previous?.voiceMinutes, 0.5);
   assert.equal("participants" in result, false);
   assert.equal(JSON.stringify(result).includes("participant-fixture"), false);
 });
@@ -192,6 +202,8 @@ test("percentuais ficam como dados insuficientes com menos de três participante
   assert.equal(metrics.floorSuggestionAcceptancePercent, null);
   assert.equal(metrics.lighterSuggestions.acceptancePercent, null);
   assert.equal(metrics.daysWithCheckin, 1);
+  assert.equal(metrics.voiceCalls, 0);
+  assert.equal(metrics.voiceMinutes, 0);
 });
 
 test("somente administração e operação leem o painel; a decisão da proposta é isolada e idempotente", async () => {

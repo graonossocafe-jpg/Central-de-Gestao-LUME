@@ -1026,40 +1026,35 @@ export const SetLuaVoiceEligibilityResponse = zod.object({
 })
 
 
-export const startLuaVoiceCallBodyOfferSdpMin = 20;
-export const startLuaVoiceCallBodyOfferSdpMax = 120000;
-
-
-
-export const StartLuaVoiceCallBody = zod.object({
-  "offerSdp": zod.string().min(startLuaVoiceCallBodyOfferSdpMin).max(startLuaVoiceCallBodyOfferSdpMax)
-})
-
-export const startLuaVoiceCallResponseAnswerSdpMin = 20;
-export const startLuaVoiceCallResponseAnswerSdpMax = 120000;
-
 export const startLuaVoiceCallResponseAllowedSecondsMax = 600;
 
 
 
 export const StartLuaVoiceCallResponse = zod.object({
   "callId": zod.string(),
-  "answerSdp": zod.string().min(startLuaVoiceCallResponseAnswerSdpMin).max(startLuaVoiceCallResponseAnswerSdpMax),
   "expiresAt": zod.coerce.date(),
   "allowedSeconds": zod.int().min(1).max(startLuaVoiceCallResponseAllowedSecondsMax)
 })
 
 
-export const streamLuaVoiceCallEventsPathCallIdMin = 8;
-export const streamLuaVoiceCallEventsPathCallIdMax = 120;
+export const createLuaVoiceSocketTicketPathCallIdMin = 8;
+export const createLuaVoiceSocketTicketPathCallIdMax = 120;
 
 
 
-export const StreamLuaVoiceCallEventsParams = zod.object({
-  "callId": zod.coerce.string().min(streamLuaVoiceCallEventsPathCallIdMin).max(streamLuaVoiceCallEventsPathCallIdMax)
+export const CreateLuaVoiceSocketTicketParams = zod.object({
+  "callId": zod.coerce.string().min(createLuaVoiceSocketTicketPathCallIdMin).max(createLuaVoiceSocketTicketPathCallIdMax)
 })
 
-export const StreamLuaVoiceCallEventsResponse = zod.unknown()
+export const createLuaVoiceSocketTicketResponseTicketMin = 40;
+export const createLuaVoiceSocketTicketResponseTicketMax = 100;
+
+
+
+export const CreateLuaVoiceSocketTicketResponse = zod.object({
+  "ticket": zod.string().min(createLuaVoiceSocketTicketResponseTicketMin).max(createLuaVoiceSocketTicketResponseTicketMax),
+  "expiresAt": zod.coerce.date()
+})
 
 
 export const endLuaVoiceCallPathCallIdMin = 8;

@@ -200,10 +200,12 @@ function DashboardContent({ data, period, onPeriodChange }: { data: BetaDashboar
     { label: 'Tempo mediano até acolhimento', key: 'careClaimMedianMinutes', format: 'minutes', detail: 'Mediana entre criação e alguém assumir o alerta.' },
     { label: 'Maior tempo até acolhimento', key: 'careClaimMaxMinutes', format: 'minutes', detail: 'Maior intervalo entre criação e alguém assumir.' },
   ];
-  const luaMetrics: { label: string; key: MetricKey; detail: string }[] = [
+  const luaMetrics: { label: string; key: MetricKey; detail: string; format?: MetricFormat }[] = [
     { label: 'Conversas iniciadas com Lua', key: 'luaConversationsStarted', detail: 'Conversas únicas iniciadas no período.' },
     { label: 'Propostas de tarefa confirmadas', key: 'luaTaskProposalsConfirmed', detail: 'Propostas que a pessoa confirmou.' },
     { label: 'Propostas de tarefa canceladas', key: 'luaTaskProposalsCancelled', detail: 'Propostas que a pessoa cancelou.' },
+    { label: 'Ligações com Lua', key: 'voiceCalls', detail: 'Ligações de voz encerradas no período.' },
+    { label: 'Minutos de voz', key: 'voiceMinutes', detail: 'Duração agregada das ligações, em minutos.', format: 'minutes' },
   ];
 
   const renderMetric = (item: { label: string; key: MetricKey; format?: MetricFormat; detail?: string }) => (

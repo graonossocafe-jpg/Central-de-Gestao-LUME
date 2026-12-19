@@ -6,10 +6,11 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export interface LuaVoiceCallInput {
+export interface LuaVoiceSocketTicket {
   /**
-     * @minLength 20
-     * @maxLength 120000
+     * @minLength 40
+     * @maxLength 100
      */
-  offerSdp: string;
+  ticket: string;
+  expiresAt: Date;
 }

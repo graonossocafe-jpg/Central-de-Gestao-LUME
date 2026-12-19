@@ -12,6 +12,7 @@ import {
   lumeFloorSuggestions,
   lumeParticipants,
   lumeBetaLuaUsage,
+  lumeVoiceCallMetrics,
 } from "@workspace/db";
 import * as V from "@workspace/api-zod";
 import { businessDate } from "../lib/lume-catalog";
@@ -89,6 +90,7 @@ router.get("/beta/dashboard", async (req, res): Promise<void> => {
     suggestions: [],
     careIncidents: [],
     luaUsage: [],
+    voiceCalls: [],
   };
   if (!hasBetaDates) {
     res.json(V.GetBetaDashboardResponse.parse(aggregateBetaDashboard(emptyInput, period, today)));
@@ -96,7 +98,7 @@ router.get("/beta/dashboard", async (req, res): Promise<void> => {
   }
 
   const dateStart = ranges.previous?.startDate ?? ranges.current.startDate;
-  const [checkinRows, returnRows, messageRows, suggestionRows, careRows, usageRows] = await Promise.all([
+  const [checkinRows, returnRows, messageRows, suggestionRows, careRows, usageRows, voiceCallRows] = await Promise.all([
     db.select({
       participantId: lumeFloorCheckins.participantId,
       date: lumeFloorCheckins.checkinDate,
@@ -167,6 +169,16 @@ router.get("/beta/dashboard", async (req, res): Promise<void> => {
       gte(lumeBetaLuaUsage.eventDate, dateStart),
       lte(lumeBetaLuaUsage.eventDate, today),
     )),
+    db.select({
+      participantHash: lumeVoiceCallMetrics.participantHash,
+      date: lumeVoiceCallMetrics.callDate,
+      durationSeconds: lumeVoiceCallMetrics.durationSeconds,
+    }).from(lumeVoiceCallMetrics).where(and(
+      eq(lumeVoiceCallMetrics.scope, c.scope),
+      inArray(lumeVoiceCallMetrics.participantHash, participantHashes),
+      gte(lumeVoiceCallMetrics.callDate, dateStart),
+      lte(lumeVoiceCallMetrics.callDate, today),
+    )),
   ]);
   const dashboard = aggregateBetaDashboard({
     windows,
@@ -176,6 +188,7 @@ router.get("/beta/dashboard", async (req, res): Promise<void> => {
     suggestions: suggestionRows,
     careIncidents: careRows,
     luaUsage: usageRows,
+    voiceCalls: voiceCallRows,
   }, period, today);
   res.json(V.GetBetaDashboardResponse.parse(dashboard));
 });

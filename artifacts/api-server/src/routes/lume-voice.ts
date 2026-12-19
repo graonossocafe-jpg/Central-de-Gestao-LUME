@@ -1,0 +1,476 @@
+import { randomUUID } from "node:crypto";
+import { and, desc, eq, gte, lte, sql } from "drizzle-orm";
+import { Router } from "express";
+import {
+  db,
+  lumeEnrollments,
+  lumeFloorItems,
+  lumeFloorWeeklyCommitments,
+  lumeParticipants,
+  lumeVoiceActiveCalls,
+  lumeVoiceCallMetrics,
+  lumeVoiceEligibility,
+} from "@workspace/db";
+import * as V from "@workspace/api-zod";
+import { careUrgentReply, careUrgentReplyWithoutTeam, classifyCareRisk } from "../lib/lume-floor-messages";
+import { createCareUrgentIncident } from "../lib/lume-care-alerts";
+import { context, HttpError, requireRole } from "../lib/lume-context";
+import { businessDate } from "../lib/lume-catalog";
+import { saoPauloDateFromInstant, weekStartInSaoPaulo } from "../lib/lume-floor-logic";
+import { requireCurrentJourney } from "../lib/lume-floor-access";
+import { betaParticipantHash } from "../lib/lume-beta-metrics";
+import { getLuaApiKey } from "../lib/lume-lua-provider";
+import {
+  LUA_VOICE_MAX_BETA_PARTICIPANTS,
+  LUA_VOICE_MAX_CALL_SECONDS,
+  LuaVoiceRuntime,
+  luaVoiceDailyLimitMinutes,
+  luaVoiceFeatureEnabled,
+  summarizeLuaVoiceCall,
+} from "../lib/lume-voice-runtime";
+import {
+  createOpenAIRealtimeConnection,
+  luaVoiceModel,
+  luaVoiceSessionConfig,
+  VoiceProviderError,
+} from "../lib/lume-voice-provider";
+import { luaVoiceSocketGateway } from "../lib/lume-voice-socket";
+import type { VoiceSideband } from "../lib/lume-voice-provider";
+
+const router = Router();
+const runtime: LuaVoiceRuntime = luaVoiceSocketGateway.runtime;
+type VoiceConnectionInput = Parameters<typeof createOpenAIRealtimeConnection>[0];
+let voiceConnectionFactory: (input: VoiceConnectionInput) => Promise<VoiceSideband> = createOpenAIRealtimeConnection;
+
+export function setLuaVoiceConnectionFactoryForTests(
+  factory: ((input: VoiceConnectionInput) => Promise<VoiceSideband>) | null,
+) {
+  voiceConnectionFactory = factory ?? createOpenAIRealtimeConnection;
+}
+
+function requireParticipant(c: ReturnType<typeof context>) {
+  requireRole(c, "participant");
+  if (c.demo || !c.participantId) throw new HttpError(403, "A ligação beta está disponível apenas para participantes autorizados.");
+  return c.participantId;
+}
+
+function featureReady() {
+  if (!luaVoiceFeatureEnabled() || !getLuaApiKey()) return false;
+  try { luaVoiceModel(); return true; } catch { return false; }
+}
+
+async function participantEligible(scope: string, participantId: string) {
+  const [row] = await db.select({
+    eligible: lumeVoiceEligibility.eligible,
+    consentedAt: lumeVoiceEligibility.consentedAt,
+  }).from(lumeVoiceEligibility).where(and(
+    eq(lumeVoiceEligibility.scope, scope),
+    eq(lumeVoiceEligibility.participantId, participantId),
+  )).limit(1);
+  return row;
+}
+
+async function usedSeconds(scope: string, participantHash: string, day: string) {
+  const [row] = await db.select({
+    total: sql<number>`coalesce(sum(${lumeVoiceCallMetrics.durationSeconds}), 0)`,
+  }).from(lumeVoiceCallMetrics).where(and(
+    eq(lumeVoiceCallMetrics.scope, scope),
+    eq(lumeVoiceCallMetrics.participantHash, participantHash),
+    eq(lumeVoiceCallMetrics.callDate, day),
+  ));
+  return Number(row?.total ?? 0);
+}
+
+async function remainingVoiceSeconds(scope: string, participantHash: string, day = businessDate()) {
+  const dailySeconds = luaVoiceDailyLimitMinutes() * 60;
+  return Math.max(0, dailySeconds - await usedSeconds(scope, participantHash, day));
+}
+
+function voiceInstructions(input: {
+  floorItems: Array<{ behavior: string; pillar: string }>;
+  weeklyCommitment: string | null;
+  pointB: string | null;
+}) {
+  const minimalContext = {
+    piso: input.floorItems.map(({ behavior, pillar }) => ({ comportamento: behavior.slice(0, 180), pilar: pillar })),
+    compromissoDaSemana: input.weeklyCommitment?.slice(0, 300) ?? null,
+    pontoB: input.pointB?.slice(0, 500) ?? null,
+  };
+  return [
+    "Você é a Lua, uma amiga acolhedora que ajuda a pessoa a destravar e organizar o dia.",
+    "Fale em português do Brasil, com frases curtas e um passo de cada vez. Pergunte o que travou, proponha o menor passo de dois minutos e ofereça companhia.",
+    "Se a pessoa quiser organizar o dia, ajude a falar tudo e colocar os passos em ordem: primeiro isso, depois aquilo.",
+    "Use apenas o contexto autorizado abaixo, sem repetir textos sensíveis desnecessários. Não peça nome completo ou contato.",
+    "Nunca dê diagnóstico, conteúdo clínico, orientação sobre remédios ou doses, sermão ou promessa de resultado.",
+    "Não crie, edite, mova nem apague tarefas. Você pode sugerir um próximo passo; a pessoa decide depois no chat.",
+    "Se perceber risco à vida ou autolesão, interrompa a conversa normal e oriente a procurar o CVV pelo 188 ou cvv.org.br; em emergência, SAMU 192.",
+    `Contexto mínimo: ${JSON.stringify(minimalContext)}`,
+  ].join(" ");
+}
+
+async function finalizeExpiredReservation(row: typeof lumeVoiceActiveCalls.$inferSelect) {
+  const now = new Date();
+  const durationSeconds = Math.max(0, Math.min(LUA_VOICE_MAX_CALL_SECONDS, Math.floor((now.getTime() - row.startedAt.getTime()) / 1000)));
+  await db.transaction(async (tx) => {
+    const [active] = await tx.select().from(lumeVoiceActiveCalls).where(and(
+      eq(lumeVoiceActiveCalls.scope, row.scope),
+      eq(lumeVoiceActiveCalls.id, row.id),
+      eq(lumeVoiceActiveCalls.participantHash, row.participantHash),
+      lte(lumeVoiceActiveCalls.expiresAt, now),
+    )).for("update").limit(1);
+    if (!active) return;
+    await tx.delete(lumeVoiceActiveCalls).where(eq(lumeVoiceActiveCalls.id, active.id));
+    await tx.insert(lumeVoiceCallMetrics).values({
+      id: active.id,
+      scope: active.scope,
+      participantHash: active.participantHash,
+      callDate: saoPauloDateFromInstant(active.startedAt),
+      durationSeconds,
+      alertTriggered: active.alertTriggered,
+    }).onConflictDoNothing();
+  });
+}
+
+router.get("/lua/voice/status", async (_req, res): Promise<void> => {
+  const c = context(res);
+  const participantId = requireParticipant(c);
+  const day = businessDate();
+  await requireCurrentJourney(c, participantId);
+  const access = await participantEligible(c.scope, participantId);
+  const available = Boolean(featureReady() && access?.eligible);
+  const hash = betaParticipantHash(c.scope, participantId);
+  const remainingSeconds = available ? await remainingVoiceSeconds(c.scope, hash, day) : 0;
+  res.json(V.GetLuaVoiceStatusResponse.parse({
+    available,
+    consentAccepted: Boolean(access?.consentedAt),
+    dailyLimitMinutes: luaVoiceDailyLimitMinutes(),
+    remainingSeconds,
+  }));
+});
+
+router.post("/lua/voice/consent", async (req, res): Promise<void> => {
+  const c = context(res);
+  const participantId = requireParticipant(c);
+  const input = V.AcceptLuaVoiceConsentBody.parse(req.body);
+  if (!input.accepted || !featureReady()) throw new HttpError(403, "A ligação com a Lua não está disponível agora.");
+  await requireCurrentJourney(c, participantId);
+  const access = await participantEligible(c.scope, participantId);
+  if (!access?.eligible) throw new HttpError(403, "Sua conta ainda não foi incluída no grupo beta de voz.");
+  if (!access.consentedAt) {
+    await db.update(lumeVoiceEligibility).set({
+      consentedAt: new Date(),
+      updatedAt: new Date(),
+    }).where(and(
+      eq(lumeVoiceEligibility.scope, c.scope),
+      eq(lumeVoiceEligibility.participantId, participantId),
+      eq(lumeVoiceEligibility.eligible, true),
+    ));
+  }
+  const hash = betaParticipantHash(c.scope, participantId);
+  res.json(V.AcceptLuaVoiceConsentResponse.parse({
+    available: true,
+    consentAccepted: true,
+    dailyLimitMinutes: luaVoiceDailyLimitMinutes(),
+    remainingSeconds: await remainingVoiceSeconds(c.scope, hash),
+  }));
+});
+
+router.get("/lua/voice/eligibility", async (_req, res): Promise<void> => {
+  const c = context(res);
+  requireRole(c, "admin", "operational");
+  const today = businessDate();
+  const rows = await db.select({
+    participantId: lumeParticipants.id,
+    name: lumeParticipants.name,
+    eligible: lumeVoiceEligibility.eligible,
+    consentedAt: lumeVoiceEligibility.consentedAt,
+  }).from(lumeParticipants)
+    .innerJoin(lumeEnrollments, and(
+      eq(lumeEnrollments.scope, c.scope),
+      eq(lumeEnrollments.participantId, lumeParticipants.id),
+      eq(lumeEnrollments.productId, "jornada"),
+      lte(lumeEnrollments.ecosystemStart, today),
+      gte(lumeEnrollments.ecosystemEnd, today),
+    ))
+    .leftJoin(lumeVoiceEligibility, and(
+      eq(lumeVoiceEligibility.scope, c.scope),
+      eq(lumeVoiceEligibility.participantId, lumeParticipants.id),
+    ))
+    .where(eq(lumeParticipants.scope, c.scope))
+    .orderBy(lumeParticipants.name);
+  const unique = new Map<string, (typeof rows)[number]>();
+  for (const row of rows) if (!unique.has(row.participantId)) unique.set(row.participantId, row);
+  const participants = [...unique.values()].map((row) => ({
+    participantId: row.participantId,
+    name: row.name,
+    eligible: Boolean(row.eligible),
+    consentAccepted: Boolean(row.consentedAt),
+  }));
+  const eligibleCount = participants.filter((person) => person.eligible).length;
+  res.json(V.ListLuaVoiceEligibilityResponse.parse({
+    participants,
+    enabled: featureReady(),
+    eligibleCount,
+    maxEligible: LUA_VOICE_MAX_BETA_PARTICIPANTS,
+  }));
+});
+
+router.patch("/lua/voice/eligibility/:participantId", async (req, res): Promise<void> => {
+  const c = context(res);
+  requireRole(c, "admin", "operational");
+  const participantId = V.SetLuaVoiceEligibilityParams.parse(req.params).participantId;
+  const input = V.SetLuaVoiceEligibilityBody.parse(req.body);
+  const today = businessDate();
+  const [enrollment] = await db.select({ id: lumeEnrollments.id }).from(lumeEnrollments).where(and(
+    eq(lumeEnrollments.scope, c.scope),
+    eq(lumeEnrollments.participantId, participantId),
+    eq(lumeEnrollments.productId, "jornada"),
+    lte(lumeEnrollments.ecosystemStart, today),
+    gte(lumeEnrollments.ecosystemEnd, today),
+  )).limit(1);
+  if (!enrollment) throw new HttpError(404, "Participante da Jornada vigente não encontrado.");
+
+  const [saved] = await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`lua-voice-eligibility:${c.scope}`}))`);
+    if (input.eligible) {
+      const [count] = await tx.select({
+        value: sql<number>`count(distinct ${lumeVoiceEligibility.participantId})`,
+      }).from(lumeVoiceEligibility).innerJoin(lumeEnrollments, and(
+        eq(lumeEnrollments.scope, lumeVoiceEligibility.scope),
+        eq(lumeEnrollments.participantId, lumeVoiceEligibility.participantId),
+        eq(lumeEnrollments.productId, "jornada"),
+        lte(lumeEnrollments.ecosystemStart, today),
+        gte(lumeEnrollments.ecosystemEnd, today),
+      )).where(and(
+        eq(lumeVoiceEligibility.scope, c.scope),
+        eq(lumeVoiceEligibility.eligible, true),
+      ));
+      const [existing] = await tx.select({ id: lumeVoiceEligibility.id, eligible: lumeVoiceEligibility.eligible })
+        .from(lumeVoiceEligibility).where(and(
+          eq(lumeVoiceEligibility.scope, c.scope),
+          eq(lumeVoiceEligibility.participantId, participantId),
+        )).limit(1);
+      if (!existing?.eligible && Number(count?.value ?? 0) >= LUA_VOICE_MAX_BETA_PARTICIPANTS) {
+        throw new HttpError(409, "O grupo beta já atingiu o limite de dez participantes.");
+      }
+    }
+    const [row] = await tx.insert(lumeVoiceEligibility).values({
+      id: randomUUID(),
+      scope: c.scope,
+      participantId,
+      eligible: input.eligible,
+      updatedBy: c.userId,
+    }).onConflictDoUpdate({
+      target: [lumeVoiceEligibility.scope, lumeVoiceEligibility.participantId],
+      set: { eligible: input.eligible, updatedBy: c.userId, updatedAt: new Date() },
+    }).returning();
+    return [row];
+  });
+  if (!saved) throw new HttpError(500, "Não foi possível atualizar o acesso beta.");
+  if (!input.eligible) {
+    const hash = betaParticipantHash(c.scope, participantId);
+    const active = await db.select({ id: lumeVoiceActiveCalls.id }).from(lumeVoiceActiveCalls).where(and(
+      eq(lumeVoiceActiveCalls.scope, c.scope),
+      eq(lumeVoiceActiveCalls.participantHash, hash),
+    ));
+    await Promise.all(active.map((call) => runtime.end(call.id, "error")));
+  }
+  const [person] = await db.select({ name: lumeParticipants.name }).from(lumeParticipants).where(and(
+    eq(lumeParticipants.scope, c.scope),
+    eq(lumeParticipants.id, participantId),
+  )).limit(1);
+  res.json(V.SetLuaVoiceEligibilityResponse.parse({
+    participantId,
+    name: person?.name ?? "Participante",
+    eligible: saved.eligible,
+    consentAccepted: Boolean(saved.consentedAt),
+  }));
+});
+
+router.post("/lua/voice/calls", async (_req, res): Promise<void> => {
+  const c = context(res);
+  const participantId = requireParticipant(c);
+  if (!featureReady()) throw new HttpError(503, "A ligação com a Lua está temporariamente indisponível.");
+  await requireCurrentJourney(c, participantId);
+  const access = await participantEligible(c.scope, participantId);
+  if (!access?.eligible || !access.consentedAt) throw new HttpError(403, "Confirme o consentimento e a elegibilidade para iniciar a ligação.");
+  const apiKey = getLuaApiKey();
+  if (!apiKey) throw new HttpError(503, "A ligação com a Lua está temporariamente indisponível.");
+  let model: string;
+  try { model = luaVoiceModel(); } catch { throw new HttpError(503, "A ligação com a Lua está temporariamente indisponível."); }
+
+  const day = businessDate();
+  const participantHash = betaParticipantHash(c.scope, participantId);
+  const oldActive = (await db.select().from(lumeVoiceActiveCalls).where(and(
+    eq(lumeVoiceActiveCalls.scope, c.scope),
+    eq(lumeVoiceActiveCalls.participantHash, participantHash),
+  )).limit(1))[0];
+  if (oldActive && oldActive.expiresAt <= new Date()) {
+    if (runtime.getCall(oldActive.id)) await runtime.end(oldActive.id, "timeout");
+    else await finalizeExpiredReservation(oldActive);
+  }
+
+  const now = new Date();
+  const reservation = await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`lua-voice-call:${c.scope}:${participantHash}`}))`);
+    const [active] = await tx.select().from(lumeVoiceActiveCalls).where(and(
+      eq(lumeVoiceActiveCalls.scope, c.scope),
+      eq(lumeVoiceActiveCalls.participantHash, participantHash),
+    )).for("update").limit(1);
+    if (active) throw new HttpError(409, "Sua ligação anterior ainda está sendo encerrada.");
+    const [usage] = await tx.select({
+      total: sql<number>`coalesce(sum(${lumeVoiceCallMetrics.durationSeconds}), 0)`,
+    }).from(lumeVoiceCallMetrics).where(and(
+      eq(lumeVoiceCallMetrics.scope, c.scope),
+      eq(lumeVoiceCallMetrics.participantHash, participantHash),
+      eq(lumeVoiceCallMetrics.callDate, day),
+    ));
+    const remaining = Math.max(0, luaVoiceDailyLimitMinutes() * 60 - Number(usage?.total ?? 0));
+    const allowedSeconds = Math.min(LUA_VOICE_MAX_CALL_SECONDS, remaining);
+    if (allowedSeconds < 1) throw new HttpError(429, "Você chegou ao limite de minutos de voz de hoje. A Lua continua disponível pelo chat.");
+    const callId = randomUUID();
+    const expiresAt = new Date(now.getTime() + allowedSeconds * 1000);
+    await tx.insert(lumeVoiceActiveCalls).values({
+      id: callId,
+      scope: c.scope,
+      participantHash,
+      startedAt: now,
+      expiresAt,
+      alertTriggered: false,
+    });
+    return { callId, allowedSeconds, expiresAt };
+  });
+
+  try {
+    const [person, floorItems, [commitment]] = await Promise.all([
+      db.select({ pointB: lumeParticipants.pointB }).from(lumeParticipants).where(and(
+        eq(lumeParticipants.scope, c.scope),
+        eq(lumeParticipants.id, participantId),
+      )).limit(1),
+      db.select({ behavior: lumeFloorItems.behavior, pillar: lumeFloorItems.pillar }).from(lumeFloorItems).where(and(
+        eq(lumeFloorItems.scope, c.scope),
+        eq(lumeFloorItems.participantId, participantId),
+        eq(lumeFloorItems.active, true),
+      )).orderBy(lumeFloorItems.position).limit(3),
+      db.select({ text: lumeFloorWeeklyCommitments.text }).from(lumeFloorWeeklyCommitments).where(and(
+        eq(lumeFloorWeeklyCommitments.scope, c.scope),
+        eq(lumeFloorWeeklyCommitments.participantId, participantId),
+        eq(lumeFloorWeeklyCommitments.weekStart, weekStartInSaoPaulo(day)),
+      )).orderBy(desc(lumeFloorWeeklyCommitments.version)).limit(1),
+    ]);
+    const instructions = voiceInstructions({
+      floorItems,
+      weeklyCommitment: commitment?.text ?? null,
+      pointB: person[0]?.pointB ?? null,
+    });
+    const sideband = await voiceConnectionFactory({
+      apiKey,
+      safetyIdentifier: participantHash,
+      session: luaVoiceSessionConfig({ model, instructions }),
+    });
+    runtime.addCall({
+      callId: reservation.callId,
+      scope: c.scope,
+      participantHash,
+      startedAt: now,
+      expiresAt: reservation.expiresAt,
+      sideband,
+      privateName: c.name,
+      callbacks: {
+        classifyRisk: (transcript) => classifyCareRisk(apiKey, transcript, c.name),
+        onRisk: async () => {
+          const incident = await createCareUrgentIncident(c, participantId, businessDate());
+          const notified = Boolean(incident?.recipientCount);
+          return { reply: notified ? careUrgentReply : careUrgentReplyWithoutTeam, notified };
+        },
+        summarize: (turns) => summarizeLuaVoiceCall(apiKey, turns),
+        hangup: async () => { sideband.close(); },
+        persist: (callId, startedAt, alertTriggered) => persistVoiceCall({
+          callId, scope: c.scope, participantHash, startedAt, alertTriggered,
+        }),
+      },
+    });
+    res.status(201).json(V.StartLuaVoiceCallResponse.parse({
+      callId: reservation.callId,
+      expiresAt: reservation.expiresAt,
+      allowedSeconds: reservation.allowedSeconds,
+    }));
+  } catch (error) {
+    await db.delete(lumeVoiceActiveCalls).where(and(
+      eq(lumeVoiceActiveCalls.scope, c.scope),
+      eq(lumeVoiceActiveCalls.id, reservation.callId),
+    ));
+    if (error instanceof VoiceProviderError) throw new HttpError(503, "Não consegui conectar a ligação agora. Você pode continuar pelo chat.");
+    throw error;
+  }
+});
+
+async function persistVoiceCall(input: {
+  callId: string;
+  scope: string;
+  participantHash: string;
+  startedAt: Date;
+  alertTriggered: boolean;
+}) {
+  const endedAt = new Date();
+  const durationSeconds = Math.max(0, Math.min(LUA_VOICE_MAX_CALL_SECONDS, Math.floor((endedAt.getTime() - input.startedAt.getTime()) / 1000)));
+  await db.transaction(async (tx) => {
+    const [active] = await tx.select().from(lumeVoiceActiveCalls).where(and(
+      eq(lumeVoiceActiveCalls.scope, input.scope),
+      eq(lumeVoiceActiveCalls.id, input.callId),
+      eq(lumeVoiceActiveCalls.participantHash, input.participantHash),
+    )).for("update").limit(1);
+    if (!active) return;
+    await tx.delete(lumeVoiceActiveCalls).where(eq(lumeVoiceActiveCalls.id, active.id));
+    await tx.insert(lumeVoiceCallMetrics).values({
+      id: input.callId,
+      scope: input.scope,
+      participantHash: input.participantHash,
+      callDate: saoPauloDateFromInstant(input.startedAt),
+      durationSeconds,
+      alertTriggered: input.alertTriggered,
+    }).onConflictDoNothing();
+  });
+  return durationSeconds;
+}
+
+router.post("/lua/voice/calls/:callId/socket-ticket", async (req, res): Promise<void> => {
+  const c = context(res);
+  const participantId = requireParticipant(c);
+  const callId = V.CreateLuaVoiceSocketTicketParams.parse(req.params).callId;
+  const participantHash = betaParticipantHash(c.scope, participantId);
+  const ticket = luaVoiceSocketGateway.issueTicket(callId, c.scope, participantHash);
+  if (!ticket) throw new HttpError(403, "Esta ligação não está disponível para sua conta.");
+  res.status(201).json(V.CreateLuaVoiceSocketTicketResponse.parse({
+    ticket: ticket.ticket,
+    expiresAt: ticket.expiresAt,
+  }));
+});
+
+router.post("/lua/voice/calls/:callId/end", async (req, res): Promise<void> => {
+  const c = context(res);
+  const participantId = requireParticipant(c);
+  const callId = V.EndLuaVoiceCallParams.parse(req.params).callId;
+  const hash = betaParticipantHash(c.scope, participantId);
+  const active = runtime.getCall(callId);
+  if (active && !runtime.isCallOwnedBy(callId, c.scope, hash)) {
+    throw new HttpError(403, "Esta ligação não está disponível para sua conta.");
+  }
+  const metric = (await db.select({ id: lumeVoiceCallMetrics.id }).from(lumeVoiceCallMetrics).where(and(
+    eq(lumeVoiceCallMetrics.scope, c.scope),
+    eq(lumeVoiceCallMetrics.participantHash, hash),
+    eq(lumeVoiceCallMetrics.id, callId),
+  )).limit(1))[0];
+  if (!active && !metric) throw new HttpError(403, "Esta ligação não está disponível para sua conta.");
+  const result = active ? await runtime.end(callId, "participant") : runtime.getFinished(callId);
+  const summary = result?.summary ?? null;
+  const dailyRemaining = await remainingVoiceSeconds(c.scope, hash);
+  res.json(V.EndLuaVoiceCallResponse.parse({
+    summary,
+    suggestOrganizeDay: Boolean(result?.suggestOrganizeDay),
+    durationSeconds: result?.durationSeconds ?? 0,
+    remainingSeconds: dailyRemaining,
+  }));
+});
+
+export default router;
