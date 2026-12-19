@@ -13,6 +13,11 @@ export interface LuaChatInput {
      * @maxLength 1200
      */
   message: string;
+  /**
+     * @minLength 8
+     * @maxLength 100
+     */
+  conversationId?: string;
   /** @maxLength 120 */
   contextTaskId?: string;
   /** @maxItems 12 */

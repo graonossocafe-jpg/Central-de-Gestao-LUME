@@ -9,6 +9,7 @@ import {
   getListTasksQueryKey,
   readLuaMessageStream,
   useCreateTask,
+  useDecideLuaProposal,
   useCompleteLuaImageUpload,
   useDeleteLuaImageUpload,
   useGetLuaStatus,
@@ -666,6 +667,8 @@ function RealLua({ initialPrompt, abortRef }: { initialPrompt?: string; abortRef
   const busyRef = useRef(false);
   const [statusMessage, setStatusMessage] = useState('');
   const [images, setImages] = useState<RealLuaImage[]>([]);
+  const conversationIdRef = useRef<string | null>(null);
+  if (!conversationIdRef.current) conversationIdRef.current = crypto.randomUUID();
   const bodyRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
@@ -682,6 +685,7 @@ function RealLua({ initialPrompt, abortRef }: { initialPrompt?: string; abortRef
   }, [initialPrompt]);
   const create = useCreateTask();
   const update = useUpdateTask();
+  const decideLuaProposal = useDecideLuaProposal();
   const qc = useQueryClient();
   const activeTask = determinant ?? tasks.find((task) => task.id === proposal?.taskId);
   useEffect(() => {
@@ -740,6 +744,7 @@ function RealLua({ initialPrompt, abortRef }: { initialPrompt?: string; abortRef
       }
       const response = await readLuaMessageStream({
         message,
+        conversationId: conversationIdRef.current!,
         ...(activeTask?.id ? { contextTaskId: activeTask.id } : {}),
         history,
         ...(imageIds.length ? { imageIds } : {}),
@@ -804,6 +809,7 @@ function RealLua({ initialPrompt, abortRef }: { initialPrompt?: string; abortRef
           } });
           firstTaskId ??= created.id;
         }
+        await recordProposalDecision(proposal, 'confirmed');
         setSavedTaskId(firstTaskId);
         finishMutation();
         return;
@@ -822,6 +828,7 @@ function RealLua({ initialPrompt, abortRef }: { initialPrompt?: string; abortRef
           visibility: 'private',
           idempotencyKey: proposal.id,
         } });
+        await recordProposalDecision(proposal, 'confirmed');
         setSavedTaskId(task.id);
         finishMutation();
         return;
@@ -841,6 +848,7 @@ function RealLua({ initialPrompt, abortRef }: { initialPrompt?: string; abortRef
               status: proposal.status ?? undefined,
             };
       await update.mutateAsync({ id: proposal.taskId, data });
+      await recordProposalDecision(proposal, 'confirmed');
       finishMutation();
     } catch {
       setLastError(proposal.kind === 'archive'
@@ -850,6 +858,13 @@ function RealLua({ initialPrompt, abortRef }: { initialPrompt?: string; abortRef
           : proposal.kind === 'create'
             ? 'A tarefa não foi criada. Você pode tentar novamente; nenhuma alteração foi confirmada.'
             : 'A alteração não foi salva. Revise a proposta e tente novamente.');
+    }
+  };
+  const recordProposalDecision = async (current: LuaActionProposal, decision: 'confirmed' | 'cancelled') => {
+    try {
+      await decideLuaProposal.mutateAsync({ proposalId: current.id, data: { decision } });
+    } catch {
+      // Telemetry is best-effort and must not turn a saved task into a failed action.
     }
   };
   const finishMutation = () => {
@@ -891,7 +906,7 @@ function RealLua({ initialPrompt, abortRef }: { initialPrompt?: string; abortRef
       {tasksQuery.isError && <p className="lua-error-inline" role="alert">Não foi possível carregar o contexto agora. A conversa continua disponível.</p>}
       <ChatTranscript lines={lines} waiting={busy} statusMessage={statusMessage} />
       {lastError && !proposal && <div className="lua-error-inline" role="alert"><p>{lastError}</p><button type="button" className="lua-text-button mt-2" onClick={() => void sendText(lastUser, true)}><RotateCcw className="mr-1 inline h-3.5 w-3.5" />Tentar novamente</button></div>}
-      {proposal && <ProposalCard proposal={proposal} base={base} savedTaskId={savedTaskId} directConfirm onCancel={() => { setProposal(null); setLastError(null); }} onConfirm={() => void apply()} pending={mutationPending} success={success} error={lastError ?? undefined} onRetry={() => void apply()} />}
+      {proposal && <ProposalCard proposal={proposal} base={base} savedTaskId={savedTaskId} directConfirm onCancel={() => { void recordProposalDecision(proposal, 'cancelled'); setProposal(null); setLastError(null); }} onConfirm={() => void apply()} pending={mutationPending} success={success} error={lastError ?? undefined} onRetry={() => void apply()} />}
     </div>
     <div className="lua-footer">
       <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/webp" multiple className="sr-only" tabIndex={-1} onChange={(event) => { addImages(event.currentTarget.files); event.currentTarget.value = ''; }} />

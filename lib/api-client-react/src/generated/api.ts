@@ -27,6 +27,7 @@ import type {
 import type {
   Activity,
   AdminAccessCodeCreate,
+  BetaDashboard,
   Board,
   BoardInput,
   BoardInvitation,
@@ -73,6 +74,7 @@ import type {
   GameImportPreview,
   GameImportPreviewInput,
   GameImportPreviewUpdate,
+  GetBetaDashboardParams,
   GetGameParams,
   GoogleCalendarOAuthCallbackParams,
   GoogleCalendarStatus,
@@ -94,6 +96,8 @@ import type {
   LuaImage,
   LuaImageInput,
   LuaImageUpload,
+  LuaProposalDecisionInput,
+  LuaProposalDecisionResponse,
   LuaStatus,
   LuaStreamEvent,
   LumeCareClaim,
@@ -1939,6 +1943,108 @@ export function useGetWeeklyFloorSummary<TData = Awaited<ReturnType<typeof getWe
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetWeeklyFloorSummaryQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetBetaDashboardUrl = (params?: GetBetaDashboardParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/lume/beta/dashboard?${stringifiedParams}` : `/api/lume/beta/dashboard`
+}
+
+export const getBetaDashboard = async (params?: GetBetaDashboardParams, options?: Parameters<typeof customFetch>[1]): Promise<BetaDashboard> => {
+
+  return customFetch<BetaDashboard>(getGetBetaDashboardUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetBetaDashboardQueryKey = (params?: GetBetaDashboardParams,) => {
+    return [
+    `/api/lume/beta/dashboard`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetBetaDashboardQueryOptions = <TData = Awaited<ReturnType<typeof getBetaDashboard>>, TError = ErrorType<void>>(params?: GetBetaDashboardParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBetaDashboard>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetBetaDashboardQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getBetaDashboard>>> = ({ signal }) => getBetaDashboard(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getBetaDashboard>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetBetaDashboardQueryResult = NonNullable<Awaited<ReturnType<typeof getBetaDashboard>>>
+export type GetBetaDashboardQueryError = ErrorType<void>
+
+
+export function useGetBetaDashboard<TData = Awaited<ReturnType<typeof getBetaDashboard>>, TError = ErrorType<void>>(
+ params: undefined |  GetBetaDashboardParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBetaDashboard>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getBetaDashboard>>,
+          TError,
+          Awaited<ReturnType<typeof getBetaDashboard>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetBetaDashboard<TData = Awaited<ReturnType<typeof getBetaDashboard>>, TError = ErrorType<void>>(
+ params?: GetBetaDashboardParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBetaDashboard>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getBetaDashboard>>,
+          TError,
+          Awaited<ReturnType<typeof getBetaDashboard>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetBetaDashboard<TData = Awaited<ReturnType<typeof getBetaDashboard>>, TError = ErrorType<void>>(
+ params?: GetBetaDashboardParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBetaDashboard>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetBetaDashboard<TData = Awaited<ReturnType<typeof getBetaDashboard>>, TError = ErrorType<void>>(
+ params?: GetBetaDashboardParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBetaDashboard>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetBetaDashboardQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
@@ -5638,6 +5744,89 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getStreamLuaMessageMutationOptions(options), queryClient);
+    }
+
+export const getDecideLuaProposalUrl = (proposalId: string,) => {
+
+
+
+
+  return `/api/lume/lua/proposals/${proposalId}/decision`
+}
+
+export const decideLuaProposal = async (proposalId: string,
+    luaProposalDecisionInput: LuaProposalDecisionInput, options?: Parameters<typeof customFetch>[1]): Promise<LuaProposalDecisionResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<LuaProposalDecisionResponse>(getDecideLuaProposalUrl(proposalId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(luaProposalDecisionInput)
+  }
+);}
+
+
+
+
+
+export const getDecideLuaProposalMutationKey = () => ['decideLuaProposal'] as const;
+
+export const getDecideLuaProposalMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof decideLuaProposal>>, TError,DecideLuaProposalMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof decideLuaProposal>>, TError,DecideLuaProposalMutationVariables, TContext> => {
+
+const mutationKey = getDecideLuaProposalMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof decideLuaProposal>>, DecideLuaProposalMutationVariables> = (props) => {
+          const {proposalId,data} = props ?? {};
+
+          return  decideLuaProposal(proposalId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DecideLuaProposalMutationResult = NonNullable<Awaited<ReturnType<typeof decideLuaProposal>>>
+    export type DecideLuaProposalMutationBody = BodyType<LuaProposalDecisionInput>
+    export type DecideLuaProposalMutationError = ErrorType<void>
+    export type DecideLuaProposalMutationVariables = {proposalId: string;data: BodyType<LuaProposalDecisionInput>}
+
+    export const useDecideLuaProposal = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof decideLuaProposal>>, TError,DecideLuaProposalMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof decideLuaProposal>>,
+        TError,
+        DecideLuaProposalMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDecideLuaProposalMutationOptions(options), queryClient);
     }
 
 export const getRequestLuaImageUploadUrl = () => {

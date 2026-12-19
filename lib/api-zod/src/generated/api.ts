@@ -665,6 +665,251 @@ export const GetWeeklyFloorSummaryResponse = zod.object({
 })
 
 
+export const getBetaDashboardQueryPeriodDefault = `7d`;
+
+export const GetBetaDashboardQueryParams = zod.object({
+  "period": zod.enum(['7d', '28d', 'since_beta']).default(getBetaDashboardQueryPeriodDefault)
+})
+
+export const getBetaDashboardResponseCurrentActiveParticipantsMin = 0;
+
+export const getBetaDashboardResponseCurrentPossibleDaysMin = 0;
+
+export const getBetaDashboardResponseCurrentDaysWithCheckinMin = 0;
+
+export const getBetaDashboardResponseCurrentCheckinPercentMin = 0;
+export const getBetaDashboardResponseCurrentCheckinPercentMax = 100;
+
+export const getBetaDashboardResponseCurrentDaysWithFloorCompletedMin = 0;
+
+export const getBetaDashboardResponseCurrentFloorCompletedPercentMin = 0;
+export const getBetaDashboardResponseCurrentFloorCompletedPercentMax = 100;
+
+export const getBetaDashboardResponseCurrentReturnsMin = 0;
+
+export const getBetaDashboardResponseCurrentAverageReturnDaysMin = 0;
+
+export const getBetaDashboardResponseCurrentFriendMessagesMin = 0;
+
+export const getBetaDashboardResponseCurrentFriendMessagesRespondedMin = 0;
+
+export const getBetaDashboardResponseCurrentFriendMessageResponsePercentMin = 0;
+export const getBetaDashboardResponseCurrentFriendMessageResponsePercentMax = 100;
+
+export const getBetaDashboardResponseCurrentFriendResponseDoneMin = 0;
+
+export const getBetaDashboardResponseCurrentFriendResponseNotYetMin = 0;
+
+export const getBetaDashboardResponseCurrentFriendResponseWantToTalkMin = 0;
+
+export const getBetaDashboardResponseCurrentFloorSuggestionsMin = 0;
+
+export const getBetaDashboardResponseCurrentFloorSuggestionsAcceptedMin = 0;
+
+export const getBetaDashboardResponseCurrentFloorSuggestionsDeclinedMin = 0;
+
+export const getBetaDashboardResponseCurrentFloorSuggestionAcceptancePercentMin = 0;
+export const getBetaDashboardResponseCurrentFloorSuggestionAcceptancePercentMax = 100;
+
+export const getBetaDashboardResponseCurrentFloorSuggestionDeclinePercentMin = 0;
+export const getBetaDashboardResponseCurrentFloorSuggestionDeclinePercentMax = 100;
+
+export const getBetaDashboardResponseCurrentLighterSuggestionsTotalMin = 0;
+
+export const getBetaDashboardResponseCurrentLighterSuggestionsAcceptedMin = 0;
+
+export const getBetaDashboardResponseCurrentLighterSuggestionsDeclinedMin = 0;
+
+export const getBetaDashboardResponseCurrentNextStepSuggestionsTotalMin = 0;
+
+export const getBetaDashboardResponseCurrentNextStepSuggestionsAcceptedMin = 0;
+
+export const getBetaDashboardResponseCurrentNextStepSuggestionsDeclinedMin = 0;
+
+export const getBetaDashboardResponseCurrentWantToTalkRequestsMin = 0;
+
+export const getBetaDashboardResponseCurrentDifficultCheckinsMin = 0;
+
+export const getBetaDashboardResponseCurrentTotalSupportRequestsMin = 0;
+
+export const getBetaDashboardResponseCurrentUrgentCareAlertsMin = 0;
+
+export const getBetaDashboardResponseCurrentCareClaimMedianMinutesMin = 0;
+
+export const getBetaDashboardResponseCurrentCareClaimMaxMinutesMin = 0;
+
+export const getBetaDashboardResponseCurrentLuaConversationsStartedMin = 0;
+
+export const getBetaDashboardResponseCurrentLuaTaskProposalsConfirmedMin = 0;
+
+export const getBetaDashboardResponseCurrentLuaTaskProposalsCancelledMin = 0;
+
+export const getBetaDashboardResponsePreviousOneActiveParticipantsMin = 0;
+
+export const getBetaDashboardResponsePreviousOnePossibleDaysMin = 0;
+
+export const getBetaDashboardResponsePreviousOneDaysWithCheckinMin = 0;
+
+export const getBetaDashboardResponsePreviousOneCheckinPercentMin = 0;
+export const getBetaDashboardResponsePreviousOneCheckinPercentMax = 100;
+
+export const getBetaDashboardResponsePreviousOneDaysWithFloorCompletedMin = 0;
+
+export const getBetaDashboardResponsePreviousOneFloorCompletedPercentMin = 0;
+export const getBetaDashboardResponsePreviousOneFloorCompletedPercentMax = 100;
+
+export const getBetaDashboardResponsePreviousOneReturnsMin = 0;
+
+export const getBetaDashboardResponsePreviousOneAverageReturnDaysMin = 0;
+
+export const getBetaDashboardResponsePreviousOneFriendMessagesMin = 0;
+
+export const getBetaDashboardResponsePreviousOneFriendMessagesRespondedMin = 0;
+
+export const getBetaDashboardResponsePreviousOneFriendMessageResponsePercentMin = 0;
+export const getBetaDashboardResponsePreviousOneFriendMessageResponsePercentMax = 100;
+
+export const getBetaDashboardResponsePreviousOneFriendResponseDoneMin = 0;
+
+export const getBetaDashboardResponsePreviousOneFriendResponseNotYetMin = 0;
+
+export const getBetaDashboardResponsePreviousOneFriendResponseWantToTalkMin = 0;
+
+export const getBetaDashboardResponsePreviousOneFloorSuggestionsMin = 0;
+
+export const getBetaDashboardResponsePreviousOneFloorSuggestionsAcceptedMin = 0;
+
+export const getBetaDashboardResponsePreviousOneFloorSuggestionsDeclinedMin = 0;
+
+export const getBetaDashboardResponsePreviousOneFloorSuggestionAcceptancePercentMin = 0;
+export const getBetaDashboardResponsePreviousOneFloorSuggestionAcceptancePercentMax = 100;
+
+export const getBetaDashboardResponsePreviousOneFloorSuggestionDeclinePercentMin = 0;
+export const getBetaDashboardResponsePreviousOneFloorSuggestionDeclinePercentMax = 100;
+
+export const getBetaDashboardResponsePreviousOneLighterSuggestionsTotalMin = 0;
+
+export const getBetaDashboardResponsePreviousOneLighterSuggestionsAcceptedMin = 0;
+
+export const getBetaDashboardResponsePreviousOneLighterSuggestionsDeclinedMin = 0;
+
+export const getBetaDashboardResponsePreviousOneNextStepSuggestionsTotalMin = 0;
+
+export const getBetaDashboardResponsePreviousOneNextStepSuggestionsAcceptedMin = 0;
+
+export const getBetaDashboardResponsePreviousOneNextStepSuggestionsDeclinedMin = 0;
+
+export const getBetaDashboardResponsePreviousOneWantToTalkRequestsMin = 0;
+
+export const getBetaDashboardResponsePreviousOneDifficultCheckinsMin = 0;
+
+export const getBetaDashboardResponsePreviousOneTotalSupportRequestsMin = 0;
+
+export const getBetaDashboardResponsePreviousOneUrgentCareAlertsMin = 0;
+
+export const getBetaDashboardResponsePreviousOneCareClaimMedianMinutesMin = 0;
+
+export const getBetaDashboardResponsePreviousOneCareClaimMaxMinutesMin = 0;
+
+export const getBetaDashboardResponsePreviousOneLuaConversationsStartedMin = 0;
+
+export const getBetaDashboardResponsePreviousOneLuaTaskProposalsConfirmedMin = 0;
+
+export const getBetaDashboardResponsePreviousOneLuaTaskProposalsCancelledMin = 0;
+
+
+
+export const GetBetaDashboardResponse = zod.object({
+  "period": zod.enum(['7d', '28d', 'since_beta']),
+  "betaStartDate": zod.coerce.date(),
+  "startDate": zod.coerce.date(),
+  "endDate": zod.coerce.date(),
+  "previousStartDate": zod.coerce.date().nullable(),
+  "previousEndDate": zod.coerce.date().nullable(),
+  "comparisonAvailable": zod.boolean(),
+  "current": zod.object({
+  "activeParticipants": zod.int().min(getBetaDashboardResponseCurrentActiveParticipantsMin),
+  "possibleDays": zod.int().min(getBetaDashboardResponseCurrentPossibleDaysMin),
+  "daysWithCheckin": zod.int().min(getBetaDashboardResponseCurrentDaysWithCheckinMin),
+  "checkinPercent": zod.number().min(getBetaDashboardResponseCurrentCheckinPercentMin).max(getBetaDashboardResponseCurrentCheckinPercentMax).nullable(),
+  "daysWithFloorCompleted": zod.int().min(getBetaDashboardResponseCurrentDaysWithFloorCompletedMin),
+  "floorCompletedPercent": zod.number().min(getBetaDashboardResponseCurrentFloorCompletedPercentMin).max(getBetaDashboardResponseCurrentFloorCompletedPercentMax).nullable(),
+  "returns": zod.int().min(getBetaDashboardResponseCurrentReturnsMin),
+  "averageReturnDays": zod.number().min(getBetaDashboardResponseCurrentAverageReturnDaysMin).nullable(),
+  "friendMessages": zod.int().min(getBetaDashboardResponseCurrentFriendMessagesMin),
+  "friendMessagesResponded": zod.int().min(getBetaDashboardResponseCurrentFriendMessagesRespondedMin),
+  "friendMessageResponsePercent": zod.number().min(getBetaDashboardResponseCurrentFriendMessageResponsePercentMin).max(getBetaDashboardResponseCurrentFriendMessageResponsePercentMax).nullable(),
+  "friendResponseDone": zod.int().min(getBetaDashboardResponseCurrentFriendResponseDoneMin),
+  "friendResponseNotYet": zod.int().min(getBetaDashboardResponseCurrentFriendResponseNotYetMin),
+  "friendResponseWantToTalk": zod.int().min(getBetaDashboardResponseCurrentFriendResponseWantToTalkMin),
+  "floorSuggestions": zod.int().min(getBetaDashboardResponseCurrentFloorSuggestionsMin),
+  "floorSuggestionsAccepted": zod.int().min(getBetaDashboardResponseCurrentFloorSuggestionsAcceptedMin),
+  "floorSuggestionsDeclined": zod.int().min(getBetaDashboardResponseCurrentFloorSuggestionsDeclinedMin),
+  "floorSuggestionAcceptancePercent": zod.number().min(getBetaDashboardResponseCurrentFloorSuggestionAcceptancePercentMin).max(getBetaDashboardResponseCurrentFloorSuggestionAcceptancePercentMax).nullable(),
+  "floorSuggestionDeclinePercent": zod.number().min(getBetaDashboardResponseCurrentFloorSuggestionDeclinePercentMin).max(getBetaDashboardResponseCurrentFloorSuggestionDeclinePercentMax).nullable(),
+  "lighterSuggestions": zod.object({
+  "total": zod.int().min(getBetaDashboardResponseCurrentLighterSuggestionsTotalMin),
+  "accepted": zod.int().min(getBetaDashboardResponseCurrentLighterSuggestionsAcceptedMin),
+  "declined": zod.int().min(getBetaDashboardResponseCurrentLighterSuggestionsDeclinedMin)
+}),
+  "nextStepSuggestions": zod.object({
+  "total": zod.int().min(getBetaDashboardResponseCurrentNextStepSuggestionsTotalMin),
+  "accepted": zod.int().min(getBetaDashboardResponseCurrentNextStepSuggestionsAcceptedMin),
+  "declined": zod.int().min(getBetaDashboardResponseCurrentNextStepSuggestionsDeclinedMin)
+}),
+  "wantToTalkRequests": zod.int().min(getBetaDashboardResponseCurrentWantToTalkRequestsMin),
+  "difficultCheckins": zod.int().min(getBetaDashboardResponseCurrentDifficultCheckinsMin),
+  "totalSupportRequests": zod.int().min(getBetaDashboardResponseCurrentTotalSupportRequestsMin),
+  "urgentCareAlerts": zod.int().min(getBetaDashboardResponseCurrentUrgentCareAlertsMin),
+  "careClaimMedianMinutes": zod.number().min(getBetaDashboardResponseCurrentCareClaimMedianMinutesMin).nullable(),
+  "careClaimMaxMinutes": zod.number().min(getBetaDashboardResponseCurrentCareClaimMaxMinutesMin).nullable(),
+  "luaConversationsStarted": zod.int().min(getBetaDashboardResponseCurrentLuaConversationsStartedMin),
+  "luaTaskProposalsConfirmed": zod.int().min(getBetaDashboardResponseCurrentLuaTaskProposalsConfirmedMin),
+  "luaTaskProposalsCancelled": zod.int().min(getBetaDashboardResponseCurrentLuaTaskProposalsCancelledMin)
+}),
+  "previous": zod.union([zod.object({
+  "activeParticipants": zod.int().min(getBetaDashboardResponsePreviousOneActiveParticipantsMin),
+  "possibleDays": zod.int().min(getBetaDashboardResponsePreviousOnePossibleDaysMin),
+  "daysWithCheckin": zod.int().min(getBetaDashboardResponsePreviousOneDaysWithCheckinMin),
+  "checkinPercent": zod.number().min(getBetaDashboardResponsePreviousOneCheckinPercentMin).max(getBetaDashboardResponsePreviousOneCheckinPercentMax).nullable(),
+  "daysWithFloorCompleted": zod.int().min(getBetaDashboardResponsePreviousOneDaysWithFloorCompletedMin),
+  "floorCompletedPercent": zod.number().min(getBetaDashboardResponsePreviousOneFloorCompletedPercentMin).max(getBetaDashboardResponsePreviousOneFloorCompletedPercentMax).nullable(),
+  "returns": zod.int().min(getBetaDashboardResponsePreviousOneReturnsMin),
+  "averageReturnDays": zod.number().min(getBetaDashboardResponsePreviousOneAverageReturnDaysMin).nullable(),
+  "friendMessages": zod.int().min(getBetaDashboardResponsePreviousOneFriendMessagesMin),
+  "friendMessagesResponded": zod.int().min(getBetaDashboardResponsePreviousOneFriendMessagesRespondedMin),
+  "friendMessageResponsePercent": zod.number().min(getBetaDashboardResponsePreviousOneFriendMessageResponsePercentMin).max(getBetaDashboardResponsePreviousOneFriendMessageResponsePercentMax).nullable(),
+  "friendResponseDone": zod.int().min(getBetaDashboardResponsePreviousOneFriendResponseDoneMin),
+  "friendResponseNotYet": zod.int().min(getBetaDashboardResponsePreviousOneFriendResponseNotYetMin),
+  "friendResponseWantToTalk": zod.int().min(getBetaDashboardResponsePreviousOneFriendResponseWantToTalkMin),
+  "floorSuggestions": zod.int().min(getBetaDashboardResponsePreviousOneFloorSuggestionsMin),
+  "floorSuggestionsAccepted": zod.int().min(getBetaDashboardResponsePreviousOneFloorSuggestionsAcceptedMin),
+  "floorSuggestionsDeclined": zod.int().min(getBetaDashboardResponsePreviousOneFloorSuggestionsDeclinedMin),
+  "floorSuggestionAcceptancePercent": zod.number().min(getBetaDashboardResponsePreviousOneFloorSuggestionAcceptancePercentMin).max(getBetaDashboardResponsePreviousOneFloorSuggestionAcceptancePercentMax).nullable(),
+  "floorSuggestionDeclinePercent": zod.number().min(getBetaDashboardResponsePreviousOneFloorSuggestionDeclinePercentMin).max(getBetaDashboardResponsePreviousOneFloorSuggestionDeclinePercentMax).nullable(),
+  "lighterSuggestions": zod.object({
+  "total": zod.int().min(getBetaDashboardResponsePreviousOneLighterSuggestionsTotalMin),
+  "accepted": zod.int().min(getBetaDashboardResponsePreviousOneLighterSuggestionsAcceptedMin),
+  "declined": zod.int().min(getBetaDashboardResponsePreviousOneLighterSuggestionsDeclinedMin)
+}),
+  "nextStepSuggestions": zod.object({
+  "total": zod.int().min(getBetaDashboardResponsePreviousOneNextStepSuggestionsTotalMin),
+  "accepted": zod.int().min(getBetaDashboardResponsePreviousOneNextStepSuggestionsAcceptedMin),
+  "declined": zod.int().min(getBetaDashboardResponsePreviousOneNextStepSuggestionsDeclinedMin)
+}),
+  "wantToTalkRequests": zod.int().min(getBetaDashboardResponsePreviousOneWantToTalkRequestsMin),
+  "difficultCheckins": zod.int().min(getBetaDashboardResponsePreviousOneDifficultCheckinsMin),
+  "totalSupportRequests": zod.int().min(getBetaDashboardResponsePreviousOneTotalSupportRequestsMin),
+  "urgentCareAlerts": zod.int().min(getBetaDashboardResponsePreviousOneUrgentCareAlertsMin),
+  "careClaimMedianMinutes": zod.number().min(getBetaDashboardResponsePreviousOneCareClaimMedianMinutesMin).nullable(),
+  "careClaimMaxMinutes": zod.number().min(getBetaDashboardResponsePreviousOneCareClaimMaxMinutesMin).nullable(),
+  "luaConversationsStarted": zod.int().min(getBetaDashboardResponsePreviousOneLuaConversationsStartedMin),
+  "luaTaskProposalsConfirmed": zod.int().min(getBetaDashboardResponsePreviousOneLuaTaskProposalsConfirmedMin),
+  "luaTaskProposalsCancelled": zod.int().min(getBetaDashboardResponsePreviousOneLuaTaskProposalsCancelledMin)
+}),zod.null()])
+})
+
+
 export const EvaluateParticipantFloorSuggestionParams = zod.object({
   "id": zod.coerce.string()
 })
@@ -2222,6 +2467,9 @@ export const GetLuaStatusResponse = zod.object({
 
 export const sendLuaMessageBodyMessageMax = 1200;
 
+export const sendLuaMessageBodyConversationIdMin = 8;
+export const sendLuaMessageBodyConversationIdMax = 100;
+
 export const sendLuaMessageBodyContextTaskIdMax = 120;
 
 export const sendLuaMessageBodyHistoryItemContentMax = 1200;
@@ -2236,6 +2484,7 @@ export const sendLuaMessageBodyImageIdsMax = 3;
 
 export const SendLuaMessageBody = zod.object({
   "message": zod.string().min(1).max(sendLuaMessageBodyMessageMax),
+  "conversationId": zod.string().min(sendLuaMessageBodyConversationIdMin).max(sendLuaMessageBodyConversationIdMax).optional(),
   "contextTaskId": zod.string().max(sendLuaMessageBodyContextTaskIdMax).optional(),
   "history": zod.array(zod.object({
   "role": zod.enum(['user', 'assistant']),
@@ -2303,6 +2552,9 @@ export const SendLuaMessageResponse = zod.object({
 
 export const streamLuaMessageBodyMessageMax = 1200;
 
+export const streamLuaMessageBodyConversationIdMin = 8;
+export const streamLuaMessageBodyConversationIdMax = 100;
+
 export const streamLuaMessageBodyContextTaskIdMax = 120;
 
 export const streamLuaMessageBodyHistoryItemContentMax = 1200;
@@ -2317,6 +2569,7 @@ export const streamLuaMessageBodyImageIdsMax = 3;
 
 export const StreamLuaMessageBody = zod.object({
   "message": zod.string().min(1).max(streamLuaMessageBodyMessageMax),
+  "conversationId": zod.string().min(streamLuaMessageBodyConversationIdMin).max(streamLuaMessageBodyConversationIdMax).optional(),
   "contextTaskId": zod.string().max(streamLuaMessageBodyContextTaskIdMax).optional(),
   "history": zod.array(zod.object({
   "role": zod.enum(['user', 'assistant']),
@@ -2326,6 +2579,24 @@ export const StreamLuaMessageBody = zod.object({
 })
 
 export const StreamLuaMessageResponse = zod.unknown()
+
+
+export const decideLuaProposalPathProposalIdMin = 8;
+export const decideLuaProposalPathProposalIdMax = 100;
+
+
+
+export const DecideLuaProposalParams = zod.object({
+  "proposalId": zod.coerce.string().min(decideLuaProposalPathProposalIdMin).max(decideLuaProposalPathProposalIdMax)
+})
+
+export const DecideLuaProposalBody = zod.object({
+  "decision": zod.enum(['confirmed', 'cancelled'])
+})
+
+export const DecideLuaProposalResponse = zod.object({
+  "recorded": zod.boolean()
+})
 
 
 export const requestLuaImageUploadBodyNameMax = 180;

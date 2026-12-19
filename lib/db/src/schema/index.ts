@@ -25,6 +25,7 @@ export * from "./lume-task-details";
 export * from "./lume-followup";
 export * from "./lume-floor";
 export * from "./lume-floor-messages";
+export * from "./lume-beta-usage";
 export * from "./lume-collaboration";
 export * from "./lume-google-calendar";
 export * from "./lume-workspace-authorities";

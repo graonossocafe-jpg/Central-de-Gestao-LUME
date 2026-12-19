@@ -3,6 +3,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import {
   db,
+  lumeBetaLuaUsage,
   lumeBoardRooms as rooms,
   lumeBoards as boards,
   lumeBoardSections as sections,
@@ -19,6 +20,8 @@ import { callLuaResponsesAPI, callLuaResponsesAPIStream, getLuaApiKey, LUME_LUA_
 import { careUrgentReply, careUrgentReplyWithoutTeam, classifyCareRisk, containsCareRiskSignal } from "../lib/lume-floor-messages";
 import { createCareUrgentIncident } from "../lib/lume-care-alerts";
 import { cleanupExpiredLuaImages, deleteLuaImageUploads, getLuaImageInputs } from "../lib/lume-lua-images";
+import { betaActorHash, betaParticipantHash } from "../lib/lume-beta-metrics";
+import { logger } from "../lib/logger";
 
 const router = Router();
 const model = LUME_LUA_MODEL;
@@ -469,6 +472,7 @@ type LuaEvent = {
 
 type LuaChatInput = {
   message: string;
+  conversationId?: string;
   contextTaskId?: string;
   history?: Array<{ role: "user" | "assistant"; content: string }>;
   imageIds?: string[];
@@ -486,6 +490,23 @@ async function processLuaChat(
   if (!apiKey) throw new HttpError(503, "A Lua ainda não foi ativada nesta Central.");
   const message = input.message.trim();
   if (!message) throw new HttpError(400, "Escreva uma mensagem para a Lua.");
+  if (input.conversationId) {
+    try {
+      await db.insert(lumeBetaLuaUsage).values({
+        id: id(),
+        scope: c.scope,
+        eventDate: todayInSaoPaulo(),
+        kind: "conversation_started",
+        referenceId: input.conversationId,
+        actorHash: betaActorHash(c.scope, c.userId),
+        participantHash: c.participantId ? betaParticipantHash(c.scope, c.participantId) : null,
+        proposalKind: null,
+        outcome: "started",
+      }).onConflictDoNothing();
+    } catch {
+      logger.warn("Lua beta usage could not record a conversation start");
+    }
+  }
   const imageIds = input.imageIds ?? [];
   if (imageIds.length > 3 || new Set(imageIds).size !== imageIds.length) {
     throw new HttpError(400, "Use até três imagens diferentes por mensagem.");
@@ -607,10 +628,12 @@ async function processLuaChat(
         } else if (toolCall.name === "prepare_task_action") {
           if (proposal) throw new HttpError(409, "Prepare uma alteração por vez.");
           proposal = await prepareProposal(c, args);
+          await recordLuaProposal(c, proposal);
           outputValue = { prepared: true, summary: proposal.summary };
         } else if (toolCall.name === "prepare_day_plan") {
           if (proposal) throw new HttpError(409, "Prepare uma alteração por vez.");
           proposal = await prepareDayPlan(c, args);
+          await recordLuaProposal(c, proposal);
           outputValue = { prepared: true, summary: proposal.summary, taskCount: proposal.tasks.length };
         } else {
           outputValue = { error: "Ferramenta não disponível." };
@@ -644,6 +667,24 @@ async function processLuaChat(
   await deleteLuaImageUploads(c, imageIds);
   V.SendLuaMessageResponse.parse({ message: reply, proposal, careUrgent: false });
   return { message: reply, proposal, careUrgent: false };
+}
+
+async function recordLuaProposal(c: ReturnType<typeof context>, proposal: Proposal) {
+  try {
+    await db.insert(lumeBetaLuaUsage).values({
+      id: id(),
+      scope: c.scope,
+      eventDate: todayInSaoPaulo(),
+      kind: "task_proposal",
+      referenceId: proposal.id,
+      actorHash: betaActorHash(c.scope, c.userId),
+      participantHash: c.participantId ? betaParticipantHash(c.scope, c.participantId) : null,
+      proposalKind: proposal.kind,
+      outcome: "pending",
+    }).onConflictDoNothing();
+  } catch {
+    logger.warn("Lua beta usage could not record a task proposal");
+  }
 }
 
 router.get("/lua/status", (_req, res) => {
@@ -691,6 +732,49 @@ router.post("/lua/chat/stream", async (req, res) => {
       res.end();
     }
   }
+});
+
+router.post("/lua/proposals/:proposalId/decision", async (req, res): Promise<void> => {
+  const c = context(res);
+  requireRole(c, ...roles);
+  const { proposalId } = V.DecideLuaProposalParams.parse(req.params);
+  const { decision } = V.DecideLuaProposalBody.parse(req.body);
+  const actorHash = betaActorHash(c.scope, c.userId);
+  const [proposal] = await db.select().from(lumeBetaLuaUsage).where(and(
+    eq(lumeBetaLuaUsage.scope, c.scope),
+    eq(lumeBetaLuaUsage.kind, "task_proposal"),
+    eq(lumeBetaLuaUsage.referenceId, proposalId),
+    eq(lumeBetaLuaUsage.actorHash, actorHash),
+  )).limit(1);
+  if (!proposal) {
+    res.status(404).json({ error: "Esta proposta não está disponível." });
+    return;
+  }
+  if (proposal.outcome === decision) {
+    res.json(V.DecideLuaProposalResponse.parse({ recorded: true }));
+    return;
+  }
+  if (proposal.outcome !== "pending") {
+    res.status(409).json({ error: "Esta proposta já recebeu outra decisão." });
+    return;
+  }
+  const [updated] = await db.update(lumeBetaLuaUsage).set({ outcome: decision }).where(and(
+    eq(lumeBetaLuaUsage.scope, c.scope),
+    eq(lumeBetaLuaUsage.id, proposal.id),
+    eq(lumeBetaLuaUsage.outcome, "pending"),
+  )).returning({ id: lumeBetaLuaUsage.id });
+  if (!updated) {
+    const [current] = await db.select({ outcome: lumeBetaLuaUsage.outcome }).from(lumeBetaLuaUsage).where(and(
+      eq(lumeBetaLuaUsage.scope, c.scope),
+      eq(lumeBetaLuaUsage.id, proposal.id),
+      eq(lumeBetaLuaUsage.actorHash, actorHash),
+    )).limit(1);
+    if (current?.outcome !== decision) {
+      res.status(409).json({ error: "Esta proposta já recebeu outra decisão." });
+      return;
+    }
+  }
+  res.json(V.DecideLuaProposalResponse.parse({ recorded: true }));
 });
 
 export default router;

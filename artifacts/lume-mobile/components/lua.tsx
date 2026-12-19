@@ -32,6 +32,7 @@ import {
   readLuaMessageStream,
   useCompleteLuaImageUpload,
   useCreateTask,
+  useDecideLuaProposal,
   useDeleteLuaImageUpload,
   useGetLuaStatus,
   useGetMe,
@@ -253,6 +254,7 @@ function ProposalCard({ proposal, onOpenTask }: { proposal: LuaActionProposal; o
   const [savedTaskId, setSavedTaskId] = useState<string | null>(null);
   const create = useCreateTask();
   const update = useUpdateTask();
+  const decideLuaProposal = useDecideLuaProposal();
   const isPending = create.isPending || update.isPending;
   const canApply = proposal.kind === "organize_day"
     ? proposal.tasks.length >= 1 && proposal.tasks.length <= 5
@@ -324,6 +326,7 @@ function ProposalCard({ proposal, onOpenTask }: { proposal: LuaActionProposal; o
         }
         firstTaskId = proposal.taskId;
       }
+      await decideLuaProposal.mutateAsync({ proposalId: proposal.id, data: { decision: "confirmed" } }).catch(() => undefined);
       setSavedTaskId(firstTaskId);
       setResult("done");
       void Promise.all([
@@ -384,7 +387,10 @@ function ProposalCard({ proposal, onOpenTask }: { proposal: LuaActionProposal; o
             accessibilityRole="button"
             testID={`cancel-lua-proposal-${proposal.id}`}
             disabled={isPending}
-            onPress={() => setResult("cancelled")}
+            onPress={() => {
+              void decideLuaProposal.mutateAsync({ proposalId: proposal.id, data: { decision: "cancelled" } }).catch(() => undefined);
+              setResult("cancelled");
+            }}
             style={[styles.cancelProposalButton, { borderColor: colors.border }]}
           >
             <Text style={[styles.cancelProposalText, { color: colors.mutedForeground }]}>Cancelar</Text>
@@ -418,6 +424,8 @@ export function LuaPanel({ visible, onClose, onOpenTask, initialPrompt }: { visi
   const [statusMessage, setStatusMessage] = useState("");
   const [images, setImages] = useState<LuaPickedImage[]>([]);
   const historyRef = useRef<ChatLine[]>([]);
+  const conversationIdRef = useRef<string | null>(null);
+  if (!conversationIdRef.current) conversationIdRef.current = lineId();
   const sendingRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
   const me = useGetMe();
@@ -496,6 +504,7 @@ export function LuaPanel({ visible, onClose, onOpenTask, initialPrompt }: { visi
       }
       const response = await readLuaMessageStream({
         message,
+        conversationId: conversationIdRef.current!,
         history,
         ...(imageIds.length ? { imageIds } : {}),
       }, (event: LuaStreamEvent) => {

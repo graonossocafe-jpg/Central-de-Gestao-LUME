@@ -607,6 +607,128 @@ export interface FloorWeeklySummary {
   participants: FloorWeeklySummaryParticipant[];
 }
 
+export interface BetaSuggestionActionMetrics {
+  /** @minimum 0 */
+  total: number;
+  /** @minimum 0 */
+  accepted: number;
+  /** @minimum 0 */
+  declined: number;
+}
+
+export interface BetaPeriodMetrics {
+  /** @minimum 0 */
+  activeParticipants: number;
+  /** @minimum 0 */
+  possibleDays: number;
+  /** @minimum 0 */
+  daysWithCheckin: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     * @nullable
+     */
+  checkinPercent: number | null;
+  /** @minimum 0 */
+  daysWithFloorCompleted: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     * @nullable
+     */
+  floorCompletedPercent: number | null;
+  /** @minimum 0 */
+  returns: number;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  averageReturnDays: number | null;
+  /** @minimum 0 */
+  friendMessages: number;
+  /** @minimum 0 */
+  friendMessagesResponded: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     * @nullable
+     */
+  friendMessageResponsePercent: number | null;
+  /** @minimum 0 */
+  friendResponseDone: number;
+  /** @minimum 0 */
+  friendResponseNotYet: number;
+  /** @minimum 0 */
+  friendResponseWantToTalk: number;
+  /** @minimum 0 */
+  floorSuggestions: number;
+  /** @minimum 0 */
+  floorSuggestionsAccepted: number;
+  /** @minimum 0 */
+  floorSuggestionsDeclined: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     * @nullable
+     */
+  floorSuggestionAcceptancePercent: number | null;
+  /**
+     * @minimum 0
+     * @maximum 100
+     * @nullable
+     */
+  floorSuggestionDeclinePercent: number | null;
+  lighterSuggestions: BetaSuggestionActionMetrics;
+  nextStepSuggestions: BetaSuggestionActionMetrics;
+  /** @minimum 0 */
+  wantToTalkRequests: number;
+  /** @minimum 0 */
+  difficultCheckins: number;
+  /** @minimum 0 */
+  totalSupportRequests: number;
+  /** @minimum 0 */
+  urgentCareAlerts: number;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  careClaimMedianMinutes: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  careClaimMaxMinutes: number | null;
+  /** @minimum 0 */
+  luaConversationsStarted: number;
+  /** @minimum 0 */
+  luaTaskProposalsConfirmed: number;
+  /** @minimum 0 */
+  luaTaskProposalsCancelled: number;
+}
+
+export type BetaDashboardPeriod = typeof BetaDashboardPeriod[keyof typeof BetaDashboardPeriod];
+
+
+export const BetaDashboardPeriod = {
+  '7d': '7d',
+  '28d': '28d',
+  since_beta: 'since_beta',
+} as const;
+
+export interface BetaDashboard {
+  period: BetaDashboardPeriod;
+  betaStartDate: string;
+  startDate: string;
+  endDate: string;
+  /** @nullable */
+  previousStartDate: string | null;
+  /** @nullable */
+  previousEndDate: string | null;
+  comparisonAvailable: boolean;
+  current: BetaPeriodMetrics;
+  previous: BetaPeriodMetrics | null;
+}
+
 export interface HealthStatus {
   status: string;
 }
@@ -1831,6 +1953,11 @@ export interface LuaChatInput {
      * @maxLength 1200
      */
   message: string;
+  /**
+     * @minLength 8
+     * @maxLength 100
+     */
+  conversationId?: string;
   /** @maxLength 120 */
   contextTaskId?: string;
   /** @maxItems 12 */
@@ -1841,6 +1968,22 @@ export interface LuaChatInput {
      * @items.maxLength 120
      */
   imageIds?: string[];
+}
+
+export type LuaProposalDecisionInputDecision = typeof LuaProposalDecisionInputDecision[keyof typeof LuaProposalDecisionInputDecision];
+
+
+export const LuaProposalDecisionInputDecision = {
+  confirmed: 'confirmed',
+  cancelled: 'cancelled',
+} as const;
+
+export interface LuaProposalDecisionInput {
+  decision: LuaProposalDecisionInputDecision;
+}
+
+export interface LuaProposalDecisionResponse {
+  recorded: boolean;
 }
 
 export type LuaActionProposalKind = typeof LuaActionProposalKind[keyof typeof LuaActionProposalKind];
@@ -3395,6 +3538,19 @@ export type RequestParticipantUpload201 = {
   id: string;
   uploadUrl: string;
 };
+
+export type GetBetaDashboardParams = {
+period?: GetBetaDashboardPeriod;
+};
+
+export type GetBetaDashboardPeriod = typeof GetBetaDashboardPeriod[keyof typeof GetBetaDashboardPeriod];
+
+
+export const GetBetaDashboardPeriod = {
+  '7d': '7d',
+  '28d': '28d',
+  since_beta: 'since_beta',
+} as const;
 
 export type ReadLumeNotification200 = {
   ok: boolean;

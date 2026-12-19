@@ -282,6 +282,22 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/FloorWeeklySummary" }
+  /lume/beta/dashboard:
+    get:
+      operationId: getBetaDashboard
+      parameters:
+        - name: period
+          in: query
+          required: false
+          schema: { type: string, enum: [7d, 28d, since_beta], default: 7d }
+      responses:
+        "200":
+          description: Indicadores agregados e protegidos por limite mínimo de participantes, sem dados individuais.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BetaDashboard" }
+        "403":
+          description: Somente administração e operação.
   /lume/participants/{id}/floor/suggestion/evaluate:
     post:
       operationId: evaluateParticipantFloorSuggestion
@@ -834,6 +850,29 @@ paths:
           content:
             text/event-stream:
               schema: { $ref: "#/components/schemas/LuaStreamEvent" }
+  /lume/lua/proposals/{proposalId}/decision:
+    post:
+      operationId: decideLuaProposal
+      parameters:
+        - name: proposalId
+          in: path
+          required: true
+          schema: { type: string, minLength: 8, maxLength: 100 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LuaProposalDecisionInput" }
+      responses:
+        "200":
+          description: Registra de forma idempotente a confirmação ou o cancelamento de uma proposta da Lua.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LuaProposalDecisionResponse" }
+        "404":
+          description: Proposta não encontrada ou sem acesso.
+        "409":
+          description: A proposta já recebeu uma decisão diferente.
   /lume/lua/images:
     post:
       operationId: requestLuaImageUpload
@@ -2100,6 +2139,63 @@ components:
         participants:
           type: array
           items: { $ref: "#/components/schemas/FloorWeeklySummaryParticipant" }
+    BetaSuggestionActionMetrics:
+      type: object
+      required: [total, accepted, declined]
+      properties:
+        total: { type: integer, minimum: 0 }
+        accepted: { type: integer, minimum: 0 }
+        declined: { type: integer, minimum: 0 }
+    BetaPeriodMetrics:
+      type: object
+      required: [activeParticipants, possibleDays, daysWithCheckin, checkinPercent, daysWithFloorCompleted, floorCompletedPercent, returns, averageReturnDays, friendMessages, friendMessagesResponded, friendMessageResponsePercent, friendResponseDone, friendResponseNotYet, friendResponseWantToTalk, floorSuggestions, floorSuggestionsAccepted, floorSuggestionsDeclined, floorSuggestionAcceptancePercent, floorSuggestionDeclinePercent, lighterSuggestions, nextStepSuggestions, wantToTalkRequests, difficultCheckins, totalSupportRequests, urgentCareAlerts, careClaimMedianMinutes, careClaimMaxMinutes, luaConversationsStarted, luaTaskProposalsConfirmed, luaTaskProposalsCancelled]
+      properties:
+        activeParticipants: { type: integer, minimum: 0 }
+        possibleDays: { type: integer, minimum: 0 }
+        daysWithCheckin: { type: integer, minimum: 0 }
+        checkinPercent: { type: [number, "null"], minimum: 0, maximum: 100 }
+        daysWithFloorCompleted: { type: integer, minimum: 0 }
+        floorCompletedPercent: { type: [number, "null"], minimum: 0, maximum: 100 }
+        returns: { type: integer, minimum: 0 }
+        averageReturnDays: { type: [number, "null"], minimum: 0 }
+        friendMessages: { type: integer, minimum: 0 }
+        friendMessagesResponded: { type: integer, minimum: 0 }
+        friendMessageResponsePercent: { type: [number, "null"], minimum: 0, maximum: 100 }
+        friendResponseDone: { type: integer, minimum: 0 }
+        friendResponseNotYet: { type: integer, minimum: 0 }
+        friendResponseWantToTalk: { type: integer, minimum: 0 }
+        floorSuggestions: { type: integer, minimum: 0 }
+        floorSuggestionsAccepted: { type: integer, minimum: 0 }
+        floorSuggestionsDeclined: { type: integer, minimum: 0 }
+        floorSuggestionAcceptancePercent: { type: [number, "null"], minimum: 0, maximum: 100 }
+        floorSuggestionDeclinePercent: { type: [number, "null"], minimum: 0, maximum: 100 }
+        lighterSuggestions: { $ref: "#/components/schemas/BetaSuggestionActionMetrics" }
+        nextStepSuggestions: { $ref: "#/components/schemas/BetaSuggestionActionMetrics" }
+        wantToTalkRequests: { type: integer, minimum: 0 }
+        difficultCheckins: { type: integer, minimum: 0 }
+        totalSupportRequests: { type: integer, minimum: 0 }
+        urgentCareAlerts: { type: integer, minimum: 0 }
+        careClaimMedianMinutes: { type: [number, "null"], minimum: 0 }
+        careClaimMaxMinutes: { type: [number, "null"], minimum: 0 }
+        luaConversationsStarted: { type: integer, minimum: 0 }
+        luaTaskProposalsConfirmed: { type: integer, minimum: 0 }
+        luaTaskProposalsCancelled: { type: integer, minimum: 0 }
+    BetaDashboard:
+      type: object
+      required: [period, betaStartDate, startDate, endDate, previousStartDate, previousEndDate, comparisonAvailable, current, previous]
+      properties:
+        period: { type: string, enum: [7d, 28d, since_beta] }
+        betaStartDate: { type: string, format: date }
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date }
+        previousStartDate: { type: [string, "null"], format: date }
+        previousEndDate: { type: [string, "null"], format: date }
+        comparisonAvailable: { type: boolean }
+        current: { $ref: "#/components/schemas/BetaPeriodMetrics" }
+        previous:
+          oneOf:
+            - { $ref: "#/components/schemas/BetaPeriodMetrics" }
+            - { type: "null" }
     HealthStatus:
       type: object
       required: [status]
@@ -2573,6 +2669,7 @@ components:
       required: [message]
       properties:
         message: { type: string, minLength: 1, maxLength: 1200 }
+        conversationId: { type: string, minLength: 8, maxLength: 100 }
         contextTaskId: { type: string, maxLength: 120 }
         history:
           type: array
@@ -2583,6 +2680,16 @@ components:
           maxItems: 3
           uniqueItems: true
           items: { type: string, minLength: 1, maxLength: 120 }
+    LuaProposalDecisionInput:
+      type: object
+      required: [decision]
+      properties:
+        decision: { type: string, enum: [confirmed, cancelled] }
+    LuaProposalDecisionResponse:
+      type: object
+      required: [recorded]
+      properties:
+        recorded: { type: boolean }
     LuaActionProposal:
       type: object
       required: [id, kind, summary, taskId, version, boardId, boardName, sectionId, sectionName, title, description, dueDate, dueTime, priority, status, tasks]
