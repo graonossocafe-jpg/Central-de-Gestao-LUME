@@ -17,4 +17,10 @@ export interface LuaChatInput {
   contextTaskId?: string;
   /** @maxItems 12 */
   history?: LuaChatMessage[];
+  /**
+     * @maxItems 3
+     * @items.minLength 1
+     * @items.maxLength 120
+     */
+  imageIds?: string[];
 }

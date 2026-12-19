@@ -2228,6 +2228,10 @@ export const sendLuaMessageBodyHistoryItemContentMax = 1200;
 
 export const sendLuaMessageBodyHistoryMax = 12;
 
+export const sendLuaMessageBodyImageIdsItemMax = 120;
+
+export const sendLuaMessageBodyImageIdsMax = 3;
+
 
 
 export const SendLuaMessageBody = zod.object({
@@ -2236,7 +2240,8 @@ export const SendLuaMessageBody = zod.object({
   "history": zod.array(zod.object({
   "role": zod.enum(['user', 'assistant']),
   "content": zod.string().min(1).max(sendLuaMessageBodyHistoryItemContentMax)
-})).max(sendLuaMessageBodyHistoryMax).optional()
+})).max(sendLuaMessageBodyHistoryMax).optional(),
+  "imageIds": zod.array(zod.string().min(1).max(sendLuaMessageBodyImageIdsItemMax)).max(sendLuaMessageBodyImageIdsMax).optional()
 })
 
 export const sendLuaMessageResponseMessageMax = 2500;
@@ -2251,6 +2256,14 @@ export const sendLuaMessageResponseProposalOneTitleMax = 250;
 
 export const sendLuaMessageResponseProposalOneDescriptionMax = 5000;
 
+export const sendLuaMessageResponseProposalOneDueTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const sendLuaMessageResponseProposalOneTasksItemTitleMax = 250;
+
+export const sendLuaMessageResponseProposalOneTasksItemDescriptionMax = 5000;
+
+export const sendLuaMessageResponseProposalOneTasksItemDueTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const sendLuaMessageResponseProposalOneTasksMax = 5;
+
 
 
 export const SendLuaMessageResponse = zod.object({
@@ -2258,21 +2271,98 @@ export const SendLuaMessageResponse = zod.object({
   "careUrgent": zod.boolean(),
   "proposal": zod.union([zod.object({
   "id": zod.string().min(sendLuaMessageResponseProposalOneIdMin).max(sendLuaMessageResponseProposalOneIdMax),
-  "kind": zod.enum(['create', 'update', 'move']),
+  "kind": zod.enum(['create', 'update', 'move', 'archive', 'organize_day']),
   "summary": zod.string().min(1).max(sendLuaMessageResponseProposalOneSummaryMax),
   "taskId": zod.string().nullable(),
   "version": zod.int().min(1).nullable(),
-  "boardId": zod.string(),
+  "boardId": zod.string().nullable(),
   "boardName": zod.string(),
-  "sectionId": zod.string(),
+  "sectionId": zod.string().nullable(),
   "sectionName": zod.string(),
   "title": zod.string().max(sendLuaMessageResponseProposalOneTitleMax).nullable(),
   "description": zod.string().max(sendLuaMessageResponseProposalOneDescriptionMax).nullable(),
   "dueDate": zod.coerce.date().nullable(),
+  "dueTime": zod.string().regex(sendLuaMessageResponseProposalOneDueTimeRegExp).nullable(),
   "priority": zod.union([zod.literal('low'),zod.literal('medium'),zod.literal('high'),zod.literal(null)]).nullable(),
-  "status": zod.union([zod.literal('later'),zod.literal('week'),zod.literal('progress'),zod.literal('done'),zod.literal('not_done'),zod.literal(null)]).nullable()
+  "status": zod.union([zod.literal('later'),zod.literal('week'),zod.literal('progress'),zod.literal('done'),zod.literal('not_done'),zod.literal(null)]).nullable(),
+  "tasks": zod.array(zod.object({
+  "title": zod.string().min(1).max(sendLuaMessageResponseProposalOneTasksItemTitleMax),
+  "description": zod.string().max(sendLuaMessageResponseProposalOneTasksItemDescriptionMax),
+  "boardId": zod.string(),
+  "boardName": zod.string(),
+  "sectionId": zod.string(),
+  "sectionName": zod.string(),
+  "dueDate": zod.coerce.date().nullable(),
+  "dueTime": zod.string().regex(sendLuaMessageResponseProposalOneTasksItemDueTimeRegExp).nullable(),
+  "priority": zod.enum(['low', 'medium', 'high']),
+  "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done'])
+})).max(sendLuaMessageResponseProposalOneTasksMax)
 }),zod.null()])
 })
+
+
+export const streamLuaMessageBodyMessageMax = 1200;
+
+export const streamLuaMessageBodyContextTaskIdMax = 120;
+
+export const streamLuaMessageBodyHistoryItemContentMax = 1200;
+
+export const streamLuaMessageBodyHistoryMax = 12;
+
+export const streamLuaMessageBodyImageIdsItemMax = 120;
+
+export const streamLuaMessageBodyImageIdsMax = 3;
+
+
+
+export const StreamLuaMessageBody = zod.object({
+  "message": zod.string().min(1).max(streamLuaMessageBodyMessageMax),
+  "contextTaskId": zod.string().max(streamLuaMessageBodyContextTaskIdMax).optional(),
+  "history": zod.array(zod.object({
+  "role": zod.enum(['user', 'assistant']),
+  "content": zod.string().min(1).max(streamLuaMessageBodyHistoryItemContentMax)
+})).max(streamLuaMessageBodyHistoryMax).optional(),
+  "imageIds": zod.array(zod.string().min(1).max(streamLuaMessageBodyImageIdsItemMax)).max(streamLuaMessageBodyImageIdsMax).optional()
+})
+
+export const StreamLuaMessageResponse = zod.unknown()
+
+
+export const requestLuaImageUploadBodyNameMax = 180;
+
+export const requestLuaImageUploadBodySizeMax = 10485760;
+
+
+
+export const RequestLuaImageUploadBody = zod.object({
+  "name": zod.string().min(1).max(requestLuaImageUploadBodyNameMax),
+  "size": zod.int().min(1).max(requestLuaImageUploadBodySizeMax),
+  "contentType": zod.enum(['image/jpeg', 'image/png', 'image/webp'])
+})
+
+export const RequestLuaImageUploadResponse = zod.object({
+  "id": zod.string(),
+  "uploadUrl": zod.url()
+})
+
+
+export const CompleteLuaImageUploadParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const CompleteLuaImageUploadResponse = zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "size": zod.int(),
+  "contentType": zod.enum(['image/jpeg', 'image/png', 'image/webp'])
+})
+
+
+export const DeleteLuaImageUploadParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const DeleteLuaImageUploadResponse = zod.void()
 
 
 export const listInboxDeliveriesResponseAgendaTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');

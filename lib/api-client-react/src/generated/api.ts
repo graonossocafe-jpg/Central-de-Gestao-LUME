@@ -91,7 +91,11 @@ import type {
   ListTasksParams,
   LuaChatInput,
   LuaChatResponse,
+  LuaImage,
+  LuaImageInput,
+  LuaImageUpload,
   LuaStatus,
+  LuaStreamEvent,
   LumeCareClaim,
   LumeNotification,
   McpCredentialInput,
@@ -5552,6 +5556,306 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getSendLuaMessageMutationOptions(options), queryClient);
+    }
+
+export const getStreamLuaMessageUrl = () => {
+
+
+
+
+  return `/api/lume/lua/chat/stream`
+}
+
+export const streamLuaMessage = async (luaChatInput: LuaChatInput, options?: Parameters<typeof customFetch>[1]): Promise<LuaStreamEvent> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<LuaStreamEvent>(getStreamLuaMessageUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(luaChatInput)
+  }
+);}
+
+
+
+
+
+export const getStreamLuaMessageMutationKey = () => ['streamLuaMessage'] as const;
+
+export const getStreamLuaMessageMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof streamLuaMessage>>, TError,StreamLuaMessageMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof streamLuaMessage>>, TError,StreamLuaMessageMutationVariables, TContext> => {
+
+const mutationKey = getStreamLuaMessageMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof streamLuaMessage>>, StreamLuaMessageMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  streamLuaMessage(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type StreamLuaMessageMutationResult = NonNullable<Awaited<ReturnType<typeof streamLuaMessage>>>
+    export type StreamLuaMessageMutationBody = BodyType<LuaChatInput>
+    export type StreamLuaMessageMutationError = ErrorType<unknown>
+    export type StreamLuaMessageMutationVariables = {data: BodyType<LuaChatInput>}
+
+    export const useStreamLuaMessage = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof streamLuaMessage>>, TError,StreamLuaMessageMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof streamLuaMessage>>,
+        TError,
+        StreamLuaMessageMutationVariables,
+        TContext
+      > => {
+      return useMutation(getStreamLuaMessageMutationOptions(options), queryClient);
+    }
+
+export const getRequestLuaImageUploadUrl = () => {
+
+
+
+
+  return `/api/lume/lua/images`
+}
+
+export const requestLuaImageUpload = async (luaImageInput: LuaImageInput, options?: Parameters<typeof customFetch>[1]): Promise<LuaImageUpload> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<LuaImageUpload>(getRequestLuaImageUploadUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(luaImageInput)
+  }
+);}
+
+
+
+
+
+export const getRequestLuaImageUploadMutationKey = () => ['requestLuaImageUpload'] as const;
+
+export const getRequestLuaImageUploadMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestLuaImageUpload>>, TError,RequestLuaImageUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof requestLuaImageUpload>>, TError,RequestLuaImageUploadMutationVariables, TContext> => {
+
+const mutationKey = getRequestLuaImageUploadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof requestLuaImageUpload>>, RequestLuaImageUploadMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  requestLuaImageUpload(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RequestLuaImageUploadMutationResult = NonNullable<Awaited<ReturnType<typeof requestLuaImageUpload>>>
+    export type RequestLuaImageUploadMutationBody = BodyType<LuaImageInput>
+    export type RequestLuaImageUploadMutationError = ErrorType<unknown>
+    export type RequestLuaImageUploadMutationVariables = {data: BodyType<LuaImageInput>}
+
+    export const useRequestLuaImageUpload = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestLuaImageUpload>>, TError,RequestLuaImageUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof requestLuaImageUpload>>,
+        TError,
+        RequestLuaImageUploadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRequestLuaImageUploadMutationOptions(options), queryClient);
+    }
+
+export const getCompleteLuaImageUploadUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/lua/images/${id}/complete`
+}
+
+export const completeLuaImageUpload = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<LuaImage> => {
+
+  return customFetch<LuaImage>(getCompleteLuaImageUploadUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getCompleteLuaImageUploadMutationKey = () => ['completeLuaImageUpload'] as const;
+
+export const getCompleteLuaImageUploadMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeLuaImageUpload>>, TError,CompleteLuaImageUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof completeLuaImageUpload>>, TError,CompleteLuaImageUploadMutationVariables, TContext> => {
+
+const mutationKey = getCompleteLuaImageUploadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof completeLuaImageUpload>>, CompleteLuaImageUploadMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  completeLuaImageUpload(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CompleteLuaImageUploadMutationResult = NonNullable<Awaited<ReturnType<typeof completeLuaImageUpload>>>
+
+    export type CompleteLuaImageUploadMutationError = ErrorType<unknown>
+    export type CompleteLuaImageUploadMutationVariables = {id: string}
+
+    export const useCompleteLuaImageUpload = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeLuaImageUpload>>, TError,CompleteLuaImageUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof completeLuaImageUpload>>,
+        TError,
+        CompleteLuaImageUploadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCompleteLuaImageUploadMutationOptions(options), queryClient);
+    }
+
+export const getDeleteLuaImageUploadUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/lua/images/${id}`
+}
+
+export const deleteLuaImageUpload = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getDeleteLuaImageUploadUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteLuaImageUploadMutationKey = () => ['deleteLuaImageUpload'] as const;
+
+export const getDeleteLuaImageUploadMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteLuaImageUpload>>, TError,DeleteLuaImageUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteLuaImageUpload>>, TError,DeleteLuaImageUploadMutationVariables, TContext> => {
+
+const mutationKey = getDeleteLuaImageUploadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteLuaImageUpload>>, DeleteLuaImageUploadMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteLuaImageUpload(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteLuaImageUploadMutationResult = NonNullable<Awaited<ReturnType<typeof deleteLuaImageUpload>>>
+
+    export type DeleteLuaImageUploadMutationError = ErrorType<unknown>
+    export type DeleteLuaImageUploadMutationVariables = {id: string}
+
+    export const useDeleteLuaImageUpload = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteLuaImageUpload>>, TError,DeleteLuaImageUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteLuaImageUpload>>,
+        TError,
+        DeleteLuaImageUploadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteLuaImageUploadMutationOptions(options), queryClient);
     }
 
 export const getListInboxDeliveriesUrl = () => {

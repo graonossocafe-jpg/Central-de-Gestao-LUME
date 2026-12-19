@@ -13,4 +13,6 @@ export const LuaActionProposalKind = {
   create: 'create',
   update: 'update',
   move: 'move',
+  archive: 'archive',
+  organize_day: 'organize_day',
 } as const;

@@ -8,6 +8,7 @@
 import type { LuaActionProposalKind } from './luaActionProposalKind';
 import type { LuaActionProposalPriority } from './luaActionProposalPriority';
 import type { LuaActionProposalStatus } from './luaActionProposalStatus';
+import type { LuaActionTask } from './luaActionTask';
 
 export interface LuaActionProposal {
   /**
@@ -28,9 +29,11 @@ export interface LuaActionProposal {
      * @nullable
      */
   version: number | null;
-  boardId: string;
+  /** @nullable */
+  boardId: string | null;
   boardName: string;
-  sectionId: string;
+  /** @nullable */
+  sectionId: string | null;
   sectionName: string;
   /**
      * @maxLength 250
@@ -44,8 +47,15 @@ export interface LuaActionProposal {
   description: string | null;
   /** @nullable */
   dueDate: Date | null;
+  /**
+     * @nullable
+     * @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$
+     */
+  dueTime: string | null;
   /** @nullable */
   priority: LuaActionProposalPriority;
   /** @nullable */
   status: LuaActionProposalStatus;
+  /** @maxItems 5 */
+  tasks: LuaActionTask[];
 }

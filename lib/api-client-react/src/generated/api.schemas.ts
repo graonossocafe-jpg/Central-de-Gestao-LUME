@@ -1835,6 +1835,12 @@ export interface LuaChatInput {
   contextTaskId?: string;
   /** @maxItems 12 */
   history?: LuaChatMessage[];
+  /**
+     * @maxItems 3
+     * @items.minLength 1
+     * @items.maxLength 120
+     */
+  imageIds?: string[];
 }
 
 export type LuaActionProposalKind = typeof LuaActionProposalKind[keyof typeof LuaActionProposalKind];
@@ -1844,6 +1850,8 @@ export const LuaActionProposalKind = {
   create: 'create',
   update: 'update',
   move: 'move',
+  archive: 'archive',
+  organize_day: 'organize_day',
 } as const;
 
 /**
@@ -1872,6 +1880,49 @@ export const LuaActionProposalStatus = {
   not_done: 'not_done',
 } as const;
 
+export type LuaActionTaskPriority = typeof LuaActionTaskPriority[keyof typeof LuaActionTaskPriority];
+
+
+export const LuaActionTaskPriority = {
+  low: 'low',
+  medium: 'medium',
+  high: 'high',
+} as const;
+
+export type LuaActionTaskStatus = typeof LuaActionTaskStatus[keyof typeof LuaActionTaskStatus];
+
+
+export const LuaActionTaskStatus = {
+  later: 'later',
+  week: 'week',
+  progress: 'progress',
+  done: 'done',
+  not_done: 'not_done',
+} as const;
+
+export interface LuaActionTask {
+  /**
+     * @minLength 1
+     * @maxLength 250
+     */
+  title: string;
+  /** @maxLength 5000 */
+  description: string;
+  boardId: string;
+  boardName: string;
+  sectionId: string;
+  sectionName: string;
+  /** @nullable */
+  dueDate: string | null;
+  /**
+     * @nullable
+     * @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$
+     */
+  dueTime: string | null;
+  priority: LuaActionTaskPriority;
+  status: LuaActionTaskStatus;
+}
+
 export interface LuaActionProposal {
   /**
      * @minLength 8
@@ -1891,9 +1942,11 @@ export interface LuaActionProposal {
      * @nullable
      */
   version: number | null;
-  boardId: string;
+  /** @nullable */
+  boardId: string | null;
   boardName: string;
-  sectionId: string;
+  /** @nullable */
+  sectionId: string | null;
   sectionName: string;
   /**
      * @maxLength 250
@@ -1907,10 +1960,81 @@ export interface LuaActionProposal {
   description: string | null;
   /** @nullable */
   dueDate: string | null;
+  /**
+     * @nullable
+     * @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$
+     */
+  dueTime: string | null;
   /** @nullable */
   priority: LuaActionProposalPriority;
   /** @nullable */
   status: LuaActionProposalStatus;
+  /** @maxItems 5 */
+  tasks: LuaActionTask[];
+}
+
+export type LuaStreamEventType = typeof LuaStreamEventType[keyof typeof LuaStreamEventType];
+
+
+export const LuaStreamEventType = {
+  status: 'status',
+  delta: 'delta',
+  result: 'result',
+  error: 'error',
+} as const;
+
+export interface LuaStreamEvent {
+  type: LuaStreamEventType;
+  /** @maxLength 2500 */
+  message?: string;
+  /** @maxLength 2500 */
+  text?: string;
+  proposal?: LuaActionProposal | null;
+  careUrgent?: boolean;
+}
+
+export type LuaImageInputContentType = typeof LuaImageInputContentType[keyof typeof LuaImageInputContentType];
+
+
+export const LuaImageInputContentType = {
+  'image/jpeg': 'image/jpeg',
+  'image/png': 'image/png',
+  'image/webp': 'image/webp',
+} as const;
+
+export interface LuaImageInput {
+  /**
+     * @minLength 1
+     * @maxLength 180
+     */
+  name: string;
+  /**
+     * @minimum 1
+     * @maximum 10485760
+     */
+  size: number;
+  contentType: LuaImageInputContentType;
+}
+
+export interface LuaImageUpload {
+  id: string;
+  uploadUrl: string;
+}
+
+export type LuaImageContentType = typeof LuaImageContentType[keyof typeof LuaImageContentType];
+
+
+export const LuaImageContentType = {
+  'image/jpeg': 'image/jpeg',
+  'image/png': 'image/png',
+  'image/webp': 'image/webp',
+} as const;
+
+export interface LuaImage {
+  id: string;
+  name: string;
+  size: number;
+  contentType: LuaImageContentType;
 }
 
 export interface LuaChatResponse {
