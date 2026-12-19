@@ -1,11 +1,12 @@
 import React, { type ReactNode } from "react";
-import { View, Text, Pressable, StyleSheet, Platform, ScrollView, ActivityIndicator, TextInput, type TextInputProps, RefreshControl } from "react-native";
+import { View, Text, Pressable, StyleSheet, Platform, ActivityIndicator, TextInput, type TextInputProps, RefreshControl } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useColors } from "@/hooks/useColors";
 import { useAuth } from "@clerk/expo";
 import { router } from "expo-router";
+import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
 
 export const productNames: Record<string, string> = { jornada: "Jornada de Ascensão", circulo: "Círculo dos Iluminados", black: "LUME Black" };
 export const taskLabels = { later: "Próximas semanas", week: "Nesta semana", progress: "Em andamento", done: "Concluído", not_done: "Não realizado" };
@@ -40,7 +41,7 @@ export function Tag({ children }: { children: ReactNode }) {
 }
 export function Page({ title, eyebrow, children, refreshing, onRefresh }: { title: string; eyebrow?: string; children: ReactNode; refreshing?: boolean; onRefresh?: () => void }) {
   const c = useColors(); const insets = useSafeAreaInsets(); const { isSignedIn } = useAuth();
-  return <View style={{ flex: 1, backgroundColor: c.background }}><ScrollView keyboardShouldPersistTaps="handled" refreshControl={onRefresh ? <RefreshControl tintColor={c.primary} refreshing={!!refreshing} onRefresh={onRefresh} /> : undefined} contentContainerStyle={{ paddingHorizontal: 22, paddingTop: (Platform.OS === "web" ? 67 : insets.top) + 18, paddingBottom: 115 + (Platform.OS === "web" ? 34 : insets.bottom), gap: 20 }}>
+  return <View style={{ flex: 1, backgroundColor: c.background }}><KeyboardAwareScrollViewCompat keyboardShouldPersistTaps="handled" bottomOffset={60} refreshControl={onRefresh ? <RefreshControl tintColor={c.primary} refreshing={!!refreshing} onRefresh={onRefresh} /> : undefined} contentContainerStyle={{ paddingHorizontal: 22, paddingTop: (Platform.OS === "web" ? 67 : insets.top) + 18, paddingBottom: 115 + (Platform.OS === "web" ? 34 : insets.bottom), gap: 20 }}>
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
       <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}><Image source={require("@/assets/images/lume-icon.png")} style={{ width: 30, height: 30, borderRadius: 7 }} /><Text style={{ color: c.foreground, fontFamily: "Manrope_700Bold", fontSize: 17, letterSpacing: 3 }}>LUME</Text></View>
       {!isSignedIn ? <Pressable accessibilityRole="button" testID="sign-in" onPress={() => router.push("/auth")}><Text style={{ color: c.primary, fontFamily: "Manrope_600SemiBold" }}>Entrar</Text></Pressable> : <Ionicons name="flame-outline" size={22} color={c.primary} />}
@@ -48,7 +49,7 @@ export function Page({ title, eyebrow, children, refreshing, onRefresh }: { titl
     {!isSignedIn && <Tag>Demonstração isolada · dados fictícios</Tag>}
     <View style={{ gap: 5 }}>{eyebrow && <Text style={{ fontFamily: "Manrope_600SemiBold", fontSize: 10, letterSpacing: 2, textTransform: "uppercase", color: c.primary }}>{eyebrow}</Text>}<Title>{title}</Title></View>
     {children}
-  </ScrollView></View>;
+  </KeyboardAwareScrollViewCompat></View>;
 }
 export function Status({ loading, error, retry }: { loading?: boolean; error?: unknown; retry?: () => void }) {
   const c = useColors();

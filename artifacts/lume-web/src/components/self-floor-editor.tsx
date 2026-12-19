@@ -1,0 +1,250 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useFieldArray, useForm } from 'react-hook-form';
+import { z } from 'zod';
+import {
+  getGetParticipantFloorQueryKey,
+  getGetParticipantFloorTodayQueryKey,
+  useCreateParticipantFloorIncreaseIntent,
+  useGetParticipantFloor,
+  useSetParticipantOwnFloor,
+  type ParticipantFloor,
+  type FloorIncreaseIntent,
+} from '@workspace/api-client-react';
+import { Check, MoveDown, MoveUp, Plus, RotateCw, Trash2 } from 'lucide-react';
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
+import { Input } from '@/components/ui/input';
+
+type Pillar = 'morning_ritual' | 'agenda' | 'body' | 'other';
+type DraftItem = { id?: string; text: string; pillar: Pillar };
+const formSchema = z.object({
+  items: z.array(z.object({
+    id: z.string().optional(),
+    text: z.string().trim().min(2, 'Escreva um comportamento curto.').max(120, 'Use até 120 caracteres.'),
+    pillar: z.enum(['morning_ritual', 'agenda', 'body', 'other']),
+  })).min(1, 'Defina pelo menos um comportamento.').max(3, 'O piso pode ter até três comportamentos.'),
+});
+type FormValues = z.infer<typeof formSchema>;
+const pillars: Array<{ id: Pillar; label: string }> = [
+  { id: 'morning_ritual', label: 'Ritual da manhã' },
+  { id: 'agenda', label: 'Agenda' },
+  { id: 'body', label: 'Corpo' },
+];
+const examples: DraftItem[] = [
+  { text: 'Beber um copo de água ao acordar', pillar: 'morning_ritual' },
+  { text: 'Olhar a agenda por 1 minuto', pillar: 'agenda' },
+  { text: 'Alongar 2 minutos', pillar: 'body' },
+];
+const increasePause = 'Antes de aumentar, respira um pouco. Pisos que crescem rápido demais costumam ficar pesados nos dias difíceis. A recomendação da LUME é subir quando a Lua sugerir ou combinando com seu mentor. Se você sente que está pronto, tudo bem: o piso é seu.';
+
+function formatDay(value: string) {
+  const date = new Date(`${value.slice(0, 10)}T12:00:00Z`);
+  return new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' }).format(date);
+}
+
+export function SelfFloorEditor({ participantId, adjustmentOpen, adjustmentEndsOn, onOpenLua }: {
+  participantId: string;
+  adjustmentOpen: boolean;
+  adjustmentEndsOn: string | null;
+  onOpenLua?: (prompt: string) => void;
+}) {
+  const client = useQueryClient();
+  const profileKey = getGetParticipantFloorQueryKey(participantId);
+  const todayKey = getGetParticipantFloorTodayQueryKey(participantId);
+  const { data, isLoading, isError, refetch } = useGetParticipantFloor(participantId, {
+    query: { enabled: Boolean(participantId), queryKey: profileKey },
+  });
+  const saveFloor = useSetParticipantOwnFloor();
+  const createIntent = useCreateParticipantFloorIncreaseIntent();
+  const form = useForm<FormValues>({ resolver: zodResolver(formSchema), defaultValues: { items: [] } });
+  const array = useFieldArray({ control: form.control, name: 'items', keyName: 'fieldKey' });
+  const items = form.watch('items') ?? [];
+  const dirty = form.formState.isDirty;
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [pauseOpen, setPauseOpen] = useState(false);
+  const [intent, setIntent] = useState<FloorIncreaseIntent | null>(null);
+  const [now, setNow] = useState(Date.now());
+  const [status, setStatus] = useState('');
+  const [error, setError] = useState('');
+  const isFirstFloor = Boolean(data && data.items.length === 0);
+  const freeWeek = adjustmentOpen || Boolean(data && !data.startedOn);
+  const remainingSeconds = useMemo(() => intent ? Math.max(0, Math.ceil((new Date(intent.confirmAt).getTime() - now) / 1000)) : 0, [intent, now]);
+  const expired = Boolean(intent && now >= new Date(intent.expiresAt).getTime());
+
+  useEffect(() => {
+    if (data && !dirty) form.reset({ items: data.items.map(({ id, text, pillar }) => ({ id, text, pillar: pillar as Pillar })) });
+  }, [data, dirty, form]);
+
+  useEffect(() => {
+    if (!intent) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 250);
+    return () => window.clearInterval(timer);
+  }, [intent]);
+
+  const moveItem = (index: number, direction: -1 | 1) => {
+    const destination = index + direction;
+    if (destination < 0 || destination >= items.length) return;
+    const next = [...form.getValues('items')];
+    [next[index], next[destination]] = [next[destination], next[index]];
+    array.move(index, destination);
+    form.setValue('items', next, { shouldDirty: true, shouldValidate: true });
+    setStatus('');
+  };
+  const addItem = () => {
+    if (items.length >= 3) return;
+    if (!freeWeek && !intent) {
+      setPauseOpen(true);
+      setStatus('');
+      return;
+    }
+    array.append({ text: '', pillar: 'morning_ritual' });
+  };
+  const cancelIncrease = () => {
+    const next = items.filter((item) => item.id || item.text.trim());
+    const unchanged = Boolean(data && next.length === data.items.length && next.every((item, index) => {
+      const original = data.items[index];
+      return item.id === original.id && item.text === original.text && item.pillar === original.pillar;
+    }));
+    if (unchanged) form.reset({ items: next });
+    else form.setValue('items', next, { shouldDirty: true, shouldValidate: true });
+    setIntent(null);
+    setPauseOpen(false);
+  };
+  const chooseLua = () => {
+    const prompt = 'Quero conversar sobre meu piso diário e encontrar um aumento que caiba nos meus dias difíceis.';
+    cancelIncrease();
+    if (onOpenLua) onOpenLua(prompt);
+    else window.dispatchEvent(new CustomEvent('lume:open-lua-context', { detail: { prompt } }));
+  };
+  const requestIncrease = async () => {
+    setError('');
+    try {
+      const result = await createIntent.mutateAsync({ id: participantId });
+      setIntent(result);
+      setNow(Date.now());
+      if (items.length <= (data?.items.length ?? items.length)) array.append({ text: '', pillar: 'morning_ritual' });
+    } catch {
+      setError('Não foi possível iniciar a pausa agora. Tente novamente.');
+    }
+  };
+  const submit = form.handleSubmit(async (values) => {
+    if (!data || saveFloor.isPending) return;
+    const isIncrease = !freeWeek && items.some((item) => !item.id);
+    if (isIncrease && (!intent || remainingSeconds > 0 || expired)) return;
+    setError('');
+    setStatus('');
+    try {
+      const saved = await saveFloor.mutateAsync({
+        id: participantId,
+        data: {
+          version: data.version,
+          items: values.items.map(({ id, text, pillar }) => ({ ...(id ? { id } : {}), text: text.trim(), pillar })),
+          ...(isIncrease && !freeWeek && intent ? { intentToken: intent.token } : {}),
+        },
+      });
+      client.setQueryData<ParticipantFloor>(profileKey, saved);
+      await client.invalidateQueries({ queryKey: todayKey });
+      form.reset({ items: saved.items.map(({ id, text, pillar }) => ({ id, text, pillar: pillar as Pillar })) });
+      setIntent(null);
+      setEditorOpen(true);
+      setStatus(isIncrease ? 'Piso atualizado. Siga no seu ritmo.' : freeWeek ? 'Piso salvo. Você pode ajustar livremente durante sua semana de ajuste.' : 'Piso ajustado. Um piso menor é melhor que nenhum.');
+    } catch {
+      setError('Não foi possível salvar seu piso. Tente novamente; seu progresso continua aqui.');
+      void refetch();
+    }
+  });
+
+  if (isLoading) return <div className="mt-5 space-y-3" aria-label="Carregando seu piso">
+    <div className="h-4 w-36 animate-pulse rounded bg-secondary motion-reduce:animate-none" />
+    <div className="h-14 animate-pulse rounded-xl bg-secondary/70 motion-reduce:animate-none" />
+  </div>;
+  if (isError || !data) return <div className="mt-5 rounded-xl border border-border p-4" role="alert" data-testid="self-floor-error">
+    <p className="text-sm text-muted-foreground">Não conseguimos abrir as escolhas do seu piso.</p>
+    <button type="button" onClick={() => void refetch()} className="mt-2 inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-amber" data-testid="self-floor-retry"><RotateCw className="h-4 w-4" />Tentar novamente</button>
+  </div>;
+  return <div className="mt-5 border-t border-border/75 pt-5" data-testid="self-floor-editor">
+    {data.items.length > 0 && <button type="button" onClick={() => setEditorOpen((open) => !open)} aria-expanded={editorOpen}
+      className="min-h-10 rounded-lg px-2 text-sm font-semibold text-muted-foreground transition-colors hover:text-amber" data-testid="self-floor-toggle">
+      Ajustar meu piso
+    </button>}
+    {(isFirstFloor || editorOpen) && <Form {...form}><form onSubmit={submit} className="space-y-4">
+    {data.items.length === 0 && <div className="mb-4">
+      <h3 className="font-display text-xl">{'Monte seu piso'}</h3>
+      <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Escolha algo tão pequeno que dê para fazer até no seu pior dia.</p>
+    </div>}
+    {freeWeek && adjustmentEndsOn && <p className="mb-4 rounded-lg border border-[hsl(var(--amber)/.2)] bg-[hsl(var(--amber)/.04)] px-3 py-2 text-xs leading-relaxed text-muted-foreground" data-testid="self-floor-free-week">
+      Semana de ajuste: até {formatDay(adjustmentEndsOn)} você pode mudar livremente.
+    </p>}
+    {data.items.length === 0 && items.length === 0 && <div className="mb-4 grid gap-2 sm:grid-cols-3" aria-label="Exemplos de comportamentos">
+      {examples.map((example) => <button type="button" key={example.pillar} onClick={() => { array.replace([{ ...example }]); form.setValue('items', [{ ...example }], { shouldDirty: true, shouldValidate: true }); setStatus(''); }}
+        className="min-h-[76px] rounded-xl border border-border/85 bg-background/35 px-3 py-3 text-left transition-colors hover:border-[hsl(var(--amber)/.42)] hover:bg-[hsl(var(--amber)/.04)]" data-testid={`self-floor-example-${example.pillar}`}>
+        <span className="block text-sm font-semibold leading-snug">{example.text}</span>
+        <span className="mt-1 block text-xs text-muted-foreground">{pillars.find((pillar) => pillar.id === example.pillar)?.label}</span>
+      </button>)}
+    </div>}
+    {array.fields.length > 0 && <div className="space-y-3">
+      {array.fields.map((field, index) => <div key={field.fieldKey} className="rounded-xl border border-border/80 bg-background/30 p-3" data-testid={`self-floor-item-${index}`}>
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <div>
+            {items[index]?.pillar === 'other' && <span className="ml-2 text-[11px] text-muted-foreground">Outro · pilar atual</span>}
+          </div>
+          <div className="flex items-center gap-1">
+            {freeWeek && <>
+              <button type="button" aria-label={`Mover comportamento ${index + 1} para cima`} onClick={() => moveItem(index, -1)}
+                disabled={index === 0} className="grid h-9 w-9 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-30" data-testid={`self-floor-move-up-${index}`}><MoveUp className="h-4 w-4" /></button>
+              <button type="button" aria-label={`Mover comportamento ${index + 1} para baixo`} onClick={() => moveItem(index, 1)}
+                disabled={index === items.length - 1} className="grid h-9 w-9 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-30" data-testid={`self-floor-move-down-${index}`}><MoveDown className="h-4 w-4" /></button>
+            </>}
+            <button type="button" aria-label={`Remover comportamento ${index + 1}`} onClick={() => { array.remove(index); setStatus(''); setError(''); }}
+              disabled={items.length <= 1} className="grid h-9 w-9 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-30" data-testid={`self-floor-remove-${index}`}><Trash2 className="h-4 w-4" /></button>
+          </div>
+        </div>
+        <FormField control={form.control} name={`items.${index}.text`} render={({ field: input }) => (
+          <FormItem>
+            <FormLabel htmlFor={`self-floor-text-${index}`} className="text-xs font-semibold text-muted-foreground">Comportamento {index + 1}</FormLabel>
+            <FormControl><Input {...input} id={`self-floor-text-${index}`} onChange={(event) => { input.onChange(event); setStatus(''); setError(''); }} maxLength={120} placeholder="Escreva um passo pequeno e concreto"
+              className="min-h-12 bg-background/70 text-sm" data-testid={`self-floor-input-${index}`} /></FormControl>
+            <FormMessage />
+          </FormItem>
+        )} />
+        <FormField control={form.control} name={`items.${index}.pillar`} render={({ field: selection }) => (
+          <FormItem className="mt-2">
+            <FormLabel className="sr-only">Pilar do comportamento {index + 1}</FormLabel>
+            <FormControl><div className="flex flex-wrap gap-2" aria-label={`Pilar do comportamento ${index + 1}`}>
+              {pillars.map((pillar) => <button type="button" key={pillar.id} aria-pressed={selection.value === pillar.id} onClick={() => { selection.onChange(pillar.id); setStatus(''); setError(''); }}
+                className={`min-h-10 rounded-lg border px-3 text-xs font-semibold transition-colors ${selection.value === pillar.id ? 'border-[hsl(var(--amber)/.45)] bg-[hsl(var(--amber)/.08)] text-amber' : 'border-border text-muted-foreground hover:text-foreground'}`}
+                data-testid={`self-floor-pillar-${index}-${pillar.id}`}>{pillar.label}</button>)}
+            </div></FormControl>
+            <FormMessage />
+          </FormItem>
+        )} />
+      </div>)}
+    </div>}
+    {pauseOpen && <section className="mt-4 rounded-xl border border-[hsl(var(--amber)/.28)] bg-[hsl(var(--amber)/.045)] p-4" aria-label="Pausa antes de aumentar" data-testid="self-floor-conscious-pause">
+      <p className="text-sm leading-relaxed">{increasePause}</p>
+      <div className="mt-4 grid gap-2 sm:grid-cols-2">
+        <button type="button" onClick={chooseLua} className="min-h-11 rounded-xl border border-border px-3 text-sm font-semibold hover:border-[hsl(var(--amber)/.45)]" data-testid="self-floor-talk-lua">Prefiro conversar com a Lua</button>
+        <button type="button" onClick={cancelIncrease} className="min-h-11 rounded-xl border border-border px-3 text-sm font-semibold text-muted-foreground hover:text-foreground" data-testid="self-floor-not-now">Agora não</button>
+      </div>
+      <button type="button" disabled={createIntent.isPending || Boolean(intent && !expired)} onClick={() => void requestIncrease()} className="mt-3 min-h-11 w-full rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-50" data-testid="self-floor-continue-increase">
+        {createIntent.isPending ? 'Preparando sua pausa…' : intent && !expired ? remainingSeconds > 0 ? `Você pode confirmar em ${remainingSeconds}s` : 'Pausa concluída' : expired ? 'Iniciar nova pausa' : 'Quero continuar'}
+      </button>
+    </section>}
+    {intent && <div className="mt-3 rounded-lg border border-border/70 px-3 py-2 text-xs leading-relaxed text-muted-foreground" role="status" aria-live="polite" data-testid="self-floor-intent-countdown">
+      {expired ? <><p>Esta pausa expirou. Para aumentar, comece uma nova pausa consciente.</p><button type="button" onClick={() => { setIntent(null); setPauseOpen(true); }} className="mt-2 min-h-10 font-semibold text-amber" data-testid="self-floor-restart-intent">Iniciar nova pausa</button></> : remainingSeconds > 0 ? `Sua pausa está acontecendo. Você poderá confirmar em ${remainingSeconds} ${remainingSeconds === 1 ? 'segundo' : 'segundos'}.` : 'Sua pausa terminou. Se ainda fizer sentido, você pode confirmar o novo piso.'}
+    </div>}
+    <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
+      <button type="button" disabled={items.length >= 3} onClick={addItem}
+        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border px-4 text-sm font-semibold hover:border-[hsl(var(--amber)/.4)] disabled:opacity-40" data-testid="self-floor-add"><Plus className="h-4 w-4" />Adicionar comportamento</button>
+      {items.length > 0 && <button type="submit" disabled={!dirty || saveFloor.isPending || items.some((item) => !item.text.trim()) || (items.some((item) => !item.id) && !freeWeek && (!intent || remainingSeconds > 0 || expired))}
+         className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-45" data-testid="self-floor-save">
+        <Check className="h-4 w-4" />{saveFloor.isPending ? 'Salvando…' : intent && items.some((item) => !item.id) ? 'Confirmar novo piso' : 'Salvar piso'}
+      </button>}
+     </div>
+    {form.formState.errors.items?.root?.message && <p className="text-xs text-destructive" role="alert">{form.formState.errors.items.root.message}</p>}
+    {status && <p className="mt-3 text-xs text-muted-foreground" role="status" aria-live="polite" data-testid="self-floor-status">{status}</p>}
+    {error && <p className="mt-3 text-xs text-destructive" role="alert" data-testid="self-floor-save-error">{error}</p>}
+    </form></Form>}
+  </div>;
+}

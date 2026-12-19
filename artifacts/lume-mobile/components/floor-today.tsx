@@ -24,6 +24,7 @@ import {
 import { Action, Body, Panel, Title } from "@/components/lume";
 import { useColors } from "@/hooks/useColors";
 import { FloorFriendMessage } from "@/components/floor-friend-message";
+import { SelfFloorEditor } from "@/components/self-floor-editor";
 
 const actions: Array<{ value: Exclude<ParticipantFloorTodayState, null>; label: string }> = [
   { value: "well", label: "Tô bem" },
@@ -280,12 +281,7 @@ export function FloorToday({ participantId, onOpenLua }: { participantId: string
         </View>
       </View>
 
-      {data.floorItems.length === 0 ? (
-        <View style={{ borderWidth: 1, borderStyle: "dashed", borderColor: c.border, borderRadius: c.radius, padding: 14, gap: 5 }} testID="floor-today-empty">
-          <Body>Seu piso está sendo combinado com você.</Body>
-          <Body muted>Hoje, você pode só dizer como está chegando.</Body>
-        </View>
-      ) : (
+      {data.floorItems.length > 0 && (
         <View style={{ gap: 8 }} accessibilityLabel="Seus passos de hoje">
           {data.floorItems.map((item) => {
             const checked = completed.has(item.id);
@@ -319,6 +315,9 @@ export function FloorToday({ participantId, onOpenLua }: { participantId: string
           })}
         </View>
       )}
+      <View testID={data.floorItems.length === 0 ? "floor-today-empty" : undefined}>
+        {data.canCheckIn && <SelfFloorEditor participantId={participantId} adjustmentOpen={data.adjustmentOpen} adjustmentEndsOn={data.adjustmentEndsOn} onOpenLua={onOpenLua} />}
+      </View>
 
       {isEvaluatingSuggestion && !data.suggestion && (
         <View style={{ gap: 8 }} accessibilityLabel="Preparando uma sugestão da Lua" testID="floor-suggestion-loading">

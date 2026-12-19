@@ -14,7 +14,7 @@ export async function persistFloorItems(
   participantId: string,
   expectedVersion: number,
   inputs: FloorItemInput[],
-  source: "manual" | "lua_accepted" = "manual",
+  source: "manual" | "lua_accepted" | "participant_initial" | "participant_adjust_week" | "participant_reduce" | "participant_increase" = "manual",
 ) {
   const [profile] = await tx.select().from(lumeFloorProfiles).where(and(
     eq(lumeFloorProfiles.scope, c.scope), eq(lumeFloorProfiles.participantId, participantId),
@@ -58,7 +58,12 @@ export async function persistFloorItems(
   }
   const nextVersion = currentVersion + 1;
   if (profile) {
-    await tx.update(lumeFloorProfiles).set({ version: nextVersion, changedBy: c.userId, updatedAt: new Date() })
+    await tx.update(lumeFloorProfiles).set({
+      version: nextVersion,
+      changedBy: c.userId,
+      updatedAt: new Date(),
+      ...(source === "participant_initial" ? { startedOn: businessDate() } : {}),
+    })
       .where(and(eq(lumeFloorProfiles.scope, c.scope), eq(lumeFloorProfiles.participantId, participantId)));
   } else {
     await tx.insert(lumeFloorProfiles).values({

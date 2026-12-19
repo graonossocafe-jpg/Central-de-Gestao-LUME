@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { createHash, randomBytes } from "node:crypto";
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import {
   db,
@@ -6,6 +7,7 @@ import {
   lumeFloorCheckinAlerts as checkinAlerts,
   lumeFloorCheckins as checkins,
   lumeFloorHistory as floorHistory,
+  lumeFloorIncreaseIntents,
   lumeFloorItems as floorItems,
   lumeFloorProfiles as floorProfiles,
   lumeFloorReturns as floorReturns,
@@ -21,6 +23,7 @@ import { daysAwayAfterReturn, floorFlame, teamFloorFlame, weekStartInSaoPaulo } 
 import { canManageFloor, requireCurrentJourney } from "../lib/lume-floor-access";
 import { persistFloorItems } from "../lib/lume-floor-persistence";
 import { requireBetaConsent } from "../lib/lume-consent";
+import { adjustmentEndsOn, classifySelfFloorChange, isAdjustmentWeekOpen } from "../lib/lume-floor-self";
 
 const router = Router();
 type FloorItemSnapshot = { id: string; text: string; pillar: string; position: number };
@@ -114,6 +117,8 @@ async function todayDto(c: Context, participantId: string) {
       status: pendingSuggestion.status, response: pendingSuggestion.response, createdAt: pendingSuggestion.createdAt.toISOString(),
       answeredAt: pendingSuggestion.answeredAt?.toISOString() ?? null,
     } : null,
+    adjustmentEndsOn: isSelf && profile?.startedOn ? adjustmentEndsOn(profile.startedOn) : null,
+    adjustmentOpen: isSelf && (items.length === 0 || isAdjustmentWeekOpen(profile?.startedOn, today)),
   };
 }
 
@@ -148,6 +153,116 @@ router.put("/participants/:id/floor", async (req, res): Promise<void> => {
   });
   const { profile, items, history } = await loadFloor(c, participantId);
   res.json(V.SetParticipantFloorResponse.parse(floorDto(c, participantId, profile, items, history)));
+});
+
+router.post("/participants/:id/floor/self/increase-intent", async (req, res): Promise<void> => {
+  const c = context(res);
+  await requireBetaConsent(c);
+  requireRole(c, "participant");
+  const { id: participantId } = V.CreateParticipantFloorIncreaseIntentParams.parse(req.params);
+  if (c.participantId !== participantId) throw new HttpError(404, "Cadastro não encontrado ou sem acesso.");
+  await mustPerson(c, participantId);
+  await requireCurrentJourney(c, participantId);
+  const today = businessDate();
+  const token = randomBytes(32).toString("base64url");
+  const requestedAt = new Date();
+  const expiresAt = new Date(requestedAt.getTime() + 10 * 60_000);
+
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`select id from lume_participants where id=${participantId} and scope=${c.scope} for update`);
+    const [profile] = await tx.select().from(floorProfiles).where(and(
+      eq(floorProfiles.scope, c.scope), eq(floorProfiles.participantId, participantId),
+    )).limit(1);
+    const activeItems = await tx.select().from(floorItems).where(and(
+      eq(floorItems.scope, c.scope), eq(floorItems.participantId, participantId), eq(floorItems.active, true),
+    ));
+    if (activeItems.length === 0) throw new HttpError(409, "Monte primeiro seu piso. Você não precisa esperar para criar o início.");
+    if (activeItems.length >= 3) throw new HttpError(409, "Seu piso já tem três comportamentos.");
+    if (isAdjustmentWeekOpen(profile?.startedOn, today)) {
+      throw new HttpError(409, "Você está na semana de ajuste e pode adicionar sem espera.");
+    }
+    await tx.delete(lumeFloorIncreaseIntents).where(and(
+      eq(lumeFloorIncreaseIntents.scope, c.scope),
+      eq(lumeFloorIncreaseIntents.participantId, participantId),
+      eq(lumeFloorIncreaseIntents.userId, c.userId),
+      isNull(lumeFloorIncreaseIntents.usedAt),
+    ));
+    await tx.insert(lumeFloorIncreaseIntents).values({
+      id: id(),
+      scope: c.scope,
+      participantId,
+      userId: c.userId,
+      profileVersion: profile?.version ?? 0,
+      tokenHash: createHash("sha256").update(token).digest("hex"),
+      requestedAt,
+      expiresAt,
+      usedAt: null,
+    });
+  });
+
+  res.status(201).json(V.CreateParticipantFloorIncreaseIntentResponse.parse({
+    token,
+    requestedAt: requestedAt.toISOString(),
+    confirmAt: new Date(requestedAt.getTime() + 20_000).toISOString(),
+    expiresAt: expiresAt.toISOString(),
+  }));
+});
+
+router.put("/participants/:id/floor/self", async (req, res): Promise<void> => {
+  const c = context(res);
+  await requireBetaConsent(c);
+  requireRole(c, "participant");
+  const { id: participantId } = V.SetParticipantOwnFloorParams.parse(req.params);
+  if (c.participantId !== participantId) throw new HttpError(404, "Cadastro não encontrado ou sem acesso.");
+  const data = V.SetParticipantOwnFloorBody.parse(req.body);
+  await mustPerson(c, participantId);
+  await requireCurrentJourney(c, participantId);
+  const today = businessDate();
+  const tokenHash = data.intentToken
+    ? createHash("sha256").update(data.intentToken).digest("hex")
+    : null;
+
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`select id from lume_participants where id=${participantId} and scope=${c.scope} for update`);
+    const [profile] = await tx.select().from(floorProfiles).where(and(
+      eq(floorProfiles.scope, c.scope), eq(floorProfiles.participantId, participantId),
+    )).limit(1);
+    const activeItems = await tx.select().from(floorItems).where(and(
+      eq(floorItems.scope, c.scope), eq(floorItems.participantId, participantId), eq(floorItems.active, true),
+    )).orderBy(asc(floorItems.position));
+    const currentVersion = profile?.version ?? 0;
+    if (data.version !== currentVersion) throw new HttpError(409, "O piso mudou em outra sessão. Recarregue antes de salvar.");
+    const source = classifySelfFloorChange(activeItems, data.items, profile?.startedOn, today);
+    if (!source) return;
+
+    if (source === "participant_increase") {
+      if (!tokenHash) throw new HttpError(409, "Antes de aumentar, faça a pausa consciente de 20 segundos.");
+      const [intent] = await tx.select().from(lumeFloorIncreaseIntents).where(and(
+        eq(lumeFloorIncreaseIntents.scope, c.scope),
+        eq(lumeFloorIncreaseIntents.participantId, participantId),
+        eq(lumeFloorIncreaseIntents.userId, c.userId),
+        eq(lumeFloorIncreaseIntents.tokenHash, tokenHash),
+      )).for("update").limit(1);
+      if (!intent || intent.usedAt) throw new HttpError(409, "Essa confirmação não está mais disponível. Comece a pausa de novo.");
+      if (intent.profileVersion !== currentVersion) throw new HttpError(409, "Seu piso mudou. Atualize a tela e comece uma nova pausa.");
+      const elapsedMs = Date.now() - intent.requestedAt.getTime();
+      if (elapsedMs < 20_000) throw new HttpError(409, "Aguarde os 20 segundos completos antes de confirmar.");
+      if (elapsedMs > 10 * 60_000 || intent.expiresAt.getTime() < Date.now()) {
+        throw new HttpError(409, "Essa confirmação expirou. Comece a pausa de novo quando estiver pronto.");
+      }
+      const [used] = await tx.update(lumeFloorIncreaseIntents).set({ usedAt: new Date() }).where(and(
+        eq(lumeFloorIncreaseIntents.scope, c.scope),
+        eq(lumeFloorIncreaseIntents.id, intent.id),
+        isNull(lumeFloorIncreaseIntents.usedAt),
+      )).returning({ id: lumeFloorIncreaseIntents.id });
+      if (!used) throw new HttpError(409, "Essa confirmação já foi usada. Atualize a tela antes de continuar.");
+    }
+
+    await persistFloorItems(tx, c, participantId, data.version, data.items, source);
+  });
+
+  const { profile, items, history } = await loadFloor(c, participantId);
+  res.json(V.SetParticipantOwnFloorResponse.parse(floorDto(c, participantId, profile, items, history)));
 });
 
 router.get("/participants/:id/floor/today", async (req, res): Promise<void> => {

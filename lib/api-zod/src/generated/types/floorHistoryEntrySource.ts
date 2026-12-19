@@ -12,4 +12,8 @@ export type FloorHistoryEntrySource = typeof FloorHistoryEntrySource[keyof typeo
 export const FloorHistoryEntrySource = {
   manual: 'manual',
   lua_accepted: 'lua_accepted',
+  participant_initial: 'participant_initial',
+  participant_adjust_week: 'participant_adjust_week',
+  participant_reduce: 'participant_reduce',
+  participant_increase: 'participant_increase',
 } as const;

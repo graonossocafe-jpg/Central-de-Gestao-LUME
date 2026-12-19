@@ -61,6 +61,7 @@ import type {
   FloorDailyMessage,
   FloorDailyMessageResponse,
   FloorDailyMessageResponseInput,
+  FloorIncreaseIntent,
   FloorMessagePreference,
   FloorMessagePreferenceInput,
   FloorSuggestion,
@@ -135,6 +136,7 @@ import type {
   ParticipantInput,
   ParticipantMessage,
   ParticipantMessageInput,
+  ParticipantOwnFloorInput,
   ParticipantUpdate,
   ParticipantUploadInput,
   PrepareInvitationCode200,
@@ -1099,12 +1101,163 @@ export function useGetParticipantFloor<TData = Awaited<ReturnType<typeof getPart
 
 
 
+export const getSetParticipantOwnFloorUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/participants/${id}/floor/self`
+}
+
+export const setParticipantOwnFloor = async (id: string,
+    participantOwnFloorInput: ParticipantOwnFloorInput, options?: Parameters<typeof customFetch>[1]): Promise<ParticipantFloor> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<ParticipantFloor>(getSetParticipantOwnFloorUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(participantOwnFloorInput)
+  }
+);}
+
+
+
+
+
+export const getSetParticipantOwnFloorMutationKey = () => ['setParticipantOwnFloor'] as const;
+
+export const getSetParticipantOwnFloorMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setParticipantOwnFloor>>, TError,SetParticipantOwnFloorMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setParticipantOwnFloor>>, TError,SetParticipantOwnFloorMutationVariables, TContext> => {
+
+const mutationKey = getSetParticipantOwnFloorMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setParticipantOwnFloor>>, SetParticipantOwnFloorMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  setParticipantOwnFloor(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetParticipantOwnFloorMutationResult = NonNullable<Awaited<ReturnType<typeof setParticipantOwnFloor>>>
+    export type SetParticipantOwnFloorMutationBody = BodyType<ParticipantOwnFloorInput>
+    export type SetParticipantOwnFloorMutationError = ErrorType<unknown>
+    export type SetParticipantOwnFloorMutationVariables = {id: string;data: BodyType<ParticipantOwnFloorInput>}
+
+    export const useSetParticipantOwnFloor = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setParticipantOwnFloor>>, TError,SetParticipantOwnFloorMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setParticipantOwnFloor>>,
+        TError,
+        SetParticipantOwnFloorMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetParticipantOwnFloorMutationOptions(options), queryClient);
+    }
+
+export const getCreateParticipantFloorIncreaseIntentUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/participants/${id}/floor/self/increase-intent`
+}
+
+export const createParticipantFloorIncreaseIntent = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<FloorIncreaseIntent> => {
+
+  return customFetch<FloorIncreaseIntent>(getCreateParticipantFloorIncreaseIntentUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getCreateParticipantFloorIncreaseIntentMutationKey = () => ['createParticipantFloorIncreaseIntent'] as const;
+
+export const getCreateParticipantFloorIncreaseIntentMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createParticipantFloorIncreaseIntent>>, TError,CreateParticipantFloorIncreaseIntentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createParticipantFloorIncreaseIntent>>, TError,CreateParticipantFloorIncreaseIntentMutationVariables, TContext> => {
+
+const mutationKey = getCreateParticipantFloorIncreaseIntentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createParticipantFloorIncreaseIntent>>, CreateParticipantFloorIncreaseIntentMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  createParticipantFloorIncreaseIntent(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateParticipantFloorIncreaseIntentMutationResult = NonNullable<Awaited<ReturnType<typeof createParticipantFloorIncreaseIntent>>>
+
+    export type CreateParticipantFloorIncreaseIntentMutationError = ErrorType<unknown>
+    export type CreateParticipantFloorIncreaseIntentMutationVariables = {id: string}
+
+    export const useCreateParticipantFloorIncreaseIntent = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createParticipantFloorIncreaseIntent>>, TError,CreateParticipantFloorIncreaseIntentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createParticipantFloorIncreaseIntent>>,
+        TError,
+        CreateParticipantFloorIncreaseIntentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateParticipantFloorIncreaseIntentMutationOptions(options), queryClient);
+    }
+
 export const getSetParticipantFloorUrl = (id: string,) => {
 
 
 
 
-  return `/api/lume/participants/${id}/floor`
+  return `/api/lume/participants/${id}/floor/self/increase-intent`
 }
 
 export const setParticipantFloor = async (id: string,

@@ -149,6 +149,33 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ParticipantFloor" }
+  /lume/participants/{id}/floor/self:
+    put:
+      operationId: setParticipantOwnFloor
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ParticipantOwnFloorInput" }
+      responses:
+        "200":
+          description: Piso próprio atualizado conforme a semana de ajuste e com histórico.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ParticipantFloor" }
+  /lume/participants/{id}/floor/self/increase-intent:
+    post:
+      operationId: createParticipantFloorIncreaseIntent
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "201":
+          description: Intenção temporária para aumentar o piso após a pausa consciente.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FloorIncreaseIntent" }
     put:
       operationId: setParticipantFloor
       parameters:
@@ -2141,7 +2168,7 @@ components:
         actorName: { type: string }
         beforeItems: { type: array, items: { $ref: "#/components/schemas/FloorItem" } }
         afterItems: { type: array, items: { $ref: "#/components/schemas/FloorItem" } }
-        source: { type: string, enum: [manual, lua_accepted] }
+        source: { type: string, enum: [manual, lua_accepted, participant_initial, participant_adjust_week, participant_reduce, participant_increase] }
         createdAt: { type: string, format: date-time }
     ParticipantFloorInput:
       type: object
@@ -2153,9 +2180,28 @@ components:
           minItems: 1
           maxItems: 3
           items: { $ref: "#/components/schemas/FloorItemInput" }
+    ParticipantOwnFloorInput:
+      type: object
+      required: [version, items]
+      properties:
+        version: { type: integer, minimum: 0 }
+        intentToken: { type: string, minLength: 20, maxLength: 200 }
+        items:
+          type: array
+          minItems: 1
+          maxItems: 3
+          items: { $ref: "#/components/schemas/FloorItemInput" }
+    FloorIncreaseIntent:
+      type: object
+      required: [token, requestedAt, confirmAt, expiresAt]
+      properties:
+        token: { type: string }
+        requestedAt: { type: string, format: date-time }
+        confirmAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
     ParticipantFloorToday:
       type: object
-      required: [participantId, date, floorItems, state, completedItemIds, completed, flame, teamFlame, returnDays, version, canManage, canCheckIn, weeklyCommitment, suggestion]
+      required: [participantId, date, floorItems, state, completedItemIds, completed, flame, teamFlame, returnDays, version, canManage, canCheckIn, adjustmentEndsOn, adjustmentOpen, weeklyCommitment, suggestion]
       properties:
         participantId: { type: string }
         date: { type: string, format: date }
@@ -2176,6 +2222,8 @@ components:
         version: { type: integer }
         canManage: { type: boolean }
         canCheckIn: { type: boolean }
+        adjustmentEndsOn: { type: [string, "null"], format: date }
+        adjustmentOpen: { type: boolean }
         weeklyCommitment: { oneOf: [{ $ref: "#/components/schemas/FloorWeeklyCommitment" }, { type: "null" }] }
         suggestion: { oneOf: [{ $ref: "#/components/schemas/FloorSuggestion" }, { type: "null" }] }
     ParticipantFloorTodayInput:

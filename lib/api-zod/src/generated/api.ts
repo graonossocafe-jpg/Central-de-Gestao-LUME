@@ -278,10 +278,85 @@ export const GetParticipantFloorResponse = zod.object({
   "pillar": zod.enum(['morning_ritual', 'agenda', 'body', 'other']),
   "position": zod.int()
 })),
-  "source": zod.enum(['manual', 'lua_accepted']),
+  "source": zod.enum(['manual', 'lua_accepted', 'participant_initial', 'participant_adjust_week', 'participant_reduce', 'participant_increase']),
   "createdAt": zod.coerce.date()
 })),
   "canManage": zod.boolean()
+})
+
+
+export const SetParticipantOwnFloorParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const setParticipantOwnFloorBodyVersionMin = 0;
+
+export const setParticipantOwnFloorBodyIntentTokenMin = 20;
+export const setParticipantOwnFloorBodyIntentTokenMax = 200;
+
+export const setParticipantOwnFloorBodyItemsItemTextMin = 2;
+export const setParticipantOwnFloorBodyItemsItemTextMax = 120;
+
+export const setParticipantOwnFloorBodyItemsMax = 3;
+
+
+
+export const SetParticipantOwnFloorBody = zod.object({
+  "version": zod.int().min(setParticipantOwnFloorBodyVersionMin),
+  "intentToken": zod.string().min(setParticipantOwnFloorBodyIntentTokenMin).max(setParticipantOwnFloorBodyIntentTokenMax).optional(),
+  "items": zod.array(zod.object({
+  "id": zod.string().optional(),
+  "text": zod.string().min(setParticipantOwnFloorBodyItemsItemTextMin).max(setParticipantOwnFloorBodyItemsItemTextMax),
+  "pillar": zod.enum(['morning_ritual', 'agenda', 'body', 'other'])
+})).min(1).max(setParticipantOwnFloorBodyItemsMax)
+})
+
+export const setParticipantOwnFloorResponseItemsMax = 3;
+
+
+
+export const SetParticipantOwnFloorResponse = zod.object({
+  "participantId": zod.string(),
+  "version": zod.int(),
+  "startedOn": zod.coerce.date().nullable(),
+  "items": zod.array(zod.object({
+  "id": zod.string(),
+  "text": zod.string(),
+  "pillar": zod.enum(['morning_ritual', 'agenda', 'body', 'other']),
+  "position": zod.int()
+})).max(setParticipantOwnFloorResponseItemsMax),
+  "history": zod.array(zod.object({
+  "id": zod.string(),
+  "actorId": zod.string(),
+  "actorName": zod.string(),
+  "beforeItems": zod.array(zod.object({
+  "id": zod.string(),
+  "text": zod.string(),
+  "pillar": zod.enum(['morning_ritual', 'agenda', 'body', 'other']),
+  "position": zod.int()
+})),
+  "afterItems": zod.array(zod.object({
+  "id": zod.string(),
+  "text": zod.string(),
+  "pillar": zod.enum(['morning_ritual', 'agenda', 'body', 'other']),
+  "position": zod.int()
+})),
+  "source": zod.enum(['manual', 'lua_accepted', 'participant_initial', 'participant_adjust_week', 'participant_reduce', 'participant_increase']),
+  "createdAt": zod.coerce.date()
+})),
+  "canManage": zod.boolean()
+})
+
+
+export const CreateParticipantFloorIncreaseIntentParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const CreateParticipantFloorIncreaseIntentResponse = zod.object({
+  "token": zod.string(),
+  "requestedAt": zod.coerce.date(),
+  "confirmAt": zod.coerce.date(),
+  "expiresAt": zod.coerce.date()
 })
 
 
@@ -337,7 +412,7 @@ export const SetParticipantFloorResponse = zod.object({
   "pillar": zod.enum(['morning_ritual', 'agenda', 'body', 'other']),
   "position": zod.int()
 })),
-  "source": zod.enum(['manual', 'lua_accepted']),
+  "source": zod.enum(['manual', 'lua_accepted', 'participant_initial', 'participant_adjust_week', 'participant_reduce', 'participant_increase']),
   "createdAt": zod.coerce.date()
 })),
   "canManage": zod.boolean()
@@ -379,6 +454,8 @@ export const GetParticipantFloorTodayResponse = zod.object({
   "version": zod.int(),
   "canManage": zod.boolean(),
   "canCheckIn": zod.boolean(),
+  "adjustmentEndsOn": zod.coerce.date().nullable(),
+  "adjustmentOpen": zod.boolean(),
   "weeklyCommitment": zod.union([zod.object({
   "id": zod.string(),
   "participantId": zod.string(),
@@ -452,6 +529,8 @@ export const UpdateParticipantFloorTodayResponse = zod.object({
   "version": zod.int(),
   "canManage": zod.boolean(),
   "canCheckIn": zod.boolean(),
+  "adjustmentEndsOn": zod.coerce.date().nullable(),
+  "adjustmentOpen": zod.boolean(),
   "weeklyCommitment": zod.union([zod.object({
   "id": zod.string(),
   "participantId": zod.string(),

@@ -394,6 +394,10 @@ export type FloorHistoryEntrySource = typeof FloorHistoryEntrySource[keyof typeo
 export const FloorHistoryEntrySource = {
   manual: 'manual',
   lua_accepted: 'lua_accepted',
+  participant_initial: 'participant_initial',
+  participant_adjust_week: 'participant_adjust_week',
+  participant_reduce: 'participant_reduce',
+  participant_increase: 'participant_increase',
 } as const;
 
 export interface FloorHistoryEntry {
@@ -425,6 +429,28 @@ export interface ParticipantFloorInput {
      * @maxItems 3
      */
   items: FloorItemInput[];
+}
+
+export interface ParticipantOwnFloorInput {
+  /** @minimum 0 */
+  version: number;
+  /**
+     * @minLength 20
+     * @maxLength 200
+     */
+  intentToken?: string;
+  /**
+     * @minItems 1
+     * @maxItems 3
+     */
+  items: FloorItemInput[];
+}
+
+export interface FloorIncreaseIntent {
+  token: string;
+  requestedAt: string;
+  confirmAt: string;
+  expiresAt: string;
 }
 
 /**
@@ -537,6 +563,9 @@ export interface ParticipantFloorToday {
   version: number;
   canManage: boolean;
   canCheckIn: boolean;
+  /** @nullable */
+  adjustmentEndsOn: string | null;
+  adjustmentOpen: boolean;
   weeklyCommitment: FloorWeeklyCommitment | null;
   suggestion: FloorSuggestion | null;
 }

@@ -29,6 +29,9 @@ export interface ParticipantFloorToday {
   version: number;
   canManage: boolean;
   canCheckIn: boolean;
+  /** @nullable */
+  adjustmentEndsOn: Date | null;
+  adjustmentOpen: boolean;
   weeklyCommitment: FloorWeeklyCommitment | null;
   suggestion: FloorSuggestion | null;
 }

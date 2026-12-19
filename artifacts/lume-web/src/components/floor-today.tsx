@@ -19,6 +19,7 @@ import {
 } from '@workspace/api-client-react';
 import { Check, Flame, RotateCw } from 'lucide-react';
 import { FloorFriendMessage } from './floor-friend-message';
+import { SelfFloorEditor } from './self-floor-editor';
 
 type FloorTodayProps = { participantId: string };
 
@@ -297,12 +298,7 @@ export function FloorToday({ participantId }: FloorTodayProps) {
           <FlameStatus flame={data.flame} />
         </div>
 
-        {data.floorItems.length === 0 ? (
-          <div className="mt-6 rounded-xl border border-dashed border-border px-4 py-5" data-testid="floor-today-empty">
-            <p className="text-sm font-medium">Seu piso está sendo combinado com você.</p>
-            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">Hoje, você pode só dizer como está chegando.</p>
-          </div>
-        ) : <ul className="mt-6 grid gap-2.5" aria-label="Seus passos de hoje">
+        {data.floorItems.length > 0 && <ul className="mt-6 grid gap-2.5" aria-label="Seus passos de hoje">
           {data.floorItems.map((item, index) => {
             const isDone = completedIds.has(item.id);
             return (
@@ -331,6 +327,10 @@ export function FloorToday({ participantId }: FloorTodayProps) {
             );
           })}
         </ul>}
+
+        <div data-testid={data.floorItems.length === 0 ? 'floor-today-empty' : undefined}>
+          {data.canCheckIn && <SelfFloorEditor participantId={participantId} adjustmentOpen={data.adjustmentOpen} adjustmentEndsOn={data.adjustmentEndsOn} />}
+        </div>
 
         {isEvaluatingSuggestion && !data.suggestion && (
           <div className="mt-5 space-y-2" aria-label="Preparando uma sugestão da Lua" data-testid="floor-suggestion-loading">

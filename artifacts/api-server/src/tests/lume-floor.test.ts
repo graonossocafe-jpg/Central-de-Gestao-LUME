@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
 import type { AddressInfo } from "node:net";
 import express from "express";
 import { and, desc, eq } from "drizzle-orm";
 import {
-  db, pool, lumeAssignments, lumeEnrollments, lumeFloorCheckinAlerts, lumeFloorCheckins,
+  db, pool, lumeAssignments, lumeEnrollments, lumeFloorCheckinAlerts, lumeFloorCheckins, lumeFloorIncreaseIntents,
   lumeFloorHistory, lumeFloorItems, lumeFloorProfiles, lumeFloorReturns, lumeNotifications,
   lumeFloorSuggestions, lumeFloorWeeklyCommitments,
   lumeParticipants, lumeUsers, lumeConsents,
@@ -20,9 +20,9 @@ import floorWeeklyRoutes from "../routes/lume-floor-weekly";
 import attentionRoutes from "../routes/lume-attention";
 
 const scope = `test-floor:${randomUUID()}`;
-const participantId = randomUUID(), otherParticipantId = randomUUID(), mentorId = `mentor:${randomUUID()}`;
+const participantId = randomUUID(), otherParticipantId = randomUUID(), selfParticipantId = randomUUID(), mentorId = `mentor:${randomUUID()}`;
 const thirdParticipantId = randomUUID();
-const enrollmentIds = [randomUUID(), randomUUID(), randomUUID()];
+const enrollmentIds = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
 const personContext = (role: Context["role"], id: string | null, assignedIds: string[] = []): Context => ({
   scope, userId: role === "participant" ? `participant:${id}` : role === "mentor" ? mentorId : `${role}:${randomUUID()}`,
   name: `Conta teste ${role}`, role, demo: false, participantId: id, assignedIds,
@@ -30,6 +30,7 @@ const personContext = (role: Context["role"], id: string | null, assignedIds: st
 const actors: Record<string, Context> = {
   participant: personContext("participant", participantId),
   otherParticipant: personContext("participant", otherParticipantId),
+  selfParticipant: personContext("participant", selfParticipantId),
   thirdParticipant: personContext("participant", thirdParticipantId),
   mentor: personContext("mentor", null, [participantId]),
   stranger: personContext("mentor", null),
@@ -63,6 +64,7 @@ before(async () => {
     { id: participantId, scope, ownerId: "owner:floor-test", name: "Participante fictício", email: `${participantId}@example.invalid` },
     { id: otherParticipantId, scope, ownerId: "owner:other-test", name: "Outro participante fictício", email: `${otherParticipantId}@example.invalid` },
     { id: thirdParticipantId, scope, ownerId: "owner:third-test", name: "Terceiro participante fictício", email: `${thirdParticipantId}@example.invalid` },
+    { id: selfParticipantId, scope, ownerId: "owner:self-test", name: "Participante do piso próprio", email: `${selfParticipantId}@example.invalid` },
   ]);
   await db.insert(lumeConsents).values([participantId, otherParticipantId, thirdParticipantId].map((id) => ({
     id: randomUUID(), scope, userId: `participant:${id}`, participantId: null,
@@ -100,7 +102,10 @@ before(async () => {
     const status = error instanceof HttpError ? error.status
       : error instanceof ZodError ? 400
         : (error as { code?: string })?.code === "23505" ? 409 : 500;
-    res.status(status).json({ error: error instanceof Error ? error.message : "unknown" });
+    res.status(status).json({
+      error: error instanceof Error ? error.message : "unknown",
+      ...((error as { code?: string })?.code ? { code: (error as { code: string }).code } : {}),
+    });
   });
   server = app.listen(0, "127.0.0.1");
   await new Promise<void>((resolve) => server.once("listening", resolve));
@@ -113,6 +118,7 @@ after(async () => {
   delete process.env.LUME_AI_ENABLED;
   delete process.env.LUME_OPENAI_API_KEY;
   await db.delete(lumeFloorSuggestions).where(eq(lumeFloorSuggestions.scope, scope));
+  await db.delete(lumeFloorIncreaseIntents).where(eq(lumeFloorIncreaseIntents.scope, scope));
   await db.delete(lumeFloorWeeklyCommitments).where(eq(lumeFloorWeeklyCommitments.scope, scope));
   await db.delete(lumeNotifications).where(eq(lumeNotifications.scope, scope));
   await db.delete(lumeFloorCheckinAlerts).where(eq(lumeFloorCheckinAlerts.scope, scope));
@@ -430,4 +436,178 @@ test("check-in diário atualiza um registro, registra retorno uma vez e alerta m
   assert.equal((await request("mentor", todayPath)).status, 404, "revoque imediato bloqueia leitura");
   assert.equal((await request("mentor", "/notifications")).data.some((item: { kind: string }) => item.kind === "floor_checkin"), false,
     "alerta deixa de expor o participante após revogação");
+});
+
+test("participante monta e ajusta o próprio piso, e o aumento exige intent único com 20 segundos", async () => {
+  const floorPath = `/participants/${selfParticipantId}/floor/self`;
+  const intentPath = `${floorPath}/increase-intent`;
+  const todayPath = `/participants/${selfParticipantId}/floor/today`;
+  const consent = {
+    id: randomUUID(), scope, userId: actors.selfParticipant!.userId, participantId: selfParticipantId,
+    termVersion: "beta-2027-01", acceptedAt: new Date(),
+  };
+
+  const blockedIntent = await request("selfParticipant", intentPath, "POST");
+  assert.equal(blockedIntent.status, 403);
+  assert.equal(blockedIntent.data.code, "consent_required");
+  const blockedSave = await request("selfParticipant", floorPath, "PUT", { version: 0, items: [{ text: "Beber água", pillar: "morning_ritual" }] });
+  assert.equal(blockedSave.status, 403);
+  assert.equal(blockedSave.data.code, "consent_required");
+
+  await db.insert(lumeConsents).values(consent);
+  await db.insert(lumeEnrollments).values({
+    id: enrollmentIds[3]!, scope, participantId: selfParticipantId, productId: "jornada",
+    productName: "Jornada de Ascensão", productVersion: 1, snapshot: {}, mode: "initial",
+    ecosystemStart: offsetDay(businessDate(), -10), ecosystemEnd: offsetDay(businessDate(), 10),
+    programStart: null, programEnd: null, sessionsTotal: 0, extraOnboarding: false,
+    contractReference: "teste isolado", reason: "fixture", requestId: randomUUID(), authorId: "test:admin",
+  });
+  const emptyToday = await request("selfParticipant", todayPath);
+  assert.equal(emptyToday.status, 200, JSON.stringify(emptyToday.data));
+  assert.equal(emptyToday.data.floorItems.length, 0);
+  assert.equal(emptyToday.data.adjustmentOpen, true);
+  assert.equal(emptyToday.data.adjustmentEndsOn, null);
+
+  const initial = await request("selfParticipant", floorPath, "PUT", {
+    version: 0, items: [{ text: "Beber um copo de água ao acordar", pillar: "morning_ritual" }],
+  });
+  assert.equal(initial.status, 200, JSON.stringify(initial.data));
+  assert.equal(initial.data.version, 1);
+  const initialHistory = await db.select().from(lumeFloorHistory).where(and(
+    eq(lumeFloorHistory.scope, scope), eq(lumeFloorHistory.participantId, selfParticipantId),
+  ));
+  assert.equal(initialHistory[0]?.source, "participant_initial");
+  const startedOn = await db.select().from(lumeFloorProfiles).where(and(
+    eq(lumeFloorProfiles.scope, scope), eq(lumeFloorProfiles.participantId, selfParticipantId),
+  )).limit(1);
+  assert.equal(startedOn[0]?.startedOn, businessDate());
+
+  const firstId = initial.data.items[0].id as string;
+  const inWeek = await request("selfParticipant", floorPath, "PUT", {
+    version: 1,
+    items: [
+      { id: firstId, text: "Beber um copo de água ao acordar", pillar: "morning_ritual" },
+      { text: "Olhar a agenda por 1 minuto", pillar: "agenda" },
+      { text: "Alongar 2 minutos", pillar: "body" },
+    ],
+  });
+  assert.equal(inWeek.status, 200, JSON.stringify(inWeek.data));
+  assert.equal(inWeek.data.version, 2);
+  const ids = inWeek.data.items.map((item: { id: string }) => item.id as string);
+  const reordered = await request("selfParticipant", floorPath, "PUT", {
+    version: 2,
+    items: [
+      { id: ids[2], text: "Alongar 2 minutos", pillar: "body" },
+      { id: ids[0], text: "Beber um copo de água ao acordar", pillar: "morning_ritual" },
+      { id: ids[1], text: "Olhar a agenda por 1 minuto", pillar: "agenda" },
+    ],
+  });
+  assert.equal(reordered.status, 200, JSON.stringify(reordered.data));
+  const duringWeek = await request("selfParticipant", todayPath);
+  assert.equal(duringWeek.data.adjustmentOpen, true);
+  assert.equal(duringWeek.data.adjustmentEndsOn.slice(0, 10), offsetDay(businessDate(), 6));
+
+  await db.update(lumeFloorProfiles).set({ startedOn: offsetDay(businessDate(), -7) }).where(and(
+    eq(lumeFloorProfiles.scope, scope), eq(lumeFloorProfiles.participantId, selfParticipantId),
+  ));
+  const afterWeek = await request("selfParticipant", todayPath);
+  assert.equal(afterWeek.data.adjustmentOpen, false);
+  const reducedFirst = await request("selfParticipant", floorPath, "PUT", {
+    version: 3,
+    items: [
+      { id: ids[0], text: "Beber um copo de água ao acordar", pillar: "morning_ritual" },
+      { id: ids[1], text: "Olhar a agenda por 1 minuto", pillar: "agenda" },
+    ],
+  });
+  assert.equal(reducedFirst.status, 200, JSON.stringify(reducedFirst.data));
+  assert.equal(reducedFirst.data.version, 4, "removing the first behavior after the week is allowed");
+  const reducedAndChanged = await request("selfParticipant", floorPath, "PUT", {
+    version: 4,
+    items: [
+      { id: ids[0], text: "Beber água antes do café", pillar: "morning_ritual" },
+      { id: ids[1], text: "Olhar a agenda por 1 minuto", pillar: "agenda" },
+    ],
+  });
+  assert.equal(reducedAndChanged.status, 200, JSON.stringify(reducedAndChanged.data));
+  assert.equal(reducedAndChanged.data.version, 5);
+
+  const attemptedIncrease = [
+    ...reducedAndChanged.data.items.map(({ id, text, pillar }: { id: string; text: string; pillar: string }) => ({ id, text, pillar })),
+    { text: "Respirar por um minuto", pillar: "body" },
+  ];
+  const beforeIntent = await request("selfParticipant", floorPath, "PUT", { version: 5, items: attemptedIncrease });
+  assert.equal(beforeIntent.status, 409);
+  assert.match(beforeIntent.data.error, /pausa consciente de 20 segundos/i);
+
+  const earlyIntent = await request("selfParticipant", intentPath, "POST");
+  assert.equal(earlyIntent.status, 201, JSON.stringify(earlyIntent.data));
+  const hashToken = (value: string) => createHash("sha256").update(value).digest("hex");
+  await db.update(lumeFloorIncreaseIntents).set({ requestedAt: new Date(Date.now() - 5_000) }).where(and(
+    eq(lumeFloorIncreaseIntents.scope, scope), eq(lumeFloorIncreaseIntents.tokenHash, hashToken(earlyIntent.data.token)),
+  ));
+  const tooEarly = await request("selfParticipant", floorPath, "PUT", {
+    version: 5, items: attemptedIncrease, intentToken: earlyIntent.data.token,
+  });
+  assert.equal(tooEarly.status, 409);
+  assert.match(tooEarly.data.error, /20 segundos completos/i);
+
+  await db.update(lumeFloorIncreaseIntents).set({ requestedAt: new Date(Date.now() - 21_000) }).where(and(
+    eq(lumeFloorIncreaseIntents.scope, scope), eq(lumeFloorIncreaseIntents.tokenHash, hashToken(earlyIntent.data.token)),
+  ));
+  const increased = await request("selfParticipant", floorPath, "PUT", {
+    version: 5, items: attemptedIncrease, intentToken: earlyIntent.data.token,
+  });
+  assert.equal(increased.status, 200, JSON.stringify(increased.data));
+  assert.equal(increased.data.version, 6);
+
+  const reducedAgain = await request("selfParticipant", floorPath, "PUT", {
+    version: 6, items: increased.data.items.slice(0, 2).map(({ id, text, pillar }: { id: string; text: string; pillar: string }) => ({ id, text, pillar })),
+  });
+  assert.equal(reducedAgain.status, 200);
+  const reusedIntent = await request("selfParticipant", floorPath, "PUT", {
+    version: 7,
+    items: [
+      ...reducedAgain.data.items.map(({ id, text, pillar }: { id: string; text: string; pillar: string }) => ({ id, text, pillar })),
+      { text: "Respirar por um minuto", pillar: "body" },
+    ],
+    intentToken: earlyIntent.data.token,
+  });
+  assert.equal(reusedIntent.status, 409);
+  assert.match(reusedIntent.data.error, /não está mais disponível/i);
+
+  const expiredIntent = await request("selfParticipant", intentPath, "POST");
+  assert.equal(expiredIntent.status, 201);
+  await db.update(lumeFloorIncreaseIntents).set({ requestedAt: new Date(Date.now() - 601_000) }).where(and(
+    eq(lumeFloorIncreaseIntents.scope, scope), eq(lumeFloorIncreaseIntents.tokenHash, hashToken(expiredIntent.data.token)),
+  ));
+  const expired = await request("selfParticipant", floorPath, "PUT", {
+    version: 7,
+    items: [
+      ...reducedAgain.data.items.map(({ id, text, pillar }: { id: string; text: string; pillar: string }) => ({ id, text, pillar })),
+      { text: "Respirar por um minuto", pillar: "body" },
+    ],
+    intentToken: expiredIntent.data.token,
+  });
+  assert.equal(expired.status, 409);
+  assert.match(expired.data.error, /expirou/i);
+
+  const minItems = await request("selfParticipant", floorPath, "PUT", { version: 7, items: [] });
+  assert.equal(minItems.status, 400);
+  const maxItems = await request("selfParticipant", floorPath, "PUT", {
+    version: 7, items: [{ text: "A", pillar: "body" }, { text: "B", pillar: "body" }, { text: "C", pillar: "body" }, { text: "D", pillar: "body" }],
+  });
+  assert.equal(maxItems.status, 400);
+  assert.equal((await request("selfParticipant", `/participants/${otherParticipantId}/floor/self`, "PUT", { version: 0, items: [{ text: "Outro piso", pillar: "body" }] })).status, 404);
+  assert.equal((await request("selfParticipant", `/participants/${otherParticipantId}/floor/self/increase-intent`, "POST")).status, 404);
+
+  const history = await db.select().from(lumeFloorHistory).where(and(
+    eq(lumeFloorHistory.scope, scope), eq(lumeFloorHistory.participantId, selfParticipantId),
+  )).orderBy(desc(lumeFloorHistory.createdAt));
+  assert.deepEqual(new Set(history.map((entry) => entry.source)), new Set([
+    "participant_initial", "participant_adjust_week", "participant_reduce", "participant_increase",
+  ]));
+  const consumed = await db.select().from(lumeFloorIncreaseIntents).where(and(
+    eq(lumeFloorIncreaseIntents.scope, scope), eq(lumeFloorIncreaseIntents.tokenHash, hashToken(earlyIntent.data.token)),
+  )).limit(1);
+  assert.ok(consumed[0]?.usedAt, "o intent usado fica consumido mesmo depois de uma redução");
 });

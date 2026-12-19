@@ -21,11 +21,11 @@ O compromisso semanal começa na segunda-feira em America/Sao_Paulo, pertence a 
 
 **How to apply:** permita editar o compromisso somente na semana corrente; mantenha resumos por participante e ordene por atenção e depois retorno, sem ocultar fatos nem classificar pessoas.
 
-A Lua pode propor um ajuste do Piso, mas só recebe itens, check-ins recentes e compromisso atual, sem identidade. A pessoa só aceita ou recusa; aceite usa o fluxo versionado e guarda histórico. Não proponha próximo passo após dias difíceis ou pedido de conversa; respeite a pausa mínima e desligue sem erro quando a Lua estiver desativada.
+A Lua pode propor um ajuste do Piso, mas só recebe itens, check-ins recentes e compromisso atual, sem identidade. O participante também monta o próprio Piso quando vazio: 1–3 comportamentos em pilares Ritual da manhã, Agenda ou Corpo. A data de criação em America/Sao_Paulo abre sete dias corridos de edição livre; depois, remover ou editar itens existentes continua imediato, com mínimo de um, mas adicionar qualquer item novo exige intent do servidor, uso único, válido entre 20 segundos e 10 minutos. Matrícula vigente na Jornada e consentimento beta são obrigatórios. A equipe segue com edição direta e a Lua aceita continua sem pausa.
 
-**Why:** a sugestão precisa permanecer leve, privada, não clínica e sob decisão da própria pessoa.
+**Why:** o usuário aprovou a autoria do próprio Piso para o Iluminado, com uma semana inicial de ajuste e uma pausa consciente para aumentos posteriores, sem retirar o fluxo já existente de equipe ou Lua.
 
-**How to apply:** filtra e valida a resposta no servidor, não libere edição livre ao participante e nunca registre dados de identidade ou credenciais no pedido da IA.
+**How to apply:** aplique papel, propriedade, matrícula, consentimento, limite de três itens, versionamento e histórico no servidor; nunca aceite intent do cliente como prova de espera. Mantenha sugestões da Lua sem identidade e sem pausa após aceite.
 
 As mensagens amigas da Lua têm no máximo uma versão persistida por participante e dia, começam com uma frase fixa imediata e só depois podem ser substituídas por texto estruturado da IA. O participante pode escolher frequência ou pausar. Respostas rápidas não passam pela IA; texto livre deve ser classificado antes da conversa normal. Alertas de risco são internos, sem WhatsApp ou envio externo, e não armazenam o texto que sinalizou risco.
 
