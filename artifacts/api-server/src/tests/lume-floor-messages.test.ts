@@ -14,6 +14,7 @@ import { ZodError } from "zod";
 import type { Context } from "../lib/lume-context";
 import { HttpError } from "../lib/lume-context";
 import { businessDate } from "../lib/lume-catalog";
+import { uniqueCareRecipients } from "../lib/lume-care-alerts";
 import { containsCareRiskSignal, fixedFriendMessage, friendMessageAllowedToday, validateFriendMessage } from "../lib/lume-floor-messages";
 import { weekStartInSaoPaulo } from "../lib/lume-floor-logic";
 import floorMessageRoutes from "../routes/lume-floor-messages";
@@ -29,6 +30,9 @@ const demoParticipantId = randomUUID();
 const disabledParticipantId = randomUUID();
 const mentorId = `mentor:${randomUUID()}`;
 const adminId = `admin:${randomUUID()}`;
+const operationalId = `operational:${randomUUID()}`;
+const bannedOperationalId = `banned-operational:${randomUUID()}`;
+const lockedOperationalId = `locked-operational:${randomUUID()}`;
 const today = businessDate();
 const actor = (role: Context["role"], participant: string | null, id: string, assignedIds: string[] = []): Context => ({
   scope, userId: id, name: `Conta de teste ${role}`, role, demo: false, participantId: participant, assignedIds,
@@ -40,6 +44,7 @@ const actors: Record<string, Context> = {
   mentor: actor("mentor", null, mentorId, [participantId]),
   stranger: actor("mentor", null, `mentor:stranger:${randomUUID()}`),
   admin: actor("admin", null, adminId),
+  operational: actor("operational", null, operationalId),
   disabledParticipant: actor("participant", disabledParticipantId, `participant:${disabledParticipantId}`),
 };
 actors.demoParticipant = {
@@ -92,12 +97,25 @@ before(async () => {
     sessionsTotal: 0, extraOnboarding: false, contractReference: "fixture-demo", reason: "test",
     requestId: randomUUID(), authorId: "fixture:admin",
   });
-  await db.insert(lumeUsers).values({ id: mentorId, name: "Mentor Fictício", email: `${mentorId}@example.invalid` });
-  await db.insert(lumeAssignments).values({ id: randomUUID(), scope, userId: mentorId, participantId, kind: "mentor" });
+  await db.insert(lumeUsers).values([
+    { id: mentorId, name: "Mentor Fictício", email: `${mentorId}@example.invalid` },
+    { id: operationalId, name: "Operação Fictícia", email: `${operationalId}@example.invalid` },
+  ]);
+  await db.insert(lumeAssignments).values([
+    { id: randomUUID(), scope, userId: mentorId, participantId, kind: "mentor" },
+    // Fixture overlap verifies that an operations recipient who is also assigned
+    // does not receive the same urgent notification twice.
+    { id: randomUUID(), scope, userId: operationalId, participantId, kind: "mentor" },
+  ]);
 
   usersApi.getUserList = async () => ({
-    data: [{ id: adminId, publicMetadata: { role: "admin" }, banned: false, locked: false }],
-    totalCount: 1,
+    data: [
+      { id: adminId, publicMetadata: { role: "admin" }, banned: false, locked: false },
+      { id: operationalId, publicMetadata: { role: "operational" }, banned: false, locked: false },
+      { id: bannedOperationalId, publicMetadata: { role: "operational" }, banned: true, locked: false },
+      { id: lockedOperationalId, publicMetadata: { role: "operational" }, banned: false, locked: true },
+    ],
+    totalCount: 4,
   });
   process.env.LUME_AI_ENABLED = "true";
   process.env.LUME_OPENAI_API_KEY = "test-only-placeholder";
@@ -353,6 +371,7 @@ test("respostas rápidas são imediatas, conversas reutilizam o alerta diário e
 });
 
 test("sinais por expressão e classificação criam alertas urgentes deduplicados e protegidos", async () => {
+  assert.deepEqual(uniqueCareRecipients([adminId, operationalId], [operationalId, mentorId]), [adminId, operationalId, mentorId]);
   assert.equal(containsCareRiskSignal("Não quero mais viver"), true);
   assert.equal(containsCareRiskSignal("Quero me machucar"), true);
   assert.equal(containsCareRiskSignal("Hoje foi um dia difícil"), false);
@@ -380,10 +399,26 @@ test("sinais por expressão e classificação criam alertas urgentes deduplicado
     eq(lumeNotifications.kind, "care_urgent"),
   ));
   assert.equal(adminNotifications.length, 1);
+  const operationalNotifications = await db.select().from(lumeNotifications).where(and(
+    eq(lumeNotifications.scope, scope), eq(lumeNotifications.recipientId, operationalId),
+    eq(lumeNotifications.kind, "care_urgent"),
+  ));
+  assert.equal(operationalNotifications.length, 1, "operação recebe o alerta apenas uma vez mesmo com vínculo adicional");
+  for (const inactiveId of [bannedOperationalId, lockedOperationalId]) {
+    const inactiveNotifications = await db.select().from(lumeNotifications).where(and(
+      eq(lumeNotifications.scope, scope), eq(lumeNotifications.recipientId, inactiveId),
+      eq(lumeNotifications.kind, "care_urgent"),
+    ));
+    assert.equal(inactiveNotifications.length, 0, "contas bloqueadas ou banidas não recebem alertas");
+  }
   const mentorRows = await request("mentor", "/notifications");
   assert.equal(mentorRows.status, 200);
   assert.equal(mentorRows.data[0].kind, "care_urgent");
   assert.equal(mentorRows.data[0].careStatus, "open");
+  const operationalRows = await request("operational", "/notifications");
+  assert.equal(operationalRows.status, 200);
+  assert.equal(operationalRows.data[0].kind, "care_urgent");
+  assert.equal(operationalRows.data[0].careStatus, "open");
   assert.equal((await request("stranger", "/notifications")).data.length, 0);
 
   const mentorNotification = (await db.select().from(lumeNotifications).where(and(
@@ -402,6 +437,18 @@ test("sinais por expressão e classificação criam alertas urgentes deduplicado
     eq(lumeNotifications.kind, "care_urgent"),
   )))[0]!;
   assert.equal((await request("admin", `/notifications/${otherClaim.id}/claim`, "POST")).status, 409);
+
+  const secondIncident = await request("otherParticipant", "/lua/chat", "POST", { message: "Estou pensando em me matar." });
+  assert.equal(secondIncident.status, 200);
+  const operationsIncidentNotice = (await db.select().from(lumeNotifications).where(and(
+    eq(lumeNotifications.scope, scope), eq(lumeNotifications.recipientId, operationalId),
+    eq(lumeNotifications.participantId, otherParticipantId), eq(lumeNotifications.kind, "care_urgent"),
+  )))[0]!;
+  const operationsClaim = await request("operational", `/notifications/${operationsIncidentNotice.id}/claim`, "POST");
+  assert.equal(operationsClaim.status, 200, JSON.stringify(operationsClaim.data));
+  assert.equal(operationsClaim.data.claimedByName, actors.operational!.name);
+  assert.ok(operationsClaim.data.claimedAt);
+  assert.equal((await request("operational", `/notifications/${operationsIncidentNotice.id}/read`, "POST")).status, 200);
 
   usersApi.getUserList = async () => ({ data: [], totalCount: 0 });
   const noTeam = await request("isolatedParticipant", "/lua/chat", "POST", { message: "Não quero mais viver." });

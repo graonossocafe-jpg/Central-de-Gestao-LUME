@@ -4,23 +4,30 @@ import { db, lumeAssignments, lumeCareIncidents, lumeNotifications } from "@work
 import type { Context } from "./lume-context";
 import { id } from "./lume-data";
 
-async function activeAdmins(c: Context): Promise<string[]> {
+async function activeCareOperations(c: Context): Promise<string[]> {
   if (c.demo) return [c.userId];
   const ids: string[] = [];
   let offset = 0;
   for (;;) {
     const page = await clerkClient.users.getUserList({ limit: 100, offset });
-    ids.push(...page.data.filter((user) => user.publicMetadata.role === "admin" && !user.banned && !user.locked).map((user) => user.id));
+    ids.push(...page.data.filter((user) =>
+      (user.publicMetadata.role === "admin" || user.publicMetadata.role === "operational") &&
+      !user.banned && !user.locked
+    ).map((user) => user.id));
     offset += page.data.length;
     if (!page.data.length || offset >= page.totalCount) break;
   }
   return [...new Set(ids)];
 }
 
+export function uniqueCareRecipients(...groups: readonly (readonly string[])[]): string[] {
+  return [...new Set(groups.flat())];
+}
+
 export async function createCareUrgentIncident(c: Context, participantId: string, incidentDate: string) {
-  let admins: string[] = [];
+  let careOperations: string[] = [];
   try {
-    admins = await activeAdmins(c);
+    careOperations = await activeCareOperations(c);
   } catch {
     // The assigned mentor list is still notified if the identity provider is temporarily unavailable.
   }
@@ -43,7 +50,7 @@ export async function createCareUrgentIncident(c: Context, participantId: string
     )).limit(1))[0];
     if (!incident) return null;
 
-    const recipients = [...new Set([...admins, ...assigned.map(({ userId }) => userId)])];
+    const recipients = uniqueCareRecipients(careOperations, assigned.map(({ userId }) => userId));
     if (recipients.length) {
       await tx.insert(lumeNotifications).values(recipients.map((recipientId) => ({
         id: id(),

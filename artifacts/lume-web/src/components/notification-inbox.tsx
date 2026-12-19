@@ -44,7 +44,7 @@ export function NotificationInbox({ compact }: { compact?: boolean }) {
   const [open, setOpen] = useState(false);
   const { data: me } = useGetMe();
   const qc = useQueryClient();
-  const allowed = me?.role === 'admin' || me?.role === 'mentor';
+  const allowed = me?.role === 'admin' || me?.role === 'mentor' || me?.role === 'operational';
   const { data, isLoading, isError, refetch } = useListLumeNotifications({ query: { enabled: allowed, queryKey: getListLumeNotificationsQueryKey() } });
   const read = useReadLumeNotification();
   const claim = useClaimLumeCareIncident();

@@ -62,7 +62,7 @@ router.put("/participants/:id/attention", async (req, res): Promise<void> => {
   res.json(V.SetParticipantAttentionResponse.parse(await attentionDto(c, key)));
 });
 router.get("/notifications", async (_req, res): Promise<void> => {
-  const c = context(res); requireRole(c, "admin", "mentor");
+  const c = context(res); requireRole(c, "admin", "mentor", "operational");
   const rows = await db.select({ notification: notifications, incident: careIncidents })
     .from(notifications)
     .leftJoin(careIncidents, eq(notifications.careIncidentId, careIncidents.id))
@@ -97,7 +97,7 @@ router.get("/notifications", async (_req, res): Promise<void> => {
   res.json(V.ListLumeNotificationsResponse.parse(output));
 });
 router.post("/notifications/:id/read", async (req, res): Promise<void> => {
-  const c = context(res); requireRole(c, "admin", "mentor");
+  const c = context(res); requireRole(c, "admin", "mentor", "operational");
   const { id: key } = V.ReadLumeNotificationParams.parse(req.params);
   const [row] = await db.update(notifications).set({ readAt: sql`coalesce(${notifications.readAt}, now())` })
     .where(and(eq(notifications.scope, c.scope), eq(notifications.recipientId, c.userId), eq(notifications.id, key))).returning();
@@ -106,7 +106,7 @@ router.post("/notifications/:id/read", async (req, res): Promise<void> => {
 });
 
 router.post("/notifications/:id/claim", async (req, res): Promise<void> => {
-  const c = context(res); requireRole(c, "admin", "mentor");
+  const c = context(res); requireRole(c, "admin", "mentor", "operational");
   const { id: key } = V.ClaimLumeCareIncidentParams.parse(req.params);
   const [notification] = await db.select().from(notifications).where(and(
     eq(notifications.scope, c.scope), eq(notifications.recipientId, c.userId), eq(notifications.id, key),
