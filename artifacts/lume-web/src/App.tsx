@@ -5,11 +5,12 @@ import { publishableKeyFromHost } from '@clerk/react/internal';
 import { dark } from '@clerk/themes';
 import { ptBR } from '@clerk/localizations';
 import { Route, Switch, Redirect, useLocation, Router as WouterRouter } from 'wouter';
-import { getGetWelcomeQueryKey, setDemoMode, useGetMe, useGetWelcome } from '@workspace/api-client-react';
+import { getGetMyBetaConsentQueryKey, getGetWelcomeQueryKey, setDemoMode, useGetMe, useGetMyBetaConsent, useGetWelcome } from '@workspace/api-client-react';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { Shell } from '@/components/shell';
+import { BetaConsentGate } from '@/components/beta-consent';
 import { ErrorState, Flame } from '@/components/lume-ui';
 import { ModeContext, type Mode } from '@/lib/lume';
 import NotFound from '@/pages/not-found';
@@ -217,17 +218,26 @@ function AuthenticatedArea({ children, location }: { children: ReactNode; locati
   const me = useGetMe();
   const isParticipant = me.data?.role === 'participant';
   const trialExpired = me.data?.trialExpired ?? false;
+  const consent = useGetMyBetaConsent({
+    query: { enabled: isParticipant && !trialExpired, queryKey: getGetMyBetaConsentQueryKey() },
+  });
   const welcome = useGetWelcome({
-    query: { enabled: WELCOME_ENTRY_GATE_ENABLED && isParticipant && !trialExpired, queryKey: getGetWelcomeQueryKey() },
+    query: { enabled: WELCOME_ENTRY_GATE_ENABLED && isParticipant && !trialExpired && Boolean(consent.data?.accepted), queryKey: getGetWelcomeQueryKey() },
   });
 
-  if (me.isLoading || (WELCOME_ENTRY_GATE_ENABLED && isParticipant && welcome.isLoading)) {
+  if (me.isLoading || (isParticipant && !trialExpired && consent.isLoading) || (WELCOME_ENTRY_GATE_ENABLED && isParticipant && welcome.isLoading)) {
     return <main className="grid min-h-[100dvh] place-items-center bg-background px-4"><div className="text-center"><Flame className="mx-auto h-10 w-10 animate-pulse text-amber" /><p className="mt-3 text-sm text-muted-foreground">Preparando sua Central…</p></div></main>;
   }
   if (me.isError || !me.data) {
     return <main className="mx-auto flex min-h-[100dvh] max-w-xl items-center px-4"><ErrorState message="Não foi possível confirmar sua conta." onRetry={() => me.refetch()} /></main>;
   }
   if (trialExpired) return <TrialEndedPage />;
+  if (isParticipant && (consent.isError || !consent.data)) {
+    return <main className="mx-auto flex min-h-[100dvh] max-w-xl items-center px-4"><ErrorState message="Não foi possível carregar o termo do beta." onRetry={() => consent.refetch()} /></main>;
+  }
+  if (isParticipant && consent.data?.required && !consent.data.accepted) {
+    return <BetaConsentGate term={consent.data} />;
+  }
   if (WELCOME_ENTRY_GATE_ENABLED && isParticipant && welcome.isError) {
     return <main className="mx-auto flex min-h-[100dvh] max-w-xl items-center px-4"><ErrorState message="Não foi possível conferir seu cadastro de chegada." onRetry={() => welcome.refetch()} /></main>;
   }

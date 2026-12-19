@@ -20,6 +20,7 @@ import { id, mustPerson } from "../lib/lume-data";
 import { daysAwayAfterReturn, floorFlame, teamFloorFlame, weekStartInSaoPaulo } from "../lib/lume-floor-logic";
 import { canManageFloor, requireCurrentJourney } from "../lib/lume-floor-access";
 import { persistFloorItems } from "../lib/lume-floor-persistence";
+import { requireBetaConsent } from "../lib/lume-consent";
 
 const router = Router();
 type FloorItemSnapshot = { id: string; text: string; pillar: string; position: number };
@@ -118,6 +119,7 @@ async function todayDto(c: Context, participantId: string) {
 
 router.get("/participants/:id/floor", async (req, res): Promise<void> => {
   const c = context(res);
+  await requireBetaConsent(c);
   const { id: participantId } = V.GetParticipantFloorParams.parse(req.params);
   await mustPerson(c, participantId);
   await requireCurrentJourney(c, participantId);
@@ -127,6 +129,7 @@ router.get("/participants/:id/floor", async (req, res): Promise<void> => {
 
 router.put("/participants/:id/floor", async (req, res): Promise<void> => {
   const c = context(res);
+  await requireBetaConsent(c);
   const { id: participantId } = V.SetParticipantFloorParams.parse(req.params);
   const data = V.SetParticipantFloorBody.parse(req.body);
   if (data.items.some((item) => !item.text.trim() || item.text.trim().length < 2)) {
@@ -149,6 +152,7 @@ router.put("/participants/:id/floor", async (req, res): Promise<void> => {
 
 router.get("/participants/:id/floor/today", async (req, res): Promise<void> => {
   const c = context(res);
+  await requireBetaConsent(c);
   const { id: participantId } = V.GetParticipantFloorTodayParams.parse(req.params);
   await mustPerson(c, participantId);
   await requireCurrentJourney(c, participantId);
@@ -158,6 +162,7 @@ router.get("/participants/:id/floor/today", async (req, res): Promise<void> => {
 router.put("/participants/:id/floor/today", async (req, res): Promise<void> => {
   const c = context(res);
   requireRole(c, "participant");
+  await requireBetaConsent(c);
   const { id: participantId } = V.UpdateParticipantFloorTodayParams.parse(req.params);
   if (c.participantId !== participantId) throw new HttpError(404, "Cadastro não encontrado ou sem acesso.");
   const data = V.UpdateParticipantFloorTodayBody.parse(req.body);

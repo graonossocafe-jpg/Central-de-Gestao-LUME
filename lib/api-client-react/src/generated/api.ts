@@ -27,6 +27,7 @@ import type {
 import type {
   Activity,
   AdminAccessCodeCreate,
+  BetaConsentStatus,
   BetaDashboard,
   Board,
   BoardInput,
@@ -11284,6 +11285,169 @@ export function useListActivity<TData = Awaited<ReturnType<typeof listActivity>>
 
 
 
+
+export const getGetMyBetaConsentUrl = () => {
+
+
+
+
+  return `/api/lume/consent/me`
+}
+
+export const getMyBetaConsent = async ( options?: Parameters<typeof customFetch>[1]): Promise<BetaConsentStatus> => {
+
+  return customFetch<BetaConsentStatus>(getGetMyBetaConsentUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetMyBetaConsentQueryKey = () => {
+    return [
+    `/api/lume/consent/me`
+    ] as const;
+    }
+
+
+export const getGetMyBetaConsentQueryOptions = <TData = Awaited<ReturnType<typeof getMyBetaConsent>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyBetaConsent>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetMyBetaConsentQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMyBetaConsent>>> = ({ signal }) => getMyBetaConsent({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getMyBetaConsent>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetMyBetaConsentQueryResult = NonNullable<Awaited<ReturnType<typeof getMyBetaConsent>>>
+export type GetMyBetaConsentQueryError = ErrorType<unknown>
+
+
+export function useGetMyBetaConsent<TData = Awaited<ReturnType<typeof getMyBetaConsent>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyBetaConsent>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMyBetaConsent>>,
+          TError,
+          Awaited<ReturnType<typeof getMyBetaConsent>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetMyBetaConsent<TData = Awaited<ReturnType<typeof getMyBetaConsent>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyBetaConsent>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMyBetaConsent>>,
+          TError,
+          Awaited<ReturnType<typeof getMyBetaConsent>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetMyBetaConsent<TData = Awaited<ReturnType<typeof getMyBetaConsent>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyBetaConsent>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetMyBetaConsent<TData = Awaited<ReturnType<typeof getMyBetaConsent>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyBetaConsent>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetMyBetaConsentQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getAcceptMyBetaConsentUrl = () => {
+
+
+
+
+  return `/api/lume/consent/me/accept`
+}
+
+export const acceptMyBetaConsent = async ( options?: Parameters<typeof customFetch>[1]): Promise<BetaConsentStatus> => {
+
+  return customFetch<BetaConsentStatus>(getAcceptMyBetaConsentUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getAcceptMyBetaConsentMutationKey = () => ['acceptMyBetaConsent'] as const;
+
+export const getAcceptMyBetaConsentMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof acceptMyBetaConsent>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof acceptMyBetaConsent>>, TError,void, TContext> => {
+
+const mutationKey = getAcceptMyBetaConsentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof acceptMyBetaConsent>>, void> = () => {
+
+
+          return  acceptMyBetaConsent(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AcceptMyBetaConsentMutationResult = NonNullable<Awaited<ReturnType<typeof acceptMyBetaConsent>>>
+
+    export type AcceptMyBetaConsentMutationError = ErrorType<unknown>
+
+
+    export const useAcceptMyBetaConsent = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof acceptMyBetaConsent>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof acceptMyBetaConsent>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getAcceptMyBetaConsentMutationOptions(options), queryClient);
+    }
 
 export const getGetSettingsUrl = () => {
 

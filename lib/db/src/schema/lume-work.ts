@@ -177,6 +177,9 @@ export const lumeSettings = pgTable("lume_settings", {
   externalTestInstructions: text("external_test_instructions").notNull().default(""),
   kitDescription: text("kit_description").notNull().default("Café de 250 gramas — referência da Jornada. Composição dos demais produtos a confirmar."),
   operationName: text("operation_name").notNull().default("Gean"),
+  betaContactEmail: text("beta_contact_email").notNull().default(""),
+  betaDataController: text("beta_data_controller").notNull().default(""),
+  betaEndDate: text("beta_end_date").notNull().default("31/01/2027"),
 });
 
 export const lumeGameEntries = pgTable("lume_game_entries", {

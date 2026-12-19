@@ -21,6 +21,7 @@ import { careUrgentReply, careUrgentReplyWithoutTeam, classifyCareRisk, contains
 import { createCareUrgentIncident } from "../lib/lume-care-alerts";
 import { cleanupExpiredLuaImages, deleteLuaImageUploads, getLuaImageInputs } from "../lib/lume-lua-images";
 import { betaActorHash, betaParticipantHash } from "../lib/lume-beta-metrics";
+import { requireBetaConsent } from "../lib/lume-consent";
 import { logger } from "../lib/logger";
 
 const router = Router();
@@ -486,6 +487,7 @@ async function processLuaChat(
 ) {
   requireRole(c, ...roles);
   if (c.demo) throw new HttpError(403, "Use a demonstração fictícia da Lua.");
+  await requireBetaConsent(c);
   const apiKey = openAIKey();
   if (!apiKey) throw new HttpError(503, "A Lua ainda não foi ativada nesta Central.");
   const message = input.message.trim();
@@ -737,6 +739,7 @@ router.post("/lua/chat/stream", async (req, res) => {
 router.post("/lua/proposals/:proposalId/decision", async (req, res): Promise<void> => {
   const c = context(res);
   requireRole(c, ...roles);
+  await requireBetaConsent(c);
   const { proposalId } = V.DecideLuaProposalParams.parse(req.params);
   const { decision } = V.DecideLuaProposalBody.parse(req.body);
   const actorHash = betaActorHash(c.scope, c.userId);

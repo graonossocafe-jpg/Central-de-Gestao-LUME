@@ -20,6 +20,7 @@ import { requireCurrentJourney } from "../lib/lume-floor-access";
 import { weekStartInSaoPaulo } from "../lib/lume-floor-logic";
 import { getLuaApiKey } from "../lib/lume-lua-provider";
 import { fixedFriendMessage, renderFriendMessage, requestFriendMessage, friendMessageAllowedToday, type FriendMessageContext } from "../lib/lume-floor-messages";
+import { requireBetaConsent } from "../lib/lume-consent";
 
 const router = Router();
 const notYetReply = "Tudo bem. Ainda tem semana pela frente.";
@@ -34,6 +35,7 @@ function offsetDay(date: string, days: number): string {
 
 async function requireSelfJourney(c: Context, participantId: string) {
   requireRole(c, "participant");
+  await requireBetaConsent(c);
   if (c.participantId !== participantId) throw new HttpError(404, "Cadastro não encontrado ou sem acesso.");
   await mustPerson(c, participantId);
   await requireCurrentJourney(c, participantId);

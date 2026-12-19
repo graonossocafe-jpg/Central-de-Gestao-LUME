@@ -4507,6 +4507,28 @@ export const ListActivityResponseItem = zod.object({
 export const ListActivityResponse = zod.array(ListActivityResponseItem)
 
 
+export const GetMyBetaConsentResponse = zod.object({
+  "required": zod.boolean(),
+  "accepted": zod.boolean(),
+  "termVersion": zod.string(),
+  "acceptedAt": zod.coerce.date().nullable(),
+  "contactEmail": zod.string(),
+  "dataController": zod.string(),
+  "betaEndDate": zod.string()
+})
+
+
+export const AcceptMyBetaConsentResponse = zod.object({
+  "required": zod.boolean(),
+  "accepted": zod.boolean(),
+  "termVersion": zod.string(),
+  "acceptedAt": zod.coerce.date().nullable(),
+  "contactEmail": zod.string(),
+  "dataController": zod.string(),
+  "betaEndDate": zod.string()
+})
+
+
 export const GetSettingsResponse = zod.object({
   "version": zod.int(),
   "bigFiveUrl": zod.string(),
@@ -4520,6 +4542,9 @@ export const GetSettingsResponse = zod.object({
   "externalTestInstructions": zod.string(),
   "kitDescription": zod.string(),
   "operationName": zod.string(),
+  "betaContactEmail": zod.string(),
+  "betaDataController": zod.string(),
+  "betaEndDate": zod.string(),
   "timezone": zod.string(),
   "googleCalendarStatus": zod.string(),
   "luaStatus": zod.string(),
@@ -4555,6 +4580,12 @@ export const updateSettingsBodyKitDescriptionMax = 2000;
 
 export const updateSettingsBodyOperationNameMax = 120;
 
+export const updateSettingsBodyBetaContactEmailMax = 200;
+
+export const updateSettingsBodyBetaDataControllerMax = 300;
+
+export const updateSettingsBodyBetaEndDateMax = 60;
+
 
 
 export const UpdateSettingsBody = zod.object({
@@ -4569,7 +4600,10 @@ export const UpdateSettingsBody = zod.object({
   "hotmartVideoUrl": zod.string().max(updateSettingsBodyHotmartVideoUrlMax).optional(),
   "externalTestInstructions": zod.string().max(updateSettingsBodyExternalTestInstructionsMax).optional(),
   "kitDescription": zod.string().max(updateSettingsBodyKitDescriptionMax).optional(),
-  "operationName": zod.string().min(1).max(updateSettingsBodyOperationNameMax).optional()
+  "operationName": zod.string().min(1).max(updateSettingsBodyOperationNameMax).optional(),
+  "betaContactEmail": zod.string().max(updateSettingsBodyBetaContactEmailMax).optional(),
+  "betaDataController": zod.string().max(updateSettingsBodyBetaDataControllerMax).optional(),
+  "betaEndDate": zod.string().max(updateSettingsBodyBetaEndDateMax).optional()
 })
 
 export const UpdateSettingsResponse = zod.object({
@@ -4585,6 +4619,9 @@ export const UpdateSettingsResponse = zod.object({
   "externalTestInstructions": zod.string(),
   "kitDescription": zod.string(),
   "operationName": zod.string(),
+  "betaContactEmail": zod.string(),
+  "betaDataController": zod.string(),
+  "betaEndDate": zod.string(),
   "timezone": zod.string(),
   "googleCalendarStatus": zod.string(),
   "luaStatus": zod.string(),

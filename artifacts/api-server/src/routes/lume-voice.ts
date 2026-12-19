@@ -36,6 +36,7 @@ import {
 } from "../lib/lume-voice-provider";
 import { luaVoiceSocketGateway } from "../lib/lume-voice-socket";
 import type { VoiceSideband } from "../lib/lume-voice-provider";
+import { hasAcceptedBetaConsent, requireBetaConsent } from "../lib/lume-consent";
 
 const router = Router();
 const runtime: LuaVoiceRuntime = luaVoiceSocketGateway.runtime;
@@ -142,7 +143,7 @@ router.get("/lua/voice/status", async (_req, res): Promise<void> => {
       remainingSeconds: 0,
     }));
   };
-  if (c.demo || c.role !== "participant" || !c.participantId || !featureReady()) {
+  if (c.demo || c.role !== "participant" || !c.participantId || !featureReady() || !(await hasAcceptedBetaConsent(c))) {
     unavailable();
     return;
   }
@@ -173,6 +174,7 @@ router.get("/lua/voice/status", async (_req, res): Promise<void> => {
 router.post("/lua/voice/consent", async (req, res): Promise<void> => {
   const c = context(res);
   const participantId = requireParticipant(c);
+  await requireBetaConsent(c);
   const input = V.AcceptLuaVoiceConsentBody.parse(req.body);
   if (!input.accepted || !featureReady()) throw new HttpError(403, "A ligação com a Lua não está disponível agora.");
   await requireCurrentJourney(c, participantId);
@@ -312,6 +314,7 @@ router.patch("/lua/voice/eligibility/:participantId", async (req, res): Promise<
 router.post("/lua/voice/calls", async (_req, res): Promise<void> => {
   const c = context(res);
   const participantId = requireParticipant(c);
+  await requireBetaConsent(c);
   if (!featureReady()) throw new HttpError(503, "A ligação com a Lua está temporariamente indisponível.");
   await requireCurrentJourney(c, participantId);
   const access = await participantEligible(c.scope, participantId);
@@ -459,6 +462,7 @@ async function persistVoiceCall(input: {
 router.post("/lua/voice/calls/:callId/socket-ticket", async (req, res): Promise<void> => {
   const c = context(res);
   const participantId = requireParticipant(c);
+  await requireBetaConsent(c);
   const callId = V.CreateLuaVoiceSocketTicketParams.parse(req.params).callId;
   const participantHash = betaParticipantHash(c.scope, participantId);
   const ticket = luaVoiceSocketGateway.issueTicket(callId, c.scope, participantHash);
@@ -472,6 +476,7 @@ router.post("/lua/voice/calls/:callId/socket-ticket", async (req, res): Promise<
 router.post("/lua/voice/calls/:callId/end", async (req, res): Promise<void> => {
   const c = context(res);
   const participantId = requireParticipant(c);
+  await requireBetaConsent(c);
   const callId = V.EndLuaVoiceCallParams.parse(req.params).callId;
   const hash = betaParticipantHash(c.scope, participantId);
   const active = runtime.getCall(callId);

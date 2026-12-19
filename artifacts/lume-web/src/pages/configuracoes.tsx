@@ -33,6 +33,7 @@ type Form = {
   bigFiveUrl: string; predominanceUrl: string; bigFiveInstructions: string; predominanceInstructions: string;
   bigFiveExampleImageUrl: string; predominanceExampleImageUrl: string; communityUrl: string; hotmartVideoUrl: string;
   externalTestInstructions: string; kitDescription: string; operationName: string;
+  betaContactEmail: string; betaDataController: string; betaEndDate: string;
 };
 const tests: { key: 'bigFive' | 'predominance'; label: string }[] = [{ key: 'bigFive', label: 'Mindset' }, { key: 'predominance', label: 'Diagnóstico de propósito' }];
 const validHttps = (url: string) => !url.trim() || /^https:\/\//i.test(url.trim());
@@ -109,6 +110,8 @@ export default function Configuracoes() {
         predominanceExampleImageUrl: data.predominanceExampleImageUrl, communityUrl: data.communityUrl,
         hotmartVideoUrl: data.hotmartVideoUrl, externalTestInstructions: data.externalTestInstructions,
         kitDescription: data.kitDescription, operationName: data.operationName,
+        betaContactEmail: data.betaContactEmail, betaDataController: data.betaDataController,
+        betaEndDate: data.betaEndDate || '31/01/2027',
       });
     }
   }, [data]);
@@ -278,6 +281,52 @@ export default function Configuracoes() {
               </div>
             </div>
           </>}
+        </Section>}
+        {admin && <Section title="Termo do beta" aside={(!form.betaContactEmail.trim() || !form.betaDataController.trim()) ? <Pill tone="amber">dados pendentes</Pill> : <Pill tone="ok">pronto</Pill>}>
+          <div className="space-y-4" data-testid="section-beta-term-settings">
+            {(!form.betaContactEmail.trim() || !form.betaDataController.trim()) && (
+              <div role="alert" data-testid="warning-beta-term-incomplete" className="rounded-xl border border-[hsl(var(--amber)/.4)] bg-[hsl(var(--amber)/.08)] px-3.5 py-2.5 text-sm text-amber">
+                Preencha os dados do termo antes do lançamento
+              </div>
+            )}
+            <Field label="E-mail de contato da LUME">
+              <Input
+                type="email"
+                value={form.betaContactEmail}
+                onChange={(e) => set('betaContactEmail')(e.target.value)}
+                disabled={update.isPending}
+                placeholder="Ex.: privacidade@lume.com.br"
+                data-testid="input-beta-contact-email"
+              />
+            </Field>
+            <Field label="Responsável pelos dados (razão social e CNPJ)">
+              <Input
+                value={form.betaDataController}
+                onChange={(e) => set('betaDataController')(e.target.value)}
+                disabled={update.isPending}
+                placeholder="Ex.: LUME Mentoria Ltda — CNPJ 00.000.000/0001-00"
+                data-testid="input-beta-data-controller"
+              />
+            </Field>
+            <Field label="Data de fim do beta">
+              <Input
+                value={form.betaEndDate}
+                onChange={(e) => set('betaEndDate')(e.target.value)}
+                disabled={update.isPending}
+                placeholder="31/01/2027"
+                data-testid="input-beta-end-date"
+              />
+            </Field>
+            <div className="flex items-center justify-between gap-3 pt-1">
+              <p className="text-xs text-muted-foreground">
+                Enquanto algum campo estiver vazio, a linha correspondente não aparece para os participantes.
+              </p>
+              <Button type="button" size="sm" onClick={save} disabled={update.isPending} data-testid="button-save-beta-term">
+                <Save className="mr-1.5 h-3.5 w-3.5" />
+                {update.isPending ? 'Salvando…' : 'Salvar termo'}
+              </Button>
+            </div>
+          </div>
         </Section>}
         {canManageVoiceBeta && <Section title="Voz beta com a Lua" aside={voiceEligibility.data ? <Pill tone={voiceEligibility.data.enabled ? 'ok' : 'muted'}>{voiceEligibility.data.enabled ? `${voiceEligibility.data.eligibleCount} / ${voiceEligibility.data.maxEligible} liberados` : 'desligada no ambiente'}</Pill> : null}>
           <div className="space-y-3" data-testid="section-lua-voice-eligibility">

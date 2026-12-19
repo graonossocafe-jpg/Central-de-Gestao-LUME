@@ -3145,6 +3145,23 @@ export interface SettingsInput {
      * @maxLength 120
      */
   operationName?: string;
+  /** @maxLength 200 */
+  betaContactEmail?: string;
+  /** @maxLength 300 */
+  betaDataController?: string;
+  /** @maxLength 60 */
+  betaEndDate?: string;
+}
+
+export interface BetaConsentStatus {
+  required: boolean;
+  accepted: boolean;
+  termVersion: string;
+  /** @nullable */
+  acceptedAt: string | null;
+  contactEmail: string;
+  dataController: string;
+  betaEndDate: string;
 }
 
 export interface Dependency {
@@ -3168,6 +3185,9 @@ export interface Settings {
   externalTestInstructions: string;
   kitDescription: string;
   operationName: string;
+  betaContactEmail: string;
+  betaDataController: string;
+  betaEndDate: string;
   timezone: string;
   googleCalendarStatus: string;
   luaStatus: string;

@@ -74,7 +74,7 @@ app.use("/api/mcp/oauth", mcpOauthProtocolRouter);
 app.use("/api/mcp", mcpRouter);
 app.use("/api", router);
 app.use((error: unknown, req: express.Request, res: express.Response, _next: express.NextFunction) => {
-  if (error instanceof HttpError) { res.status(error.status).json({ error: error.message }); return; }
+  if (error instanceof HttpError) { res.status(error.status).json(error.code ? { error: error.message, code: error.code } : { error: error.message }); return; }
   if (error instanceof ZodError) { res.status(400).json({ error: "Confira os campos preenchidos.", fields: error.issues.map((i) => ({ path: i.path.join("."), message: i.message })) }); return; }
   if ((error as { code?: string })?.code === "23505") { res.status(409).json({ error: "Já existe um registro com estes dados. Recarregue para conferir." }); return; }
   req.log.error({ errorName: error instanceof Error ? error.name : "UnknownError" }, "Falha ao processar solicitação");

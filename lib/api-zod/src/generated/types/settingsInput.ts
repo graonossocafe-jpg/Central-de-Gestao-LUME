@@ -33,4 +33,10 @@ export interface SettingsInput {
      * @maxLength 120
      */
   operationName?: string;
+  /** @maxLength 200 */
+  betaContactEmail?: string;
+  /** @maxLength 300 */
+  betaDataController?: string;
+  /** @maxLength 60 */
+  betaEndDate?: string;
 }

@@ -20,6 +20,9 @@ export interface Settings {
   externalTestInstructions: string;
   kitDescription: string;
   operationName: string;
+  betaContactEmail: string;
+  betaDataController: string;
+  betaEndDate: string;
   timezone: string;
   googleCalendarStatus: string;
   luaStatus: string;

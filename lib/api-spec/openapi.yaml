@@ -1727,6 +1727,24 @@ paths:
               schema:
                 type: array
                 items: { $ref: "#/components/schemas/Activity" }
+  /lume/consent/me:
+    get:
+      operationId: getMyBetaConsent
+      responses:
+        "200":
+          description: Estado do termo de consentimento do beta para a conta atual
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BetaConsentStatus" }
+  /lume/consent/me/accept:
+    post:
+      operationId: acceptMyBetaConsent
+      responses:
+        "200":
+          description: Aceite do termo do beta registrado para a versão atual
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BetaConsentStatus" }
   /lume/settings:
     get:
       operationId: getSettings
@@ -3574,6 +3592,20 @@ components:
         externalTestInstructions: { type: string, maxLength: 5000 }
         kitDescription: { type: string, maxLength: 2000 }
         operationName: { type: string, minLength: 1, maxLength: 120 }
+        betaContactEmail: { type: string, maxLength: 200 }
+        betaDataController: { type: string, maxLength: 300 }
+        betaEndDate: { type: string, maxLength: 60 }
+    BetaConsentStatus:
+      type: object
+      required: [required, accepted, termVersion, acceptedAt, contactEmail, dataController, betaEndDate]
+      properties:
+        required: { type: boolean }
+        accepted: { type: boolean }
+        termVersion: { type: string }
+        acceptedAt: { type: ["string", "null"], format: date-time }
+        contactEmail: { type: string }
+        dataController: { type: string }
+        betaEndDate: { type: string }
     Dependency:
       type: object
       required: [id, title, owner, status, description]
@@ -3585,7 +3617,7 @@ components:
         description: { type: string }
     Settings:
       type: object
-      required: [version, bigFiveUrl, predominanceUrl, bigFiveInstructions, predominanceInstructions, bigFiveExampleImageUrl, predominanceExampleImageUrl, communityUrl, hotmartVideoUrl, externalTestInstructions, kitDescription, operationName, timezone, googleCalendarStatus, luaStatus, dependencies]
+      required: [version, bigFiveUrl, predominanceUrl, bigFiveInstructions, predominanceInstructions, bigFiveExampleImageUrl, predominanceExampleImageUrl, communityUrl, hotmartVideoUrl, externalTestInstructions, kitDescription, operationName, betaContactEmail, betaDataController, betaEndDate, timezone, googleCalendarStatus, luaStatus, dependencies]
       properties:
         version: { type: integer }
         bigFiveUrl: { type: string }
@@ -3599,6 +3631,9 @@ components:
         externalTestInstructions: { type: string }
         kitDescription: { type: string }
         operationName: { type: string }
+        betaContactEmail: { type: string }
+        betaDataController: { type: string }
+        betaEndDate: { type: string }
         timezone: { type: string }
         googleCalendarStatus: { type: string }
         luaStatus: { type: string }

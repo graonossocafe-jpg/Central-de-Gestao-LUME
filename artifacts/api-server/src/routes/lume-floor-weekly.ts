@@ -20,6 +20,7 @@ import { canManageFloor, requireCurrentJourney } from "../lib/lume-floor-access"
 import { persistFloorItems } from "../lib/lume-floor-persistence";
 import { getLuaApiKey } from "../lib/lume-lua-provider";
 import { requestFloorSuggestion, validateFloorSuggestion, type FloorSuggestionCandidate } from "../lib/lume-floor-suggestions";
+import { requireBetaConsent } from "../lib/lume-consent";
 
 const router = Router();
 
@@ -59,6 +60,7 @@ function requireParticipantOwns(c: ReturnType<typeof context>, participantId: st
 
 router.put("/participants/:id/floor/weekly-commitment", async (req, res): Promise<void> => {
   const c = context(res);
+  await requireBetaConsent(c);
   const { id: participantId } = V.SetParticipantWeeklyFloorCommitmentParams.parse(req.params);
   const data = V.SetParticipantWeeklyFloorCommitmentBody.parse(req.body);
   const text = data.text.trim();
@@ -187,6 +189,7 @@ router.post("/participants/:id/floor/suggestion/evaluate", async (req, res): Pro
   const c = context(res);
   const { id: participantId } = V.EvaluateParticipantFloorSuggestionParams.parse(req.params);
   requireParticipantOwns(c, participantId);
+  await requireBetaConsent(c);
   if (c.demo) {
     res.json(V.EvaluateParticipantFloorSuggestionResponse.parse({ suggestion: null, evaluated: false }));
     return;
@@ -309,6 +312,7 @@ router.post("/participants/:id/floor/suggestions/:suggestionId/response", async 
   const { id: participantId, suggestionId } = V.RespondToParticipantFloorSuggestionParams.parse(req.params);
   const data = V.RespondToParticipantFloorSuggestionBody.parse(req.body);
   requireParticipantOwns(c, participantId);
+  await requireBetaConsent(c);
   await mustPerson(c, participantId);
   await requireCurrentJourney(c, participantId);
   const result = await db.transaction(async (tx) => {

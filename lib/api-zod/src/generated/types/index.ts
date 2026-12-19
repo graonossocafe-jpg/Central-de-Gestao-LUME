@@ -8,6 +8,7 @@
 
 export * from './activity';
 export * from './adminAccessCodeCreate';
+export * from './betaConsentStatus';
 export * from './betaDashboard';
 export * from './betaDashboardPeriod';
 export * from './betaPeriodMetrics';

@@ -8,6 +8,7 @@ import { dependencies, businessDate } from "../lib/lume-catalog";
 import { WELCOME_TEST_DEFAULTS } from "../lib/lume-welcome-config";
 import { gameEntryIsInPeriod, normalizeGameText, publicGameParticipants } from "../lib/lume-game-reconciliation";
 import { buildGameRounds, gameRoundKeyForDate } from "../lib/lume-game-rounds";
+import { DEFAULT_BETA_END_DATE } from "../lib/lume-consent";
 const router = Router();
 router.get("/me", async (_req, res): Promise<void> => {
   const c = context(res);
@@ -62,6 +63,11 @@ async function settingsDto(scope: string) {
     bigFiveInstructions: row.bigFiveInstructions || row.externalTestInstructions || WELCOME_TEST_DEFAULTS.bigFive.instructions,
     predominanceUrl: row.predominanceUrl || WELCOME_TEST_DEFAULTS.predominance.url,
     predominanceInstructions: row.predominanceInstructions || row.externalTestInstructions || WELCOME_TEST_DEFAULTS.predominance.instructions,
+    bigFiveExampleImageUrl: row.bigFiveExampleImageUrl,
+    predominanceExampleImageUrl: row.predominanceExampleImageUrl,
+    betaContactEmail: row.betaContactEmail.trim(),
+    betaDataController: row.betaDataController.trim(),
+    betaEndDate: row.betaEndDate.trim() || DEFAULT_BETA_END_DATE,
     timezone: "America/Sao_Paulo", googleCalendarStatus: "per-mentor", luaStatus: "pending", dependencies,
   };
 }
@@ -71,7 +77,13 @@ router.get("/settings", async (_req, res) => {
 });
 router.patch("/settings", async (req, res) => {
   const c = context(res); requireRole(c, "admin");
-  const { version, ...data } = V.UpdateSettingsBody.parse(req.body);
+  const { version, ...raw } = V.UpdateSettingsBody.parse(req.body);
+  const data = {
+    ...raw,
+    ...(raw.betaContactEmail !== undefined ? { betaContactEmail: raw.betaContactEmail.trim() } : {}),
+    ...(raw.betaDataController !== undefined ? { betaDataController: raw.betaDataController.trim() } : {}),
+    ...(raw.betaEndDate !== undefined ? { betaEndDate: raw.betaEndDate.trim() || DEFAULT_BETA_END_DATE } : {}),
+  };
   for (const field of ["bigFiveUrl", "predominanceUrl", "bigFiveExampleImageUrl", "predominanceExampleImageUrl", "communityUrl", "hotmartVideoUrl"] as const) {
     const value = data[field];
     if (value) {
