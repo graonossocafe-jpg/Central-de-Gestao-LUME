@@ -77,8 +77,17 @@ function Orb({ size = 'large' }: { size?: 'large' | 'small' }) {
 }
 
 function DockFrame({ children, onClose, demo = false, hidden = false }: { children: ReactNode; onClose: () => void; demo?: boolean; hidden?: boolean }) {
+  const dockRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (hidden) return;
+    const frame = window.requestAnimationFrame(() => {
+      dockRef.current?.querySelector<HTMLTextAreaElement>('#lua-input')?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [hidden]);
+
   return (
-    <section id="lua-panel" className="lua-dock" aria-label="Lua, apoio para tarefas" data-testid="panel-lua" hidden={hidden}>
+    <section ref={dockRef} id="lua-panel" className="lua-dock" aria-label="Lua, apoio para tarefas" data-testid="panel-lua" hidden={hidden}>
       <header className="lua-head">
         <div className="flex min-w-0 items-center gap-3">
           <Orb size="small" />
