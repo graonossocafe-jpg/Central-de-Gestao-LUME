@@ -108,6 +108,7 @@ test("a participant can resume saved answers but cannot inspect another account"
   assert.equal(initial.data.profile.name, "Participant Fixture");
   assert.equal(initial.data.bigFive.url, "https://mindset.tkcbusiness.com.br/index.html");
   assert.equal(initial.data.predominance.url, "https://forms.gle/jzN8pZwwVoGQh4DGA");
+  assert.equal(initial.data.profile.reportedProductId, "jornada");
 
   const saved = await api("/welcome", "PATCH", {
     name: "Participant Fixture",
@@ -275,4 +276,31 @@ test("a administração aprova com um toque, sem testes nem etapas, e repetir n�
   assert.equal(again.status, 200);
   assert.equal(again.data.enrollmentCreated, false);
   assert.equal(again.data.participantId, approved.data.participantId);
+});
+
+test("quem conclui sem informar plano entra como Jornada, sem matrícula automática", async () => {
+  const enrollmentsBefore = (await db.select().from(lumeEnrollments).where(eq(lumeEnrollments.scope, scope))).length;
+  const saved = await api("/welcome", "PATCH", {
+    name: "Outra Pessoa", age: 40, profession: "Professora", identityField: "feminino",
+    phone: "+55 21 98888-7777", reportedProductId: null, planUnsure: false,
+    invitedByType: "direct", invitedByMentorId: null, source: "instagram", currentStep: 8,
+  }, other);
+  assert.equal(saved.status, 200);
+  assert.equal(saved.data.profile.reportedProductId, null);
+  const profileId = saved.data.profile.id as string;
+  const uploadedAt = new Date();
+  await db.insert(lumeWelcomeTestResults).values(["big-five", "predominance"].map((testKey) => ({
+    id: randomUUID(), scope, profileId, userId: other, testKey,
+    name: `${testKey}.png`, size: 2048, contentType: "image/png",
+    objectPath: `/private-test-results/${randomUUID()}`, ready: true, uploadedAt,
+  })));
+  await db.update(lumeWelcomeProfiles).set({ bigFiveCompletedAt: uploadedAt, predominanceCompletedAt: uploadedAt }).where(eq(lumeWelcomeProfiles.id, profileId));
+  const completed = await api("/welcome/complete", "POST", undefined, other);
+  assert.equal(completed.status, 200);
+  assert.equal(completed.data.profile.reportedProductId, "jornada");
+  assert.equal(completed.data.profile.reviewedProductId, null);
+  const [row] = await db.select().from(lumeWelcomeProfiles).where(eq(lumeWelcomeProfiles.id, profileId));
+  assert.equal(row!.reportedProductId, "jornada");
+  const enrollmentsAfter = (await db.select().from(lumeEnrollments).where(eq(lumeEnrollments.scope, scope))).length;
+  assert.equal(enrollmentsAfter, enrollmentsBefore);
 });

@@ -22,6 +22,8 @@ import { matchesFileSignature } from "../lib/file-signature";
 
 const router = Router();
 const storage = new ObjectStorageService();
+/** Everyone arrives as Jornada de Ascensão; the team adjusts the plan when reviewing. Access is never granted here. */
+const DEFAULT_PRODUCT_ID = "jornada";
 
 function profileDto(row: typeof profiles.$inferSelect) {
   return {
@@ -142,6 +144,7 @@ async function ensureWelcomeProfile(c: ReturnType<typeof context>) {
       userId: c.userId,
       participantId: null,
       name: c.name,
+      reportedProductId: DEFAULT_PRODUCT_ID,
     }).onConflictDoNothing();
     profile = await currentProfile(c.userId, c.scope);
   }
@@ -166,6 +169,7 @@ router.get("/welcome", async (_req, res): Promise<void> => {
     if (!profile && c.welcomeEligible && !c.workspaceRole) {
       await db.insert(profiles).values({
         id: randomUUID(), scope: c.scope, userId: c.userId, participantId: c.participantId, name: c.name,
+        reportedProductId: DEFAULT_PRODUCT_ID,
       }).onConflictDoNothing();
       profile = await currentProfile(c.userId, c.scope);
     }
@@ -214,7 +218,6 @@ router.post("/welcome/complete", async (_req, res): Promise<void> => {
   const profile = await ensureWelcomeProfile(c);
   if (!profile.name.trim() || profile.age == null || !profile.profession.trim() ||
       !profile.identityField || !profile.phone.trim() ||
-      (!profile.reportedProductId && !profile.planUnsure) ||
       !profile.invitedByType ||
       (profile.invitedByType === "mentor" && !profile.invitedByMentorId) ||
       !profile.source ||
@@ -229,6 +232,8 @@ router.post("/welcome/complete", async (_req, res): Promise<void> => {
   const now = new Date();
   const [saved] = await db.update(profiles).set({
     completedAt: profile.completedAt ?? now,
+    // The plan question left the flow: whoever arrives without one is Jornada until the team reviews.
+    ...(!profile.reportedProductId && !profile.planUnsure ? { reportedProductId: DEFAULT_PRODUCT_ID } : {}),
     currentStep: 8,
     updatedAt: now,
   }).where(and(eq(profiles.scope, c.scope), eq(profiles.userId, c.userId))).returning();
