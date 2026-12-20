@@ -39,6 +39,7 @@ import { useMode } from '@/lib/lume';
 import { saoPauloToday, sortActiveDeterminants } from '@/lib/determinant-tasks';
 import { openInbox, setLuaHomeConversation, useLuaBoardContext, useLuaHomeSlot, type LuaMode, type OpenLuaDetail } from '@/lib/lua-bus';
 import { playLuaChime } from '@/lib/lua-sound';
+import { LiveOrb } from '@/components/live-orb';
 import { LuaVoiceCallModal, LuaVoiceConsentModal, useLuaVoiceLauncher, type LuaVoiceCallSummary } from '@/components/lua-voice';
 
 type LuaStep = { id: string; label: string; state: 'running' | 'done' | 'failed' };
@@ -192,9 +193,8 @@ function requestedDemoDeadline(text: string) {
 
 function Orb({ size = 'large' }: { size?: 'large' | 'small' }) {
   return (
-    <span className={`lua-orb lua-orb-${size}`} aria-hidden="true">
-      <img src={`${import.meta.env.BASE_URL}images/moon-mosaic.webp`} alt="" />
-      <span className="lua-orb-light" />
+    <span className={`lua-orb lua-orb-flame lua-orb-${size}`} aria-hidden="true">
+      <LiveOrb size={size === 'large' ? 48 : 40} />
     </span>
   );
 }

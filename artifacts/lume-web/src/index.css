@@ -962,3 +962,18 @@ button.live-orb:focus-visible { outline: 2px solid hsl(var(--amber)); outline-of
 .lua-continue:hover { border-color: hsl(var(--amber) / .55); background: hsl(var(--amber) / .1); }
 .lua-footer-inline { display: flex; flex-direction: column; }
 .lua-footer-inline > .lua-continue { align-self: center; }
+
+/* Call screen: the same Lua as the home, with a few embers rising slowly. */
+.lua-voice-embers { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+.lua-voice-embers > span { position: absolute; bottom: 30%; border-radius: 50%; background: #F6C15A; box-shadow: 0 0 6px #F0823A; opacity: 0; animation: lua-ember-rise 7s ease-out infinite; }
+@keyframes lua-ember-rise {
+  0% { transform: translate(0, 0); opacity: 0; }
+  15% { opacity: .55; }
+  70% { opacity: .25; }
+  100% { transform: translate(var(--drift), -150px); opacity: 0; }
+}
+
+/* The small Lua (launcher and panel header) is the same flame as the home, without the moon. */
+.lua-orb-flame::before, .lua-orb-flame::after { display: none; }
+.lua-orb-flame .live-orb { width: 100% !important; height: 100% !important; }
+.lua-orb-flame .live-orb-spark { display: none; }

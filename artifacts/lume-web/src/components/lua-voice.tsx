@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type React from 'react';
+import { LiveOrb } from '@/components/live-orb';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   HeartHandshake,
@@ -113,6 +115,16 @@ function buildVoiceSocketUrl(callId: string): string {
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   return `${protocol}//${window.location.host}/api/lume/lua/voice/calls/${encodeURIComponent(callId)}/stream`;
 }
+
+
+/** A few embers rising slowly behind the Lua during a call: alive, never busy. */
+const VOICE_EMBERS = [
+  { x: '30%', size: 3, delay: '0s', duration: '6.5s', drift: '-14px' },
+  { x: '44%', size: 4, delay: '1.4s', duration: '7.5s', drift: '8px' },
+  { x: '58%', size: 3, delay: '2.9s', duration: '6s', drift: '16px' },
+  { x: '68%', size: 2, delay: '4.1s', duration: '8s', drift: '-6px' },
+  { x: '38%', size: 2, delay: '5.3s', duration: '7s', drift: '12px' },
+];
 
 export function LuaVoiceConsentModal({
   dailyLimitMinutes,
@@ -569,6 +581,10 @@ export function LuaVoiceCallModal({
           setErrorText('Você chegou ao limite de minutos de voz de hoje. A Lua continua disponível pelo chat de texto.');
         } else if (status === 409) {
           setErrorText('A ligação anterior ainda está encerrando. Tente novamente em alguns segundos ou use o chat de texto.');
+        } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError' || name === 'NotReadableError') {
+          setErrorText('Não encontrei um microfone livre neste computador. Confira se ele está conectado e não está em uso por outro programa.');
+        } else if (status === 503 && typeof (err as { data?: { error?: unknown } })?.data?.error === 'string') {
+          setErrorText(`${(err as { data: { error: string } }).data.error} Você pode continuar pelo chat de texto.`);
         } else {
           setErrorText('Não consegui iniciar a ligação agora. Você pode continuar pelo chat de texto.');
         }
@@ -688,18 +704,17 @@ export function LuaVoiceCallModal({
               />
               <div aria-hidden="true" className={`lua-voice-orb-ring lua-voice-orb-ring-inner pointer-events-none ${statusText === 'Falando…' ? 'is-speaking' : ''}`} />
               <div
-                className="lua-voice-orb relative overflow-hidden rounded-full border bg-card"
+                className="relative grid place-items-center"
                 style={{
                   transform: `scale(${reducedMotion ? 1 : 1 + amplitude * 0.08})`,
                   transition: reducedMotion ? 'none' : 'transform 120ms ease-out',
                 }}
               >
-                <img
-                  src={`${import.meta.env.BASE_URL}images/moon-mosaic.webp`}
-                  alt=""
-                  className="h-full w-full object-cover"
-                />
+                <LiveOrb size={150} energy={statusText === 'Falando…' ? 3 : phase === 'live' ? 2 : 1} listening={phase === 'live' && statusText === 'Ouvindo você…'} />
               </div>
+              {!reducedMotion && <span className="lua-voice-embers" aria-hidden="true">
+                {VOICE_EMBERS.map((ember, index) => <span key={index} style={{ left: ember.x, width: ember.size, height: ember.size, animationDelay: ember.delay, animationDuration: ember.duration, '--drift': ember.drift } as React.CSSProperties} />)}
+              </span>}
             </div>
 
             <div className="text-center">

@@ -33,7 +33,9 @@ import {
   luaVoiceModel,
   luaVoiceSessionConfig,
   VoiceProviderError,
+  voiceFailureReason,
 } from "../lib/lume-voice-provider";
+import { logger } from "../lib/logger";
 import { luaVoiceSocketGateway } from "../lib/lume-voice-socket";
 import type { VoiceSideband } from "../lib/lume-voice-provider";
 import { hasAcceptedBetaConsent, requireBetaConsent } from "../lib/lume-consent";
@@ -413,7 +415,10 @@ router.post("/lua/voice/calls", async (_req, res): Promise<void> => {
       eq(lumeVoiceActiveCalls.scope, c.scope),
       eq(lumeVoiceActiveCalls.id, reservation.callId),
     ));
-    if (error instanceof VoiceProviderError) throw new HttpError(503, "Não consegui conectar a ligação agora. Você pode continuar pelo chat.");
+    if (error instanceof VoiceProviderError) {
+      logger.warn({ detail: error.detail, model }, "Lua voice call could not connect to the provider");
+      throw new HttpError(503, `Não consegui conectar a ligação agora: ${voiceFailureReason(error.detail)}.`);
+    }
     throw error;
   }
 });

@@ -12,9 +12,21 @@ export type VoiceSideband = {
 };
 
 export class VoiceProviderError extends Error {
-  constructor(public readonly kind: "disabled" | "connect_failed") {
+  /** Why the provider refused, in OpenAI's own words (never contains the key). Used for logs and a plain reason on screen. */
+  constructor(public readonly kind: "disabled" | "connect_failed", public readonly detail = "") {
     super("Voice provider unavailable");
   }
+}
+
+/** A plain-language reason for the person who set up the Central, from the provider's refusal. */
+export function voiceFailureReason(detail: string): string {
+  const text = detail.toLowerCase();
+  if (/401|invalid_api_key|incorrect api key|unauthorized/.test(text)) return "a chave da OpenAI não foi aceita para voz";
+  if (/insufficient_quota|quota|billing|429/.test(text)) return "a conta da OpenAI está sem créditos ou no limite de uso";
+  if (/model_not_found|does not exist|not have access|403|model/.test(text)) return "o modelo de voz não está liberado para esta chave da OpenAI";
+  if (/timeout/.test(text)) return "a OpenAI demorou demais para responder";
+  if (/session/.test(text)) return "a OpenAI não aceitou a configuração da ligação";
+  return detail ? `resposta da OpenAI: ${detail.slice(0, 160)}` : "a OpenAI não respondeu";
 }
 
 const OPENAI_REALTIME_WS = "wss://api.openai.com/v1/realtime?model=";
@@ -76,7 +88,7 @@ export function createOpenAIRealtimeConnection(input: {
       if (settled) return;
       settled = true;
       socket.close();
-      reject(new VoiceProviderError("connect_failed"));
+      reject(new VoiceProviderError("connect_failed", "timeout"));
     }, SESSION_READY_TIMEOUT_MS);
 
     socket.once("open", () => {
@@ -89,7 +101,9 @@ export function createOpenAIRealtimeConnection(input: {
         }
         if (event.type === "error") {
           cleanup();
-          reject(new VoiceProviderError("connect_failed"));
+          const upstream = (event.error ?? {}) as { code?: unknown; type?: unknown; message?: unknown };
+          reject(new VoiceProviderError("connect_failed", [upstream.code, upstream.type, upstream.message]
+            .filter((part) => typeof part === "string" && part).join(": ").slice(0, 300)));
         } else if (event.type === "session.updated") {
           cleanup();
           const session = event.session as {
@@ -103,7 +117,7 @@ export function createOpenAIRealtimeConnection(input: {
           if (session?.audio?.input?.turn_detection !== null ||
               session?.audio?.input?.transcription?.model !== "gpt-realtime-whisper") {
             socket.close();
-            reject(new VoiceProviderError("connect_failed"));
+            reject(new VoiceProviderError("connect_failed", `session not accepted (turn_detection=${JSON.stringify(session?.audio?.input?.turn_detection ?? "ausente")}, transcription=${session?.audio?.input?.transcription?.model ?? "ausente"})`));
             return;
           }
           resolve({
@@ -141,14 +155,14 @@ export function createOpenAIRealtimeConnection(input: {
         socket.off("error", onError);
         socket.off("close", onClose);
       };
-      const onError = () => {
+      const onError = (error: Error) => {
         cleanup();
-        reject(new VoiceProviderError("connect_failed"));
+        reject(new VoiceProviderError("connect_failed", error.message.slice(0, 300)));
       };
-      const onClose = () => {
+      const onClose = (code: number, reason: Buffer) => {
         if (settled) return;
         cleanup();
-        reject(new VoiceProviderError("connect_failed"));
+        reject(new VoiceProviderError("connect_failed", `closed ${code} ${reason.toString().slice(0, 200)}`.trim()));
       };
       socket.on("message", onReady);
       socket.once("error", onError);
@@ -159,11 +173,11 @@ export function createOpenAIRealtimeConnection(input: {
       }));
     });
 
-    socket.once("error", () => {
+    socket.once("error", (error: Error) => {
       if (settled) return;
       settled = true;
       clearTimeout(timeout);
-      reject(new VoiceProviderError("connect_failed"));
+      reject(new VoiceProviderError("connect_failed", error.message.slice(0, 300)));
     });
   });
 }
