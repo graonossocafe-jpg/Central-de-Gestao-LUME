@@ -1,10 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { LUA_NA_VOZ, luaAlma } from "../lib/lua-alma";
-import { and, desc, eq, gte, lte, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, lte, sql } from "drizzle-orm";
 import { Router } from "express";
 import {
   db,
-  lumeEnrollments,
   lumeFloorItems,
   lumeFloorWeeklyCommitments,
   lumeParticipants,
@@ -19,7 +18,6 @@ import { createCareUrgentIncident } from "../lib/lume-care-alerts";
 import { context, HttpError, requireRole } from "../lib/lume-context";
 import { businessDate } from "../lib/lume-catalog";
 import { saoPauloDateFromInstant, weekStartInSaoPaulo } from "../lib/lume-floor-logic";
-import { requireCurrentJourney } from "../lib/lume-floor-access";
 import { betaParticipantHash } from "../lib/lume-beta-metrics";
 import { getLuaApiKey } from "../lib/lume-lua-provider";
 import {
@@ -156,18 +154,8 @@ router.get("/lua/voice/status", async (_req, res): Promise<void> => {
     unavailable();
     return;
   }
+  // Who talks live is decided by administration in the voice beta list; no enrollment or approval is required.
   const day = businessDate();
-  const [enrollment] = await db.select({ id: lumeEnrollments.id }).from(lumeEnrollments).where(and(
-    eq(lumeEnrollments.scope, c.scope),
-    eq(lumeEnrollments.participantId, c.participantId),
-    eq(lumeEnrollments.productId, "jornada"),
-    lte(lumeEnrollments.ecosystemStart, day),
-    gte(lumeEnrollments.ecosystemEnd, day),
-  )).limit(1);
-  if (!enrollment) {
-    unavailable();
-    return;
-  }
   const access = await participantEligible(c.scope, c.participantId);
   const available = Boolean(access?.eligible);
   const hash = betaParticipantHash(c.scope, c.participantId);
@@ -186,7 +174,6 @@ router.post("/lua/voice/consent", async (req, res): Promise<void> => {
   await requireBetaConsent(c);
   const input = V.AcceptLuaVoiceConsentBody.parse(req.body);
   if (!input.accepted || !featureReady()) throw new HttpError(403, "A ligação com a Lua não está disponível agora.");
-  await requireCurrentJourney(c, participantId);
   const access = await participantEligible(c.scope, participantId);
   if (!access?.eligible) throw new HttpError(403, "Sua conta ainda não foi incluída no grupo beta de voz.");
   if (!access.consentedAt) {
@@ -211,25 +198,18 @@ router.post("/lua/voice/consent", async (req, res): Promise<void> => {
 router.get("/lua/voice/eligibility", async (_req, res): Promise<void> => {
   const c = context(res);
   requireRole(c, "admin", "operational");
-  const today = businessDate();
+  // Every Iluminado with an account can be picked, approved or not, with or without an enrollment.
   const rows = await db.select({
     participantId: lumeParticipants.id,
     name: lumeParticipants.name,
     eligible: lumeVoiceEligibility.eligible,
     consentedAt: lumeVoiceEligibility.consentedAt,
   }).from(lumeParticipants)
-    .innerJoin(lumeEnrollments, and(
-      eq(lumeEnrollments.scope, c.scope),
-      eq(lumeEnrollments.participantId, lumeParticipants.id),
-      eq(lumeEnrollments.productId, "jornada"),
-      lte(lumeEnrollments.ecosystemStart, today),
-      gte(lumeEnrollments.ecosystemEnd, today),
-    ))
     .leftJoin(lumeVoiceEligibility, and(
       eq(lumeVoiceEligibility.scope, c.scope),
       eq(lumeVoiceEligibility.participantId, lumeParticipants.id),
     ))
-    .where(eq(lumeParticipants.scope, c.scope))
+    .where(and(eq(lumeParticipants.scope, c.scope), isNotNull(lumeParticipants.ownerId)))
     .orderBy(lumeParticipants.name);
   const unique = new Map<string, (typeof rows)[number]>();
   for (const row of rows) if (!unique.has(row.participantId)) unique.set(row.participantId, row);
@@ -253,28 +233,19 @@ router.patch("/lua/voice/eligibility/:participantId", async (req, res): Promise<
   requireRole(c, "admin", "operational");
   const participantId = V.SetLuaVoiceEligibilityParams.parse(req.params).participantId;
   const input = V.SetLuaVoiceEligibilityBody.parse(req.body);
-  const today = businessDate();
-  const [enrollment] = await db.select({ id: lumeEnrollments.id }).from(lumeEnrollments).where(and(
-    eq(lumeEnrollments.scope, c.scope),
-    eq(lumeEnrollments.participantId, participantId),
-    eq(lumeEnrollments.productId, "jornada"),
-    lte(lumeEnrollments.ecosystemStart, today),
-    gte(lumeEnrollments.ecosystemEnd, today),
+  const [target] = await db.select({ id: lumeParticipants.id }).from(lumeParticipants).where(and(
+    eq(lumeParticipants.scope, c.scope),
+    eq(lumeParticipants.id, participantId),
+    isNotNull(lumeParticipants.ownerId),
   )).limit(1);
-  if (!enrollment) throw new HttpError(404, "Participante da Jornada vigente não encontrado.");
+  if (!target) throw new HttpError(404, "Iluminado com conta não encontrado.");
 
   const [saved] = await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`lua-voice-eligibility:${c.scope}`}))`);
     if (input.eligible) {
       const [count] = await tx.select({
         value: sql<number>`count(distinct ${lumeVoiceEligibility.participantId})`,
-      }).from(lumeVoiceEligibility).innerJoin(lumeEnrollments, and(
-        eq(lumeEnrollments.scope, lumeVoiceEligibility.scope),
-        eq(lumeEnrollments.participantId, lumeVoiceEligibility.participantId),
-        eq(lumeEnrollments.productId, "jornada"),
-        lte(lumeEnrollments.ecosystemStart, today),
-        gte(lumeEnrollments.ecosystemEnd, today),
-      )).where(and(
+      }).from(lumeVoiceEligibility).where(and(
         eq(lumeVoiceEligibility.scope, c.scope),
         eq(lumeVoiceEligibility.eligible, true),
       ));
@@ -325,7 +296,6 @@ router.post("/lua/voice/calls", async (_req, res): Promise<void> => {
   const participantId = requireParticipant(c);
   await requireBetaConsent(c);
   if (!featureReady()) throw new HttpError(503, "A ligação com a Lua está temporariamente indisponível.");
-  await requireCurrentJourney(c, participantId);
   const access = await participantEligible(c.scope, participantId);
   if (!access?.eligible || !access.consentedAt) throw new HttpError(403, "Confirme o consentimento e a elegibilidade para iniciar a ligação.");
   const apiKey = getLuaApiKey();

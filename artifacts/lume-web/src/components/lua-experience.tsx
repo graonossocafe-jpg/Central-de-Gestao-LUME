@@ -983,6 +983,20 @@ function RealLua({ open, inline = false, request, mode, screen, boardId, onCareC
   const inputRef = useRef(input);
   inputRef.current = input;
   const dictation = useDictation((text) => setInput(text));
+  // The microphone never stays on behind the person's back: changing screen, closing the Lua or leaving
+  // the browser tab stops listening. What was already said stays in the field.
+  const cancelDictationRef = useRef(dictation.cancel);
+  cancelDictationRef.current = dictation.cancel;
+  useEffect(() => { cancelDictationRef.current(); }, [screen, boardId, inline, open]);
+  useEffect(() => {
+    const onHidden = () => { if (document.visibilityState === 'hidden') cancelDictationRef.current(); };
+    document.addEventListener('visibilitychange', onHidden);
+    window.addEventListener('pagehide', onHidden);
+    return () => {
+      document.removeEventListener('visibilitychange', onHidden);
+      window.removeEventListener('pagehide', onHidden);
+    };
+  }, []);
   const pushStep = (update: (old: LuaStep[]) => LuaStep[]) => {
     stepsRef.current = update(stepsRef.current);
     setSteps(stepsRef.current);

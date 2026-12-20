@@ -331,7 +331,7 @@ export default function Configuracoes() {
         {canManageVoiceBeta && <Section title="Voz beta com a Lua" aside={voiceEligibility.data ? <Pill tone={voiceEligibility.data.enabled ? 'ok' : 'muted'}>{voiceEligibility.data.enabled ? `${voiceEligibility.data.eligibleCount} / ${voiceEligibility.data.maxEligible} liberados` : 'desligada no ambiente'}</Pill> : null}>
           <div className="space-y-3" data-testid="section-lua-voice-eligibility">
             <p className="text-sm text-muted-foreground">
-              Escolha até dez participantes com matrícula vigente na Jornada para testar a ligação de voz ao vivo com a Lua. Desmarcar alguém encerra a ligação ativa.
+              Escolha até dez pessoas com conta criada para testar a ligação de voz ao vivo com a Lua. Não precisa de aprovação nem matrícula. Desmarcar alguém encerra a ligação ativa.
             </p>
             {voiceEligibility.isLoading ? <p className="text-xs text-muted-foreground">Carregando participantes vigentes…</p>
               : voiceEligibility.isError ? <Button type="button" variant="outline" size="sm" onClick={() => void voiceEligibility.refetch()}>Tentar carregar novamente</Button>
@@ -359,7 +359,7 @@ export default function Configuracoes() {
                       </Button>
                     </div>;
                   })}
-                </div> : <p className="text-xs text-muted-foreground">Nenhum participante com matrícula vigente na Jornada encontrado.</p>}
+                </div> : <p className="text-xs text-muted-foreground">Nenhum Iluminado com conta criada ainda.</p>}
           </div>
         </Section>}
         <Section title={`Dependências · ${data.dependencies.length}`}>

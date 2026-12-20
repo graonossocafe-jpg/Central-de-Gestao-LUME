@@ -283,6 +283,8 @@ test("elegibilidade é exclusiva de administração e operação, respeita limit
   assert.equal(list.status, 200);
   assert.equal(list.data.enabled, true);
   assert.equal(list.data.maxEligible, 10);
+  assert.ok(list.data.participants.some((person: { participantId: string }) => person.participantId === nonJourneyParticipantId),
+    "qualquer Iluminado com conta aparece na lista, com ou sem matrícula");
 
   // Enable 10 participants via admin/operational
   for (const id of extraParticipantIds) {
