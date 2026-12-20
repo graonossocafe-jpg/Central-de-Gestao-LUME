@@ -1153,13 +1153,61 @@ export const endLuaVoiceCallResponseDurationSecondsMax = 600;
 export const endLuaVoiceCallResponseRemainingSecondsMin = 0;
 export const endLuaVoiceCallResponseRemainingSecondsMax = 3600;
 
+export const endLuaVoiceCallResponsePendingProposalOneIdMin = 8;
+export const endLuaVoiceCallResponsePendingProposalOneIdMax = 100;
+
+export const endLuaVoiceCallResponsePendingProposalOneSummaryMax = 500;
+
+
+export const endLuaVoiceCallResponsePendingProposalOneTitleMax = 250;
+
+export const endLuaVoiceCallResponsePendingProposalOneDescriptionMax = 5000;
+
+export const endLuaVoiceCallResponsePendingProposalOneDueTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const endLuaVoiceCallResponsePendingProposalOneTasksItemTitleMax = 250;
+
+export const endLuaVoiceCallResponsePendingProposalOneTasksItemDescriptionMax = 5000;
+
+export const endLuaVoiceCallResponsePendingProposalOneTasksItemDueTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const endLuaVoiceCallResponsePendingProposalOneTasksMax = 5;
+
 
 
 export const EndLuaVoiceCallResponse = zod.object({
   "summary": zod.string().max(endLuaVoiceCallResponseSummaryMax).nullable(),
   "suggestOrganizeDay": zod.boolean(),
   "durationSeconds": zod.int().min(endLuaVoiceCallResponseDurationSecondsMin).max(endLuaVoiceCallResponseDurationSecondsMax),
-  "remainingSeconds": zod.int().min(endLuaVoiceCallResponseRemainingSecondsMin).max(endLuaVoiceCallResponseRemainingSecondsMax)
+  "remainingSeconds": zod.int().min(endLuaVoiceCallResponseRemainingSecondsMin).max(endLuaVoiceCallResponseRemainingSecondsMax),
+  "pendingProposal": zod.union([zod.object({
+  "id": zod.string().min(endLuaVoiceCallResponsePendingProposalOneIdMin).max(endLuaVoiceCallResponsePendingProposalOneIdMax),
+  "kind": zod.enum(['create', 'update', 'move', 'archive', 'organize_day']),
+  "summary": zod.string().min(1).max(endLuaVoiceCallResponsePendingProposalOneSummaryMax),
+  "taskId": zod.string().nullable(),
+  "version": zod.int().min(1).nullable(),
+  "boardId": zod.string().nullable(),
+  "boardName": zod.string(),
+  "sectionId": zod.string().nullable(),
+  "sectionName": zod.string(),
+  "title": zod.string().max(endLuaVoiceCallResponsePendingProposalOneTitleMax).nullable(),
+  "description": zod.string().max(endLuaVoiceCallResponsePendingProposalOneDescriptionMax).nullable(),
+  "dueDate": zod.coerce.date().nullable(),
+  "dueTime": zod.string().regex(endLuaVoiceCallResponsePendingProposalOneDueTimeRegExp).nullable(),
+  "priority": zod.union([zod.literal('low'),zod.literal('medium'),zod.literal('high'),zod.literal(null)]).nullable(),
+  "status": zod.union([zod.literal('later'),zod.literal('week'),zod.literal('progress'),zod.literal('done'),zod.literal('not_done'),zod.literal(null)]).nullable(),
+  "completed": zod.boolean().nullish(),
+  "tasks": zod.array(zod.object({
+  "title": zod.string().min(1).max(endLuaVoiceCallResponsePendingProposalOneTasksItemTitleMax),
+  "description": zod.string().max(endLuaVoiceCallResponsePendingProposalOneTasksItemDescriptionMax),
+  "boardId": zod.string(),
+  "boardName": zod.string(),
+  "sectionId": zod.string(),
+  "sectionName": zod.string(),
+  "dueDate": zod.coerce.date().nullable(),
+  "dueTime": zod.string().regex(endLuaVoiceCallResponsePendingProposalOneTasksItemDueTimeRegExp).nullable(),
+  "priority": zod.enum(['low', 'medium', 'high']),
+  "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done'])
+})).max(endLuaVoiceCallResponsePendingProposalOneTasksMax)
+}),zod.null()]).optional()
 })
 
 
@@ -1232,7 +1280,7 @@ export const RespondToParticipantFloorSuggestionResponse = zod.object({
 export const ListLumeNotificationsResponseItem = zod.object({
   "id": zod.string(),
   "title": zod.string(),
-  "kind": zod.enum(['attention', 'floor_checkin', 'care_urgent']),
+  "kind": zod.enum(['attention', 'floor_checkin', 'care_urgent', 'reminder']),
   "createdAt": zod.string(),
   "readAt": zod.string().nullable(),
   "participantId": zod.string().nullable(),
@@ -2766,6 +2814,20 @@ export const sendLuaMessageResponseProposalOneTasksItemDescriptionMax = 5000;
 export const sendLuaMessageResponseProposalOneTasksItemDueTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const sendLuaMessageResponseProposalOneTasksMax = 5;
 
+export const sendLuaMessageResponseActionOneIdMin = 8;
+export const sendLuaMessageResponseActionOneIdMax = 120;
+
+export const sendLuaMessageResponseActionOneActionMax = 80;
+
+export const sendLuaMessageResponseActionOneTitleMax = 300;
+
+export const sendLuaMessageResponseActionsItemIdMin = 8;
+export const sendLuaMessageResponseActionsItemIdMax = 120;
+
+export const sendLuaMessageResponseActionsItemActionMax = 80;
+
+export const sendLuaMessageResponseActionsItemTitleMax = 300;
+
 
 
 export const SendLuaMessageResponse = zod.object({
@@ -2787,6 +2849,7 @@ export const SendLuaMessageResponse = zod.object({
   "dueTime": zod.string().regex(sendLuaMessageResponseProposalOneDueTimeRegExp).nullable(),
   "priority": zod.union([zod.literal('low'),zod.literal('medium'),zod.literal('high'),zod.literal(null)]).nullable(),
   "status": zod.union([zod.literal('later'),zod.literal('week'),zod.literal('progress'),zod.literal('done'),zod.literal('not_done'),zod.literal(null)]).nullable(),
+  "completed": zod.boolean().nullish(),
   "tasks": zod.array(zod.object({
   "title": zod.string().min(1).max(sendLuaMessageResponseProposalOneTasksItemTitleMax),
   "description": zod.string().max(sendLuaMessageResponseProposalOneTasksItemDescriptionMax),
@@ -2799,7 +2862,23 @@ export const SendLuaMessageResponse = zod.object({
   "priority": zod.enum(['low', 'medium', 'high']),
   "status": zod.enum(['later', 'week', 'progress', 'done', 'not_done'])
 })).max(sendLuaMessageResponseProposalOneTasksMax)
-}),zod.null()])
+}),zod.null()]),
+  "action": zod.union([zod.object({
+  "id": zod.string().min(sendLuaMessageResponseActionOneIdMin).max(sendLuaMessageResponseActionOneIdMax),
+  "action": zod.string().max(sendLuaMessageResponseActionOneActionMax),
+  "title": zod.string().max(sendLuaMessageResponseActionOneTitleMax),
+  "createdAt": zod.coerce.date(),
+  "expiresAt": zod.coerce.date(),
+  "undone": zod.boolean()
+}),zod.null()]),
+  "actions": zod.array(zod.object({
+  "id": zod.string().min(sendLuaMessageResponseActionsItemIdMin).max(sendLuaMessageResponseActionsItemIdMax),
+  "action": zod.string().max(sendLuaMessageResponseActionsItemActionMax),
+  "title": zod.string().max(sendLuaMessageResponseActionsItemTitleMax),
+  "createdAt": zod.coerce.date(),
+  "expiresAt": zod.coerce.date(),
+  "undone": zod.boolean()
+}))
 })
 
 
@@ -2832,6 +2911,40 @@ export const StreamLuaMessageBody = zod.object({
 })
 
 export const StreamLuaMessageResponse = zod.unknown()
+
+
+export const listLuaActionsResponseIdMin = 8;
+export const listLuaActionsResponseIdMax = 120;
+
+export const listLuaActionsResponseActionMax = 80;
+
+export const listLuaActionsResponseTitleMax = 300;
+
+
+
+export const ListLuaActionsResponseItem = zod.object({
+  "id": zod.string().min(listLuaActionsResponseIdMin).max(listLuaActionsResponseIdMax),
+  "action": zod.string().max(listLuaActionsResponseActionMax),
+  "title": zod.string().max(listLuaActionsResponseTitleMax),
+  "createdAt": zod.coerce.date(),
+  "expiresAt": zod.coerce.date(),
+  "undone": zod.boolean()
+})
+export const ListLuaActionsResponse = zod.array(ListLuaActionsResponseItem)
+
+
+export const undoLuaActionPathActionIdMin = 8;
+export const undoLuaActionPathActionIdMax = 120;
+
+
+
+export const UndoLuaActionParams = zod.object({
+  "actionId": zod.coerce.string().min(undoLuaActionPathActionIdMin).max(undoLuaActionPathActionIdMax)
+})
+
+export const UndoLuaActionResponse = zod.object({
+  "undone": zod.boolean()
+})
 
 
 export const decideLuaProposalPathProposalIdMin = 8;

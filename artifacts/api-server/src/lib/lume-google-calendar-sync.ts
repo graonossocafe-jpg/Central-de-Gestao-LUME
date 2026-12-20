@@ -20,6 +20,70 @@ type MeetingWithEmail = {
 type LinkRow = typeof links.$inferSelect;
 type GoogleEventList = { items?: GoogleCalendarEvent[]; nextPageToken?: string };
 
+export async function listGoogleCalendarEventsForUser(c: Context, startsAt: Date, endsAt: Date) {
+  const connection = await connectionFor(c.scope, c.userId);
+  if (!connection) return [];
+  const query = new URLSearchParams({
+    timeMin: startsAt.toISOString(),
+    timeMax: endsAt.toISOString(),
+    singleEvents: "true",
+    orderBy: "startTime",
+    maxResults: "250",
+  });
+  const result = await googleCalendarRequest<GoogleEventList>(
+    connection.refreshTokenCiphertext,
+    `${eventPath(connection.calendarId)}?${query.toString()}`,
+  );
+  return (result.items ?? []).filter((event) => event.status !== "cancelled");
+}
+
+export async function createGoogleCalendarBlockForUser(
+  c: Context,
+  idempotencyId: string,
+  event: { title: string; description: string; startsAt: Date; endsAt: Date },
+) {
+  const connection = await connectionFor(c.scope, c.userId);
+  if (!connection) return { connected: false, eventId: null };
+  const eventId = `lume${idempotencyId.replaceAll("-", "").toLowerCase()}`;
+  try {
+    await googleCalendarRequest<GoogleCalendarEvent>(
+      connection.refreshTokenCiphertext,
+      eventPath(connection.calendarId),
+      {
+        method: "POST",
+        body: {
+          id: eventId,
+          summary: event.title,
+          description: event.description,
+          start: { dateTime: event.startsAt.toISOString(), timeZone: "America/Sao_Paulo" },
+          end: { dateTime: event.endsAt.toISOString(), timeZone: "America/Sao_Paulo" },
+          extendedProperties: {
+            private: { lumeApp: APP_TAG, lumeScope: c.scope, lumePersonalEventId: idempotencyId },
+          },
+        },
+      },
+    );
+  } catch (error) {
+    if (!(error instanceof HttpError) || error.status !== 409) throw error;
+  }
+  return { connected: true, eventId };
+}
+
+export async function cancelGoogleCalendarBlockForUser(c: Context, eventId: string | null) {
+  if (!eventId) return;
+  const connection = await connectionFor(c.scope, c.userId);
+  if (!connection) return;
+  try {
+    await googleCalendarRequest<GoogleCalendarEvent>(
+      connection.refreshTokenCiphertext,
+      `${eventPath(connection.calendarId, eventId)}?sendUpdates=none`,
+      { method: "PATCH", body: { status: "cancelled" } },
+    );
+  } catch (error) {
+    if (!(error instanceof HttpError) || error.status !== 404) throw error;
+  }
+}
+
 async function meetingWithEmail(scope: string, meetingId: string): Promise<MeetingWithEmail | null> {
   const [row] = await db.select({ meeting: meetings, participantName: people.name, participantEmail: people.email })
     .from(meetings).innerJoin(people, eq(meetings.participantId, people.id))

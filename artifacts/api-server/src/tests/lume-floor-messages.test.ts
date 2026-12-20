@@ -6,9 +6,10 @@ import express from "express";
 import { and, eq } from "drizzle-orm";
 import { clerkClient } from "@clerk/express";
 import {
-  db, pool, lumeAssignments, lumeCareIncidents, lumeConsents, lumeEnrollments, lumeFloorCheckinAlerts,
+  db, pool, lumeAssignments, lumeCareIncidents, lumeConsents, lumeEnrollments, lumeFloorCheckinAlerts, lumeLuaActions, lumePersonalReminders,
   lumeFloorCheckins, lumeFloorDailyMessages, lumeFloorMessagePreferences, lumeFloorWeeklyCommitments,
   lumeBoardRooms, lumeBoards, lumeBoardSections, lumeLuaImages, lumeNotifications, lumeParticipants, lumeTasks, lumeUsers,
+  lumePersonalCalendarEvents,
 } from "@workspace/db";
 import { ZodError } from "zod";
 import type { Context } from "../lib/lume-context";
@@ -32,6 +33,7 @@ const privateImageId = randomUUID();
 const luaRoomId = randomUUID();
 const luaBoardId = randomUUID();
 const luaSectionId = randomUUID();
+const luaSectionLaterId = randomUUID();
 const luaAdminTaskId = randomUUID();
 const disabledParticipantId = randomUUID();
 const mentorId = `mentor:${randomUUID()}`;
@@ -52,6 +54,7 @@ const actors: Record<string, Context> = {
   admin: actor("admin", null, adminId),
   operational: actor("operational", null, operationalId),
   disabledParticipant: actor("participant", disabledParticipantId, `participant:${disabledParticipantId}`),
+  noConsent: actor("participant", isolatedParticipantId, `no-consent:${isolatedParticipantId}`),
 };
 actors.demoParticipant = {
   ...actor("participant", demoParticipantId, `demo:${demoParticipantId}`),
@@ -66,7 +69,7 @@ const originalGetUserList = usersApi.getUserList;
 let providerCalls = 0;
 let providerDelayMs = 0;
 let streamProviderFails = false;
-let nextLuaToolCall: { name: string; arguments: unknown } | null = null;
+let nextLuaToolCall: { name: string; arguments: unknown; callId?: string } | null = null;
 let friendCandidate: unknown = { message: "{primeiro_nome}, {compromisso}, como foi?", usesCommitment: true };
 let classifierRisk = true;
 const providerInputs: string[] = [];
@@ -104,9 +107,10 @@ before(async () => {
     id: demoParticipantId, scope: demoScope, ownerId: "owner:message-demo",
     name: "Demonstração Fictícia", email: `${demoParticipantId}@example.invalid`,
   });
-  await db.insert(lumeBoardRooms).values({ id: luaRoomId, scope, ownerId: adminId, name: "Quadros de teste", visibility: "private" });
-  await db.insert(lumeBoards).values({ id: luaBoardId, scope, roomId: luaRoomId, name: "Quadro fictício" });
+  await db.insert(lumeBoardRooms).values({ id: luaRoomId, scope, ownerId: adminId, name: "Quadros de teste", visibility: "private", isPersonal: true });
+  await db.insert(lumeBoards).values({ id: luaBoardId, scope, roomId: luaRoomId, name: "Quadro fictício", isDefault: true });
   await db.insert(lumeBoardSections).values({ id: luaSectionId, scope, boardId: luaBoardId, name: "Hoje", status: "week" });
+  await db.insert(lumeBoardSections).values({ id: luaSectionLaterId, scope, boardId: luaBoardId, name: "Depois", status: "later", position: 1 });
   await db.insert(lumeTasks).values({
     id: luaAdminTaskId, scope, ownerId: adminId, boardId: luaBoardId, sectionId: luaSectionId,
     title: "Tarefa fictícia privada", status: "week", visibility: "private",
@@ -176,7 +180,7 @@ before(async () => {
         const action = nextLuaToolCall;
         nextLuaToolCall = null;
         return new Response(JSON.stringify({ id: "lua-tools-fixture", output: [{
-          type: "function_call", call_id: "lua-fixture-call", name: action.name, arguments: JSON.stringify(action.arguments),
+          type: "function_call", call_id: action.callId ?? "lua-fixture-call", name: action.name, arguments: JSON.stringify(action.arguments),
         }] }), { status: 200, headers: { "Content-Type": "application/json" } });
       }
       return new Response(JSON.stringify({ output_text: "Vamos por partes." }), {
@@ -228,6 +232,9 @@ after(async () => {
   await db.delete(lumeUsers).where(eq(lumeUsers.id, mentorId));
   await db.delete(lumeFloorDailyMessages).where(eq(lumeFloorDailyMessages.scope, demoScope));
   await db.delete(lumeLuaImages).where(eq(lumeLuaImages.scope, scope));
+  await db.delete(lumePersonalReminders).where(eq(lumePersonalReminders.scope, scope));
+  await db.delete(lumePersonalCalendarEvents).where(eq(lumePersonalCalendarEvents.scope, scope));
+  await db.delete(lumeLuaActions).where(eq(lumeLuaActions.scope, scope));
   await db.delete(lumeEnrollments).where(eq(lumeEnrollments.scope, demoScope));
   await db.delete(lumeParticipants).where(eq(lumeParticipants.scope, demoScope));
   await pool.end();
@@ -263,19 +270,10 @@ test("uploads temporários validam formato, tamanho, isolamento por conta e demo
 });
 
 test("organizar o dia valida até cinco destinos e propostas de arquivo respeitam a conta", async () => {
-  const task = (title: string) => ({
-    title,
-    description: "",
-    boardId: luaBoardId,
-    sectionId: luaSectionId,
-    dueDate: null,
-    dueTime: null,
-    priority: "medium",
-    status: "week",
-  });
+  const task = (titulo: string) => ({ titulo, descricao: "", data: null, horario: null });
   nextLuaToolCall = {
-    name: "prepare_day_plan",
-    arguments: { tasks: [1, 2, 3, 4, 5].map((index) => task(`Passo fictício ${index}`)) },
+    name: "organizar_dia",
+    arguments: { tarefas: [1, 2, 3, 4, 5].map((index) => task(`Passo fictício ${index}`)) },
   };
   const plan = await request("admin", "/lua/chat", "POST", { message: "Organizar meu dia em alguns passos." });
   assert.equal(plan.status, 200, JSON.stringify(plan.data));
@@ -284,31 +282,171 @@ test("organizar o dia valida até cinco destinos e propostas de arquivo respeita
   assert.equal((await db.select().from(lumeTasks).where(eq(lumeTasks.scope, scope))).length, 1, "preparar não cria tarefas");
 
   nextLuaToolCall = {
-    name: "prepare_day_plan",
-    arguments: { tasks: [1, 2, 3, 4, 5, 6].map((index) => task(`Passo fictício ${index}`)) },
+    name: "mover_tarefa",
+    arguments: { tarefaId: luaAdminTaskId, quadroId: luaBoardId, colunaId: luaSectionLaterId, data: null },
+    callId: "move-task-proposal",
+  };
+  const move = await request("admin", "/lua/chat", "POST", { message: "Move essa tarefa para Depois." });
+  assert.equal(move.status, 200);
+  assert.equal(move.data.proposal.kind, "move");
+  assert.equal((await db.select().from(lumeTasks).where(eq(lumeTasks.id, luaAdminTaskId)))[0]?.sectionId, luaSectionId);
+
+  nextLuaToolCall = {
+    name: "organizar_dia",
+    arguments: { tarefas: [1, 2, 3, 4, 5, 6].map((index) => task(`Passo fictício ${index}`)) },
   };
   const tooMany = await request("admin", "/lua/chat", "POST", { message: "Organizar seis passos." });
   assert.equal(tooMany.status, 200);
   assert.equal(tooMany.data.proposal, null);
   assert.equal((await db.select().from(lumeTasks).where(eq(lumeTasks.scope, scope))).length, 1);
 
-  const archiveArgs = {
-    kind: "archive", taskId: luaAdminTaskId, boardId: null, sectionId: null,
-    title: null, description: null, dueDate: null, dueTime: null, priority: null, status: null,
-  };
-  nextLuaToolCall = { name: "prepare_task_action", arguments: archiveArgs };
+  const archiveArgs = { tarefaId: luaAdminTaskId };
+  nextLuaToolCall = { name: "arquivar_tarefa", arguments: archiveArgs };
   const archive = await request("admin", "/lua/chat", "POST", { message: "Arquive esta tarefa." });
   assert.equal(archive.status, 200);
   assert.equal(archive.data.proposal.kind, "archive");
   assert.equal((await db.select().from(lumeTasks).where(eq(lumeTasks.id, luaAdminTaskId)))[0]?.archived, false);
 
   classifierRisk = false;
-  nextLuaToolCall = { name: "prepare_task_action", arguments: archiveArgs };
+  nextLuaToolCall = { name: "arquivar_tarefa", arguments: archiveArgs };
   const privateTask = await request("participant", "/lua/chat", "POST", { message: "Arquive a tarefa privada de outra conta." });
   classifierRisk = true;
   assert.equal(privateTask.status, 200);
   assert.equal(privateTask.data.proposal, null);
   assert.doesNotMatch(privateTask.data.message, /Tarefa fictícia privada/);
+});
+
+test("ações Lua explícitas são idempotentes, podem ser desfeitas e não atravessam contas", async () => {
+  classifierRisk = false;
+  const ownSearch = {
+    texto: "Tarefa fictícia privada", status: null, periodo: null, coluna: null,
+    atrasadas: false, hoje: false, semana: false,
+  };
+  nextLuaToolCall = { name: "buscar_tarefas", arguments: ownSearch };
+  const hidden = await request("participant", "/lua/chat", "POST", { message: "Procure a tarefa fictícia privada." });
+  assert.equal(hidden.status, 200, JSON.stringify(hidden.data));
+  assert.doesNotMatch(providerInputs.at(-1) ?? "", /Tarefa fictícia privada/);
+
+  const taskArgs = { titulo: "Ligar para a Aline", descricao: "", data: null, horario: null };
+  nextLuaToolCall = { name: "criar_tarefa", arguments: taskArgs, callId: "create-aline-task" };
+  const created = await request("participant", "/lua/chat", "POST", { message: "Cria uma tarefa para ligar para a Aline." });
+  assert.equal(created.status, 200, JSON.stringify(created.data));
+  assert.equal(created.data.actions.length, 1);
+  const actionId = created.data.actions[0].id as string;
+  const ownTask = await db.select().from(lumeTasks).where(and(
+    eq(lumeTasks.scope, scope), eq(lumeTasks.ownerId, actors.participant!.userId),
+  ));
+  assert.equal(ownTask.length, 1);
+  assert.equal(ownTask[0]?.visibility, "private");
+
+  nextLuaToolCall = { name: "criar_tarefa", arguments: taskArgs, callId: "create-aline-task" };
+  const replay = await request("participant", "/lua/chat", "POST", { message: "Cria uma tarefa para ligar para a Aline." });
+  assert.equal(replay.status, 200);
+  assert.equal((await db.select().from(lumeTasks).where(and(
+    eq(lumeTasks.scope, scope), eq(lumeTasks.ownerId, actors.participant!.userId),
+  ))).length, 1, "repetir o mesmo tool call não duplica a tarefa");
+
+  nextLuaToolCall = { name: "criar_tarefa", arguments: { ...taskArgs, titulo: "Outra tarefa" }, callId: "create-aline-task" };
+  const reused = await request("participant", "/lua/chat", "POST", { message: "Cria outra tarefa." });
+  assert.equal(reused.status, 200);
+  assert.equal((await db.select().from(lumeTasks).where(and(
+    eq(lumeTasks.scope, scope), eq(lumeTasks.ownerId, actors.participant!.userId),
+  ))).length, 1, "o mesmo ID não pode ser reutilizado com outros argumentos");
+
+  const duplicateId = randomUUID();
+  await db.insert(lumeTasks).values({
+    id: duplicateId, scope, ownerId: actors.participant!.userId,
+    title: taskArgs.titulo, status: "week", visibility: "private",
+  });
+  nextLuaToolCall = { name: "concluir_tarefa", arguments: { tarefaId: ownTask[0]!.id }, callId: "ambiguous-completion" };
+  const ambiguous = await request("participant", "/lua/chat", "POST", { message: "Conclui a tarefa Ligar para a Aline." });
+  assert.equal(ambiguous.status, 200);
+  assert.match(providerInputs.at(-1) ?? "", /mesmo t[ií]tulo/);
+  await db.delete(lumeTasks).where(eq(lumeTasks.id, duplicateId));
+
+  const actions = await request("participant", "/lua/actions");
+  assert.equal(actions.status, 200);
+  assert.equal(actions.data[0]?.id, actionId);
+  const undo = await request("participant", `/lua/actions/${actionId}/undo`, "POST");
+  assert.equal(undo.status, 200);
+  assert.equal(undo.data.undone, true);
+  const archived = await db.select().from(lumeTasks).where(eq(lumeTasks.id, ownTask[0]!.id)).limit(1);
+  assert.equal(archived[0]?.archived, true);
+
+  nextLuaToolCall = {
+    name: "criar_lembrete",
+    arguments: { titulo: "Ligar para a Aline", descricao: "", data: today, horario: "12:00" },
+    callId: "create-aline-reminder",
+  };
+  const reminder = await request("participant", "/lua/chat", "POST", {
+    message: "Me lembra amanhã às 10 de ligar para a Aline.",
+  });
+  assert.equal(reminder.status, 200, JSON.stringify(reminder.data));
+  assert.equal(reminder.data.actions.length, 1, JSON.stringify({ response: reminder.data, provider: providerInputs.slice(-3) }));
+  const [savedReminder] = await db.select().from(lumePersonalReminders).where(eq(lumePersonalReminders.scope, scope));
+  assert.ok(savedReminder);
+  const tomorrow = new Date(`${today}T12:00:00Z`);
+  tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+  const localParts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(savedReminder!.remindAt).map(({ type, value }) => [type, value]));
+  assert.equal(`${localParts.year}-${localParts.month}-${localParts.day}`, tomorrow.toISOString().slice(0, 10));
+  assert.equal(localParts.hour, "10", "o servidor substitui data e hora do modelo pelas referências explícitas da pessoa");
+  await db.update(lumePersonalReminders).set({ remindAt: new Date(Date.now() - 60_000) })
+    .where(eq(lumePersonalReminders.id, savedReminder!.id));
+  const notificationList = await request("participant", "/notifications");
+  const reminderNotice = notificationList.data.find((item: any) => item.kind === "reminder");
+  assert.ok(reminderNotice);
+  assert.match(reminderNotice.id, /^lua-reminder:/);
+  assert.equal((await request("participant", `/notifications/${reminderNotice.id}/read`, "POST")).status, 200);
+  assert.equal((await request("participant", `/lua/actions/${reminder.data.actions[0].id}/undo`, "POST")).status, 200);
+  assert.equal((await db.select().from(lumePersonalReminders).where(eq(lumePersonalReminders.id, savedReminder!.id))).length, 0);
+
+  await db.insert(lumePersonalCalendarEvents).values({
+    id: randomUUID(),
+    scope,
+    userId: actors.participant!.userId,
+    title: "Compromisso já marcado",
+    description: "",
+    startsAt: new Date(`${tomorrow.toISOString().slice(0, 10)}T13:30:00.000Z`),
+    endsAt: new Date(`${tomorrow.toISOString().slice(0, 10)}T13:45:00.000Z`),
+    status: "scheduled",
+    version: 1,
+  });
+  nextLuaToolCall = {
+    name: "criar_compromisso",
+    arguments: { titulo: "Conversa com Aline", descricao: "", data: today, inicio: "12:00", fim: "13:00" },
+    callId: "conflicting-calendar-call",
+  };
+  const conflict = await request("participant", "/lua/chat", "POST", {
+    message: "Agenda uma conversa com a Aline amanhã das 10 às 11.",
+  });
+  assert.equal(conflict.status, 200);
+  assert.match(providerInputs.at(-1) ?? "", /conflito.*pergunte.*hor[aá]rio/i);
+  assert.equal((await db.select().from(lumePersonalCalendarEvents).where(and(
+    eq(lumePersonalCalendarEvents.scope, scope), eq(lumePersonalCalendarEvents.userId, actors.participant!.userId),
+  ))).length, 1, "conflito não cria bloco");
+
+  nextLuaToolCall = { name: "concluir_tarefa", arguments: { tarefaId: luaAdminTaskId }, callId: "foreign-task-call" };
+  const foreignTask = await request("participant", "/lua/chat", "POST", { message: "Concluir essa tarefa." });
+  assert.equal(foreignTask.status, 200);
+  assert.match(providerInputs.at(-1) ?? "", /Não encontrei essa tarefa no seu espaço/);
+  assert.doesNotMatch(providerInputs.at(-1) ?? "", /Tarefa fictícia privada/);
+
+  nextLuaToolCall = { name: "criar_tarefa", arguments: taskArgs, callId: "care-blocked-task" };
+  const careBefore = await db.select().from(lumeTasks).where(eq(lumeTasks.scope, scope));
+  classifierRisk = true;
+  const care = await request("participant", "/lua/chat", "POST", { message: "Estou pensando em me machucar. Cria essa tarefa." });
+  classifierRisk = false;
+  assert.equal(care.status, 200);
+  assert.equal(care.data.careUrgent, true);
+  assert.equal((await db.select().from(lumeTasks).where(eq(lumeTasks.scope, scope))).length, careBefore.length);
+
+  const noConsent = await request("noConsent", "/lua/chat", "POST", { message: "Cria uma tarefa." });
+  assert.equal(noConsent.status, 403);
+  assert.match(noConsent.data.error, /termo|consentimento/i);
+  nextLuaToolCall = null;
 });
 
 test("a mensagem inicial abre como fallback e fica em cache sem uma segunda chamada", async () => {

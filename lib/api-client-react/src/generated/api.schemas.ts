@@ -190,6 +190,7 @@ export const LumeNotificationKind = {
   attention: 'attention',
   floor_checkin: 'floor_checkin',
   care_urgent: 'care_urgent',
+  reminder: 'reminder',
 } as const;
 
 export type LumeNotificationWhatsappStatus = typeof LumeNotificationWhatsappStatus[keyof typeof LumeNotificationWhatsappStatus];
@@ -2051,97 +2052,24 @@ export const LuaVoiceEventType = {
   output_caption: 'output_caption',
   warning: 'warning',
   care_alert: 'care_alert',
+  tool_result: 'tool_result',
   ended: 'ended',
   error: 'error',
 } as const;
 
-export interface LuaVoiceEvent {
-  /** @minimum 1 */
-  sequence: number;
-  type: LuaVoiceEventType;
-  /** @maxLength 2000 */
-  text?: string;
-  /**
-     * @minimum 0
-     * @maximum 600
-     */
-  secondsRemaining?: number;
-  careUrgent?: boolean;
-}
-
-export interface LuaVoiceCallEnd {
-  /**
-     * @maxLength 400
-     * @nullable
-     */
-  summary: string | null;
-  suggestOrganizeDay: boolean;
-  /**
-     * @minimum 0
-     * @maximum 600
-     */
-  durationSeconds: number;
-  /**
-     * @minimum 0
-     * @maximum 3600
-     */
-  remainingSeconds: number;
-}
-
-export type LuaChatMessageRole = typeof LuaChatMessageRole[keyof typeof LuaChatMessageRole];
-
-
-export const LuaChatMessageRole = {
-  user: 'user',
-  assistant: 'assistant',
-} as const;
-
-export interface LuaChatMessage {
-  role: LuaChatMessageRole;
-  /**
-     * @minLength 1
-     * @maxLength 1200
-     */
-  content: string;
-}
-
-export interface LuaChatInput {
-  /**
-     * @minLength 1
-     * @maxLength 1200
-     */
-  message: string;
+export interface LuaAction {
   /**
      * @minLength 8
-     * @maxLength 100
+     * @maxLength 120
      */
-  conversationId?: string;
-  /** @maxLength 120 */
-  contextTaskId?: string;
-  /** @maxItems 12 */
-  history?: LuaChatMessage[];
-  /**
-     * @maxItems 3
-     * @items.minLength 1
-     * @items.maxLength 120
-     */
-  imageIds?: string[];
-}
-
-export type LuaProposalDecisionInputDecision = typeof LuaProposalDecisionInputDecision[keyof typeof LuaProposalDecisionInputDecision];
-
-
-export const LuaProposalDecisionInputDecision = {
-  confirmed: 'confirmed',
-  cancelled: 'cancelled',
-} as const;
-
-export interface LuaProposalDecisionInput {
-  decision: LuaProposalDecisionInputDecision;
-}
-
-export interface LuaProposalDecisionResponse {
-  recorded: boolean;
+  id: string;
+  /** @maxLength 80 */
+  action: string;
+  /** @maxLength 300 */
+  title: string;
+  createdAt: string;
+  expiresAt: string;
+  undone: boolean;
 }
 
 export type LuaActionProposalKind = typeof LuaActionProposalKind[keyof typeof LuaActionProposalKind];
@@ -2270,8 +2198,102 @@ export interface LuaActionProposal {
   priority: LuaActionProposalPriority;
   /** @nullable */
   status: LuaActionProposalStatus;
+  /** @nullable */
+  completed?: boolean | null;
   /** @maxItems 5 */
   tasks: LuaActionTask[];
+}
+
+export interface LuaVoiceEvent {
+  /** @minimum 1 */
+  sequence: number;
+  type: LuaVoiceEventType;
+  /** @maxLength 2000 */
+  text?: string;
+  /**
+     * @minimum 0
+     * @maximum 600
+     */
+  secondsRemaining?: number;
+  careUrgent?: boolean;
+  action?: LuaAction | null;
+  proposal?: LuaActionProposal | null;
+}
+
+export interface LuaVoiceCallEnd {
+  /**
+     * @maxLength 400
+     * @nullable
+     */
+  summary: string | null;
+  suggestOrganizeDay: boolean;
+  /**
+     * @minimum 0
+     * @maximum 600
+     */
+  durationSeconds: number;
+  /**
+     * @minimum 0
+     * @maximum 3600
+     */
+  remainingSeconds: number;
+  pendingProposal?: LuaActionProposal | null;
+}
+
+export type LuaChatMessageRole = typeof LuaChatMessageRole[keyof typeof LuaChatMessageRole];
+
+
+export const LuaChatMessageRole = {
+  user: 'user',
+  assistant: 'assistant',
+} as const;
+
+export interface LuaChatMessage {
+  role: LuaChatMessageRole;
+  /**
+     * @minLength 1
+     * @maxLength 1200
+     */
+  content: string;
+}
+
+export interface LuaChatInput {
+  /**
+     * @minLength 1
+     * @maxLength 1200
+     */
+  message: string;
+  /**
+     * @minLength 8
+     * @maxLength 100
+     */
+  conversationId?: string;
+  /** @maxLength 120 */
+  contextTaskId?: string;
+  /** @maxItems 12 */
+  history?: LuaChatMessage[];
+  /**
+     * @maxItems 3
+     * @items.minLength 1
+     * @items.maxLength 120
+     */
+  imageIds?: string[];
+}
+
+export type LuaProposalDecisionInputDecision = typeof LuaProposalDecisionInputDecision[keyof typeof LuaProposalDecisionInputDecision];
+
+
+export const LuaProposalDecisionInputDecision = {
+  confirmed: 'confirmed',
+  cancelled: 'cancelled',
+} as const;
+
+export interface LuaProposalDecisionInput {
+  decision: LuaProposalDecisionInputDecision;
+}
+
+export interface LuaProposalDecisionResponse {
+  recorded: boolean;
 }
 
 export type LuaStreamEventType = typeof LuaStreamEventType[keyof typeof LuaStreamEventType];
@@ -2292,6 +2314,8 @@ export interface LuaStreamEvent {
   text?: string;
   proposal?: LuaActionProposal | null;
   careUrgent?: boolean;
+  action?: LuaAction | null;
+  actions?: LuaAction[];
 }
 
 export type LuaImageInputContentType = typeof LuaImageInputContentType[keyof typeof LuaImageInputContentType];
@@ -2346,6 +2370,12 @@ export interface LuaChatResponse {
   message: string;
   careUrgent: boolean;
   proposal: LuaActionProposal | null;
+  action: LuaAction | null;
+  actions: LuaAction[];
+}
+
+export interface LuaActionUndoResponse {
+  undone: boolean;
 }
 
 export interface TaskOrganizeInput {

@@ -12,13 +12,18 @@
 
 - A tela pede consentimento antes da primeira ligação. O navegador envia áudio PCM ao servidor autenticado; o servidor o retransmite ao Realtime da OpenAI com uma sessão configurada sem resposta automática. O servidor recebe as transcrições, verifica expressões de risco e chama a classificação de cuidado antes de solicitar uma resposta à Lua.
 - O navegador não recebe a chave da OpenAI nem pode enviar transcrição, criar resposta ou chamar ferramenta. O WebSocket aceita somente áudio, pedido de fim de fala e encerramento; o ticket de conexão é aleatório, de uso único e vence em 30 segundos.
-- A Lua não cria nem altera tarefas durante a ligação. Um resumo curto pode ser apresentado somente à própria pessoa, com a ação de organizar o dia sujeita à confirmação no chat.
+- Chat e voz usam o mesmo registro de ferramentas tipadas. A ligação anuncia as funções ao Realtime, mas só o servidor valida argumentos, permissões, consentimento beta, risco de cuidado e idempotência e executa cada chamada. O navegador não pode enviar chamadas de ferramenta.
+- A Lua só lê o espaço próprio da conta autenticada. Participantes não acessam tarefas de outra conta; mentores e administração não consultam dados de participantes pela Lua. O acesso às sessões respeita as mesmas verificações das rotas existentes.
+- Um pedido explícito pode criar tarefa, lembrete ou compromisso, ou concluir uma tarefa, sem confirmação extra. A Lua repete título e data/hora, mostra **Desfazer** e mantém a reversão disponível por 24 horas. O servidor registra a ação e seu estado anterior, sem salvar áudio nem transcrição.
+- Se faltar um dado essencial, houver ambiguidade ou conflito de agenda, a Lua pergunta antes de agir. Atualizar, mover, arquivar e organizar o dia continuam como propostas que exigem toque; propostas sem resposta na ligação seguem para o chat ao encerrar.
+- Datas relativas são resolvidas no servidor em `America/Sao_Paulo`. Cada mensagem ou turno de voz pode executar até cinco chamadas de ferramenta; o ID da chamada impede repetição da mesma ação.
+- Compromissos pessoais ficam em registros separados das sessões de mentoria. Quando a conta tem Google Calendar conectado, o servidor cria o bloco nessa agenda pessoal. Lembretes aparecem na caixa de notificações da conta quando vencem.
 - A LUME não grava áudio nem persiste transcrições. As transcrições e buffers permanecem em memória durante a ligação e são apagados depois do resumo ou encerramento. O banco guarda apenas hash pseudônimo, data local, duração e indicação de alerta. A sessão desativa tracing do provedor.
 - Se a lista de expressões ou a classificação da IA indicar risco, a Lua interrompe a conversa normal, informa o CVV (188, 24 horas, ou cvv.org.br) e o SAMU (192) em emergência, e cria o alerta urgente pelo fluxo existente.
 - A equipe recebe o mesmo alerta urgente usado pelo protocolo de cuidado; não há envio automático por WhatsApp.
 
 ## Desenvolvimento e testes
 
-As tabelas de elegibilidade, sessões ativas e métricas são aditivas e devem ser aplicadas somente ao banco de desenvolvimento com `pnpm --filter @workspace/db run push`. Os testes substituem o provedor por uma sessão simulada e não abrem chamadas reais nem usam dados de produção.
+As tabelas de elegibilidade, sessões ativas, métricas, ações reversíveis, compromissos pessoais e lembretes são aditivas e devem ser aplicadas somente ao banco de desenvolvimento com `pnpm --filter @workspace/db run push`. Os testes substituem o provedor por uma sessão simulada e não abrem chamadas reais nem usam dados de produção.
 
 Se o ambiente estiver desligado, a tela não mostra a ligação e o chat de texto continua disponível.

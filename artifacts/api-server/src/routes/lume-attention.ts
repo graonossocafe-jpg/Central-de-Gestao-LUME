@@ -1,7 +1,7 @@
 import { Router } from "express";
-import { and, eq, desc, inArray, sql } from "drizzle-orm";
+import { and, eq, desc, inArray, lte, sql } from "drizzle-orm";
 import { clerkClient } from "@clerk/express";
-import { db, lumeParticipantAttention as attention, lumeAttentionEvents as events, lumeFloorCheckinAlerts as floorAlerts, lumeCareIncidents as careIncidents, lumeNotifications as notifications } from "@workspace/db";
+import { db, lumeParticipantAttention as attention, lumeAttentionEvents as events, lumeFloorCheckinAlerts as floorAlerts, lumeCareIncidents as careIncidents, lumeNotifications as notifications, lumePersonalReminders } from "@workspace/db";
 import * as V from "@workspace/api-zod";
 import { context, requireRole, canSeePerson, HttpError, type Context } from "../lib/lume-context";
 import { id, mustPerson } from "../lib/lume-data";
@@ -62,13 +62,15 @@ router.put("/participants/:id/attention", async (req, res): Promise<void> => {
   res.json(V.SetParticipantAttentionResponse.parse(await attentionDto(c, key)));
 });
 router.get("/notifications", async (_req, res): Promise<void> => {
-  const c = context(res); requireRole(c, "admin", "mentor", "operational");
-  const rows = await db.select({ notification: notifications, incident: careIncidents })
+  const c = context(res);
+  requireRole(c, "admin", "mentor", "operational", "participant");
+  const staff = c.role === "admin" || c.role === "mentor" || c.role === "operational";
+  const rows = staff ? await db.select({ notification: notifications, incident: careIncidents })
     .from(notifications)
     .leftJoin(careIncidents, eq(notifications.careIncidentId, careIncidents.id))
     .where(and(eq(notifications.scope, c.scope), eq(notifications.recipientId, c.userId)))
     .orderBy(desc(sql`case when ${notifications.kind} = 'care_urgent' and ${careIncidents.claimedAt} is null then 1 else 0 end`), desc(notifications.createdAt))
-    .limit(100);
+    .limit(100) : [];
   const notificationsRows = rows.map(({ notification }) => notification);
   const floorAlertIds = notificationsRows.flatMap((row) => row.floorAlertId ? [row.floorAlertId] : []);
   const alerts = floorAlertIds.length ? await db.select().from(floorAlerts).where(and(
@@ -93,12 +95,41 @@ router.get("/notifications", async (_req, res): Promise<void> => {
       claimedAt: row.kind === "care_urgent" && canSee ? incident?.claimedAt?.toISOString() ?? null : null,
     };
   });
+  const personalReminders = await db.select().from(lumePersonalReminders).where(and(
+    eq(lumePersonalReminders.scope, c.scope),
+    eq(lumePersonalReminders.userId, c.userId),
+    lte(lumePersonalReminders.remindAt, new Date()),
+  )).orderBy(desc(lumePersonalReminders.remindAt)).limit(30);
+  output.push(...personalReminders.map((row) => ({
+    id: `lua-reminder:${row.id}`,
+    title: row.title,
+    kind: "reminder" as const,
+    createdAt: row.remindAt.toISOString(),
+    readAt: row.readAt?.toISOString() ?? null,
+    participantId: null,
+    whatsappStatus: "configuration_pending" as const,
+    careStatus: null,
+    claimedByName: null,
+    claimedAt: null,
+  })));
   output.sort((a, b) => Number(b.kind === "care_urgent" && b.careStatus === "open") - Number(a.kind === "care_urgent" && a.careStatus === "open"));
   res.json(V.ListLumeNotificationsResponse.parse(output));
 });
 router.post("/notifications/:id/read", async (req, res): Promise<void> => {
-  const c = context(res); requireRole(c, "admin", "mentor", "operational");
+  const c = context(res); requireRole(c, "admin", "mentor", "operational", "participant");
   const { id: key } = V.ReadLumeNotificationParams.parse(req.params);
+  if (key.startsWith("lua-reminder:")) {
+    const reminderId = key.slice("lua-reminder:".length);
+    const [reminder] = await db.update(lumePersonalReminders).set({ readAt: sql`coalesce(${lumePersonalReminders.readAt}, now())` })
+      .where(and(
+        eq(lumePersonalReminders.scope, c.scope),
+        eq(lumePersonalReminders.userId, c.userId),
+        eq(lumePersonalReminders.id, reminderId),
+      )).returning();
+    if (!reminder) throw new HttpError(404, "Notificação não encontrada.");
+    res.json(V.ReadLumeNotificationResponse.parse({ ok: true }));
+    return;
+  }
   const [row] = await db.update(notifications).set({ readAt: sql`coalesce(${notifications.readAt}, now())` })
     .where(and(eq(notifications.scope, c.scope), eq(notifications.recipientId, c.userId), eq(notifications.id, key))).returning();
   if (!row) throw new HttpError(404, "Notificação não encontrada.");

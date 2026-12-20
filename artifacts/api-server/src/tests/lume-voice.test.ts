@@ -328,6 +328,9 @@ test("consentimento único, ticket temporário de uso único, resposta segura e 
   assert.equal(started.data.allowedSeconds, 600, "ligação única limitada a 10 minutos mesmo com 15 min diários");
   assert.equal((lastSessionConfig as any)?.audio?.input?.turn_detection, null);
   assert.equal((lastSessionConfig as any)?.tracing, null);
+  assert.equal((lastSessionConfig as any)?.tool_choice, "auto");
+  assert.ok((lastSessionConfig as any)?.tools?.some((tool: any) => tool.name === "buscar_tarefas"));
+  assert.ok((lastSessionConfig as any)?.tools?.some((tool: any) => tool.name === "criar_compromisso"));
 
   // Another participant cannot request ticket or end someone else's call
   assert.equal((await request("otherParticipant", `/lua/voice/calls/${started.data.callId}/socket-ticket`, "POST")).status, 403);
@@ -377,6 +380,20 @@ test("consentimento único, ticket temporário de uso único, resposta segura e 
   lastSideband!.emit({ type: "conversation.item.input_audio_transcription.completed", item_id: "i1", transcript: spokenText });
   await new Promise((r) => setTimeout(r, 60));
   assert.ok(lastSideband!.sent.some((e) => e.type === "response.create"), "fala segura libera response.create pelo servidor");
+  lastSideband!.emit({
+    type: "response.function_call_arguments.done",
+    call_id: "voice-read-tool-call",
+    name: "ver_piso_e_semana",
+    arguments: "{}",
+  });
+  await new Promise((r) => setTimeout(r, 80));
+  const toolOutput = lastSideband!.sent.find((event) =>
+    event.type === "conversation.item.create" &&
+    (event.item as { type?: string; call_id?: string } | undefined)?.type === "function_call_output" &&
+    (event.item as { call_id?: string } | undefined)?.call_id === "voice-read-tool-call",
+  );
+  assert.ok(toolOutput, "Realtime function output is sent by the server");
+  assert.match(String((toolOutput!.item as { output: string }).output), /piso/);
 
   // End call and verify summary + transcript cleared
   const ended = await request("participant", `/lua/voice/calls/${started.data.callId}/end`, "POST");

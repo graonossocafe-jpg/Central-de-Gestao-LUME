@@ -13,4 +13,5 @@ export const LumeNotificationKind = {
   attention: 'attention',
   floor_checkin: 'floor_checkin',
   care_urgent: 'care_urgent',
+  reminder: 'reminder',
 } as const;

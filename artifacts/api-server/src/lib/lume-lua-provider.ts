@@ -1,4 +1,5 @@
 export const LUME_LUA_MODEL = "gpt-6.2-astra";
+export const LUME_LUA_FAST_MODEL = process.env.LUME_LUA_FAST_MODEL?.trim() || "gpt-6-luna";
 
 export class LuaProviderError extends Error {
   constructor(public readonly kind: "connection" | "response" | "invalid_json" | "stream_incomplete") {
@@ -16,14 +17,14 @@ export function getLuaApiKey(): string | null {
   return process.env.LUME_OPENAI_API_KEY?.trim() || null;
 }
 
-export async function callLuaResponsesAPI(apiKey: string, body: Record<string, unknown>) {
+export async function callLuaResponsesAPI(apiKey: string, body: Record<string, unknown>, signal?: AbortSignal) {
   let response: Response;
   try {
     response = await fetch("https://api.openai.com/v1/responses", {
       method: "POST",
       headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(20000),
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(20_000)]) : AbortSignal.timeout(20_000),
     });
   } catch {
     throw new LuaProviderError("connection");

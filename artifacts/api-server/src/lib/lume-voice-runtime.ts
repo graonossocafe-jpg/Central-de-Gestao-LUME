@@ -2,6 +2,7 @@ import { z } from "zod";
 import { callLuaResponsesAPI, LUME_LUA_MODEL } from "./lume-lua-provider";
 import { containsCareRiskSignal } from "./lume-floor-messages";
 import type { RealtimeEvent, VoiceSideband } from "./lume-voice-provider";
+import type { LuaToolName } from "./lume-lua-tools";
 
 export const LUA_VOICE_MAX_CALL_SECONDS = 10 * 60;
 export const LUA_VOICE_MAX_BETA_PARTICIPANTS = 10;
@@ -17,13 +18,15 @@ export function luaVoiceFeatureEnabled(env: NodeJS.ProcessEnv = process.env): bo
 
 export type LuaVoiceEvent = {
   sequence: number;
-  type: "ready" | "input_caption" | "output_caption" | "warning" | "care_alert" | "ended" | "error";
+  type: "ready" | "input_caption" | "output_caption" | "warning" | "care_alert" | "tool_result" | "ended" | "error";
   text?: string;
   secondsRemaining?: number;
   careUrgent?: boolean;
   summary?: string | null;
   suggestOrganizeDay?: boolean;
   durationSeconds?: number;
+  action?: { id: string; action: string; title: string; createdAt: string; expiresAt: string; undone: boolean } | null;
+  proposal?: unknown;
 };
 
 export type LuaVoiceTurn = { role: "user" | "assistant"; content: string };
@@ -86,6 +89,12 @@ export async function summarizeLuaVoiceCall(apiKey: string, turns: LuaVoiceTurn[
 
 type CallCallbacks = {
   classifyRisk: (transcript: string) => Promise<boolean>;
+  executeTool: (
+    name: LuaToolName,
+    args: Record<string, unknown>,
+    toolCallId: string,
+    message: string,
+  ) => Promise<{ output: unknown; action?: LuaVoiceEvent["action"]; proposal?: unknown }>;
   onRisk: () => Promise<{ reply: string; notified: boolean }>;
   summarize: (turns: LuaVoiceTurn[]) => Promise<{ summary: string; suggestOrganizeDay: boolean }>;
   hangup: () => Promise<void>;
@@ -112,7 +121,7 @@ type RuntimeState = ActiveLuaVoiceCall & {
   assistantOutputs: Map<string, string>;
   turns: LuaVoiceTurn[];
   alertTriggered: boolean;
-  ending: Promise<{ summary: string | null; suggestOrganizeDay: boolean; durationSeconds: number }> | null;
+  ending: Promise<{ summary: string | null; suggestOrganizeDay: boolean; durationSeconds: number; pendingProposal?: unknown | null }> | null;
   timeoutTimers: ReturnType<typeof setTimeout>[];
   removeSidebandListener: (() => void) | null;
   removeSidebandCloseListener: (() => void) | null;
@@ -123,6 +132,9 @@ type RuntimeState = ActiveLuaVoiceCall & {
   audioWindowAt: number;
   audioFramesInWindow: number;
   assistantSpeaking: boolean;
+  turnToolCalls: number;
+  processedToolCallIds: Set<string>;
+  pendingProposal: unknown | null;
 };
 
 const MAX_AUDIO_CHUNK_BASE64 = 16_384;
@@ -132,7 +144,7 @@ const MAX_AUDIO_FRAMES_PER_SECOND = 30;
 export class LuaVoiceRuntime {
   private readonly calls = new Map<string, RuntimeState>();
   private readonly finished = new Map<string, {
-    reply: { summary: string | null; suggestOrganizeDay: boolean; durationSeconds: number };
+    reply: { summary: string | null; suggestOrganizeDay: boolean; durationSeconds: number; pendingProposal?: unknown | null };
     expiresAt: number;
   }>();
 
@@ -157,6 +169,9 @@ export class LuaVoiceRuntime {
       audioWindowAt: Date.now(),
       audioFramesInWindow: 0,
       assistantSpeaking: false,
+      turnToolCalls: 0,
+      processedToolCallIds: new Set(),
+      pendingProposal: null,
     };
     this.calls.set(state.callId, state);
     state.removeSidebandListener = state.sideband.onMessage((event) => { void this.handleEvent(state, event); });
@@ -317,6 +332,8 @@ export class LuaVoiceRuntime {
       state.partialInputs.delete(itemId);
       if (!transcript || state.ending) return;
       state.turns.push({ role: "user", content: transcript });
+      state.turnToolCalls = 0;
+      state.processedToolCallIds.clear();
       if (containsCareRiskSignal(transcript)) {
         await this.triggerCare(state, transcript);
         return;
@@ -335,6 +352,62 @@ export class LuaVoiceRuntime {
         return;
       }
       try {
+        state.sideband.send({ type: "response.create" });
+      } catch {
+        this.emit(state, { type: "error", text: "A conexão ficou instável. Você pode continuar pelo chat." });
+        await this.end(state.callId, "error");
+      }
+      return;
+    }
+    if (event.type === "response.function_call_arguments.done") {
+      const callId = typeof event.call_id === "string" ? event.call_id : "";
+      const name = typeof event.name === "string" ? event.name : "";
+      const rawArguments = typeof event.arguments === "string" ? event.arguments : "";
+      if (!callId || !name || state.processedToolCallIds.has(callId)) return;
+      state.processedToolCallIds.add(callId);
+      let output: unknown;
+      let action: LuaVoiceEvent["action"];
+      let proposal: unknown;
+      try {
+        if (state.turnToolCalls >= 5) {
+          throw new Error("A Lua chegou ao limite de cinco ações nesta fala. Continue em outra mensagem.");
+        }
+        state.turnToolCalls += 1;
+        const parsed = JSON.parse(rawArguments) as unknown;
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          throw new Error("Não consegui validar os dados desta ação.");
+        }
+        const result = await state.callbacks.executeTool(
+          name as LuaToolName,
+          parsed as Record<string, unknown>,
+          callId,
+          [...state.turns].reverse().find((turn) => turn.role === "user")?.content ?? "",
+        );
+        output = result.output;
+        action = result.action;
+        proposal = result.proposal;
+        if (proposal) state.pendingProposal = proposal;
+      } catch (error) {
+        output = { error: error instanceof Error ? error.message : "Não consegui validar esta ação agora." };
+      }
+      if (state.ending) return;
+      if (action || proposal) {
+        this.emit(state, {
+          type: "tool_result",
+          text: action ? `Pronto. ${action.title}` : "A proposta está pronta para você revisar.",
+          action: action ?? null,
+          proposal,
+        });
+      }
+      try {
+        state.sideband.send({
+          type: "conversation.item.create",
+          item: {
+            type: "function_call_output",
+            call_id: callId,
+            output: JSON.stringify(output),
+          },
+        });
         state.sideband.send({ type: "response.create" });
       } catch {
         this.emit(state, { type: "error", text: "A conexão ficou instável. Você pode continuar pelo chat." });
@@ -391,7 +464,7 @@ export class LuaVoiceRuntime {
     void transcript;
   }
 
-  private async finish(state: RuntimeState, reason: "participant" | "timeout" | "care" | "error") {
+  private async finish(state: RuntimeState, reason: "participant" | "timeout" | "care" | "error"): Promise<{ summary: string | null; suggestOrganizeDay: boolean; durationSeconds: number; pendingProposal?: unknown | null }> {
     for (const timer of state.timeoutTimers) clearTimeout(timer);
     state.timeoutTimers = [];
     let summary: string | null = null;
@@ -417,11 +490,13 @@ export class LuaVoiceRuntime {
       // No transcription is persisted even if telemetry cannot be written.
     }
     const reply = { summary, suggestOrganizeDay, durationSeconds };
+    const resultWithProposal = { ...reply, pendingProposal: state.pendingProposal };
     this.emit(state, {
       type: "ended",
       summary,
       suggestOrganizeDay,
       durationSeconds,
+      proposal: state.pendingProposal,
       text: reason === "timeout" ? "A ligação chegou ao limite e foi encerrada." : undefined,
     });
     state.removeSidebandListener?.();
@@ -436,9 +511,9 @@ export class LuaVoiceRuntime {
     state.events.length = 0;
     state.listeners.clear();
     this.calls.delete(state.callId);
-    this.finished.set(state.callId, { reply, expiresAt: Date.now() + 60_000 });
+    this.finished.set(state.callId, { reply: resultWithProposal, expiresAt: Date.now() + 60_000 });
     state.callbacks.onFinished?.(state.callId);
-    return reply;
+    return resultWithProposal;
   }
 
   private emit(state: RuntimeState, partial: Omit<LuaVoiceEvent, "sequence">) {

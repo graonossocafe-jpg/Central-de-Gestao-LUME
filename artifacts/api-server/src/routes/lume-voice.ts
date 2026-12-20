@@ -37,6 +37,7 @@ import {
 import { luaVoiceSocketGateway } from "../lib/lume-voice-socket";
 import type { VoiceSideband } from "../lib/lume-voice-provider";
 import { hasAcceptedBetaConsent, requireBetaConsent } from "../lib/lume-consent";
+import { executeLuaToolForContext } from "./lume-lua";
 
 const router = Router();
 const runtime: LuaVoiceRuntime = luaVoiceSocketGateway.runtime;
@@ -91,6 +92,8 @@ function voiceInstructions(input: {
   floorItems: Array<{ behavior: string; pillar: string }>;
   weeklyCommitment: string | null;
   pointB: string | null;
+  currentDate: string;
+  currentTime: string;
 }) {
   const minimalContext = {
     piso: input.floorItems.map(({ behavior, pillar }) => ({ comportamento: behavior.slice(0, 180), pilar: pillar })),
@@ -98,12 +101,15 @@ function voiceInstructions(input: {
     pontoB: input.pointB?.slice(0, 500) ?? null,
   };
   return [
-    "Você é a Lua, uma amiga acolhedora que ajuda a pessoa a destravar e organizar o dia.",
-    "Fale em português do Brasil, com frases curtas e um passo de cada vez. Pergunte o que travou, proponha o menor passo de dois minutos e ofereça companhia.",
-    "Se a pessoa quiser organizar o dia, ajude a falar tudo e colocar os passos em ordem: primeiro isso, depois aquilo.",
+    "Você é a Lua, a amiga prática da Central LUME. Fale em português do Brasil com tom de amor, nunca de cobrança, e use frases curtas.",
+    "Use as ferramentas para agir somente no espaço próprio da pessoa. Leia apenas o mínimo necessário. Nunca consulte dados de participantes para contas de equipe.",
+    "Crie tarefa, lembrete, compromisso e conclua tarefa sem pedir toque somente quando a pessoa pediu explicitamente. Repita o título e o campo quando/dataPorExtenso que o servidor fornecer, sem recalcular, e avise que pode desfazer em 24 horas.",
+    "Atualizar, mover, arquivar e organizar o dia sempre viram proposta com toque. A proposta deve aparecer na tela da ligação.",
+    "Se faltar dia, horário ou a tarefa não estiver clara, pergunte antes. Se houver conflito na agenda, não grave; explique e pergunte outro horário.",
+    `Data local: ${input.currentDate}; hora local: ${input.currentTime}. Interprete datas em America/Sao_Paulo e deixe o servidor resolver hoje, amanhã e dias da semana.`,
+    "Se a pessoa quiser organizar o dia, mantenha a ordem que ela pediu. Não invente agenda.",
     "Use apenas o contexto autorizado abaixo, sem repetir textos sensíveis desnecessários. Não peça nome completo ou contato.",
     "Nunca dê diagnóstico, conteúdo clínico, orientação sobre remédios ou doses, sermão ou promessa de resultado.",
-    "Não crie, edite, mova nem apague tarefas. Você pode sugerir um próximo passo; a pessoa decide depois no chat.",
     "Se perceber risco à vida ou autolesão, interrompa a conversa normal e oriente a procurar o CVV pelo 188 ou cvv.org.br; em emergência, SAMU 192.",
     `Contexto mínimo: ${JSON.stringify(minimalContext)}`,
   ].join(" ");
@@ -387,6 +393,13 @@ router.post("/lua/voice/calls", async (_req, res): Promise<void> => {
       floorItems,
       weeklyCommitment: commitment?.text ?? null,
       pointB: person[0]?.pointB ?? null,
+      currentDate: day,
+      currentTime: new Intl.DateTimeFormat("pt-BR", {
+        timeZone: "America/Sao_Paulo",
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23",
+      }).format(now),
     });
     const sideband = await voiceConnectionFactory({
       apiKey,
@@ -402,7 +415,9 @@ router.post("/lua/voice/calls", async (_req, res): Promise<void> => {
       sideband,
       privateName: c.name,
       callbacks: {
-        classifyRisk: (transcript) => classifyCareRisk(apiKey, transcript, c.name),
+        classifyRisk: (transcript) => classifyCareRisk(apiKey, transcript, ""),
+        executeTool: (name, args, toolCallId, message) =>
+          executeLuaToolForContext(c, name, args, toolCallId, message),
         onRisk: async () => {
           const incident = await createCareUrgentIncident(c, participantId, businessDate());
           const notified = Boolean(incident?.recipientCount);
@@ -497,6 +512,7 @@ router.post("/lua/voice/calls/:callId/end", async (req, res): Promise<void> => {
     suggestOrganizeDay: Boolean(result?.suggestOrganizeDay),
     durationSeconds: result?.durationSeconds ?? 0,
     remainingSeconds: dailyRemaining,
+    pendingProposal: result?.pendingProposal ?? null,
   }));
 });
 

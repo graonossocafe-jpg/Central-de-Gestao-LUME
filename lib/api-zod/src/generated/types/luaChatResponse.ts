@@ -5,6 +5,7 @@
  * Serviços compartilhados da Central LUME para web e mobile.
  * OpenAPI spec version: 0.1.0
  */
+import type { LuaAction } from './luaAction';
 import type { LuaActionProposal } from './luaActionProposal';
 
 export interface LuaChatResponse {
@@ -15,4 +16,6 @@ export interface LuaChatResponse {
   message: string;
   careUrgent: boolean;
   proposal: LuaActionProposal | null;
+  action: LuaAction | null;
+  actions: LuaAction[];
 }

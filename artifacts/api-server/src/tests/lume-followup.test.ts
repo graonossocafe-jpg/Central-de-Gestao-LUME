@@ -293,7 +293,9 @@ test("vela: apenas transições notificam, reenvio é deduplicado e inbox é pri
   assert.equal(inbox.data.length, 1); assert.equal(inbox.data[0].readAt, null);
   assert.equal((await request(`/notifications/${inbox.data[0].id}/read`, "POST", undefined, "mentor")).status, 404);
   assert.equal((await request(`/notifications/${inbox.data[0].id}/read`, "POST", undefined, "demo")).status, 200);
-  assert.equal((await request("/notifications", "GET", undefined, "participant")).status, 403);
+  const participantInbox = await request("/notifications", "GET", undefined, "participant");
+  assert.equal(participantInbox.status, 200, "participante acessa somente a própria caixa de lembretes");
+  assert.deepEqual(participantInbox.data, []);
   await db.insert(notifications).values({ id: randomUUID(), scope, eventId: (await db.select().from(events).where(and(eq(events.scope, scope), eq(events.changed, true))))[0]!.id,
     participantId: personId, recipientId: actors.stranger!.userId });
   const unassigned = await request("/notifications", "GET", undefined, "stranger");

@@ -3,6 +3,7 @@ import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { db, lumeTasks as tasks, lumeTaskOccurrences as taskOccurrences, lumeTaskDeliveries as taskDeliveries, lumeMeetings as meetings, lumeEnrollments as enrollments, lumeParticipants as people, lumeTaskAssignees as taskAssignees, lumeTaskLabels as taskLabels, lumeBoardLabels as boardLabels, lumeBoards as boards, lumeBoardSections as sections, lumeUsers as users, lumeGoogleCalendarEvents as googleEvents } from "@workspace/db";
 import * as V from "@workspace/api-zod";
 import { context, HttpError, requireRole } from "../lib/lume-context";
+import { invalidateLuaTodayContext } from "../lib/lume-lua-context-cache";
 import { id, audit, mustPerson, mustTask, listTasksFor, listMeetingsFor, meetingRowDto, lockTaskSections, taskOrderRowsForSection, type Tx } from "../lib/lume-data";
 import { resolveTaskPlacement } from "./lume-boards";
 import { canManageRoom } from "../lib/lume-board-access";
@@ -352,6 +353,7 @@ router.post("/tasks", async (req, res) => {
     });
     return taskId;
   });
+  invalidateLuaTodayContext(c.scope, c.userId);
   res.status(201).json(V.CreateTaskResponse.parse((await listTasksFor(c, { taskId: rowId })).find((t) => t.id === rowId)));
 });
 router.get("/tasks/:id/occurrences", async (req, res): Promise<void> => {
@@ -605,6 +607,7 @@ router.patch("/tasks/:id", async (req, res) => {
       createdAt: row.createdAt.toISOString(),
     };
   }
+  invalidateLuaTodayContext(c.scope, c.userId);
   res.json(V.UpdateTaskResponse.parse(updated));
 });
 router.patch("/board-sections/:id/tasks/order", async (req, res): Promise<void> => {

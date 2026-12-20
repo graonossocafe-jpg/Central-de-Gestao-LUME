@@ -22,9 +22,11 @@ export type BetaInput = {
   luaUsage: Array<{
     participantHash: string | null;
     date: string;
-    kind: "conversation_started" | "task_proposal";
+    kind: "conversation_started" | "task_proposal" | "latency";
     proposalKind: string | null;
     outcome: string;
+    metricName?: "chat_first_text" | "voice_first_speech" | "action_completed" | null;
+    durationMs?: number | null;
   }>;
   voiceCalls: Array<{ participantHash: string; date: string; durationSeconds: number }>;
 };
@@ -67,6 +69,11 @@ export type BetaPeriodMetrics = {
   luaConversationsStarted: number;
   luaTaskProposalsConfirmed: number;
   luaTaskProposalsCancelled: number;
+  luaLatency: {
+    chatFirstText: { averageMs: number | null; p90Ms: number | null };
+    voiceFirstSpeech: { averageMs: number | null; p90Ms: number | null };
+    actionCompleted: { averageMs: number | null; p90Ms: number | null };
+  };
   voiceCalls: number;
   voiceMinutes: number;
 };
@@ -204,6 +211,17 @@ function metricRange(input: BetaInput, range: BetaDateRange): BetaPeriodMetrics 
     inRange(row.date, range) && row.participantHash !== null
     && participantIdsByHash.has(row.participantHash)
     && possibleKeys.has(`${participantIdsByHash.get(row.participantHash)}:${row.date}`));
+  const latencySummary = (metricName: "chat_first_text" | "voice_first_speech" | "action_completed") => {
+    const samples = usage.flatMap((row) =>
+      row.kind === "latency" && row.metricName === metricName && typeof row.durationMs === "number" && row.durationMs >= 0
+        ? [row.durationMs]
+        : []).sort((a, b) => a - b);
+    if (privacySuppressed || !samples.length) return { averageMs: null, p90Ms: null };
+    return {
+      averageMs: Math.round(samples.reduce((sum, value) => sum + value, 0) / samples.length),
+      p90Ms: Math.round(samples[Math.ceil(samples.length * 0.9) - 1]!),
+    };
+  };
   const voiceCalls = input.voiceCalls.filter((row) =>
     inRange(row.date, range) && participantIdsByHash.has(row.participantHash)
     && possibleKeys.has(`${participantIdsByHash.get(row.participantHash)}:${row.date}`));
@@ -239,6 +257,11 @@ function metricRange(input: BetaInput, range: BetaDateRange): BetaPeriodMetrics 
     luaConversationsStarted: usage.filter((row) => row.kind === "conversation_started").length,
     luaTaskProposalsConfirmed: usage.filter((row) => row.kind === "task_proposal" && row.outcome === "confirmed").length,
     luaTaskProposalsCancelled: usage.filter((row) => row.kind === "task_proposal" && row.outcome === "cancelled").length,
+    luaLatency: {
+      chatFirstText: latencySummary("chat_first_text"),
+      voiceFirstSpeech: latencySummary("voice_first_speech"),
+      actionCompleted: latencySummary("action_completed"),
+    },
     voiceCalls: voiceCalls.length,
     voiceMinutes: rounded(voiceCalls.reduce((total, row) => total + row.durationSeconds, 0) / 60),
   };

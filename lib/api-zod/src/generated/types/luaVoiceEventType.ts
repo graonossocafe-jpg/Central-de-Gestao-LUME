@@ -15,6 +15,7 @@ export const LuaVoiceEventType = {
   output_caption: 'output_caption',
   warning: 'warning',
   care_alert: 'care_alert',
+  tool_result: 'tool_result',
   ended: 'ended',
   error: 'error',
 } as const;

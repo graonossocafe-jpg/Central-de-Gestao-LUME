@@ -18,7 +18,7 @@ import {
   type ParticipantFloorTodayState,
   type FloorCheckinDraft,
 } from '@workspace/api-client-react';
-import { Check, Flame, RotateCw } from 'lucide-react';
+import { Check, Flame, MoonStar, RotateCw } from 'lucide-react';
 import { Initials } from '@/components/lume-ui';
 import { FloorFriendMessage } from './floor-friend-message';
 import { SelfFloorEditor } from './self-floor-editor';
@@ -54,11 +54,11 @@ function FloorSkeleton() {
   );
 }
 
-function FlameStatus({ flame }: { flame: ParticipantFloorToday['flame'] }) {
+function FlameStatus({ flame, progress }: { flame: ParticipantFloorToday['flame']; progress: boolean[] }) {
   const status = {
-    ready: { label: 'Pronta para acender', detail: 'Seu piso te espera, no seu ritmo.' },
-    lit: { label: 'Acesa', detail: 'Seu piso de hoje está concluído.' },
-    rekindled: { label: 'Reacendida', detail: 'Você voltou ao seu ritmo.' },
+    ready: { label: 'Pronta para acender' },
+    lit: { label: 'Acesa' },
+    rekindled: { label: 'Reacendida' },
   }[flame];
 
   return (
@@ -67,7 +67,13 @@ function FlameStatus({ flame }: { flame: ParticipantFloorToday['flame'] }) {
         <Flame className={`${flame === 'ready' ? 'text-amber/75' : 'text-amber'} ${flame === 'rekindled' ? 'floor-flame-rekindled motion-reduce:animate-none' : ''}`} aria-hidden="true" />
       </span>
       <div className="floor-flame-title">{status.label}</div>
-      <p className="floor-flame-subtitle">{status.detail}</p>
+      <p className="floor-flame-subtitle">Seu piso te espera, no seu ritmo.</p>
+      {progress.length > 0 && <>
+        <div className="floor-progress" aria-hidden="true">
+          {progress.map((done, index) => <span key={`floor-progress-${index}`} className={done ? 'is-done' : ''} />)}
+        </div>
+        <p className="floor-progress-count">{progress.filter(Boolean).length} de {progress.length}</p>
+      </>}
     </div>
   );
 }
@@ -292,29 +298,25 @@ export function FloorToday({ participantId }: FloorTodayProps) {
       <div className="pointer-events-none absolute -right-12 -top-16 h-48 w-48 rounded-full border border-[hsl(var(--amber)/.08)] sm:h-56 sm:w-56" aria-hidden="true" />
       <div className="relative">
         <div className="floor-today-head">
-          <div className="flex items-center gap-3">
-            {me && <Initials name={me.name} size={40} color="hsl(39 91% 64%)" />}
-            <div>
-              <div className="eyebrow text-amber">Piso de hoje</div>
-              <p className="floor-today-date mt-1">{new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Sao_Paulo' }).format(new Date(`${data.date.slice(0, 10)}T12:00:00Z`))}</p>
+          <div>
+            <div className="eyebrow floor-today-date">{new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Sao_Paulo' }).format(new Date(`${data.date.slice(0, 10)}T12:00:00Z`))}</div>
+            <h2 className="mt-1 font-display text-xl leading-tight">Bom dia, {me?.name.split(' ')[0] ?? 'você'}</h2>
           </div>
-          </div>
-          <div className="floor-flame-status" aria-hidden="true"><Flame className="h-5 w-5 text-amber" /></div>
+          {me && <Initials name={me.name} size={40} color="hsl(39 91% 64%)" />}
         </div>
 
-        <FlameStatus flame={data.flame} />
+        <FlameStatus flame={data.flame} progress={data.floorItems.map((item) => completedIds.has(item.id))} />
         <div className="floor-friend-card">
+          <div className="floor-friend-heading">
+            <span className="floor-friend-orb"><MoonStar aria-hidden="true" /></span>
+            <span className="eyebrow text-amber">Lua</span>
+          </div>
           <FloorFriendMessage
             participantId={participantId}
             date={data.date}
             returnMessage={data.flame === 'rekindled' ? floorReturnMessage(data.date) : undefined}
           />
         </div>
-
-        {data.floorItems.length > 0 && <div className="floor-progress" aria-label={`${data.completedItemIds.length} de ${data.floorItems.length} passos concluídos`}>
-          {data.floorItems.map((item) => <span key={`progress-${item.id}`} className={completedIds.has(item.id) ? 'is-done' : ''} />)}
-        </div>}
-        {data.floorItems.length > 0 && <p className="floor-progress-count">{data.completedItemIds.length} de {data.floorItems.length} passos</p>}
 
         <div data-testid={data.floorItems.length === 0 ? 'floor-today-empty' : undefined}>
           {data.canCheckIn && <SelfFloorEditor participantId={participantId} adjustmentOpen={data.adjustmentOpen} adjustmentEndsOn={data.adjustmentEndsOn} />}
@@ -339,11 +341,13 @@ export function FloorToday({ participantId }: FloorTodayProps) {
                   }}
                   className={`group flex min-h-[64px] w-full items-center gap-4 rounded-[18px] border border-border/85 bg-background/35 px-4 py-3 text-left transition-[border-color,background-color,transform] duration-200 hover:border-[hsl(var(--amber)/.38)] hover:bg-[hsl(var(--amber)/.035)] active:scale-[.995] disabled:cursor-default disabled:opacity-100 motion-reduce:transition-none motion-reduce:active:transform-none sm:px-5 ${isDone ? 'floor-item-done' : ''}`}
                 >
-                  <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full border transition-colors motion-reduce:transition-none ${isDone ? 'border-[hsl(var(--amber)/.6)] bg-[hsl(var(--amber)/.13)] text-amber' : 'border-border text-transparent group-hover:border-[hsl(var(--amber)/.45)]'}`}>
+                  <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full border transition-colors motion-reduce:transition-none ${isDone ? 'border-[hsl(var(--amber)/.8)] bg-amber text-[hsl(24_9%_8%)]' : 'border-border text-transparent group-hover:border-[hsl(var(--amber)/.45)]'}`}>
                     <Check className="h-4 w-4" aria-hidden="true" />
                   </span>
-                  <span className={`floor-item-text min-w-0 flex-1 text-[15px] leading-snug sm:text-base ${isDone ? 'text-muted-foreground' : 'text-foreground'}`}>{item.text}</span>
-                  <span className="shrink-0 text-[11px] text-muted-foreground">{floorPillarLabels[item.pillar] ?? item.pillar.replace(/_/g, ' ')}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className={`floor-item-text block text-[15px] leading-snug sm:text-base ${isDone ? 'text-muted-foreground' : 'text-foreground'}`}>{item.text}</span>
+                    <span className="mt-1 block text-[11px] text-muted-foreground">{floorPillarLabels[item.pillar] ?? item.pillar.replace(/_/g, ' ')}</span>
+                  </span>
                   <span className="sr-only">{index + 1} de {data.floorItems.length}</span>
                 </button>
               </li>
@@ -379,7 +383,6 @@ export function FloorToday({ participantId }: FloorTodayProps) {
           <div className="flex flex-col gap-3">
             <div>
               <p className="text-sm font-medium">Como você está chegando hoje?</p>
-              <p className="mt-1 text-xs text-muted-foreground">Escolha o que combina com agora.</p>
             </div>
             <div className="floor-checkin-options">
           {checkInActions.map((action) => (
@@ -390,7 +393,7 @@ export function FloorToday({ participantId }: FloorTodayProps) {
                   aria-pressed={data.state === action.value}
                   data-testid={`floor-today-state-${action.value}`}
                   onClick={() => save({ state: action.value })}
-                  className={`min-h-11 rounded-xl border px-3 text-sm font-semibold transition-colors motion-reduce:transition-none disabled:cursor-default ${data.state === action.value ? 'border-[hsl(var(--amber)/.55)] bg-[hsl(var(--amber)/.09)] text-amber' : 'border-border bg-background/25 text-muted-foreground hover:border-[hsl(var(--amber)/.35)] hover:text-foreground'}`}
+                  className={`min-h-12 rounded-xl border px-3 text-sm font-semibold transition-colors motion-reduce:transition-none disabled:cursor-default ${data.state === action.value ? 'border-[hsl(var(--amber)/.6)] bg-[hsl(var(--amber)/.14)] text-amber' : 'border-border bg-background/25 text-muted-foreground hover:border-[hsl(var(--amber)/.35)] hover:text-foreground'}`}
                 >
                   {action.label}
                 </button>

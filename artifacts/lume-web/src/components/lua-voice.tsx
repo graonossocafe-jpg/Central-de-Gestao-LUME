@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  Captions,
   HeartHandshake,
   LoaderCircle,
   MessageSquare,
@@ -11,25 +10,32 @@ import {
   PhoneOff,
   ShieldAlert,
   X,
+  Check,
 } from 'lucide-react';
 import {
+  getListLuaActionsQueryKey,
   getGetLuaVoiceStatusQueryKey,
   useAcceptLuaVoiceConsent,
   useCreateLuaVoiceSocketTicket,
   useEndLuaVoiceCall,
   useStartLuaVoiceCall,
+  useUndoLuaAction,
+  type LuaAction,
+  type LuaActionProposal,
   type LuaVoiceStatus,
 } from '@workspace/api-client-react';
 
 type VoiceEventPayload = {
   sequence: number;
-  type: 'ready' | 'input_caption' | 'output_caption' | 'warning' | 'care_alert' | 'ended' | 'error';
+  type: 'ready' | 'input_caption' | 'output_caption' | 'warning' | 'care_alert' | 'tool_result' | 'ended' | 'error';
   text?: string;
   secondsRemaining?: number;
   careUrgent?: boolean;
   summary?: string | null;
   suggestOrganizeDay?: boolean;
   durationSeconds?: number;
+  action?: LuaAction | null;
+  proposal?: LuaActionProposal | null;
 };
 
 type CaptionLine = {
@@ -42,6 +48,7 @@ export type LuaVoiceCallSummary = {
   summary: string | null;
   suggestOrganizeDay: boolean;
   durationSeconds: number;
+  pendingProposal?: LuaActionProposal | null;
 };
 
 const TARGET_SAMPLE_RATE = 24_000;
@@ -197,14 +204,35 @@ export function LuaVoiceConsentModal({
   );
 }
 
+function VoiceUndoAction({ action }: { action: LuaAction }) {
+  const undo = useUndoLuaAction();
+  const qc = useQueryClient();
+  const [undone, setUndone] = useState(action.undone);
+  return <button
+    type="button"
+    disabled={undone || undo.isPending}
+    onClick={() => undo.mutate({ actionId: action.id }, {
+      onSuccess: () => {
+        setUndone(true);
+        void qc.invalidateQueries({ queryKey: getListLuaActionsQueryKey() });
+      },
+    })}
+    className="min-h-11 rounded-xl border border-[hsl(var(--amber)/.45)] px-4 text-sm font-semibold text-amber disabled:opacity-55"
+  >{undone ? 'Desfeito' : undo.isPending ? 'Desfazendo…' : 'Desfazer'}</button>;
+}
+
 export function LuaVoiceCallModal({
   voiceStatus,
   onClose,
   onCallEnded,
+  onConfirmProposal,
+  onCancelProposal,
 }: {
   voiceStatus: LuaVoiceStatus;
   onClose: () => void;
   onCallEnded: (result: LuaVoiceCallSummary) => void;
+  onConfirmProposal: (proposal: LuaActionProposal) => Promise<boolean>;
+  onCancelProposal: (proposal: LuaActionProposal) => void;
 }) {
   const qc = useQueryClient();
   const startCall = useStartLuaVoiceCall();
@@ -217,9 +245,15 @@ export function LuaVoiceCallModal({
   const [careMessage, setCareMessage] = useState<string | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
   const [muted, setMuted] = useState(false);
-  const [showCaptions, setShowCaptions] = useState(false);
   const [captions, setCaptions] = useState<CaptionLine[]>([]);
+  const [activeProposal, setActiveProposal] = useState<LuaActionProposal | null>(null);
+  const [proposalPending, setProposalPending] = useState(false);
+  const [proposalError, setProposalError] = useState('');
+  const [actions, setActions] = useState<LuaAction[]>([]);
   const [secondsRemaining, setSecondsRemaining] = useState<number>(Math.min(600, voiceStatus.remainingSeconds || 600));
+  const callDurationLimit = Math.min(600, voiceStatus.remainingSeconds || 600);
+  const elapsedSeconds = Math.max(0, callDurationLimit - secondsRemaining);
+  const dailyMinutesRemaining = Math.max(0, Math.ceil((voiceStatus.remainingSeconds - elapsedSeconds) / 60));
   const [amplitude, setAmplitude] = useState(0);
   const [reducedMotion, setReducedMotion] = useState(false);
 
@@ -312,7 +346,10 @@ export function LuaVoiceCallModal({
       activeSourcesRef.current.add(source);
       source.onended = () => {
         activeSourcesRef.current.delete(source);
-        if (activeSourcesRef.current.size === 0 && mountedRef.current) setAmplitude(0);
+        if (activeSourcesRef.current.size === 0 && mountedRef.current) {
+          setAmplitude(0);
+          setStatusText('Ouvindo você…');
+        }
       };
       source.start(startAt);
     } catch {
@@ -320,7 +357,7 @@ export function LuaVoiceCallModal({
     }
   }, []);
 
-  const finishCall = useCallback(async (fromServer?: { summary: string | null; suggestOrganizeDay: boolean; durationSeconds: number }) => {
+  const finishCall = useCallback(async (fromServer?: { summary: string | null; suggestOrganizeDay: boolean; durationSeconds: number; pendingProposal?: LuaActionProposal | null }) => {
     if (finalizedRef.current) return;
     finalizedRef.current = true;
     setPhase('ending');
@@ -329,7 +366,7 @@ export function LuaVoiceCallModal({
       try { wsRef.current.send(JSON.stringify({ type: 'end' })); } catch { /* noop */ }
     }
     cleanupMedia();
-    let result: LuaVoiceCallSummary = fromServer ?? { summary: null, suggestOrganizeDay: false, durationSeconds: 0 };
+    let result: LuaVoiceCallSummary = fromServer ?? { summary: null, suggestOrganizeDay: false, durationSeconds: 0, pendingProposal: null };
     if (id && !fromServer) {
       try {
         const ended = await endCall.mutateAsync({ callId: id });
@@ -337,6 +374,7 @@ export function LuaVoiceCallModal({
           summary: ended.summary,
           suggestOrganizeDay: ended.suggestOrganizeDay,
           durationSeconds: ended.durationSeconds,
+          pendingProposal: ended.pendingProposal ?? null,
         };
       } catch {
         // Fallback silently; chat remains available.
@@ -397,7 +435,7 @@ export function LuaVoiceCallModal({
         ws.onopen = () => {
           if (cancelled || !mountedRef.current) return;
           setPhase('live');
-          setStatusText('Pode falar — a Lua está ouvindo.');
+          setStatusText('Ouvindo você…');
 
           const source = ctx.createMediaStreamSource(stream);
           const processor = ctx.createScriptProcessor(4096, 1, 1);
@@ -416,6 +454,7 @@ export function LuaVoiceCallModal({
 
             const now = Date.now();
             if (rms >= SPEECH_RMS_THRESHOLD) {
+              setStatusText('Ouvindo você…');
               if (!speakingRef.current && activeSourcesRef.current.size > 0) {
                 stopPlayback();
               }
@@ -437,6 +476,7 @@ export function LuaVoiceCallModal({
                 speakingRef.current = false;
                 silenceSinceRef.current = null;
                 setAmplitude(0);
+                setStatusText('Pensando…');
                 try {
                   ws.send(JSON.stringify({ type: 'commit' }));
                 } catch { /* socket closed */ }
@@ -458,6 +498,7 @@ export function LuaVoiceCallModal({
             return;
           }
           if (payload.type === 'audio' && typeof payload.audio === 'string') {
+            setStatusText('Falando…');
             playAssistantAudio(payload.audio, payload.sampleRate ?? TARGET_SAMPLE_RATE);
             return;
           }
@@ -479,6 +520,15 @@ export function LuaVoiceCallModal({
               );
               setPhase('care');
               void qc.invalidateQueries({ queryKey: getGetLuaVoiceStatusQueryKey() });
+            } else if (ev.type === 'tool_result') {
+              if (ev.action) setActions((previous) => [
+                ...previous.filter((item) => item.id !== ev.action!.id),
+                ev.action!,
+              ]);
+              if (ev.proposal) {
+                setActiveProposal(ev.proposal);
+                setProposalError('');
+              }
             } else if (ev.type === 'error') {
               finalizedRef.current = true;
               cleanupMedia();
@@ -490,6 +540,7 @@ export function LuaVoiceCallModal({
                 summary: ev.summary ?? null,
                 suggestOrganizeDay: Boolean(ev.suggestOrganizeDay),
                 durationSeconds: ev.durationSeconds ?? 0,
+                pendingProposal: ev.proposal ?? null,
               });
             }
           }
@@ -557,21 +608,14 @@ export function LuaVoiceCallModal({
     >
       <header className="flex w-full max-w-lg items-center justify-between">
         <div>
-          <p className="eyebrow">Lua · voz ao vivo</p>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            {phase === 'live' ? (muted ? 'Microfone silenciado' : 'Pode interromper falando por cima') : statusText}
+          <p
+            className="eyebrow"
+            data-testid={phase === 'live' ? 'text-lua-voice-timer' : undefined}
+            aria-label={phase === 'live' ? `Tempo de chamada ${formatCountdown(elapsedSeconds)}; restam ${dailyMinutesRemaining} minutos hoje` : undefined}
+          >
+            {phase === 'live' ? `${formatCountdown(elapsedSeconds)} · RESTAM ${dailyMinutesRemaining} MIN HOJE` : 'LIGAÇÃO COM A LUA'}
           </p>
-        </div>
-        <div className="flex items-center gap-2">
-          {phase === 'live' && (
-            <span
-              data-testid="text-lua-voice-timer"
-              className="rounded-full border border-border/80 bg-background/50 px-3 py-1 font-mono text-xs tabular-nums text-muted-foreground"
-              aria-label={`Tempo restante: ${formatCountdown(secondsRemaining)}`}
-            >
-              {formatCountdown(secondsRemaining)} · {Math.ceil(secondsRemaining / 60)} min
-            </span>
-          )}
+          <p className="font-display text-[26px] leading-tight">Lua</p>
         </div>
       </header>
 
@@ -636,13 +680,13 @@ export function LuaVoiceCallModal({
             <div className="lua-voice-orb-wrap">
               <div
                 aria-hidden="true"
-                className="lua-voice-orb-ring pointer-events-none"
+                className={`lua-voice-orb-ring pointer-events-none ${statusText === 'Falando…' ? 'is-speaking' : ''}`}
                 style={{
                   transform: `scale(${orbScale})`,
                   transition: reducedMotion ? 'none' : 'transform 120ms ease-out',
                 }}
               />
-              <div aria-hidden="true" className="lua-voice-orb-ring lua-voice-orb-ring-inner pointer-events-none" />
+              <div aria-hidden="true" className={`lua-voice-orb-ring lua-voice-orb-ring-inner pointer-events-none ${statusText === 'Falando…' ? 'is-speaking' : ''}`} />
               <div
                 className="lua-voice-orb relative overflow-hidden rounded-full border bg-card"
                 style={{
@@ -659,8 +703,7 @@ export function LuaVoiceCallModal({
             </div>
 
             <div className="text-center">
-              <p className="font-display text-2xl">{phase === 'connecting' ? 'Chamando a Lua…' : phase === 'ending' ? 'Preparando resumo…' : 'Lua'}</p>
-              <p className="mt-1 text-sm text-muted-foreground">{statusText}</p>
+              <p className="text-sm font-semibold text-amber">{muted && phase === 'live' ? 'Microfone silenciado' : statusText}</p>
             </div>
 
             {warningText && (
@@ -673,24 +716,53 @@ export function LuaVoiceCallModal({
               </p>
             )}
 
-            {showCaptions && (
+            {actions.map((action) => (
+              <div key={action.id} className="w-full max-w-sm rounded-2xl border border-[hsl(var(--amber)/.4)] bg-[hsl(var(--amber)/.08)] p-4" role="status" data-testid="panel-lua-voice-action">
+                <p className="text-xs font-semibold uppercase tracking-wider text-amber">Feito pela Lua a seu pedido</p>
+                <p className="mt-1 text-sm text-foreground">{action.title}</p>
+                <div className="mt-3"><VoiceUndoAction action={action} /></div>
+              </div>
+            ))}
+
+            {activeProposal && (
+              <section className="w-full max-w-sm rounded-2xl border border-[hsl(var(--amber)/.5)] bg-card p-4 shadow-lg" aria-label="Proposta da Lua" data-testid="panel-lua-voice-proposal">
+                <p className="text-[10px] font-mono uppercase tracking-[.16em] text-amber">Proposta da Lua · {activeProposal.kind === 'archive' ? 'arquivar' : activeProposal.kind === 'move' ? 'mover' : activeProposal.kind === 'organize_day' ? 'organizar dia' : activeProposal.kind === 'update' ? 'ajustar' : 'criar tarefa'}</p>
+                <p className="mt-2 text-base font-semibold text-foreground">{activeProposal.title ?? activeProposal.summary}</p>
+                {activeProposal.description && <p className="mt-1 text-sm text-muted-foreground">{activeProposal.description}</p>}
+                {proposalError && <p role="alert" className="mt-2 text-xs text-destructive">{proposalError}</p>}
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <button type="button" disabled={proposalPending} onClick={() => {
+                    setProposalPending(true);
+                    setProposalError('');
+                    void onConfirmProposal(activeProposal).then((ok) => {
+                      if (ok) setActiveProposal(null);
+                      else setProposalError('Não consegui salvar. A proposta continua aqui para você tentar novamente.');
+                    }).finally(() => setProposalPending(false));
+                  }} className="min-h-12 rounded-2xl bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-60" data-testid="button-lua-voice-proposal-confirm">
+                    {proposalPending ? 'Salvando…' : activeProposal.kind === 'archive' ? 'Arquivar' : 'Confirmar'}
+                  </button>
+                  <button type="button" disabled={proposalPending} onClick={() => {
+                    onCancelProposal(activeProposal);
+                    setActiveProposal(null);
+                  }} className="min-h-12 rounded-2xl border border-border px-4 text-sm font-semibold text-foreground disabled:opacity-60" data-testid="button-lua-voice-proposal-cancel">Agora não</button>
+                </div>
+              </section>
+            )}
+
+            {captions.length > 0 && (
               <div
-                className="max-h-40 w-full overflow-y-auto rounded-2xl border border-border/80 bg-background/55 p-3.5 text-left"
+                className="max-h-40 w-full overflow-y-auto rounded-2xl border border-border/80 bg-background/55 p-3.5"
                 aria-live="polite"
                 data-testid="panel-lua-voice-captions"
               >
-                {captions.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">As legendas ao vivo aparecem aqui conforme vocês conversam.</p>
-                ) : (
-                  <div className="space-y-2">
-                    {captions.map((line) => (
-                      <p key={line.id} className="text-xs leading-relaxed">
-                        <span className="font-semibold text-amber">{line.speaker}: </span>
-                        <span className="text-foreground/90">{line.text}</span>
-                      </p>
-                    ))}
-                  </div>
-                )}
+                <div className="space-y-2">
+                  {captions.map((line) => (
+                    <p key={line.id} className={`text-xs leading-relaxed ${line.speaker === 'Você' ? 'text-center italic text-muted-foreground' : 'text-left'}`}>
+                      <span className="font-semibold text-amber">{line.speaker}: </span>
+                      <span className="text-foreground/90">{line.text}</span>
+                    </p>
+                  ))}
+                </div>
               </div>
             )}
           </>
@@ -727,17 +799,16 @@ export function LuaVoiceCallModal({
             <button
               type="button"
               disabled={phase !== 'live'}
-              onClick={() => setShowCaptions((value) => !value)}
-              aria-pressed={showCaptions}
-              data-testid="button-lua-voice-captions"
-              className={showCaptions ? 'border-[hsl(var(--amber)/.45)] bg-[hsl(var(--amber)/.14)] text-amber' : ''}
+              onClick={() => void finishCall()}
+              data-testid="button-lua-voice-back-to-chat"
             >
-              <Captions className="h-5 w-5" />
+              <MessageSquare className="h-5 w-5" />
             </button>
-            <span>Legendas</span>
+            <span>Escrever</span>
           </div>
         </footer>
       )}
+      {phase === 'live' && <p className="pb-2 text-center text-xs text-muted-foreground">A ligação não é gravada.</p>}
     </div>
   );
 }

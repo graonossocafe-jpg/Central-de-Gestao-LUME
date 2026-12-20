@@ -93,6 +93,8 @@ import type {
   ListParticipantMessages200,
   ListParticipantsParams,
   ListTasksParams,
+  LuaAction,
+  LuaActionUndoResponse,
   LuaChatInput,
   LuaChatResponse,
   LuaImage,
@@ -6465,6 +6467,169 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getStreamLuaMessageMutationOptions(options), queryClient);
+    }
+
+export const getListLuaActionsUrl = () => {
+
+
+
+
+  return `/api/lume/lua/actions`
+}
+
+export const listLuaActions = async ( options?: Parameters<typeof customFetch>[1]): Promise<LuaAction[]> => {
+
+  return customFetch<LuaAction[]>(getListLuaActionsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListLuaActionsQueryKey = () => {
+    return [
+    `/api/lume/lua/actions`
+    ] as const;
+    }
+
+
+export const getListLuaActionsQueryOptions = <TData = Awaited<ReturnType<typeof listLuaActions>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLuaActions>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListLuaActionsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listLuaActions>>> = ({ signal }) => listLuaActions({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listLuaActions>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListLuaActionsQueryResult = NonNullable<Awaited<ReturnType<typeof listLuaActions>>>
+export type ListLuaActionsQueryError = ErrorType<unknown>
+
+
+export function useListLuaActions<TData = Awaited<ReturnType<typeof listLuaActions>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLuaActions>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listLuaActions>>,
+          TError,
+          Awaited<ReturnType<typeof listLuaActions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListLuaActions<TData = Awaited<ReturnType<typeof listLuaActions>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLuaActions>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listLuaActions>>,
+          TError,
+          Awaited<ReturnType<typeof listLuaActions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListLuaActions<TData = Awaited<ReturnType<typeof listLuaActions>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLuaActions>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListLuaActions<TData = Awaited<ReturnType<typeof listLuaActions>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLuaActions>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListLuaActionsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUndoLuaActionUrl = (actionId: string,) => {
+
+
+
+
+  return `/api/lume/lua/actions/${actionId}/undo`
+}
+
+export const undoLuaAction = async (actionId: string, options?: Parameters<typeof customFetch>[1]): Promise<LuaActionUndoResponse> => {
+
+  return customFetch<LuaActionUndoResponse>(getUndoLuaActionUrl(actionId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getUndoLuaActionMutationKey = () => ['undoLuaAction'] as const;
+
+export const getUndoLuaActionMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof undoLuaAction>>, TError,UndoLuaActionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof undoLuaAction>>, TError,UndoLuaActionMutationVariables, TContext> => {
+
+const mutationKey = getUndoLuaActionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof undoLuaAction>>, UndoLuaActionMutationVariables> = (props) => {
+          const {actionId} = props ?? {};
+
+          return  undoLuaAction(actionId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UndoLuaActionMutationResult = NonNullable<Awaited<ReturnType<typeof undoLuaAction>>>
+
+    export type UndoLuaActionMutationError = ErrorType<void>
+    export type UndoLuaActionMutationVariables = {actionId: string}
+
+    export const useUndoLuaAction = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof undoLuaAction>>, TError,UndoLuaActionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof undoLuaAction>>,
+        TError,
+        UndoLuaActionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUndoLuaActionMutationOptions(options), queryClient);
     }
 
 export const getDecideLuaProposalUrl = (proposalId: string,) => {

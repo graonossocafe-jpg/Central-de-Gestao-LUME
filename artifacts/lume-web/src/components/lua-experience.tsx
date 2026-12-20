@@ -16,11 +16,15 @@ import {
   useGetLuaStatus,
   useGetLuaVoiceStatus,
   useGetMe,
+  getListLuaActionsQueryKey,
+  useListLuaActions,
+  useUndoLuaAction,
   useListTasks,
   useRequestLuaImageUpload,
   useUpdateTask,
   type LuaActionTask,
   type LuaActionProposal,
+  type LuaAction,
   type LuaChatMessage,
   type LuaImageInputContentType,
   type LuaStreamEvent,
@@ -31,7 +35,7 @@ import { useMode } from '@/lib/lume';
 import { saoPauloToday, sortActiveDeterminants } from '@/lib/determinant-tasks';
 import { LuaVoiceCallModal, LuaVoiceConsentModal, useLuaVoiceLauncher, type LuaVoiceCallSummary } from '@/components/lua-voice';
 
-type ChatLine = { role: 'user' | 'assistant'; content: string; imageUrls?: string[]; suggestOrganizeDay?: boolean };
+type ChatLine = { role: 'user' | 'assistant'; content: string; imageUrls?: string[]; suggestOrganizeDay?: boolean; action?: LuaAction; actions?: LuaAction[] };
 type DemoTask = { id: string; title: string; board: string; section: string; due: string | null; determinant: boolean };
 type DemoBatch = { id: string; tasks: DemoTask[]; dueDate: string | null };
 
@@ -102,12 +106,12 @@ function DockFrame({ children, onClose, demo = false, hidden = false, style, voi
         <div className="flex min-w-0 items-center gap-3">
           <Orb size="small" />
           <div className="min-w-0">
-            <p className="font-display text-lg leading-tight">Lua</p>
+            <p className="font-display text-xl leading-tight">Lua</p>
             <p className="text-[11px] text-muted-foreground">{demo ? 'Demonstração' : 'Sempre por aqui'}</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
-          {voiceAction && <button type="button" aria-label="Ligar para a Lua" data-testid="button-call-lua" onClick={voiceAction} disabled={!voiceEnabled} className="lua-icon-button disabled:opacity-45"><Phone className="h-4 w-4" /></button>}
+          {voiceAction && <button type="button" aria-label="Ligar para a Lua" data-testid="button-call-lua" onClick={voiceAction} disabled={!voiceEnabled} className="lua-icon-button lua-call-button disabled:opacity-45"><Phone className="h-4 w-4" /></button>}
           <button type="button" aria-label="Fechar Lua" data-testid="button-close-lua" onClick={onClose} className="lua-icon-button"><X className="h-4 w-4" /></button>
         </div>
       </header>
@@ -385,7 +389,7 @@ function ProposalCard({ proposal, demo, base, savedTaskId, onOpenTask, onPrepare
   return (
     <div className="lua-proposal" data-testid="lua-proposal-card">
       <div className="flex items-center justify-between gap-3">
-        <span className="lua-kicker">{kind}</span>
+        <span className="lua-kicker">Proposta da Lua · {kind}</span>
       </div>
       <h3 className="mt-2 text-sm font-semibold leading-snug">{proposal.title || proposal.summary}</h3>
       {proposal.description && <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{proposal.description}</p>}
@@ -416,11 +420,38 @@ function ProposalCard({ proposal, demo, base, savedTaskId, onOpenTask, onPrepare
   );
 }
 
-function ChatTranscript({ lines, waiting, statusMessage, card, onOrganizeDay }: { lines: ChatLine[]; waiting?: boolean; statusMessage?: string; card?: ReactNode; onOpenCard?: () => void; onOrganizeDay?: () => void }) {
+function LuaUndoAction({ action }: { action: LuaAction }) {
+  const undo = useUndoLuaAction();
+  const qc = useQueryClient();
+  const [done, setDone] = useState(action.undone);
+  const [error, setError] = useState('');
+  if (action.undone || done) return <p className="mt-2 text-xs text-muted-foreground">Ação desfeita.</p>;
+  return <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-[hsl(var(--amber)/.25)] bg-[hsl(var(--amber)/.06)] px-3 py-2">
+    <span className="text-xs text-muted-foreground">Você pode desfazer esta ação por 24 horas.</span>
+    <button type="button" disabled={undo.isPending} onClick={() => {
+      setError('');
+      undo.mutate({ actionId: action.id }, {
+        onSuccess: () => {
+          setDone(true);
+          void qc.invalidateQueries({ queryKey: getListLuaActionsQueryKey() });
+          void qc.invalidateQueries({ queryKey: getListTasksQueryKey() });
+        },
+        onError: () => setError('Não consegui desfazer agora. A tarefa pode ter mudado.'),
+      });
+    }} className="min-h-10 shrink-0 rounded-xl border border-[hsl(var(--amber)/.35)] px-3 text-xs font-semibold text-amber disabled:opacity-50" data-testid={`button-lua-undo-${action.id}`}>
+      {undo.isPending ? 'Desfazendo…' : 'Desfazer'}
+    </button>
+    {error && <span role="alert" className="sr-only">{error}</span>}
+  </div>;
+}
+
+function ChatTranscript({ lines, waiting, statusMessage, card, onOrganizeDay, recentActions = [] }: { lines: ChatLine[]; waiting?: boolean; statusMessage?: string; card?: ReactNode; onOpenCard?: () => void; onOrganizeDay?: () => void; recentActions?: LuaAction[] }) {
+  const shownActionIds = new Set(lines.flatMap((line) => [...(line.action ? [line.action.id] : []), ...(line.actions ?? []).map((action) => action.id)]));
   return (
     <div className="lua-transcript" aria-live="polite" data-testid="lua-conversation">
       {!lines.length && <div className="lua-welcome"><p className="text-sm font-medium">Oi, estou por aqui.</p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">O que você gostaria de organizar hoje?</p></div>}
-      {lines.map((line, index) => <div key={`${index}-${line.role}`} className={`lua-message lua-message-${line.role}`} data-testid={`lua-message-${index}`}><span className="lua-message-by">{line.role === 'user' ? 'Você' : 'Lua'}</span><p>{line.content}</p>{!!line.imageUrls?.length && <div className="lua-message-images">{line.imageUrls.map((url, imageIndex) => <img key={`${index}-${imageIndex}`} src={url} alt={`Imagem anexada ${imageIndex + 1}`} />)}</div>}{line.suggestOrganizeDay && onOrganizeDay && <button type="button" onClick={onOrganizeDay} data-testid="button-lua-voice-organize-day" className="lua-primary-button mt-2.5">Organizar meu dia</button>}</div>)}
+      {recentActions.filter((action) => !shownActionIds.has(action.id)).map((action) => <div key={action.id} className="lua-message lua-message-assistant"><span className="lua-message-by">Lua · ação recente</span><p>{action.title}</p><LuaUndoAction action={action} /></div>)}
+      {lines.map((line, index) => <div key={`${index}-${line.role}`} className={`lua-message lua-message-${line.role}`} data-testid={`lua-message-${index}`}><span className="lua-message-by">{line.role === 'user' ? 'Você' : 'Lua'}</span><p>{line.content}</p>{!!line.imageUrls?.length && <div className="lua-message-images">{line.imageUrls.map((url, imageIndex) => <img key={`${index}-${imageIndex}`} src={url} alt={`Imagem anexada ${imageIndex + 1}`} />)}</div>}{line.action && <LuaUndoAction action={line.action} />}{line.actions?.map((action) => <LuaUndoAction key={action.id} action={action} />)}{line.suggestOrganizeDay && onOrganizeDay && <button type="button" onClick={onOrganizeDay} data-testid="button-lua-voice-organize-day" className="lua-primary-button mt-2.5">Organizar meu dia</button>}</div>)}
       {waiting && <div className="lua-message lua-message-assistant" role="status"><span className="lua-message-by">Lua</span><div className="flex items-center gap-2 text-xs text-muted-foreground"><span className="lua-wait-pip" />{statusMessage || 'Estou aqui, acompanhando…'}</div></div>}
       {card && <div className="lua-demo-related">{card}</div>}
     </div>
@@ -429,16 +460,17 @@ function ChatTranscript({ lines, waiting, statusMessage, card, onOrganizeDay }: 
 
 function Shortcuts({ onPrompt }: { onPrompt: (value: string) => void }) {
   return <div className="lua-shortcuts">
-    <button type="button" onClick={() => onPrompt('O que faço agora?')} data-testid="button-lua-next">O que faço agora?</button>
-    <button type="button" onClick={() => onPrompt('Travei')} data-testid="button-lua-stuck">Travei</button>
+    <button type="button" onClick={() => onPrompt('Organizar meu dia')} data-testid="button-lua-organize-day">Organizar meu dia</button>
+    <button type="button" onClick={() => onPrompt('Travei')} data-testid="button-lua-stuck">Tô travado</button>
+    <button type="button" onClick={() => onPrompt('Me lembra de algo')} data-testid="button-lua-reminder">Me lembra de algo</button>
   </div>;
 }
 
 function RealShortcuts({ onPrompt }: { onPrompt: (value: string) => void }) {
   return <div className="lua-shortcuts">
-    <button type="button" onClick={() => onPrompt('O que faço agora?')} data-testid="button-lua-next">O que faço agora?</button>
-    <button type="button" onClick={() => onPrompt('Travei')} data-testid="button-lua-stuck">Travei</button>
     <button type="button" onClick={() => onPrompt('Organizar meu dia')} data-testid="button-lua-organize-day">Organizar meu dia</button>
+    <button type="button" onClick={() => onPrompt('Travei')} data-testid="button-lua-stuck">Tô travado</button>
+    <button type="button" onClick={() => onPrompt('Me lembra de algo')} data-testid="button-lua-reminder">Me lembra de algo</button>
   </div>;
 }
 
@@ -667,6 +699,7 @@ function RealLua({ initialPrompt, abortRef, voiceStatus, voice }: { initialPromp
   const { base } = useMode();
   const { data: me } = useGetMe();
   const participantId = me?.participantId ?? '';
+  const actionsQuery = useListLuaActions({ query: { queryKey: getListLuaActionsQueryKey() } });
   const tasksQuery = useListTasks(undefined, { query: { queryKey: getListTasksQueryKey(), enabled: true } });
   const tasks = tasksQuery.data ?? [];
   const determinant = sortActiveDeterminants(tasks, saoPauloToday())[0];
@@ -677,6 +710,7 @@ function RealLua({ initialPrompt, abortRef, voiceStatus, voice }: { initialPromp
   const [lastError, setLastError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
   const [savedTaskId, setSavedTaskId] = useState<string | undefined>();
+  const resolvedVoiceProposalIdsRef = useRef(new Set<string>());
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const [statusMessage, setStatusMessage] = useState('');
@@ -776,7 +810,7 @@ function RealLua({ initialPrompt, abortRef, voiceStatus, voice }: { initialPromp
       setLines((old) => {
         const next = [...old];
         const last = next[next.length - 1];
-        if (last?.role === 'assistant') next[next.length - 1] = { ...last, content: response.message };
+        if (last?.role === 'assistant') next[next.length - 1] = { ...last, content: response.message, actions: response.actions };
         return next;
       });
       setProposal(response.proposal);
@@ -801,14 +835,13 @@ function RealLua({ initialPrompt, abortRef, voiceStatus, voice }: { initialPromp
     setInput('');
     void sendText(clean);
   };
-  const apply = async () => {
-    if (!proposal) return;
+  const applyProposal = async (current: LuaActionProposal): Promise<boolean> => {
     setLastError(null);
     try {
-      if (proposal.kind === 'organize_day') {
-        if (proposal.tasks.length < 1 || proposal.tasks.length > 5) throw new Error('A proposta precisa ter de uma a cinco tarefas.');
+      if (current.kind === 'organize_day') {
+        if (current.tasks.length < 1 || current.tasks.length > 5) throw new Error('A proposta precisa ter de uma a cinco tarefas.');
         let firstTaskId: string | undefined;
-        for (const [index, task] of proposal.tasks.entries()) {
+        for (const [index, task] of current.tasks.entries()) {
           const created = await create.mutateAsync({ data: {
             title: task.title,
             description: task.description,
@@ -819,61 +852,65 @@ function RealLua({ initialPrompt, abortRef, voiceStatus, voice }: { initialPromp
             priority: task.priority,
             status: task.status,
             visibility: 'private',
-            idempotencyKey: `${proposal.id}-${index + 1}`,
+            idempotencyKey: `${current.id}-${index + 1}`,
           } });
           firstTaskId ??= created.id;
         }
-        await recordProposalDecision(proposal, 'confirmed');
+        await recordProposalDecision(current, 'confirmed');
         setSavedTaskId(firstTaskId);
         finishMutation();
-        return;
+        return true;
       }
-      if (proposal.kind === 'create') {
-        if (!proposal.boardId || !proposal.sectionId) throw new Error('Esta proposta chegou sem um quadro ou coluna válidos.');
+      if (current.kind === 'create') {
+        if (!current.boardId || !current.sectionId) throw new Error('Esta proposta chegou sem um quadro ou coluna válidos.');
         const task = await create.mutateAsync({ data: {
-          title: proposal.title ?? proposal.summary,
-          description: proposal.description ?? '',
-          boardId: proposal.boardId,
-          sectionId: proposal.sectionId,
-          dueDate: proposal.dueDate,
-          dueTime: proposal.dueTime,
-          priority: proposal.priority ?? 'medium',
-          status: proposal.status ?? 'week',
+          title: current.title ?? current.summary,
+          description: current.description ?? '',
+          boardId: current.boardId,
+          sectionId: current.sectionId,
+          dueDate: current.dueDate,
+          dueTime: current.dueTime,
+          priority: current.priority ?? 'medium',
+          status: current.status ?? 'week',
           visibility: 'private',
-          idempotencyKey: proposal.id,
+          idempotencyKey: current.id,
         } });
-        await recordProposalDecision(proposal, 'confirmed');
+        await recordProposalDecision(current, 'confirmed');
         setSavedTaskId(task.id);
         finishMutation();
-        return;
+        return true;
       }
-      if (!proposal.taskId || proposal.version == null) throw new Error('Esta proposta chegou sem a versão necessária. Peça à Lua para preparar novamente.');
-      const data = proposal.kind === 'move'
-        ? { version: proposal.version, boardId: proposal.boardId!, sectionId: proposal.sectionId! }
-        : proposal.kind === 'archive'
-          ? { version: proposal.version, archived: true }
+      if (!current.taskId || current.version == null) throw new Error('Esta proposta chegou sem a versão necessária. Peça à Lua para preparar novamente.');
+      const data = current.kind === 'move'
+        ? { version: current.version, boardId: current.boardId!, sectionId: current.sectionId! }
+        : current.kind === 'archive'
+          ? { version: current.version, archived: true }
           : {
-              version: proposal.version,
-              title: proposal.title ?? undefined,
-              description: proposal.description ?? undefined,
-              dueDate: proposal.dueDate,
-              dueTime: proposal.dueTime,
-              priority: proposal.priority ?? undefined,
-              status: proposal.status ?? undefined,
+              version: current.version,
+              title: current.title ?? undefined,
+              description: current.description ?? undefined,
+              dueDate: current.dueDate,
+              dueTime: current.dueTime,
+              priority: current.priority ?? undefined,
+              status: current.status ?? undefined,
+              completed: current.completed ?? undefined,
             };
-      await update.mutateAsync({ id: proposal.taskId, data });
-      await recordProposalDecision(proposal, 'confirmed');
+      await update.mutateAsync({ id: current.taskId, data });
+      await recordProposalDecision(current, 'confirmed');
       finishMutation();
+      return true;
     } catch {
-      setLastError(proposal.kind === 'archive'
+      setLastError(current.kind === 'archive'
         ? 'A tarefa não foi arquivada. Confira o acesso e tente novamente.'
-        : proposal.kind === 'organize_day'
+        : current.kind === 'organize_day'
           ? 'Nem todas as tarefas foram salvas. Tente novamente; os itens já confirmados não serão duplicados.'
-          : proposal.kind === 'create'
+          : current.kind === 'create'
             ? 'A tarefa não foi criada. Você pode tentar novamente; nenhuma alteração foi confirmada.'
             : 'A alteração não foi salva. Revise a proposta e tente novamente.');
+      return false;
     }
   };
+  const apply = () => proposal ? void applyProposal(proposal) : undefined;
   const recordProposalDecision = async (current: LuaActionProposal, decision: 'confirmed' | 'cancelled') => {
     try {
       await decideLuaProposal.mutateAsync({ proposalId: current.id, data: { decision } });
@@ -915,15 +952,17 @@ function RealLua({ initialPrompt, abortRef, voiceStatus, voice }: { initialPromp
     setImages((old) => old.filter((item) => item.key !== key));
   };
   const handleVoiceCallEnded = (result: LuaVoiceCallSummary) => {
-    if (!result.summary) return;
-    setLines((old) => [
-      ...old,
-      {
+    void qc.invalidateQueries({ queryKey: getListLuaActionsQueryKey() });
+    if (result.summary) {
+      setLines((old) => [...old, {
         role: 'assistant',
         content: result.summary!,
         suggestOrganizeDay: result.suggestOrganizeDay,
-      },
-    ]);
+      }]);
+    }
+    if (result.pendingProposal && !resolvedVoiceProposalIdsRef.current.has(result.pendingProposal.id)) {
+      setProposal(result.pendingProposal);
+    }
   };
   return <>
     <div className="lua-content" ref={bodyRef} data-testid="lua-scroll-body">
@@ -946,6 +985,7 @@ function RealLua({ initialPrompt, abortRef, voiceStatus, voice }: { initialPromp
         lines={lines}
         waiting={busy}
         statusMessage={statusMessage}
+        recentActions={actionsQuery.data ?? []}
         onOrganizeDay={() => { void sendText('Organizar meu dia com o que combinamos na ligação'); }}
       />
       {lastError && !proposal && <div className="lua-error-inline" role="alert"><p>{lastError}</p><button type="button" className="lua-text-button mt-2" onClick={() => void sendText(lastUser, true)}><RotateCcw className="mr-1 inline h-3.5 w-3.5" />Tentar novamente</button></div>}
@@ -965,6 +1005,15 @@ function RealLua({ initialPrompt, abortRef, voiceStatus, voice }: { initialPromp
         voiceStatus={voiceStatus}
         onClose={() => voice.setCallOpen(false)}
         onCallEnded={handleVoiceCallEnded}
+        onConfirmProposal={async (current) => {
+          const saved = await applyProposal(current);
+          if (saved) resolvedVoiceProposalIdsRef.current.add(current.id);
+          return saved;
+        }}
+        onCancelProposal={(current) => {
+          resolvedVoiceProposalIdsRef.current.add(current.id);
+          void recordProposalDecision(current, 'cancelled');
+        }}
       />
     )}
     <div className="lua-footer">

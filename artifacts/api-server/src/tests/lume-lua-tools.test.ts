@@ -1,0 +1,34 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { luaActionExplicitlyRequested } from "../lib/lume-lua-executor";
+import { LUA_TOOL_REGISTRY, parseLuaToolArguments } from "../lib/lume-lua-tools";
+
+test("o registro único expõe todas as ferramentas com nomes sem colisão", () => {
+  const names = LUA_TOOL_REGISTRY.map(({ name }) => name);
+  assert.equal(new Set(names).size, names.length);
+  for (const required of [
+    "buscar_tarefas", "ver_quadro", "ver_agenda", "ver_sessoes", "ver_piso_e_semana",
+    "criar_tarefa", "criar_lembrete", "criar_compromisso", "atualizar_tarefa",
+    "mover_tarefa", "concluir_tarefa", "arquivar_tarefa", "organizar_dia",
+  ]) assert.ok(names.includes(required as typeof names[number]));
+  assert.ok(LUA_TOOL_REGISTRY.every(({ definition }) => definition.strict));
+});
+
+test("argumentos são validados no servidor, inclusive datas impossíveis e campos extras", () => {
+  assert.throws(() => parseLuaToolArguments("criar_compromisso", {
+    titulo: "Conversa",
+    descricao: "",
+    data: "2027-02-31",
+    inicio: "10:00",
+    fim: "11:00",
+  }));
+  assert.throws(() => parseLuaToolArguments("ver_piso_e_semana", { participanteId: "outra-conta" }));
+  assert.throws(() => parseLuaToolArguments("concluir_tarefa", { tarefaId: "task", confirmar: true }));
+});
+
+test("ações diretas exigem um pedido explícito, mas uma sugestão não é suficiente", () => {
+  assert.equal(luaActionExplicitlyRequested("Coloca uma tarefa para ligar para a Aline", "create"), true);
+  assert.equal(luaActionExplicitlyRequested("Você poderia me ajudar a pensar nisso?", "create"), false);
+  assert.equal(luaActionExplicitlyRequested("Agenda minha conversa amanhã das 10 às 11", "commitment"), true);
+  assert.equal(luaActionExplicitlyRequested("Talvez eu devesse terminar essa tarefa", "complete"), false);
+});

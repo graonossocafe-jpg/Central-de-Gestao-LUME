@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { callLuaResponsesAPI, LUME_LUA_MODEL } from "./lume-lua-provider";
+import { callLuaResponsesAPI, LUME_LUA_FAST_MODEL, LUME_LUA_MODEL } from "./lume-lua-provider";
 import { LuaProviderError } from "./lume-lua-provider";
 
 const responseSchema = z.enum(["done", "not_yet", "want_to_talk"]);
@@ -196,10 +196,15 @@ export function containsCareRiskSignal(value: string): boolean {
   ].some((expression) => expression.test(normalized));
 }
 
-export async function classifyCareRisk(apiKey: string, message: string, privateName: string): Promise<boolean> {
+export async function classifyCareRisk(
+  apiKey: string,
+  message: string,
+  privateName: string,
+  model = LUME_LUA_FAST_MODEL,
+): Promise<boolean> {
   const redacted = redactPrivateText(message.slice(0, 1200), privateName);
   const result = await callLuaResponsesAPI(apiKey, {
-    model: LUME_LUA_MODEL,
+    model,
     instructions: "Classifique somente se a mensagem indica risco de suicídio ou autolesão. Não responda à pessoa nem gere aconselhamento. Marque risk true apenas quando houver sinal plausível de risco.",
     input: JSON.stringify({ message: redacted }),
     tools: [{

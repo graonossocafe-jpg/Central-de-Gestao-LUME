@@ -31,6 +31,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   getGetDashboardQueryKey,
   getGetLuaVoiceStatusQueryKey,
+  getListLuaActionsQueryKey,
   getListTasksQueryKey,
   readLuaMessageStream,
   useCompleteLuaImageUpload,
@@ -40,8 +41,11 @@ import {
   useGetLuaStatus,
   useGetLuaVoiceStatus,
   useGetMe,
+  useListLuaActions,
   useRequestLuaImageUpload,
+  useUndoLuaAction,
   useUpdateTask,
+  type LuaAction,
   type LuaActionTask,
   type LuaActionProposal,
   type LuaChatMessage,
@@ -50,7 +54,7 @@ import {
 } from "@workspace/api-client-react";
 import { useColors } from "@/hooks/useColors";
 
-type ChatLine = LuaChatMessage & { id: string; proposal?: LuaActionProposal | null; imageUris?: string[] };
+type ChatLine = LuaChatMessage & { id: string; proposal?: LuaActionProposal | null; actions?: LuaAction[]; imageUris?: string[] };
 
 let lineSequence = 0;
 function lineId() {
@@ -230,6 +234,28 @@ export function LuaGlobal() {
   return <LuaGlobalSession key={userId} userId={userId} />;
 }
 
+function LuaUndoButton({ action, colors }: { action: LuaAction; colors: ReturnType<typeof useColors> }) {
+  const undo = useUndoLuaAction();
+  const client = useQueryClient();
+  const [done, setDone] = useState(action.undone);
+  return <Pressable
+    accessibilityRole="button"
+    disabled={done || undo.isPending}
+    testID={`mobile-lua-undo-${action.id}`}
+    onPress={() => undo.mutate({ actionId: action.id }, {
+      onSuccess: () => {
+        setDone(true);
+        void client.invalidateQueries({ queryKey: getListLuaActionsQueryKey() });
+        void client.invalidateQueries({ queryKey: getListTasksQueryKey() });
+        void client.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
+      },
+    })}
+    style={{ minHeight: 44, minWidth: 96, marginTop: 8, paddingHorizontal: 13, borderRadius: 14, borderWidth: 1, borderColor: "#67412B", backgroundColor: "#322D2A", alignItems: "center", justifyContent: "center" }}
+  >
+    <Text style={{ color: done ? colors.mutedForeground : "#F7BC50", fontSize: 13, fontWeight: "600" }}>{done ? "Desfeito" : undo.isPending ? "Desfazendo…" : "Desfazer"}</Text>
+  </Pressable>;
+}
+
 function MessageBubble({ item, colors, onOpenTask }: { item: ChatLine; colors: ReturnType<typeof useColors>; onOpenTask: (id: string) => void }) {
   const user = item.role === "user";
   return (
@@ -244,6 +270,11 @@ function MessageBubble({ item, colors, onOpenTask }: { item: ChatLine; colors: R
         {!!item.imageUris?.length && <View style={styles.messageImages}>
           {item.imageUris.map((uri, index) => <Image key={`${item.id}-image-${index}`} source={{ uri }} style={styles.messageImage} />)}
         </View>}
+        {item.actions?.map((action) => <View key={action.id} style={{ marginTop: 10, padding: 11, borderRadius: 14, borderWidth: 1, borderColor: "#67412B", backgroundColor: "#322D2A" }}>
+          <Text style={{ color: "#F0ECE6", fontSize: 12, lineHeight: 17 }}>{action.title}</Text>
+          <Text style={{ color: "#BEB6AD", fontSize: 11, marginTop: 4 }}>Disponível para desfazer por 24 horas.</Text>
+          <LuaUndoButton action={action} colors={colors} />
+        </View>)}
         {!!item.proposal && <ProposalCard proposal={item.proposal} onOpenTask={onOpenTask} />}
       </View>
     </View>
@@ -326,6 +357,7 @@ function ProposalCard({ proposal, onOpenTask }: { proposal: LuaActionProposal; o
               ...(proposal.dueTime !== null ? { dueTime: proposal.dueTime } : {}),
               ...(proposal.priority !== null ? { priority: proposal.priority } : {}),
               ...(proposal.status !== null ? { status: proposal.status } : {}),
+              ...(proposal.completed === true ? { completed: true } : {}),
             },
           });
         }
@@ -443,6 +475,8 @@ export function LuaPanel({ visible, onClose, onOpenTask, initialPrompt }: { visi
   const voiceStatus = useGetLuaVoiceStatus({
     query: { enabled: me.data?.role === "participant", queryKey: getGetLuaVoiceStatusQueryKey(), retry: false },
   });
+  const actionHistory = useListLuaActions({ query: { enabled: visible, queryKey: getListLuaActionsQueryKey() } });
+  const client = useQueryClient();
   const [voiceNoticeOpen, setVoiceNoticeOpen] = useState(false);
   const webAppUrl = process.env.EXPO_PUBLIC_DOMAIN ? `https://${process.env.EXPO_PUBLIC_DOMAIN}/app` : null;
   const uploadImage = useRequestLuaImageUpload();
@@ -532,10 +566,11 @@ export function LuaPanel({ visible, onClose, onOpenTask, initialPrompt }: { visi
         }
       }, controller.signal, expoFetch);
       const next = historyRef.current.map((line) => line.id === assistantId
-        ? { ...line, content: response.message, proposal: response.proposal }
+        ? { ...line, content: response.message, proposal: response.proposal, actions: response.actions }
         : line);
       historyRef.current = next;
       setMessages(next);
+      void client.invalidateQueries({ queryKey: getListLuaActionsQueryKey() });
       setImages([]);
       setRetryText("");
     } catch {
@@ -607,9 +642,11 @@ export function LuaPanel({ visible, onClose, onOpenTask, initialPrompt }: { visi
   };
 
   const renderLine = ({ item }: { item: ChatLine }) => <MessageBubble item={item} colors={colors} onOpenTask={onOpenTask} />;
+  const shownActionIds = new Set(messages.flatMap((line) => (line.actions ?? []).map((action) => action.id)));
+  const recentActions = (actionHistory.data ?? []).filter((action) => !shownActionIds.has(action.id)).slice(0, 3);
   const quickPrompts = [
-    { title: "O que faço agora?", icon: "arrow-forward-outline" as const },
-    { title: "Travei", icon: "pause-outline" as const },
+    { title: "Me lembra de algo", icon: "alarm-outline" as const },
+    { title: "Tô travado", prompt: "Travei", icon: "pause-outline" as const },
     { title: "Organizar meu dia", icon: "calendar-outline" as const },
   ];
 
@@ -712,8 +749,8 @@ export function LuaPanel({ visible, onClose, onOpenTask, initialPrompt }: { visi
                         key={prompt.title}
                         accessibilityRole="button"
                         disabled={sending}
-                        testID={`lua-prompt-${prompt.title === "Travei" ? "stuck" : prompt.title === "Organizar meu dia" ? "organize-day" : "next"}`}
-                        onPress={() => void submitMessage(prompt.title)}
+                        testID={`lua-prompt-${prompt.prompt ? "stuck" : prompt.title === "Organizar meu dia" ? "organize-day" : "reminder"}`}
+                        onPress={() => void submitMessage(prompt.prompt ?? prompt.title)}
                         style={({ pressed }) => [styles.promptButton, { borderColor: "#3F3A36", backgroundColor: "#211E1C", opacity: sending ? 0.5 : pressed ? 0.75 : 1 }]}
                       >
                           <Ionicons name={prompt.icon} size={17} color="#F28136" />
@@ -724,6 +761,13 @@ export function LuaPanel({ visible, onClose, onOpenTask, initialPrompt }: { visi
                 </View>
               }
             />
+            {recentActions.length > 0 && <View style={{ paddingHorizontal: 10, paddingVertical: 8, gap: 6, borderTopWidth: 1, borderTopColor: "#3F3A36", backgroundColor: "#1C1A18" }}>
+              <Text style={{ color: "#F7BC50", fontSize: 10, fontWeight: "700", letterSpacing: 1 }}>AÇÕES RECENTES</Text>
+              {recentActions.map((action) => <View key={action.id} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                <Text numberOfLines={1} style={{ flex: 1, color: colors.foreground, fontSize: 12 }}>{action.title}</Text>
+                <LuaUndoButton action={action} colors={colors} />
+              </View>)}
+            </View>}
             {sendError && (
               <View style={styles.sendErrorRow}>
                 <Text accessibilityRole="alert" style={[styles.sendErrorText, { color: colors.destructive }]}>Não foi possível conversar agora. Suas imagens continuam anexadas.</Text>
@@ -828,7 +872,7 @@ const styles = StyleSheet.create({
   emptyDescription: { fontFamily: "Manrope_400Regular", fontSize: 13, lineHeight: 20, maxWidth: 310 },
   quickPrompts: { flexGrow: 0, marginTop: 8 },
   quickPromptContent: { flexDirection: "row", gap: 9, paddingRight: 4 },
-  promptButton: { minHeight: 42, flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 12, borderRadius: 20, borderWidth: 1 },
+  promptButton: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 12, borderRadius: 24, borderWidth: 1 },
   promptText: { fontFamily: "Manrope_600SemiBold", fontSize: 12 },
   proposal: { borderWidth: 1, borderRadius: 18, padding: 12, marginTop: 10, gap: 8 },
   proposalEyebrow: { fontFamily: "monospace", fontSize: 11, letterSpacing: 1.2 },

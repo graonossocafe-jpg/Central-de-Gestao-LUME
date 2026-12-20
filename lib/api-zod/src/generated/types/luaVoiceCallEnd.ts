@@ -5,6 +5,7 @@
  * Serviços compartilhados da Central LUME para web e mobile.
  * OpenAPI spec version: 0.1.0
  */
+import type { LuaActionProposal } from './luaActionProposal';
 
 export interface LuaVoiceCallEnd {
   /**
@@ -23,4 +24,5 @@ export interface LuaVoiceCallEnd {
      * @maximum 3600
      */
   remainingSeconds: number;
+  pendingProposal?: LuaActionProposal | null;
 }

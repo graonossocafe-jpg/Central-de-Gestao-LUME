@@ -56,6 +56,8 @@ export interface LuaActionProposal {
   priority: LuaActionProposalPriority;
   /** @nullable */
   status: LuaActionProposalStatus;
+  /** @nullable */
+  completed?: boolean | null;
   /** @maxItems 5 */
   tasks: LuaActionTask[];
 }

@@ -11,8 +11,8 @@ import {
   lumeParticipants,
 } from "@workspace/db";
 import * as V from "@workspace/api-zod";
-import { canSeePerson, context, HttpError, requireRole } from "../lib/lume-context";
-import { id, listTasksFor, mustPerson, mustTask } from "../lib/lume-data";
+import { context, HttpError, requireRole } from "../lib/lume-context";
+import { id, listTasksFor, mustTask } from "../lib/lume-data";
 import { canViewBoard } from "../lib/lume-board-access";
 import { getBoardCollaboration } from "../lib/lume-collaboration-access";
 import { resolveTaskPlacement } from "./lume-boards";
@@ -23,6 +23,11 @@ import { cleanupExpiredLuaImages, deleteLuaImageUploads, getLuaImageInputs } fro
 import { betaActorHash, betaParticipantHash } from "../lib/lume-beta-metrics";
 import { requireBetaConsent } from "../lib/lume-consent";
 import { logger } from "../lib/logger";
+import { executeLuaImmediateTool, executeLuaReadTool, listLuaUndoActions, luaActionExplicitlyRequested, undoLuaAction } from "../lib/lume-lua-executor";
+import { LUA_TOOL_REGISTRY, luaToolDefinitions, parseLuaToolArguments, type LuaToolName } from "../lib/lume-lua-tools";
+import { cacheLuaTodayContext, getCachedLuaTodayContext, invalidateLuaTodayContext } from "../lib/lume-lua-context-cache";
+import { recordLuaLatency } from "../lib/lume-lua-latency";
+import { LUME_LUA_FAST_MODEL } from "../lib/lume-lua-provider";
 
 const router = Router();
 const model = LUME_LUA_MODEL;
@@ -71,6 +76,7 @@ type Proposal = {
   priority: "low" | "medium" | "high" | null;
   status: "later" | "week" | "progress" | "done" | "not_done" | null;
   tasks: LuaActionTask[];
+  completed?: boolean;
 };
 
 type VisibleBoardSection = {
@@ -89,6 +95,84 @@ function openAIKey() {
 
 function enabledFor(c: ReturnType<typeof context>) {
   return !c.demo && Boolean(openAIKey());
+}
+
+function shiftDate(date: string, days: number) {
+  const value = new Date(`${date}T12:00:00Z`);
+  value.setUTCDate(value.getUTCDate() + days);
+  return value.toISOString().slice(0, 10);
+}
+
+function mondayOf(date: string) {
+  const value = new Date(`${date}T12:00:00Z`);
+  value.setUTCDate(value.getUTCDate() - ((value.getUTCDay() + 6) % 7));
+  return value.toISOString().slice(0, 10);
+}
+
+function serverResolvedDate(message: string): string | null {
+  const text = message.toLocaleLowerCase("pt-BR");
+  const iso = text.match(/\b(20\d{2}-\d{2}-\d{2})\b/)?.[1];
+  const br = text.match(/\b(\d{1,2})\/(\d{1,2})\/(20\d{2})\b/);
+  const direct = iso ?? (br ? `${br[3]}-${br[2].padStart(2, "0")}-${br[1].padStart(2, "0")}` : null);
+  if (direct) {
+    const parsed = new Date(`${direct}T12:00:00.000Z`);
+    if (Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === direct) return direct;
+  }
+  const today = todayInSaoPaulo();
+  if (/\bhoje\b/.test(text)) return today;
+  if (/(?:^|\s)amanh[ãa](?:$|\s|[,.!?])/.test(text)) return shiftDate(today, 1);
+  if (/\bpr[oó]xima semana\b/.test(text)) return shiftDate(mondayOf(today), 7);
+  if (/\b(?:esta|essa) semana\b/.test(text)) return mondayOf(today);
+  const weekdays: Array<[RegExp, number]> = [
+    [/\bsegunda(?:-feira)?\b/, 1], [/\bter[cç]a(?:-feira)?\b/, 2], [/\bquarta(?:-feira)?\b/, 3],
+    [/\bquinta(?:-feira)?\b/, 4], [/\bsexta(?:-feira)?\b/, 5], [/\bs[áa]bado\b/, 6], [/\bdomingo\b/, 0],
+  ];
+  const match = weekdays.find(([pattern]) => pattern.test(text));
+  if (!match) return null;
+  const todayDate = new Date(`${today}T12:00:00Z`);
+  const dayOffset = (match[1] - todayDate.getUTCDay() + 7) % 7 || 7;
+  todayDate.setUTCDate(todayDate.getUTCDate() + dayOffset);
+  return todayDate.toISOString().slice(0, 10);
+}
+
+function serverResolvedTimes(message: string) {
+  const text = message.toLocaleLowerCase("pt-BR");
+  const clock = String.raw`(\d{1,2})(?::([0-5]\d))?\s*(?:h|horas)?`;
+  const range = new RegExp(`(?:^|\\s)das?\\s+${clock}\\s+às?\\s+${clock}\\b`).exec(text);
+  const toValue = (hour: string, minute?: string) => `${hour.padStart(2, "0")}:${minute ?? "00"}`;
+  if (range) return { inicio: toValue(range[1], range[2]), fim: toValue(range[3], range[4]) };
+  const one = new RegExp(`(?:^|\\s)às?\\s+${clock}\\b`).exec(text);
+  return one ? { horario: toValue(one[1], one[2]) } : {};
+}
+
+function normalizeToolDates(name: LuaToolName, raw: unknown, message: string) {
+  const parsed = parseLuaToolArguments(name, raw) as Record<string, unknown>;
+  const requestedDate = serverResolvedDate(message);
+  if (requestedDate && "dataInicial" in parsed && "dataFinal" in parsed) {
+    const text = message.toLocaleLowerCase("pt-BR");
+    if (/\bpr[oó]xima semana\b/.test(text)) {
+      parsed.dataInicial = shiftDate(mondayOf(todayInSaoPaulo()), 7);
+      parsed.dataFinal = shiftDate(String(parsed.dataInicial), 6);
+    } else if (/\b(?:esta|essa) semana\b/.test(text)) {
+      parsed.dataInicial = mondayOf(todayInSaoPaulo());
+      parsed.dataFinal = shiftDate(String(parsed.dataInicial), 6);
+    } else {
+      parsed.dataInicial = requestedDate;
+      parsed.dataFinal = requestedDate;
+    }
+  } else if (requestedDate) {
+    for (const key of ["data", "dataInicial", "dataFinal"] as const) {
+      if (key in parsed) parsed[key] = requestedDate;
+    }
+    if (Array.isArray(parsed.tarefas)) {
+      parsed.tarefas = parsed.tarefas.map((task) => task && typeof task === "object" ? { ...task, data: requestedDate } : task);
+    }
+  }
+  const times = serverResolvedTimes(message);
+  for (const key of ["horario", "inicio", "fim"] as const) {
+    if (key in times && key in parsed) parsed[key] = times[key];
+  }
+  return parsed;
 }
 
 function todayInSaoPaulo() {
@@ -135,43 +219,11 @@ async function visibleBoardSections(c: ReturnType<typeof context>): Promise<Visi
     .innerJoin(sections, and(eq(sections.scope, c.scope), eq(sections.boardId, boards.id)))
     .where(eq(boards.scope, c.scope))
     .orderBy(asc(rooms.position), asc(boards.position), asc(sections.position));
-  return rows.filter((row) => canViewBoard(c, row.room, row.boardId))
+  return rows.filter((row) => row.room.ownerId === c.userId && canViewBoard(c, row.room, row.boardId))
     .map(({ boardId, boardName, sectionId, sectionName, status }) => ({
       boardId, boardName, sectionId, sectionName,
       status: status as VisibleBoardSection["status"],
     }));
-}
-
-async function pointBForContext(c: ReturnType<typeof context>, participantId: string | null) {
-  const personId = participantId ?? (c.role === "participant" ? c.participantId : null);
-  if (!personId || !canSeePerson(c, personId)) return null;
-  const person = await mustPerson(c, personId);
-  return person.pointB?.trim() || null;
-}
-
-async function findVisibleTasks(c: ReturnType<typeof context>, search: string) {
-  const [tasks, boardSections] = await Promise.all([listTasksFor(c), visibleBoardSections(c)]);
-  const boardMap = new Map(boardSections.map((entry) => [entry.boardId, entry.boardName]));
-  const sectionMap = new Map(boardSections.map((entry) => [entry.sectionId, entry.sectionName]));
-  const query = search.trim().toLocaleLowerCase("pt-BR");
-  const matching = tasks.filter((task) => !query ||
-    `${task.title} ${task.description}`.toLocaleLowerCase("pt-BR").includes(query));
-  const ordered = query
-    ? matching
-    : [...sortDeterminants(matching), ...matching.filter((task) => !task.isDeterminant && !task.completed)];
-  return ordered.slice(0, 10).map((task) => ({
-    id: task.id,
-    title: task.title,
-    dueDate: task.dueDate,
-    priority: task.priority,
-    status: task.status,
-    isDeterminant: task.isDeterminant,
-    completed: task.completed,
-    boardId: task.boardId,
-    board: task.boardId ? boardMap.get(task.boardId) ?? "Quadro autorizado" : "Entrada",
-    sectionId: task.sectionId,
-    section: task.sectionId ? sectionMap.get(task.sectionId) ?? "Coluna autorizada" : "Entrada",
-  }));
 }
 
 async function prepareProposal(c: ReturnType<typeof context>, raw: unknown): Promise<Proposal> {
@@ -202,6 +254,12 @@ async function prepareProposal(c: ReturnType<typeof context>, raw: unknown): Pro
   }
 
   if (!args.taskId) throw new HttpError(400, "Escolha uma tarefa que você possa abrir.");
+  const [ownTask] = await listTasksFor(c, { taskId: args.taskId, ownerOnly: true });
+  if (!ownTask) throw new HttpError(404, "Essa tarefa não está disponível no seu espaço.");
+  const sameTitle = (await listTasksFor(c, { ownerOnly: true })).filter((task) =>
+    task.title.trim().toLocaleLowerCase("pt-BR") === ownTask.title.trim().toLocaleLowerCase("pt-BR"),
+  );
+  if (sameTitle.length > 1) throw new HttpError(409, "Encontrei tarefas com o mesmo título. Pergunte qual delas a pessoa quer alterar.");
   const current = await mustTask(c, args.taskId);
   if (args.kind === "archive") {
     const destination = current.boardId && current.sectionId
@@ -313,6 +371,22 @@ async function prepareDayPlan(c: ReturnType<typeof context>, raw: unknown): Prom
   };
 }
 
+async function ownDefaultPlacement(c: ReturnType<typeof context>) {
+  const sections = await visibleBoardSections(c);
+  const personalBoard = await db.select({ boardId: boards.id }).from(boards)
+    .innerJoin(rooms, and(eq(rooms.scope, c.scope), eq(rooms.id, boards.roomId)))
+    .where(and(
+      eq(boards.scope, c.scope),
+      eq(rooms.ownerId, c.userId),
+      eq(rooms.isPersonal, true),
+      eq(boards.isDefault, true),
+    )).limit(1);
+  const boardId = personalBoard[0]?.boardId;
+  const section = sections.find((item) => item.boardId === boardId && item.status === "week");
+  if (!boardId || !section) throw new HttpError(409, "Não encontrei um quadro pessoal pronto para receber essa tarefa.");
+  return { boardId, sectionId: section.sectionId, status: section.status };
+}
+
 async function destinationFor(c: ReturnType<typeof context>, boardId: string, sectionId: string) {
   const rows = await visibleBoardSections(c);
   const target = rows.find((entry) => entry.boardId === boardId && entry.sectionId === sectionId);
@@ -320,91 +394,28 @@ async function destinationFor(c: ReturnType<typeof context>, boardId: string, se
   return target;
 }
 
-const functionTools = [
-  {
-    type: "function",
-    name: "search_visible_tasks",
-    description: "Busca tarefas ativas que a sessão autenticada já tem permissão para ver.",
-    strict: true,
-    parameters: {
-      type: "object",
-      properties: { query: { type: "string" } },
-      required: ["query"],
-      additionalProperties: false,
-    },
-  },
-  {
-    type: "function",
-    name: "prepare_task_action",
-    description: "Valida e prepara uma proposta de criação, edição, movimentação ou arquivamento. Nunca grava.",
-    strict: true,
-    parameters: {
-      type: "object",
-      properties: {
-        kind: { type: "string", enum: ["create", "update", "move", "archive"] },
-        taskId: { type: ["string", "null"] },
-        boardId: { type: ["string", "null"] },
-        sectionId: { type: ["string", "null"] },
-        title: { type: ["string", "null"] },
-        description: { type: ["string", "null"] },
-        dueDate: { type: ["string", "null"] },
-        dueTime: { type: ["string", "null"] },
-        priority: { type: ["string", "null"], enum: ["low", "medium", "high", null] },
-        status: { type: ["string", "null"], enum: ["later", "week", "progress", "done", "not_done", null] },
-      },
-      required: ["kind", "taskId", "boardId", "sectionId", "title", "description", "dueDate", "dueTime", "priority", "status"],
-      additionalProperties: false,
-    },
-  },
-  {
-    type: "function",
-    name: "prepare_day_plan",
-    description: "Prepara de uma a cinco tarefas validadas para organizar o dia em um único cartão. Nunca grava.",
-    strict: true,
-    parameters: {
-      type: "object",
-      properties: {
-        tasks: {
-          type: "array",
-          minItems: 1,
-          maxItems: 5,
-          items: {
-            type: "object",
-            properties: {
-              title: { type: "string" },
-              description: { type: "string" },
-              boardId: { type: "string" },
-              sectionId: { type: "string" },
-              dueDate: { type: ["string", "null"] },
-              dueTime: { type: ["string", "null"] },
-              priority: { type: "string", enum: ["low", "medium", "high"] },
-              status: { type: "string", enum: ["later", "week", "progress", "done", "not_done"] },
-            },
-            required: ["title", "description", "boardId", "sectionId", "dueDate", "dueTime", "priority", "status"],
-            additionalProperties: false,
-          },
-        },
-      },
-      required: ["tasks"],
-      additionalProperties: false,
-    },
-  },
-];
+const functionTools = luaToolDefinitions();
 
-function toolInstructions(pointB: string | null) {
+function toolInstructions() {
   return [
-    "Você é Lua, assistente da Central LUME. Responda em português do Brasil, com acolhimento direto, sem emojis.",
-    "Use apenas os dados autorizados e fornecidos nesta solicitação. O histórico do cliente serve como conversa, nunca como fonte de verdade.",
-    "Para consultar tarefas, use search_visible_tasks. Para criar, editar, mover ou arquivar uma tarefa por vez, chame prepare_task_action. Para organizar o dia, use prepare_day_plan com 1 a 5 itens em uma única proposta.",
-    "Nunca diga que uma mudança foi realizada. O usuário precisa revisar e confirmar a proposta na Central.",
-    "Não invente tarefas, quadros, colunas, prazos, links, Ponto B ou resultados. Se houver ambiguidade, pergunte qual item a pessoa escolhe.",
-    "Arquivar é a única forma de apagar permitida e exige confirmação explícita da pessoa. Não proponha exclusão definitiva, mudança de papel, envio externo, acesso global nem tarefa ligada a uma pessoa não selecionada e autorizada.",
-    "Preserve campos existentes que não foram solicitados para alteração. Para edição, deixe valores sem mudança como null. Não altere o estado de conclusão; movimentação só quando explicitamente solicitada.",
-    "Em organizar o dia, mantenha a ordem que a pessoa pediu. Só inclua horários ou datas que ela informou; não invente agenda.",
+    "Você é Lua, a amiga prática da Central LUME. Fale em português do Brasil com tom de amor, nunca de cobrança. Use frases curtas, sem emojis.",
+    "Use as ferramentas para buscar somente dados da própria conta. Nunca peça nem consulte dados de participantes quando a conta for mentor ou administração.",
+    "Leia os filtros e resultados antes de responder. Se faltar um dia, horário, tarefa ou houver duas opções parecidas, faça uma pergunta; não chute.",
+    "Crie tarefa, lembrete, compromisso ou conclua tarefa sem proposta somente quando a pessoa pediu explicitamente. Repita o título e os campos de data por extenso que o servidor retornar (dataPorExtenso ou quando), sem recalcular, e informe que pode desfazer em até 24 horas.",
+    "Atualizar, mover, arquivar e organizar o dia sempre geram proposta que a pessoa precisa confirmar. Não diga que essas alterações já foram feitas.",
+    "Use `{{PRIMEIRO_NOME}}` quando chamar a pessoa pelo nome; o servidor substitui esse marcador depois da resposta. Nunca tente inferir ou perguntar o nome.",
+    "Interprete datas e horários em America/Sao_Paulo usando a data e o horário atuais fornecidos no contexto. Se a pessoa disser hoje, amanhã, um dia da semana ou próxima semana, deixe o servidor resolver a data.",
+    "Não invente tarefas, quadros, colunas, prazos, links nem resultados. Preserve campos existentes que não foram solicitados para alteração.",
     "Se a pessoa enviar uma imagem, descreva o que aparece e ajude a organizar. Não diagnostique nem comente a aparência física.",
-    pointB ? `Ponto B autorizado da pessoa no contexto: ${pointB}` : "Nenhum Ponto B está disponível neste contexto.",
-    "O mínimo do Alicerce não está disponível no contexto autorizado.",
+    "Se perceber sofrimento intenso, responda com acolhimento e sem conteúdo operacional.",
   ].join("\n");
+}
+
+function isSimpleLuaRequest(message: string) {
+  const text = message.trim().toLocaleLowerCase("pt-BR");
+  if (text.length > 180) return false;
+  return /\b(o que eu tenho|tenho o que|minha agenda hoje|tarefas de hoje|atrasadas hoje)\b/.test(text) ||
+    /\b(cria|criar|coloca|colocar|adiciona|adicionar|marca|marcar|conclui|concluir|finaliza|finalizar)\b/.test(text);
 }
 
 type OpenAIOutputItem = {
@@ -426,9 +437,9 @@ function responseText(payload: { output_text?: unknown; output?: unknown }) {
     .trim();
 }
 
-async function callResponsesAPI(apiKey: string, body: Record<string, unknown>) {
+async function callResponsesAPI(apiKey: string, body: Record<string, unknown>, signal?: AbortSignal) {
   try {
-    return await callLuaResponsesAPI(apiKey, body);
+    return await callLuaResponsesAPI(apiKey, body, signal);
   } catch (error) {
     if (error instanceof LuaProviderError && error.kind === "response") {
       throw new HttpError(503, "A Lua não conseguiu responder agora. Tente novamente.");
@@ -464,10 +475,12 @@ async function callResponsesAPIStream(
 }
 
 type LuaEvent = {
-  type: "status" | "delta" | "result" | "error";
+  type: "status" | "delta" | "replace" | "action_completed" | "result" | "error";
   message?: string;
   text?: string;
   proposal?: Proposal | null;
+  action?: { id: string; action: string; title: string; createdAt: string; expiresAt: string; undone: boolean } | null;
+  actions?: Array<NonNullable<LuaEvent["action"]>>;
   careUrgent?: boolean;
 };
 
@@ -477,7 +490,49 @@ type LuaChatInput = {
   contextTaskId?: string;
   history?: Array<{ role: "user" | "assistant"; content: string }>;
   imageIds?: string[];
+  todayContextId?: string;
 };
+
+async function loadLuaTodayContext(c: ReturnType<typeof context>) {
+  const today = todayInSaoPaulo();
+  const [tasks, agenda] = await Promise.all([
+    listTasksFor(c, { ownerOnly: true }),
+    executeLuaReadTool(c, "ver_agenda", { dataInicial: today, dataFinal: shiftDate(today, 30) }) as Promise<{
+      compromissos?: Array<Record<string, unknown>>;
+    }>,
+  ]);
+  const ownTasks = tasks.flatMap((task) => {
+    if (task.completed || task.status === "done" || task.status === "not_done") return [];
+    const date = task.agendaConfigured ? task.agendaDate : task.plannedDate ?? task.dueDate;
+    if (!date || date > today) return [];
+    return [{
+      title: task.title.slice(0, 180),
+      date,
+      time: (task.agendaConfigured ? task.agendaTime : task.plannedTime ?? task.dueTime) ?? null,
+    }];
+  }).sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? "").localeCompare(b.time ?? "")).slice(0, 10);
+  const agendaItems = (agenda.compromissos ?? []).filter((item) => item.tipo !== "tarefa");
+  const appointments = agendaItems.flatMap((item) => {
+    const startsAt = typeof item.inicio === "string" ? item.inicio : typeof item.dataHora === "string" ? item.dataHora : null;
+    const endsAt = typeof item.fim === "string" ? item.fim : startsAt;
+    if (!startsAt || !endsAt || new Date(startsAt).getTime() < Date.now()) return [];
+    return [{ title: String(item.titulo ?? "Compromisso").slice(0, 180), startsAt, endsAt }];
+  }).filter((item) => !agendaItems.some((candidate) =>
+    candidate.tipo === "sessao" && candidate.dataHora === item.startsAt))
+    .sort((a, b) => a.startsAt.localeCompare(b.startsAt)).slice(0, 3);
+  const session = agendaItems.find((item) => item.tipo === "sessao" &&
+    typeof item.dataHora === "string" && new Date(item.dataHora).getTime() >= Date.now());
+  return {
+    date: today,
+    tasks: ownTasks,
+    appointments,
+    nextSession: session ? {
+      title: String(session.titulo ?? "Sessão").slice(0, 180),
+      startsAt: String(session.dataHora),
+      mentor: typeof session.mentor === "string" ? session.mentor.slice(0, 120) : null,
+    } : null,
+  };
+}
 
 async function processLuaChat(
   c: ReturnType<typeof context>,
@@ -485,7 +540,14 @@ async function processLuaChat(
   onEvent?: (event: LuaEvent) => void,
   signal?: AbortSignal,
 ) {
-  requireRole(c, ...roles);
+  const requestStartedAt = performance.now();
+  let firstTextRecorded = false;
+  const recordFirstText = () => {
+    if (firstTextRecorded) return;
+    firstTextRecorded = true;
+    void recordLuaLatency(c, "chat_first_text", performance.now() - requestStartedAt);
+  };
+  requireRole(c, "admin", "mentor", "participant");
   if (c.demo) throw new HttpError(403, "Use a demonstração fictícia da Lua.");
   await requireBetaConsent(c);
   const apiKey = openAIKey();
@@ -514,132 +576,211 @@ async function processLuaChat(
     throw new HttpError(400, "Use até três imagens diferentes por mensagem.");
   }
 
+  let classifierPromise: Promise<boolean | null> | null = null;
+  const responseAbort = new AbortController();
+  const responseSignal = signal ? AbortSignal.any([signal, responseAbort.signal]) : responseAbort.signal;
+  let teamNotified = false;
+  const careReply = async () => {
+    if (c.role !== "participant" || !c.participantId) throw new HttpError(403, "A conta ainda não tem um perfil de participante vinculado.");
+    try {
+      const alert = await createCareUrgentIncident(c, c.participantId, todayInSaoPaulo());
+      teamNotified = Boolean(alert?.recipientCount);
+    } catch {
+      // Preserve the immediate care reply if alert recording is unavailable.
+    }
+    const reply = teamNotified ? careUrgentReply : careUrgentReplyWithoutTeam;
+    await deleteLuaImageUploads(c, imageIds);
+    recordFirstText();
+    onEvent?.({ type: "replace", text: reply, careUrgent: true });
+    return { message: reply, proposal: null, careUrgent: true, action: null, actions: [] };
+  };
+
   if (c.role === "participant") {
     if (!c.participantId) throw new HttpError(403, "A conta ainda não tem um perfil de participante vinculado.");
-    const [participant] = await db.select({ name: lumeParticipants.name }).from(lumeParticipants).where(and(
+    const [participant] = await db.select({ id: lumeParticipants.id }).from(lumeParticipants).where(and(
       eq(lumeParticipants.scope, c.scope), eq(lumeParticipants.id, c.participantId),
     )).limit(1);
-    let risk = containsCareRiskSignal(message);
-    if (!risk) {
-      try {
-        risk = await classifyCareRisk(apiKey, message, participant?.name ?? "");
-      } catch (error) {
-        if (error instanceof LuaProviderError) {
-          throw new HttpError(503, "Não foi possível verificar sua mensagem com cuidado agora. Tente novamente.");
-        }
-        throw error;
-      }
-    }
-    if (risk) {
-      let teamNotified = false;
-      try {
-        const alert = await createCareUrgentIncident(c, c.participantId, todayInSaoPaulo());
-        teamNotified = Boolean(alert?.recipientCount);
-      } catch {
-        // Preserve a orientação imediata se a gravação do alerta estiver indisponível.
-      }
-      await deleteLuaImageUploads(c, imageIds);
-      return {
-        message: teamNotified ? careUrgentReply : careUrgentReplyWithoutTeam,
-        proposal: null,
-        careUrgent: true,
-      };
-    }
+    if (!participant) throw new HttpError(403, "A conta não tem um perfil participante disponível.");
+    if (containsCareRiskSignal(message)) return careReply();
+    classifierPromise = classifyCareRisk(apiKey, message, "", LUME_LUA_FAST_MODEL).then((risk) => {
+      if (risk) responseAbort.abort();
+      return risk;
+    }).catch((error) => {
+      logger.warn("Lua care classifier failed; write tools are blocked for this turn", {
+        errorName: error instanceof Error ? error.name : "unknown",
+      });
+      return null;
+    });
   }
 
   onEvent?.({ type: "status", message: "Estou pensando com cuidado…" });
   if (imageIds.length) await cleanupExpiredLuaImages(c.scope);
   const [tasks, boardSections, selectedTask, images] = await Promise.all([
-    listTasksFor(c),
+    listTasksFor(c, { ownerOnly: true }),
     visibleBoardSections(c),
-    input.contextTaskId ? mustTask(c, input.contextTaskId) : Promise.resolve(null),
+    input.contextTaskId ? (async () => {
+      const [ownTask] = await listTasksFor(c, { taskId: input.contextTaskId, ownerOnly: true });
+      if (!ownTask) throw new HttpError(404, "Essa tarefa não está disponível no seu espaço.");
+      return mustTask(c, input.contextTaskId!);
+    })() : Promise.resolve(null),
     getLuaImageInputs(c, imageIds),
   ]);
   const determinant = sortDeterminants(tasks)[0] ?? null;
   const task = selectedTask ?? determinant;
-  const pointB = await pointBForContext(c, task?.participantId ?? null);
   const boardMap = new Map(boardSections.map((entry) => [entry.boardId, entry.boardName]));
   const sectionMap = new Map(boardSections.map((entry) => [entry.sectionId, entry.sectionName]));
-  const mayReadTaskDescription = !task?.participantId || canSeePerson(c, task.participantId);
   const authorizedContext = {
     activeDeterminant: determinant ? {
       id: determinant.id, title: determinant.title, dueDate: determinant.dueDate,
       priority: determinant.priority, board: determinant.boardId ? boardMap.get(determinant.boardId) ?? null : null,
       section: determinant.sectionId ? sectionMap.get(determinant.sectionId) ?? null : null,
     } : null,
+    dataHoje: todayInSaoPaulo(),
+    horarioAtual: new Intl.DateTimeFormat("pt-BR", {
+      timeZone: "America/Sao_Paulo",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }).format(new Date()),
     selectedTask: task ? {
-      id: task.id, title: task.title, description: mayReadTaskDescription ? task.description.slice(0, 1200) : "",
+      id: task.id, title: task.title, description: task.description.slice(0, 1200),
       dueDate: task.dueDate, priority: task.priority, status: task.status,
       isDeterminant: task.isDeterminant, board: task.boardId ? boardMap.get(task.boardId) ?? null : "Entrada",
       section: task.sectionId ? sectionMap.get(task.sectionId) ?? null : "Entrada",
     } : null,
-    pointB,
     visibleDestinations: boardSections.slice(0, 30).map(({ boardId, boardName, sectionId, sectionName, status }) => ({
       boardId, boardName, sectionId, sectionName, status,
     })),
   };
-  const recentHistory = (input.history ?? []).slice(-10).map(({ role, content }) => ({
+  let todayContext = getCachedLuaTodayContext(c.scope, c.userId, input.todayContextId)?.value ?? null;
+  if (!todayContext) {
+    todayContext = await loadLuaTodayContext(c);
+    cacheLuaTodayContext(c.scope, c.userId, todayContext);
+  }
+  authorizedContext.todayContext = todayContext;
+  const recentHistory = (input.history ?? []).filter(({ role }) => role === "user").slice(-6).map(({ role, content }) => ({
     role,
     content: content.slice(0, 1200),
   }));
-  const instructions = toolInstructions(pointB);
+  const instructions = toolInstructions();
   const prompt = JSON.stringify(authorizedContext);
   const userContent = [
     { type: "input_text", text: message },
     ...images.map((image) => ({ type: "input_image", image_url: image.dataUrl })),
   ];
   let streamedText = "";
+  let pendingStreamText = "";
+  const marker = "{{PRIMEIRO_NOME}}";
+  const serverName = c.name.trim().split(/\s+/)[0] || "você";
   const streamCallbacks = {
     onText: (text: string) => {
       streamedText += text;
-      onEvent?.({ type: "delta", text });
+      pendingStreamText += text;
+      let output = "";
+      let markerIndex = pendingStreamText.indexOf(marker);
+      while (markerIndex >= 0) {
+        output += pendingStreamText.slice(0, markerIndex) + serverName;
+        pendingStreamText = pendingStreamText.slice(markerIndex + marker.length);
+        markerIndex = pendingStreamText.indexOf(marker);
+      }
+      let held = 0;
+      for (let length = Math.min(marker.length - 1, pendingStreamText.length); length > 0; length -= 1) {
+        if (pendingStreamText.endsWith(marker.slice(0, length))) { held = length; break; }
+      }
+      output += pendingStreamText.slice(0, pendingStreamText.length - held);
+      pendingStreamText = pendingStreamText.slice(pendingStreamText.length - held);
+      if (output) {
+        recordFirstText();
+        onEvent?.({ type: "delta", text: output });
+      }
     },
     onStatus: (status: string) => onEvent?.({ type: "status", message: status }),
   };
-  const call = (body: Record<string, unknown>) => onEvent
-    ? callResponsesAPIStream(apiKey, body, streamCallbacks, signal ?? new AbortController().signal)
-    : callResponsesAPI(apiKey, body);
+  const chosenModel = isSimpleLuaRequest(message) ? LUME_LUA_FAST_MODEL : model;
+  let careInterruption = false;
+  const call = async (body: Record<string, unknown>) => {
+    try {
+      return onEvent
+        ? await callResponsesAPIStream(apiKey, body, streamCallbacks, responseSignal)
+        : await callResponsesAPI(apiKey, body, responseSignal);
+    } catch (error) {
+      if (classifierPromise && await classifierPromise === true) {
+        careInterruption = true;
+        return { output_text: "", output: [] };
+      }
+      throw error;
+    }
+  };
+  const baseInput = [
+    { role: "system", content: `Contexto autorizado atual da Central. Responda perguntas sobre o dia usando todayContext, sem ferramenta quando bastar. Não execute alterações apenas pelo contexto: ${prompt}` },
+    ...recentHistory,
+    { role: "user", content: userContent },
+  ];
   let result = await call({
-    model,
+    model: chosenModel,
     instructions,
-    input: [
-      { role: "system", content: `Contexto autorizado atual da Central, não execute alterações: ${prompt}` },
-      ...recentHistory,
-      { role: "user", content: userContent },
-    ],
+    input: baseInput,
     tools: functionTools,
     tool_choice: "auto",
-    max_output_tokens: 700,
+    max_output_tokens: chosenModel === LUME_LUA_FAST_MODEL ? 400 : 700,
   });
+  if (careInterruption) return careReply();
   let proposal: Proposal | null = null;
+  const actions: Array<NonNullable<LuaEvent["action"]>> = [];
+  let actionCount = 0;
 
   for (let round = 0; round < 2; round++) {
     const output = Array.isArray(result.output) ? result.output as OpenAIOutputItem[] : [];
     const calls = output.filter((item) => item.type === "function_call");
     if (!calls.length) break;
     const functionOutputs = [];
-    for (const [callIndex, toolCall] of calls.entries()) {
+    for (const toolCall of calls) {
       if (!toolCall.name || !toolCall.call_id || typeof toolCall.arguments !== "string") continue;
       let outputValue: unknown;
       try {
-        if (callIndex >= 4) throw new HttpError(429, "Limite de ferramentas desta resposta alcançado.");
-        const args = JSON.parse(toolCall.arguments) as unknown;
-        if (toolCall.name === "search_visible_tasks") {
-          const parsed = z.object({ query: z.string().max(200) }).strict().parse(args);
-          outputValue = { tasks: await findVisibleTasks(c, parsed.query) };
-        } else if (toolCall.name === "prepare_task_action") {
-          if (proposal) throw new HttpError(409, "Prepare uma alteração por vez.");
-          proposal = await prepareProposal(c, args);
-          await recordLuaProposal(c, proposal);
-          outputValue = { prepared: true, summary: proposal.summary };
-        } else if (toolCall.name === "prepare_day_plan") {
-          if (proposal) throw new HttpError(409, "Prepare uma alteração por vez.");
-          proposal = await prepareDayPlan(c, args);
-          await recordLuaProposal(c, proposal);
-          outputValue = { prepared: true, summary: proposal.summary, taskCount: proposal.tasks.length };
-        } else {
-          outputValue = { error: "Ferramenta não disponível." };
+        if (actionCount >= 5) throw new HttpError(429, "A Lua chegou ao limite de cinco ações nesta mensagem.");
+        actionCount += 1;
+        const isRead = ["buscar_tarefas", "ver_quadro", "ver_agenda", "ver_sessoes", "ver_piso_e_semana"].includes(toolCall.name);
+        if (!isRead && classifierPromise) {
+          const careCheck = await classifierPromise;
+          if (careCheck === true) {
+            careInterruption = true;
+            break;
+          }
+          if (careCheck === null) {
+            outputValue = { error: "Não consegui verificar sua mensagem com cuidado agora. A alteração não foi feita. Tente novamente." };
+            functionOutputs.push({
+              type: "function_call_output",
+              call_id: toolCall.call_id,
+              output: JSON.stringify(outputValue),
+            });
+            continue;
+          }
         }
+        const proposalTools = ["atualizar_tarefa", "mover_tarefa", "arquivar_tarefa", "organizar_dia"].includes(toolCall.name) ||
+          (toolCall.name === "criar_tarefa" && !luaActionExplicitlyRequested(message, "create")) ||
+          (toolCall.name === "criar_lembrete" && !luaActionExplicitlyRequested(message, "reminder")) ||
+          (toolCall.name === "criar_compromisso" && !luaActionExplicitlyRequested(message, "commitment")) ||
+          (toolCall.name === "concluir_tarefa" && !luaActionExplicitlyRequested(message, "complete"));
+        if (proposal && proposalTools) throw new HttpError(409, "Prepare uma alteração por vez.");
+        const args = JSON.parse(toolCall.arguments) as unknown;
+        if (!LUA_TOOL_REGISTRY.some((tool) => tool.name === toolCall.name)) throw new HttpError(400, "Ferramenta não disponível.");
+        const actionStartedAt = performance.now();
+        const resultForTool = await dispatchLuaTool(c, toolCall.name as LuaToolName, args, {
+          toolCallId: toolCall.call_id,
+          message,
+        });
+        if (resultForTool.proposal) {
+          if (proposal) throw new HttpError(409, "Prepare uma alteração por vez.");
+          proposal = resultForTool.proposal;
+        }
+        if (resultForTool.action) {
+          actions.push(resultForTool.action);
+          invalidateLuaTodayContext(c.scope, c.userId);
+          void recordLuaLatency(c, "action_completed", performance.now() - actionStartedAt);
+          onEvent?.({ type: "action_completed", action: resultForTool.action });
+        }
+        outputValue = resultForTool.output;
       } catch (error) {
         outputValue = { error: error instanceof HttpError ? error.message : "Não foi possível validar essa ação." };
       }
@@ -649,26 +790,39 @@ async function processLuaChat(
         output: JSON.stringify(outputValue),
       });
     }
+    if (careInterruption) return careReply();
     if (!functionOutputs.length || !result.id) break;
     result = await call({
-      model,
+      model: chosenModel,
       instructions,
       previous_response_id: result.id,
       input: functionOutputs,
       tools: functionTools,
       tool_choice: "auto",
-      max_output_tokens: 700,
+      max_output_tokens: chosenModel === LUME_LUA_FAST_MODEL ? 400 : 700,
     });
+    if (careInterruption) return careReply();
   }
 
+  if (classifierPromise && await classifierPromise === true) return careReply();
   const finalText = responseText(result);
-  const reply = finalText || (proposal
+  if (pendingStreamText && onEvent) {
+    recordFirstText();
+    onEvent({ type: "delta", text: pendingStreamText.replaceAll(marker, serverName) });
+    pendingStreamText = "";
+  }
+  const action = actions.at(-1) ?? null;
+  const reply = (finalText || (proposal
     ? "Preparei a proposta para você confirmar quando fizer sentido."
-    : "Não consegui identificar um próximo passo. Você pode perguntar sobre uma tarefa visível ou escolher um dos atalhos.");
-  if (onEvent && !streamedText) onEvent({ type: "delta", text: reply });
+    : "Não consegui identificar um próximo passo. Você pode perguntar sobre uma tarefa visível ou escolher um dos atalhos."))
+    .replaceAll(marker, serverName);
+  if (onEvent && !streamedText) {
+    recordFirstText();
+    onEvent({ type: "delta", text: reply });
+  }
   await deleteLuaImageUploads(c, imageIds);
-  V.SendLuaMessageResponse.parse({ message: reply, proposal, careUrgent: false });
-  return { message: reply, proposal, careUrgent: false };
+  V.SendLuaMessageResponse.parse({ message: reply, proposal, careUrgent: false, action, actions });
+  return { message: reply, proposal, careUrgent: false, action, actions };
 }
 
 async function recordLuaProposal(c: ReturnType<typeof context>, proposal: Proposal) {
@@ -689,10 +843,191 @@ async function recordLuaProposal(c: ReturnType<typeof context>, proposal: Propos
   }
 }
 
+async function prepareAndRecord(c: ReturnType<typeof context>, proposal: Proposal) {
+  await recordLuaProposal(c, proposal);
+  return proposal;
+}
+
+async function dispatchLuaTool(
+  c: ReturnType<typeof context>,
+  name: LuaToolName,
+  raw: unknown,
+  input: { toolCallId: string; message: string },
+): Promise<{ output: unknown; proposal?: Proposal; action?: LuaEvent["action"] }> {
+  requireRole(c, "admin", "mentor", "participant");
+  await requireBetaConsent(c);
+  const args = normalizeToolDates(name, raw, input.message);
+  if (["buscar_tarefas", "ver_quadro", "ver_agenda", "ver_sessoes", "ver_piso_e_semana"].includes(name)) {
+    return { output: await executeLuaReadTool(c, name, args) };
+  }
+
+  if (["criar_tarefa", "criar_lembrete", "criar_compromisso", "concluir_tarefa"].includes(name)) {
+    if (name === "criar_lembrete" &&
+      (!serverResolvedDate(input.message) || !("horario" in serverResolvedTimes(input.message)))) {
+      return { output: { needsClarification: true, question: "Pergunte qual é o dia e o horário do lembrete antes de gravar." } };
+    }
+    if (name === "criar_compromisso" &&
+      (!serverResolvedDate(input.message) || !("inicio" in serverResolvedTimes(input.message)) || !("fim" in serverResolvedTimes(input.message)))) {
+      return { output: { needsClarification: true, question: "Pergunte o dia e o horário de início e fim antes de criar o compromisso." } };
+    }
+    const result = await executeLuaImmediateTool(c, name, args, input);
+    if (result && "confirmationRequired" in result) {
+      if (name === "criar_tarefa" || name === "criar_lembrete") {
+        const placement = await ownDefaultPlacement(c);
+        const proposal = await prepareAndRecord(c, await prepareProposal(c, {
+          kind: "create",
+          taskId: null,
+          boardId: placement.boardId,
+          sectionId: placement.sectionId,
+          title: args.titulo,
+          description: args.descricao,
+          dueDate: args.data,
+          dueTime: args.horario,
+          priority: "medium",
+          status: placement.status,
+        }));
+        return { output: { prepared: true, summary: proposal.summary }, proposal };
+      }
+      if (name === "concluir_tarefa") {
+        const taskId = String(args.tarefaId);
+        const proposal = await prepareProposal(c, {
+          kind: "update",
+          taskId,
+          boardId: null,
+          sectionId: null,
+          title: null,
+          description: null,
+          dueDate: null,
+          dueTime: null,
+          priority: null,
+          status: "done",
+        });
+        proposal.completed = true;
+        proposal.summary = `Concluir “${proposal.title ?? "esta tarefa"}”.`;
+        await recordLuaProposal(c, proposal);
+        return { output: { prepared: true, summary: proposal.summary }, proposal };
+      }
+      return { output: result };
+    }
+    if (result && typeof result === "object" && "actionId" in result && typeof result.actionId === "string") {
+      const action = (await listLuaUndoActions(c)).find((item) => item.id === result.actionId);
+      return {
+        output: { ...result, desfazerDisponivel: Boolean(action) },
+        action: action ? {
+          id: action.id,
+          action: action.action,
+          title: action.title,
+          createdAt: action.createdAt,
+          expiresAt: action.expiresAt,
+          undone: action.undone,
+        } : undefined,
+      };
+    }
+    return { output: result };
+  }
+
+  if (name === "atualizar_tarefa") {
+    const proposal = await prepareProposal(c, {
+      kind: "update",
+      taskId: args.tarefaId,
+      boardId: null,
+      sectionId: null,
+      title: args.titulo,
+      description: args.descricao,
+      dueDate: args.data,
+      dueTime: args.horario,
+      priority: args.prioridade,
+      status: null,
+    });
+    await recordLuaProposal(c, proposal);
+    return { output: { prepared: true, summary: proposal.summary }, proposal };
+  }
+
+  if (name === "mover_tarefa") {
+    const proposal = await prepareProposal(c, {
+      kind: "move",
+      taskId: args.tarefaId,
+      boardId: args.quadroId,
+      sectionId: args.colunaId,
+      title: null,
+      description: null,
+      dueDate: args.data,
+      dueTime: null,
+      priority: null,
+      status: null,
+    });
+    await recordLuaProposal(c, proposal);
+    return { output: { prepared: true, summary: proposal.summary }, proposal };
+  }
+
+  if (name === "arquivar_tarefa") {
+    const proposal = await prepareProposal(c, {
+      kind: "archive",
+      taskId: args.tarefaId,
+      boardId: null,
+      sectionId: null,
+      title: null,
+      description: null,
+      dueDate: null,
+      dueTime: null,
+      priority: null,
+      status: null,
+    });
+    await recordLuaProposal(c, proposal);
+    return { output: { prepared: true, summary: proposal.summary }, proposal };
+  }
+
+  if (name === "organizar_dia") {
+    const placement = await ownDefaultPlacement(c);
+    const requested = args.tarefas as Array<{ titulo: string; descricao: string; data: string | null; horario: string | null }>;
+    const proposal = await prepareDayPlan(c, {
+      tasks: requested.map((task) => ({
+        title: task.titulo,
+        description: task.descricao,
+        boardId: placement.boardId,
+        sectionId: placement.sectionId,
+        dueDate: task.data,
+        dueTime: task.horario,
+        priority: "medium",
+        status: placement.status,
+      })),
+    });
+    await recordLuaProposal(c, proposal);
+    return { output: { prepared: true, summary: proposal.summary, taskCount: proposal.tasks.length }, proposal };
+  }
+  throw new HttpError(400, "Essa ferramenta não está disponível.");
+}
+
+export async function executeLuaToolForContext(
+  c: ReturnType<typeof context>,
+  name: string,
+  args: Record<string, unknown>,
+  toolCallId: string,
+  message: string,
+) {
+  if (!LUA_TOOL_REGISTRY.some((tool) => tool.name === name)) {
+    throw new HttpError(400, "Essa ferramenta não está disponível.");
+  }
+  return dispatchLuaTool(c, name as LuaToolName, args, { toolCallId, message });
+}
+
 router.get("/lua/status", (_req, res) => {
   const c = context(res);
   requireRole(c, ...roles);
   res.json(V.GetLuaStatusResponse.parse({ enabled: enabledFor(c) }));
+});
+
+router.get("/lua/context/today", async (_req, res): Promise<void> => {
+  const c = context(res);
+  requireRole(c, ...roles);
+  if (c.demo) throw new HttpError(403, "O contexto da Lua não está disponível na demonstração.");
+  await requireBetaConsent(c);
+  let cached = getCachedLuaTodayContext(c.scope, c.userId);
+  if (!cached) cached = cacheLuaTodayContext(c.scope, c.userId, await loadLuaTodayContext(c));
+  res.json(V.GetLuaTodayContextResponse.parse({
+    contextId: cached.contextId,
+    ...cached.value,
+  }));
 });
 
 router.post("/lua/chat", async (req, res) => {
@@ -725,7 +1060,7 @@ router.post("/lua/chat/stream", async (req, res) => {
   });
   try {
     const result = await processLuaChat(c, input, emit, controller.signal);
-    emit({ type: "result", message: result.message, proposal: result.proposal, careUrgent: result.careUrgent });
+    emit({ type: "result", message: result.message, proposal: result.proposal, careUrgent: result.careUrgent, action: result.action, actions: result.actions });
     if (!res.writableEnded) res.end();
   } catch (error) {
     if (!started) throw error;
@@ -734,6 +1069,17 @@ router.post("/lua/chat/stream", async (req, res) => {
       res.end();
     }
   }
+});
+
+router.get("/lua/actions", async (_req, res): Promise<void> => {
+  const c = context(res);
+  res.json(V.ListLuaActionsResponse.parse(await listLuaUndoActions(c)));
+});
+
+router.post("/lua/actions/:actionId/undo", async (req, res): Promise<void> => {
+  const c = context(res);
+  const { actionId } = V.UndoLuaActionParams.parse(req.params);
+  res.json(V.UndoLuaActionResponse.parse(await undoLuaAction(c, actionId)));
 });
 
 router.post("/lua/proposals/:proposalId/decision", async (req, res): Promise<void> => {

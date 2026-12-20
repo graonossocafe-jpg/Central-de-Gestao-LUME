@@ -31,6 +31,12 @@ const actions: Array<{ value: Exclude<ParticipantFloorTodayState, null>; label: 
   { value: "difficult", label: "Foi difícil" },
   { value: "want_to_talk", label: "Quero conversar" },
 ];
+const floorPillarLabels: Record<string, string> = {
+  morning_ritual: "Ritual da manhã",
+  agenda: "Agenda",
+  body: "Corpo",
+  other: "Outro",
+};
 function LoadingFloor() {
   const c = useColors();
   return <Panel>
@@ -269,8 +275,8 @@ export function FloorToday({ participantId, firstName, onOpenLua }: { participan
       <View style={{ gap: 20, paddingBottom: 98 }}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
           <View style={{ flex: 1, gap: 6 }}>
-            <Text style={{ color: c.mutedForeground, fontFamily: "Manrope_600SemiBold", fontSize: 12, textTransform: "capitalize" }}>{todayLabel}</Text>
-          <Title small>{firstName ? `Olá, ${firstName}.` : "Seu dia"}</Title>
+            <Text style={{ color: c.mutedForeground, fontFamily: "monospace", fontSize: 11, letterSpacing: 1.2, textTransform: "uppercase" }}>{todayLabel}</Text>
+            <Text style={{ color: "#F0ECE6", fontFamily: "Fraunces_500Medium", fontSize: 20, lineHeight: 26 }}>{firstName ? `Bom dia, ${firstName}` : "Bom dia"}</Text>
           </View>
           <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: "#322D2A", borderWidth: 1, borderColor: "#3F3A36" }}>
             {firstName ? <Text style={{ color: "#F7BC50", fontFamily: "Fraunces_500Medium", fontSize: 17 }}>{firstName.charAt(0).toLocaleUpperCase()}</Text> : <Ionicons name="person-outline" size={18} color="#BCB2A9" />}
@@ -279,26 +285,28 @@ export function FloorToday({ participantId, firstName, onOpenLua }: { participan
 
         <View style={{ alignItems: "center", paddingVertical: 7, gap: 7, overflow: "hidden", borderRadius: 22, backgroundColor: "#211E1C" }}>
           <View pointerEvents="none" style={{ position: "absolute", width: 86, height: 86, borderRadius: 43, top: -24, right: -18, backgroundColor: "rgba(242, 129, 54, 0.14)" }} />
-          <View style={{ width: 112, height: 112, borderRadius: 56, alignItems: "center", justifyContent: "center", backgroundColor: "#322D2A", borderWidth: 1, borderColor: "#67412B" }}>
+          <View style={{ width: 112, height: 112, borderRadius: 56, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(247,188,80,0.07)", borderWidth: 1, borderColor: "rgba(247,188,80,0.25)", shadowColor: "#F7BC50", shadowOpacity: 0.12, shadowRadius: 20, elevation: 3 }}>
             <Animated.View style={flameStyle}>
-              <Ionicons name="flame" size={52} color="#F28136" />
+              <Ionicons name="flame" size={52} color="#F7BC50" />
             </Animated.View>
           </View>
           <Text style={{ color: "#F0ECE6", fontFamily: "Fraunces_500Medium", fontSize: 26 }}>{flameLabel}</Text>
           <Text style={{ color: "#BCB2A9", fontFamily: "Manrope_400Regular", fontSize: 13 }}>Seu piso te espera, no seu ritmo.</Text>
-          <View style={{ width: "100%", paddingHorizontal: 18, paddingTop: 7, gap: 8 }}>
-            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-              <Text style={{ color: "#BCB2A9", fontFamily: "Manrope_500Medium", fontSize: 12 }}>Seu piso de hoje</Text>
-              <Text style={{ color: "#F7BC50", fontFamily: "Manrope_700Bold", fontSize: 12 }}>{completedCount}/{data.floorItems.length}</Text>
+          {data.floorItems.length > 0 && <View style={{ alignItems: "center", paddingTop: 7, gap: 8 }}>
+            <View style={{ flexDirection: "row", gap: 6 }}>
+              {data.floorItems.map((item) => <View key={`progress-${item.id}`} style={{ width: 28, height: 6, borderRadius: 4, backgroundColor: completed.has(item.id) ? "#F7BC50" : "#51473F" }} />)}
             </View>
-            <View style={{ flexDirection: "row", gap: 5 }}>
-              {data.floorItems.map((item) => <View key={`progress-${item.id}`} style={{ height: 4, flex: 1, borderRadius: 4, backgroundColor: completed.has(item.id) ? "#F7BC50" : "#51473F" }} />)}
-            </View>
-          </View>
+            <Text style={{ color: "#F7BC50", fontFamily: "monospace", fontSize: 11 }}>{completedCount} de {data.floorItems.length}</Text>
+          </View>}
         </View>
 
         <View style={{ padding: 16, gap: 4, backgroundColor: "#211E1C", borderWidth: 1, borderColor: "#3F3A36", borderRadius: 18 }}>
-          <Text style={{ color: "#F7BC50", fontFamily: "monospace", fontSize: 11, letterSpacing: 1.3 }}>UMA PALAVRA DA LUME</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 9, marginBottom: 2 }}>
+            <View style={{ width: 32, height: 32, alignItems: "center", justifyContent: "center", borderRadius: 16, borderWidth: 1, borderColor: "#67412B", backgroundColor: "#30251F" }}>
+              <Ionicons name="moon" size={17} color="#F7BC50" />
+            </View>
+            <Text style={{ color: "#F7BC50", fontFamily: "monospace", fontSize: 11, letterSpacing: 1.3 }}>LUA</Text>
+          </View>
           <FloorFriendMessage
             participantId={participantId}
             date={data.date}
@@ -351,7 +359,7 @@ export function FloorToday({ participantId, firstName, onOpenLua }: { participan
                 </View>
                 <View style={{ flex: 1, gap: 3 }}>
                   <Text style={{ color: checked ? "#BCB2A9" : "#F0ECE6", fontSize: 14, fontFamily: "Manrope_600SemiBold" }}>{item.text}</Text>
-                  <Text style={{ color: checked ? "#F7BC50" : "#BCB2A9", fontFamily: "Manrope_500Medium", fontSize: 10 }}>{item.pillar.replace(/_/g, " ")}</Text>
+                  <Text style={{ color: checked ? "#F7BC50" : "#BCB2A9", fontFamily: "Manrope_500Medium", fontSize: 10 }}>{floorPillarLabels[item.pillar] ?? item.pillar.replace(/_/g, " ")}</Text>
                 </View>
               </Pressable>
             );
@@ -395,12 +403,12 @@ export function FloorToday({ participantId, firstName, onOpenLua }: { participan
               onPress={() => save({ state: action.value })}
               style={({ pressed }) => ({
                  minHeight: 48, flex: 1, alignItems: "center", justifyContent: "center", borderWidth: 1,
-                 borderColor: selected ? "#F28136" : "#3F3A36", borderRadius: 16,
-                 backgroundColor: selected ? "#322D2A" : "#211E1C", paddingHorizontal: 10,
+                 borderColor: selected ? "rgba(247,188,80,0.6)" : "#3F3A36", borderRadius: 16,
+                 backgroundColor: selected ? "rgba(247,188,80,0.14)" : "#211E1C", paddingHorizontal: 10,
                 opacity: pressed ? 0.78 : 1,
               })}
             >
-              <Text style={{ color: selected ? "#F28136" : "#F0ECE6", fontFamily: "Manrope_600SemiBold", fontSize: 13 }}>{action.label}</Text>
+              <Text style={{ color: selected ? "#F7BC50" : "#F0ECE6", fontFamily: "Manrope_600SemiBold", fontSize: 13 }}>{action.label}</Text>
             </Pressable>
           );
         })}
@@ -409,8 +417,8 @@ export function FloorToday({ participantId, firstName, onOpenLua }: { participan
           const selected = data.state === action.value;
           return <Pressable key={action.value} accessibilityRole="button" accessibilityState={{ selected, disabled: !data.canCheckIn }} disabled={!data.canCheckIn}
             testID={`floor-today-state-${action.value}`} onPress={() => save({ state: action.value })}
-            style={({ pressed }) => ({ minHeight: 48, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: selected ? "#F28136" : "#3F3A36", borderRadius: 16, backgroundColor: selected ? "#322D2A" : "#211E1C", opacity: pressed ? 0.78 : 1 })}>
-            <Text style={{ color: selected ? "#F28136" : "#F0ECE6", fontFamily: "Manrope_600SemiBold", fontSize: 13 }}>Quero conversar com alguém</Text>
+            style={({ pressed }) => ({ minHeight: 48, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: selected ? "rgba(247,188,80,0.6)" : "#3F3A36", borderRadius: 16, backgroundColor: selected ? "rgba(247,188,80,0.14)" : "#211E1C", opacity: pressed ? 0.78 : 1 })}>
+            <Text style={{ color: selected ? "#F7BC50" : "#F0ECE6", fontFamily: "Manrope_600SemiBold", fontSize: 13 }}>Quero conversar com alguém</Text>
           </Pressable>;
         })}
         {data.state && <Text accessibilityRole="text" style={{ color: c.mutedForeground, fontSize: 12 }}>

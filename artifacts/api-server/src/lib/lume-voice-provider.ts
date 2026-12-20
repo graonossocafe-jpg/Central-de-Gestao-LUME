@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import WebSocket from "ws";
+import { luaToolDefinitions } from "./lume-lua-tools";
 
 export type RealtimeEvent = Record<string, unknown>;
 
@@ -38,8 +39,8 @@ export function luaVoiceSessionConfig(input: {
     instructions: input.instructions,
     output_modalities: ["audio"],
     max_output_tokens: 180,
-    tool_choice: "none",
-    tools: [],
+    tool_choice: "auto",
+    tools: luaToolDefinitions(),
     tracing: null,
     audio: {
       input: {

@@ -114,7 +114,7 @@ export async function enrollmentDtos(c: Context, participantId: string, tx: type
 }
 export async function listTasksFor(
   c: Context,
-  filters: { boardId?: string; taskId?: string; participantId?: string } = {},
+  filters: { boardId?: string; taskId?: string; participantId?: string; ownerOnly?: boolean } = {},
   query: typeof db | Tx = db,
 ) {
   const ids = await visiblePersonIds(c, query);
@@ -125,6 +125,7 @@ export async function listTasksFor(
   const collaborativeBoardIds = boardAccess.filter(({ id: boardId, room }) => canCollaborateOnBoard(c, room, boardId)).map(({ id }) => id);
   const selectedTaskFilter = and(
     eq(tasks.archived, false),
+    "ownerOnly" in filters && filters.ownerOnly ? eq(tasks.ownerId, c.userId) : undefined,
     filters.boardId ? eq(tasks.boardId, filters.boardId) : undefined,
     filters.taskId ? eq(tasks.id, filters.taskId) : undefined,
     filters.participantId ? eq(tasks.participantId, filters.participantId) : undefined,
@@ -133,7 +134,7 @@ export async function listTasksFor(
     query.select({ task: tasks, participantName: people.name }).from(tasks)
       .leftJoin(people, eq(tasks.participantId, people.id))
       .where(and(sharedFilter(c, ids, tasks), selectedTaskFilter)).orderBy(asc(tasks.position), asc(tasks.createdAt)),
-    collaborativeBoardIds.length ? query.select({ task: tasks, participantName: people.name }).from(tasks)
+    collaborativeBoardIds.length && !("ownerOnly" in filters && filters.ownerOnly) ? query.select({ task: tasks, participantName: people.name }).from(tasks)
       .leftJoin(people, eq(tasks.participantId, people.id))
       .where(and(
         eq(tasks.scope, c.scope),
