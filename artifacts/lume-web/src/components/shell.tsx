@@ -12,6 +12,7 @@ import { Flame, Initials, Wordmark } from '@/components/lume-ui';
 import { useMode, isAdmin, isStaff, ROLE_LABEL } from '@/lib/lume';
 import { cn } from '@/lib/utils';
 import { NotificationInbox } from '@/components/notification-inbox';
+import { resetLuaHome } from '@/lib/lua-bus';
 
 const InboxPage = lazy(() => import('@/pages/inbox'));
 const LuaExperience = lazy(() => import('@/components/lua-experience').then((module) => ({ default: module.LuaExperience })));
@@ -97,7 +98,7 @@ export function Shell({ children }: { children: ReactNode }) {
     <div className={cn('flex min-h-[100dvh]', fullScreenBoards && 'h-[100dvh] min-h-0 overflow-hidden')}>
       <aside className={cn('sticky top-0 hidden h-[100dvh] shrink-0 flex-col border-r border-sidebar-border bg-sidebar/95 shadow-[12px_0_40px_-36px_hsl(24_55%_2%/.9)] backdrop-blur md:flex transition-[width] duration-300', collapsed ? 'w-[76px]' : 'w-[248px]')}>
         <div className={cn('flex items-center border-b border-sidebar-border/80 px-4 pb-4 pt-5', collapsed ? 'justify-center' : 'justify-between')}>
-          <Link href={nav[0].href} data-testid="link-logo"><Wordmark compact={collapsed} /></Link>
+          <Link href={nav[0].href} onClick={resetLuaHome} data-testid="link-logo"><Wordmark compact={collapsed} /></Link>
         </div>
         <nav className="flex-1 space-y-0.5 overflow-y-auto px-3">
           {nav.map((it) => {
@@ -110,6 +111,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 onFocus={it.label === 'Quadros' ? warmQuadroPage : undefined}
                 onClick={() => {
                   if (on && it.label === 'Quadros') window.dispatchEvent(new CustomEvent('lume:restore-last-board'));
+                  if (it.label === 'Início') resetLuaHome();
                 }}
                 data-testid={`nav-${it.label}`}
                 className={cn('group relative flex min-h-10 items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors',
@@ -229,6 +231,7 @@ export function Shell({ children }: { children: ReactNode }) {
               const warm = item.label === 'Quadro' ? warmQuadroPage : undefined;
               return <Link key={item.href} href={item.href} onClick={() => {
                 if (on && item.label === 'Quadro') window.dispatchEvent(new CustomEvent('lume:restore-last-board'));
+                if (item.label === 'Início') resetLuaHome();
               }} onPointerEnter={warm} onPointerDown={warm} onFocus={warm} data-testid={`dock-${item.label}`} aria-current={on ? 'page' : undefined} className={cn('flex min-h-12 items-center justify-center gap-2 rounded-xl px-2 text-center text-[10px] font-semibold leading-tight transition-[background-color,color,transform] duration-200 hover:bg-secondary/70 sm:min-h-11 sm:text-xs', on ? 'bg-[hsl(var(--amber)/.11)] text-amber' : 'text-sidebar-foreground/85 hover:text-foreground')}>
                 <item.icon className="h-[17px] w-[17px] shrink-0" /><span>{item.label}</span>
               </Link>;

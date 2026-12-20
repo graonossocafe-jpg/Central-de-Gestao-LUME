@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type Reac
 import { createPortal } from 'react-dom';
 import { useAuth } from '@clerk/react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowDownLeft, ArrowUpRight, AudioLines, Camera, Check, ImagePlus, Inbox as InboxIcon, LoaderCircle, Mic, Phone, RotateCcw, Send, X } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, AudioLines, Camera, Check, ImagePlus, Inbox as InboxIcon, LoaderCircle, MessageCircle, Mic, Phone, RotateCcw, Send, X } from 'lucide-react';
 import {
   getGetDashboardQueryKey,
   getGetParticipantQueryKey,
@@ -47,13 +47,24 @@ type LuaRequest = OpenLuaDetail & { id: number };
 type LuaScreen = 'inicio' | 'esvaziar' | 'dia' | 'quadro' | 'agenda' | 'outra';
 
 /** Speech to text in the browser (pt-BR), so the person can just talk and see the words appear. */
-type SpeechResultList = ArrayLike<ArrayLike<{ transcript: string }>>;
+type SpeechResultList = ArrayLike<ArrayLike<{ transcript: string }> & { isFinal?: boolean }>;
 type SpeechRecognitionLike = {
   lang: string; continuous: boolean; interimResults: boolean;
   onresult: ((event: { results: SpeechResultList }) => void) | null;
   onend: (() => void) | null; onerror: (() => void) | null;
   start: () => void; stop: () => void; abort: () => void;
 };
+const QUESTION_START = /^(como|quando|onde|qual|quais|quanto|quantos|quantas|quem|por que|pra que|para que|o que|será que|sera que|você pode|voce pode|pode|tem como|é possível|e se|consegue|cadê|cade)\b/i;
+
+/** The browser hears words but no punctuation: each pause becomes a sentence with a capital letter and an ending. */
+export function punctuateSpoken(words: string) {
+  const text = words.trim().replace(/\s+/g, ' ');
+  if (!text) return '';
+  const capital = text.charAt(0).toLocaleUpperCase('pt-BR') + text.slice(1);
+  if (/[.!?…,;:]$/.test(capital)) return capital;
+  return `${capital}${QUESTION_START.test(text) ? '?' : '.'}`;
+}
+
 function useDictation(onText: (text: string) => void) {
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const finishRef = useRef<(() => void) | null>(null);
@@ -74,9 +85,13 @@ function useDictation(onText: (text: string) => void) {
     recognition.onresult = (event) => {
       // Once the words were sent (or listening was cancelled), late results must not refill the composer.
       if (recognitionRef.current !== recognition) return;
-      let text = '';
-      for (let index = 0; index < event.results.length; index++) text += event.results[index]![0]!.transcript;
-      onTextRef.current(`${prefix ? `${prefix} ` : ''}${text.trim()}`);
+      const parts: string[] = [];
+      for (let index = 0; index < event.results.length; index++) {
+        const result = event.results[index]!;
+        const words = result[0]!.transcript.trim();
+        if (words) parts.push(result.isFinal ? punctuateSpoken(words) : words);
+      }
+      onTextRef.current(`${prefix ? `${prefix} ` : ''}${parts.join(' ')}`);
     };
     recognition.onend = () => {
       if (recognitionRef.current === recognition) recognitionRef.current = null;
@@ -694,6 +709,15 @@ function Composer({ onSend, disabled, value, setValue, placeholder = 'Escreva pa
   onSend: (event: FormEvent) => void; disabled?: boolean; value: string; setValue: (v: string) => void; placeholder?: string;
   images?: ComposerImage[]; onPickImages?: () => void; onTakePhoto?: () => void; onRemoveImage?: (key: string) => void; onMic?: () => void; talkLabel?: string;
 }) {
+  const fieldRef = useRef<HTMLTextAreaElement>(null);
+  // The field grows with the words (typed or spoken) up to its limit, and keeps the newest words in view.
+  useLayoutEffect(() => {
+    const field = fieldRef.current;
+    if (!field) return;
+    field.style.height = 'auto';
+    field.style.height = `${field.scrollHeight}px`;
+    if (document.activeElement !== field || field.selectionEnd === field.value.length) field.scrollTop = field.scrollHeight;
+  }, [value]);
   return <>
   {images.length > 0 && <div className="lua-attachment-strip" aria-label="Imagens anexadas">
     {images.map((image) => <div key={image.key} className="lua-attachment-preview">
@@ -706,9 +730,10 @@ function Composer({ onSend, disabled, value, setValue, placeholder = 'Escreva pa
     {onTakePhoto && <button type="button" className="lua-attach-button lua-camera-button" aria-label="Tirar foto" title="Tirar foto" onClick={onTakePhoto} disabled={disabled}><Camera className="h-4 w-4" /></button>}
     <label className="sr-only" htmlFor="lua-input">Mensagem para Lua</label>
     <textarea
+      ref={fieldRef}
       id="lua-input"
       data-testid="input-lua-message"
-      rows={2}
+      rows={1}
       maxLength={3000}
       value={value}
       onChange={(event) => setValue(event.target.value)}
@@ -975,7 +1000,16 @@ function RealLua({ open, inline = false, request, mode, screen, boardId, onCareC
     else body.scrollTo({ top: body.scrollHeight, behavior: 'auto' });
   }, [lines, proposal, lastError, success, inline]);
   const careNow = lines.some((line) => line.care);
-  const inlineActive = lines.length > 0 || mode !== 'conversa' || dictation.listening || Boolean(proposal);
+  // Arriving home (or tapping Início) shows the clean home; the conversation waits behind "Continuar a conversa".
+  const [collapsed, setCollapsed] = useState(false);
+  useEffect(() => { if (inline) setCollapsed(true); }, [inline]);
+  useEffect(() => {
+    const tuck = () => setCollapsed(true);
+    window.addEventListener('lume:home-reset', tuck);
+    return () => window.removeEventListener('lume:home-reset', tuck);
+  }, []);
+  const tucked = inline && collapsed && !careNow && !busy && !dictation.listening && !proposal;
+  const inlineActive = !tucked && (lines.length > 0 || mode !== 'conversa' || dictation.listening || Boolean(proposal));
   useEffect(() => {
     if (inline) setLuaHomeConversation({ active: inlineActive, care: careNow });
   }, [inline, inlineActive, careNow]);
@@ -1051,6 +1085,7 @@ function RealLua({ open, inline = false, request, mode, screen, boardId, onCareC
   };
   const sendText = async (message: string, retry = false) => {
     if (busyRef.current) return false;
+    setCollapsed(false);
     const previous = retry && lines.at(-1)?.role === 'assistant' && !lines.at(-1)?.content
       ? lines.slice(0, -2)
       : lines;
@@ -1169,6 +1204,7 @@ function RealLua({ open, inline = false, request, mode, screen, boardId, onCareC
   const canCall = Boolean(voiceStatus?.available && voiceStatus.remainingSeconds > 0);
   const startListening = () => {
     if (busyRef.current) return;
+    setCollapsed(false);
     if (dictation.start(inputRef.current.trim())) playLuaChime('listen');
   };
   // "Pronto": stop listening and hand everything to the Lua. Final words arrive a moment after stop().
@@ -1184,6 +1220,7 @@ function RealLua({ open, inline = false, request, mode, screen, boardId, onCareC
   useEffect(() => {
     if (!request || handledRequestRef.current === request.id) return;
     handledRequestRef.current = request.id;
+    setCollapsed(false);
     if (request.prompt && request.send) void sendText(request.prompt);
     else if (request.prompt) setInput(request.prompt);
     if (request.listen) {
@@ -1390,6 +1427,9 @@ function RealLua({ open, inline = false, request, mode, screen, boardId, onCareC
       />
     )}
     <div className={inline ? 'lua-footer lua-footer-inline' : 'lua-footer'}>
+      {tucked && lines.length > 0 && <button type="button" onClick={() => setCollapsed(false)} className="lua-continue" data-testid="button-lua-continue">
+        <MessageCircle className="h-4 w-4" aria-hidden="true" />Continuar a conversa
+      </button>}
       {dictation.listening && <div className="lua-listen" role="status" data-testid="lua-listening">
         <span className="lua-listen-wave" aria-hidden="true">{[8, 14, 18, 12, 16, 9].map((height, index) => <span key={index} style={{ height, animationDelay: `${index * 90}ms` }} />)}</span>
         <span className="min-w-0 flex-1 text-muted-foreground">Ouvindo… pode falar tudo.</span>

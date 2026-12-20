@@ -16,6 +16,11 @@ export function openLua(detail: OpenLuaDetail = {}) {
   window.dispatchEvent(new CustomEvent<OpenLuaDetail>('lume:open-lua-context', { detail }));
 }
 
+/** Tapping Início while already home tucks the conversation away and shows the clean home again. */
+export function resetLuaHome() {
+  window.dispatchEvent(new CustomEvent('lume:home-reset'));
+}
+
 export function openInbox() {
   window.dispatchEvent(new CustomEvent('lume:open-inbox'));
 }

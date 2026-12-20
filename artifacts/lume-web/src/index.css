@@ -951,3 +951,14 @@ button.live-orb:focus-visible { outline: 2px solid hsl(var(--amber)); outline-of
 .lua-head-movable:active { cursor: grabbing; }
 .lua-resize-grip { position: absolute; right: 3px; bottom: 3px; z-index: 2; width: 18px; height: 18px; cursor: nwse-resize; touch-action: none; border-radius: 0 0 14px 0; background: linear-gradient(135deg, transparent 52%, hsl(var(--amber) / .55) 52% 58%, transparent 58% 70%, hsl(var(--amber) / .55) 70% 76%, transparent 76%); opacity: .6; }
 .lua-resize-grip:hover { opacity: 1; }
+
+/* Home conversation: the listening bar and the composer sit on a solid base so the chat never shows through. */
+.lua-footer-inline { padding-top: .9rem; background: linear-gradient(to bottom, hsl(var(--background) / 0), hsl(var(--background)) .9rem); }
+.lua-listen { background: linear-gradient(hsl(var(--ember) / .1), hsl(var(--ember) / .1)), hsl(24 16% 8.5%); box-shadow: 0 8px 28px rgba(0,0,0,.35); }
+.lua-footer-inline .lua-composer { align-items: flex-end; }
+.lua-footer-inline .lua-composer textarea { max-height: 38vh; overflow-y: auto; align-self: stretch; }
+.lua-composer textarea { overflow-y: auto; }
+.lua-continue { display: inline-flex; align-items: center; gap: .45rem; margin: 0 auto .7rem; border: 1px solid hsl(var(--amber) / .3); border-radius: 999px; background: hsl(24 16% 8.5%); padding: .45rem .95rem; color: hsl(var(--amber)); font-size: .82rem; font-weight: 600; transition: background-color .2s, border-color .2s; }
+.lua-continue:hover { border-color: hsl(var(--amber) / .55); background: hsl(var(--amber) / .1); }
+.lua-footer-inline { display: flex; flex-direction: column; }
+.lua-footer-inline > .lua-continue { align-self: center; }
