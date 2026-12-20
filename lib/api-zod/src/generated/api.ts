@@ -835,6 +835,18 @@ export const getBetaDashboardResponseCurrentLuaTaskProposalsConfirmedMin = 0;
 
 export const getBetaDashboardResponseCurrentLuaTaskProposalsCancelledMin = 0;
 
+export const getBetaDashboardResponseCurrentLuaLatencyChatFirstTextAverageMsMin = 0;
+
+export const getBetaDashboardResponseCurrentLuaLatencyChatFirstTextP90MsMin = 0;
+
+export const getBetaDashboardResponseCurrentLuaLatencyVoiceFirstSpeechAverageMsMin = 0;
+
+export const getBetaDashboardResponseCurrentLuaLatencyVoiceFirstSpeechP90MsMin = 0;
+
+export const getBetaDashboardResponseCurrentLuaLatencyActionCompletedAverageMsMin = 0;
+
+export const getBetaDashboardResponseCurrentLuaLatencyActionCompletedP90MsMin = 0;
+
 export const getBetaDashboardResponseCurrentVoiceCallsMin = 0;
 
 export const getBetaDashboardResponseCurrentVoiceMinutesMin = 0;
@@ -924,6 +936,18 @@ export const getBetaDashboardResponsePreviousOneLuaTaskProposalsConfirmedMin = 0
 
 export const getBetaDashboardResponsePreviousOneLuaTaskProposalsCancelledMin = 0;
 
+export const getBetaDashboardResponsePreviousOneLuaLatencyChatFirstTextAverageMsMin = 0;
+
+export const getBetaDashboardResponsePreviousOneLuaLatencyChatFirstTextP90MsMin = 0;
+
+export const getBetaDashboardResponsePreviousOneLuaLatencyVoiceFirstSpeechAverageMsMin = 0;
+
+export const getBetaDashboardResponsePreviousOneLuaLatencyVoiceFirstSpeechP90MsMin = 0;
+
+export const getBetaDashboardResponsePreviousOneLuaLatencyActionCompletedAverageMsMin = 0;
+
+export const getBetaDashboardResponsePreviousOneLuaLatencyActionCompletedP90MsMin = 0;
+
 export const getBetaDashboardResponsePreviousOneVoiceCallsMin = 0;
 
 export const getBetaDashboardResponsePreviousOneVoiceMinutesMin = 0;
@@ -981,6 +1005,20 @@ export const GetBetaDashboardResponse = zod.object({
   "luaConversationsStarted": zod.int().min(getBetaDashboardResponseCurrentLuaConversationsStartedMin),
   "luaTaskProposalsConfirmed": zod.int().min(getBetaDashboardResponseCurrentLuaTaskProposalsConfirmedMin),
   "luaTaskProposalsCancelled": zod.int().min(getBetaDashboardResponseCurrentLuaTaskProposalsCancelledMin),
+  "luaLatency": zod.object({
+  "chatFirstText": zod.object({
+  "averageMs": zod.int().min(getBetaDashboardResponseCurrentLuaLatencyChatFirstTextAverageMsMin).nullable(),
+  "p90Ms": zod.int().min(getBetaDashboardResponseCurrentLuaLatencyChatFirstTextP90MsMin).nullable()
+}),
+  "voiceFirstSpeech": zod.object({
+  "averageMs": zod.int().min(getBetaDashboardResponseCurrentLuaLatencyVoiceFirstSpeechAverageMsMin).nullable(),
+  "p90Ms": zod.int().min(getBetaDashboardResponseCurrentLuaLatencyVoiceFirstSpeechP90MsMin).nullable()
+}),
+  "actionCompleted": zod.object({
+  "averageMs": zod.int().min(getBetaDashboardResponseCurrentLuaLatencyActionCompletedAverageMsMin).nullable(),
+  "p90Ms": zod.int().min(getBetaDashboardResponseCurrentLuaLatencyActionCompletedP90MsMin).nullable()
+})
+}),
   "voiceCalls": zod.int().min(getBetaDashboardResponseCurrentVoiceCallsMin),
   "voiceMinutes": zod.number().min(getBetaDashboardResponseCurrentVoiceMinutesMin)
 }),
@@ -1027,6 +1065,20 @@ export const GetBetaDashboardResponse = zod.object({
   "luaConversationsStarted": zod.int().min(getBetaDashboardResponsePreviousOneLuaConversationsStartedMin),
   "luaTaskProposalsConfirmed": zod.int().min(getBetaDashboardResponsePreviousOneLuaTaskProposalsConfirmedMin),
   "luaTaskProposalsCancelled": zod.int().min(getBetaDashboardResponsePreviousOneLuaTaskProposalsCancelledMin),
+  "luaLatency": zod.object({
+  "chatFirstText": zod.object({
+  "averageMs": zod.int().min(getBetaDashboardResponsePreviousOneLuaLatencyChatFirstTextAverageMsMin).nullable(),
+  "p90Ms": zod.int().min(getBetaDashboardResponsePreviousOneLuaLatencyChatFirstTextP90MsMin).nullable()
+}),
+  "voiceFirstSpeech": zod.object({
+  "averageMs": zod.int().min(getBetaDashboardResponsePreviousOneLuaLatencyVoiceFirstSpeechAverageMsMin).nullable(),
+  "p90Ms": zod.int().min(getBetaDashboardResponsePreviousOneLuaLatencyVoiceFirstSpeechP90MsMin).nullable()
+}),
+  "actionCompleted": zod.object({
+  "averageMs": zod.int().min(getBetaDashboardResponsePreviousOneLuaLatencyActionCompletedAverageMsMin).nullable(),
+  "p90Ms": zod.int().min(getBetaDashboardResponsePreviousOneLuaLatencyActionCompletedP90MsMin).nullable()
+})
+}),
   "voiceCalls": zod.int().min(getBetaDashboardResponsePreviousOneVoiceCallsMin),
   "voiceMinutes": zod.number().min(getBetaDashboardResponsePreviousOneVoiceMinutesMin)
 }),zod.null()])
@@ -2766,12 +2818,54 @@ export const GetLuaStatusResponse = zod.object({
 })
 
 
+export const getLuaTodayContextResponseContextIdMin = 8;
+export const getLuaTodayContextResponseContextIdMax = 100;
+
+export const getLuaTodayContextResponseTasksItemTitleMax = 180;
+
+export const getLuaTodayContextResponseTasksItemTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const getLuaTodayContextResponseTasksMax = 10;
+
+export const getLuaTodayContextResponseAppointmentsItemTitleMax = 180;
+
+export const getLuaTodayContextResponseAppointmentsMax = 3;
+
+export const getLuaTodayContextResponseNextSessionOneTitleMax = 180;
+
+export const getLuaTodayContextResponseNextSessionOneMentorMax = 120;
+
+
+
+export const GetLuaTodayContextResponse = zod.object({
+  "contextId": zod.string().min(getLuaTodayContextResponseContextIdMin).max(getLuaTodayContextResponseContextIdMax),
+  "date": zod.coerce.date(),
+  "tasks": zod.array(zod.object({
+  "title": zod.string().max(getLuaTodayContextResponseTasksItemTitleMax),
+  "date": zod.coerce.date(),
+  "time": zod.string().regex(getLuaTodayContextResponseTasksItemTimeRegExp).nullable()
+})).max(getLuaTodayContextResponseTasksMax),
+  "appointments": zod.array(zod.object({
+  "title": zod.string().max(getLuaTodayContextResponseAppointmentsItemTitleMax),
+  "startsAt": zod.coerce.date(),
+  "endsAt": zod.coerce.date()
+})).max(getLuaTodayContextResponseAppointmentsMax),
+  "nextSession": zod.union([zod.object({
+  "title": zod.string().max(getLuaTodayContextResponseNextSessionOneTitleMax),
+  "startsAt": zod.coerce.date(),
+  "mentor": zod.string().max(getLuaTodayContextResponseNextSessionOneMentorMax).nullable()
+}),zod.null()])
+})
+
+
 export const sendLuaMessageBodyMessageMax = 1200;
 
 export const sendLuaMessageBodyConversationIdMin = 8;
 export const sendLuaMessageBodyConversationIdMax = 100;
 
 export const sendLuaMessageBodyContextTaskIdMax = 120;
+
+export const sendLuaMessageBodyTodayContextIdMin = 8;
+export const sendLuaMessageBodyTodayContextIdMax = 100;
 
 export const sendLuaMessageBodyHistoryItemContentMax = 1200;
 
@@ -2787,6 +2881,7 @@ export const SendLuaMessageBody = zod.object({
   "message": zod.string().min(1).max(sendLuaMessageBodyMessageMax),
   "conversationId": zod.string().min(sendLuaMessageBodyConversationIdMin).max(sendLuaMessageBodyConversationIdMax).optional(),
   "contextTaskId": zod.string().max(sendLuaMessageBodyContextTaskIdMax).optional(),
+  "todayContextId": zod.string().min(sendLuaMessageBodyTodayContextIdMin).max(sendLuaMessageBodyTodayContextIdMax).optional(),
   "history": zod.array(zod.object({
   "role": zod.enum(['user', 'assistant']),
   "content": zod.string().min(1).max(sendLuaMessageBodyHistoryItemContentMax)
@@ -2889,6 +2984,9 @@ export const streamLuaMessageBodyConversationIdMax = 100;
 
 export const streamLuaMessageBodyContextTaskIdMax = 120;
 
+export const streamLuaMessageBodyTodayContextIdMin = 8;
+export const streamLuaMessageBodyTodayContextIdMax = 100;
+
 export const streamLuaMessageBodyHistoryItemContentMax = 1200;
 
 export const streamLuaMessageBodyHistoryMax = 12;
@@ -2903,6 +3001,7 @@ export const StreamLuaMessageBody = zod.object({
   "message": zod.string().min(1).max(streamLuaMessageBodyMessageMax),
   "conversationId": zod.string().min(streamLuaMessageBodyConversationIdMin).max(streamLuaMessageBodyConversationIdMax).optional(),
   "contextTaskId": zod.string().max(streamLuaMessageBodyContextTaskIdMax).optional(),
+  "todayContextId": zod.string().min(streamLuaMessageBodyTodayContextIdMin).max(streamLuaMessageBodyTodayContextIdMax).optional(),
   "history": zod.array(zod.object({
   "role": zod.enum(['user', 'assistant']),
   "content": zod.string().min(1).max(streamLuaMessageBodyHistoryItemContentMax)

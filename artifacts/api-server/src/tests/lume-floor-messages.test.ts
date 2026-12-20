@@ -656,10 +656,12 @@ test("sinais por expressão e classificação criam alertas urgentes deduplicado
   assert.equal(providerCalls, beforeCalls, "expressão direta interrompe antes do provedor");
 
   classifierRisk = true;
+  const toolsBeforeClassified = providerTools.length;
   const classified = await request("participant", "/lua/chat", "POST", { message: "Queria desaparecer para sempre." });
   assert.equal(classified.status, 200, JSON.stringify(classified.data));
   assert.equal(classified.data.careUrgent, true);
-  assert.equal(providerTools.at(-1), "classify_care_risk");
+  assert.equal(classified.data.action, null, "com risco, nenhuma ação é executada");
+  assert.ok(providerTools.slice(toolsBeforeClassified).includes("classify_care_risk"), "o classificador rodou em paralelo");
   assert.equal(providerInputs.at(-1)?.includes("Pessoa Fictícia"), false);
 
   const incidents = await db.select().from(lumeCareIncidents).where(and(
@@ -729,7 +731,7 @@ test("sinais por expressão e classificação criam alertas urgentes deduplicado
   assert.match(noTeam.data.message, /não consegui avisar a equipe/i);
 });
 
-test("stream só começa depois da verificação de cuidado e transmite erro sem esconder a falha", async () => {
+test("stream roda em paralelo à verificação de cuidado, troca a resposta quando há risco e transmite erro sem esconder a falha", async () => {
   const beforeExplicit = providerCalls;
   const explicit = await requestStream("participant", "/lua/chat/stream", { message: "Não quero mais viver." });
   assert.equal(explicit.status, 200);
@@ -747,9 +749,15 @@ test("stream só começa depois da verificação de cuidado e transmite erro sem
   const classified = await requestStream("participant", "/lua/chat/stream", { message: "Uma frase que depende da classificação." });
   const classifiedEvents = classified.text.split(/\r?\n\r?\n/).filter(Boolean).map((block) =>
     JSON.parse(block.split(/\r?\n/).find((line) => line.startsWith("data:"))!.slice(5)) as Record<string, unknown>);
-  assert.equal(providerCalls, beforeClassified + 1, "a classificação de cuidado termina antes de qualquer evento");
-  assert.equal(classifiedEvents.some((event) => event.type === "status" || event.type === "delta"), false);
-  assert.equal(classifiedEvents.find((event) => event.type === "result")?.careUrgent, true);
+  assert.ok(providerCalls >= beforeClassified + 1, "a classificação de cuidado foi chamada");
+  const classifiedResult = classifiedEvents.find((event) => event.type === "result");
+  assert.equal(classifiedResult?.careUrgent, true);
+  assert.match(String(classifiedResult?.message), /CVV.*188.*24 horas.*SAMU.*192/i);
+  const replaceIndex = classifiedEvents.findIndex((event) => event.type === "replace" && event.careUrgent === true);
+  assert.ok(replaceIndex >= 0, "o texto já exibido é substituído pela mensagem de cuidado");
+  assert.equal(classifiedEvents.slice(replaceIndex + 1).some((event) => event.type === "delta"), false,
+    "nada da resposta normal aparece depois da troca");
+  assert.equal(classifiedEvents.some((event) => String(event.type).startsWith("action_")), false, "nenhuma ação com risco");
 
   const normal = await requestStream("admin", "/lua/chat/stream", { message: "Me ajude com um próximo passo." });
   assert.equal(normal.status, 200);

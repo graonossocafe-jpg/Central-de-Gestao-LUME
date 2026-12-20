@@ -12,6 +12,10 @@ export type LuaStreamEventType = typeof LuaStreamEventType[keyof typeof LuaStrea
 export const LuaStreamEventType = {
   status: 'status',
   delta: 'delta',
+  replace: 'replace',
+  action_started: 'action_started',
+  action_failed: 'action_failed',
+  action_completed: 'action_completed',
   result: 'result',
   error: 'error',
 } as const;

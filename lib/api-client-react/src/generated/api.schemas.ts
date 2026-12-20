@@ -658,6 +658,25 @@ export interface BetaSuggestionActionMetrics {
   declinePercent: number | null;
 }
 
+export interface LuaLatencySummary {
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  averageMs: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  p90Ms: number | null;
+}
+
+export interface LuaLatencyMetrics {
+  chatFirstText: LuaLatencySummary;
+  voiceFirstSpeech: LuaLatencySummary;
+  actionCompleted: LuaLatencySummary;
+}
+
 export interface BetaPeriodMetrics {
   /** @minimum 0 */
   activeParticipants: number;
@@ -746,6 +765,7 @@ export interface BetaPeriodMetrics {
   luaTaskProposalsConfirmed: number;
   /** @minimum 0 */
   luaTaskProposalsCancelled: number;
+  luaLatency: LuaLatencyMetrics;
   /** @minimum 0 */
   voiceCalls: number;
   /** @minimum 0 */
@@ -2270,6 +2290,11 @@ export interface LuaChatInput {
   conversationId?: string;
   /** @maxLength 120 */
   contextTaskId?: string;
+  /**
+     * @minLength 8
+     * @maxLength 100
+     */
+  todayContextId?: string;
   /** @maxItems 12 */
   history?: LuaChatMessage[];
   /**
@@ -2302,8 +2327,20 @@ export type LuaStreamEventType = typeof LuaStreamEventType[keyof typeof LuaStrea
 export const LuaStreamEventType = {
   status: 'status',
   delta: 'delta',
+  replace: 'replace',
+  action_started: 'action_started',
+  action_failed: 'action_failed',
+  action_completed: 'action_completed',
   result: 'result',
   error: 'error',
+} as const;
+
+export type LuaStreamEventActionKind = typeof LuaStreamEventActionKind[keyof typeof LuaStreamEventActionKind];
+
+
+export const LuaStreamEventActionKind = {
+  create: 'create',
+  complete: 'complete',
 } as const;
 
 export interface LuaStreamEvent {
@@ -2316,6 +2353,57 @@ export interface LuaStreamEvent {
   careUrgent?: boolean;
   action?: LuaAction | null;
   actions?: LuaAction[];
+  /** @maxLength 200 */
+  tempId?: string;
+  /** @maxLength 120 */
+  taskId?: string;
+  /** @maxLength 300 */
+  title?: string;
+  actionKind?: LuaStreamEventActionKind;
+  task?: Task;
+}
+
+export type LuaTodayContextResponseTasksItem = {
+  /** @maxLength 180 */
+  title: string;
+  date: string;
+  /**
+     * @nullable
+     * @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$
+     */
+  time: string | null;
+};
+
+export type LuaTodayContextResponseAppointmentsItem = {
+  /** @maxLength 180 */
+  title: string;
+  startsAt: string;
+  endsAt: string;
+};
+
+export type LuaTodayContextResponseNextSession = {
+  /** @maxLength 180 */
+  title: string;
+  startsAt: string;
+  /**
+     * @maxLength 120
+     * @nullable
+     */
+  mentor: string | null;
+} | null;
+
+export interface LuaTodayContextResponse {
+  /**
+     * @minLength 8
+     * @maxLength 100
+     */
+  contextId: string;
+  date: string;
+  /** @maxItems 10 */
+  tasks: LuaTodayContextResponseTasksItem[];
+  /** @maxItems 3 */
+  appointments: LuaTodayContextResponseAppointmentsItem[];
+  nextSession: LuaTodayContextResponseNextSession;
 }
 
 export type LuaImageInputContentType = typeof LuaImageInputContentType[keyof typeof LuaImageInputContentType];

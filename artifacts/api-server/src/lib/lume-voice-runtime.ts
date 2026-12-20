@@ -363,9 +363,9 @@ export class LuaVoiceRuntime {
         await this.triggerCare(state, transcript);
         return true;
       }).catch((error) => {
-        logger.warn("Lua voice care classifier failed; write tools are blocked for this turn", {
+        logger.warn({
           errorName: error instanceof Error ? error.name : "unknown",
-        });
+        }, "Lua voice care classifier failed; write tools are blocked for this turn");
         return null;
       });
       try {
@@ -473,7 +473,11 @@ export class LuaVoiceRuntime {
     }
     if (event.type === "response.done" || event.type === "response.cancelled") {
       state.assistantSpeaking = false;
-      if (state.careResponsePending && event.type === "response.done") {
+      const responseStatus = event.response && typeof event.response === "object"
+        ? (event.response as { status?: unknown }).status
+        : undefined;
+      // A canceled normal reply also arrives as response.done; only the spoken care reply may end the call.
+      if (state.careResponsePending && event.type === "response.done" && responseStatus !== "cancelled") {
         state.careResponsePending = false;
         await this.end(state.callId, "care");
       }
@@ -503,7 +507,7 @@ export class LuaVoiceRuntime {
         type: "response.create",
         response: {
           instructions: `Fale esta mensagem de acolhimento, sem acrescentar conteúdo operacional: ${result.reply}`,
-          modalities: ["audio", "text"],
+          output_modalities: ["audio"],
           tools: [],
           tool_choice: "none",
         },

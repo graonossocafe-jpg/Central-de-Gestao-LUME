@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { BetaSuggestionActionMetrics } from './betaSuggestionActionMetrics';
+import type { LuaLatencyMetrics } from './luaLatencyMetrics';
 
 export interface BetaPeriodMetrics {
   /** @minimum 0 */
@@ -95,6 +96,7 @@ export interface BetaPeriodMetrics {
   luaTaskProposalsConfirmed: number;
   /** @minimum 0 */
   luaTaskProposalsCancelled: number;
+  luaLatency: LuaLatencyMetrics;
   /** @minimum 0 */
   voiceCalls: number;
   /** @minimum 0 */

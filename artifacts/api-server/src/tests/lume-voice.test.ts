@@ -434,7 +434,19 @@ test("protocolo de cuidado detecta risco na transcrição do servidor, bloqueia 
   });
   await new Promise((r) => setTimeout(r, 120));
 
-  assert.equal(lastSideband!.sent.some((e) => e.type === "response.create"), false, "nunca chama response.create quando há risco");
+  const isCareOnlyResponse = (e: any) => e.type === "response.create" &&
+    e.response?.tool_choice === "none" && Array.isArray(e.response?.tools) && e.response.tools.length === 0 &&
+    /188/.test(String(e.response?.instructions ?? ""));
+  assert.equal(lastSideband!.sent.some((e: any) => e.type === "response.create" && !isCareOnlyResponse(e)), false,
+    "com risco, nunca pede uma resposta normal; só a fala de acolhimento, sem ferramentas");
+  assert.ok(lastSideband!.sent.some(isCareOnlyResponse), "a Lua fala a mensagem de acolhimento");
+  // Uma resposta cancelada não encerra a ligação antes da fala de cuidado.
+  const firstSideband = lastSideband!;
+  firstSideband.emit({ type: "response.done", response: { status: "cancelled" } });
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(ws.readyState, WebSocket.OPEN, "cancelamento da resposta normal não derruba a fala de cuidado");
+  firstSideband.emit({ type: "response.done", response: { status: "completed" } });
+  await new Promise((r) => setTimeout(r, 120));
   const careEvent = received.find((m) => m.type === "event" && m.event?.type === "care_alert");
   assert.ok(careEvent, "emite evento care_alert com CVV e SAMU");
   assert.match(careEvent.event.text, /188/);
@@ -457,7 +469,17 @@ test("protocolo de cuidado detecta risco na transcrição do servidor, bloqueia 
     transcript: "Sinto que seria melhor desaparecer de vez hoje",
   });
   await new Promise((r) => setTimeout(r, 120));
-  assert.equal(lastSideband!.sent.some((e) => e.type === "response.create"), false);
+  // Risco pelo classificador roda em paralelo: a resposta normal pode ter começado, mas é cancelada
+  // e substituída pela fala de acolhimento, sem ferramentas.
+  const secondSent = lastSideband!.sent as any[];
+  const cancelIndex = secondSent.findIndex((e) => e.type === "response.cancel");
+  assert.ok(cancelIndex >= 0, "a resposta normal é cancelada quando o classificador aponta risco");
+  assert.ok(secondSent.slice(cancelIndex).some(isCareOnlyResponse), "depois do corte, só a fala de acolhimento");
+  assert.equal(secondSent.slice(cancelIndex).some((e) => e.type === "response.create" && !isCareOnlyResponse(e)), false);
+  assert.equal(secondSent.some((e) => e.type === "conversation.item.create" && e.item?.type === "function_call_output"), false,
+    "nenhuma ferramenta é executada com risco");
+  lastSideband!.emit({ type: "response.done", response: { status: "completed" } });
+  await new Promise((r) => setTimeout(r, 120));
 
   const incidentsAfter = await db.select().from(lumeCareIncidents).where(and(
     eq(lumeCareIncidents.scope, scope),

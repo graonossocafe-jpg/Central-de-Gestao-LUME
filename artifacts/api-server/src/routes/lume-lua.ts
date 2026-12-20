@@ -484,6 +484,7 @@ type LuaEvent = {
   careUrgent?: boolean;
   tempId?: string;
   taskId?: string;
+  title?: string;
   task?: Awaited<ReturnType<typeof listTasksFor>>[number];
   actionKind?: "create" | "complete";
 };
@@ -610,9 +611,9 @@ async function processLuaChat(
       if (risk) responseAbort.abort();
       return risk;
     }).catch((error) => {
-      logger.warn("Lua care classifier failed; write tools are blocked for this turn", {
+      logger.warn({
         errorName: error instanceof Error ? error.name : "unknown",
-      });
+      }, "Lua care classifier failed; write tools are blocked for this turn");
       return null;
     });
   }
@@ -633,7 +634,13 @@ async function processLuaChat(
   const task = selectedTask ?? determinant;
   const boardMap = new Map(boardSections.map((entry) => [entry.boardId, entry.boardName]));
   const sectionMap = new Map(boardSections.map((entry) => [entry.sectionId, entry.sectionName]));
+  let todayContext = getCachedLuaTodayContext(c.scope, c.userId, input.todayContextId)?.value ?? null;
+  if (!todayContext) {
+    todayContext = await loadLuaTodayContext(c);
+    cacheLuaTodayContext(c.scope, c.userId, todayContext);
+  }
   const authorizedContext = {
+    todayContext,
     activeDeterminant: determinant ? {
       id: determinant.id, title: determinant.title, dueDate: determinant.dueDate,
       priority: determinant.priority, board: determinant.boardId ? boardMap.get(determinant.boardId) ?? null : null,
@@ -656,12 +663,6 @@ async function processLuaChat(
       boardId, boardName, sectionId, sectionName, status,
     })),
   };
-  let todayContext = getCachedLuaTodayContext(c.scope, c.userId, input.todayContextId)?.value ?? null;
-  if (!todayContext) {
-    todayContext = await loadLuaTodayContext(c);
-    cacheLuaTodayContext(c.scope, c.userId, todayContext);
-  }
-  authorizedContext.todayContext = todayContext;
   const recentHistory = (input.history ?? []).filter(({ role }) => role === "user").slice(-6).map(({ role, content }) => ({
     role,
     content: content.slice(0, 1200),

@@ -104,6 +104,7 @@ import type {
   LuaProposalDecisionResponse,
   LuaStatus,
   LuaStreamEvent,
+  LuaTodayContextResponse,
   LuaVoiceCall,
   LuaVoiceCallEnd,
   LuaVoiceConsentInput,
@@ -6293,6 +6294,101 @@ export function useGetLuaStatus<TData = Awaited<ReturnType<typeof getLuaStatus>>
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetLuaStatusQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetLuaTodayContextUrl = () => {
+
+
+
+
+  return `/api/lume/lua/context/today`
+}
+
+export const getLuaTodayContext = async ( options?: Parameters<typeof customFetch>[1]): Promise<LuaTodayContextResponse> => {
+
+  return customFetch<LuaTodayContextResponse>(getGetLuaTodayContextUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetLuaTodayContextQueryKey = () => {
+    return [
+    `/api/lume/lua/context/today`
+    ] as const;
+    }
+
+
+export const getGetLuaTodayContextQueryOptions = <TData = Awaited<ReturnType<typeof getLuaTodayContext>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLuaTodayContext>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetLuaTodayContextQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getLuaTodayContext>>> = ({ signal }) => getLuaTodayContext({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getLuaTodayContext>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetLuaTodayContextQueryResult = NonNullable<Awaited<ReturnType<typeof getLuaTodayContext>>>
+export type GetLuaTodayContextQueryError = ErrorType<unknown>
+
+
+export function useGetLuaTodayContext<TData = Awaited<ReturnType<typeof getLuaTodayContext>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLuaTodayContext>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getLuaTodayContext>>,
+          TError,
+          Awaited<ReturnType<typeof getLuaTodayContext>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetLuaTodayContext<TData = Awaited<ReturnType<typeof getLuaTodayContext>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLuaTodayContext>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getLuaTodayContext>>,
+          TError,
+          Awaited<ReturnType<typeof getLuaTodayContext>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetLuaTodayContext<TData = Awaited<ReturnType<typeof getLuaTodayContext>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLuaTodayContext>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetLuaTodayContext<TData = Awaited<ReturnType<typeof getLuaTodayContext>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLuaTodayContext>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetLuaTodayContextQueryOptions(options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
