@@ -29,6 +29,10 @@ test("argumentos são validados no servidor, inclusive datas impossíveis e camp
 test("ações diretas exigem um pedido explícito, mas uma sugestão não é suficiente", () => {
   assert.equal(luaActionExplicitlyRequested("Coloca uma tarefa para ligar para a Aline", "create"), true);
   assert.equal(luaActionExplicitlyRequested("Você poderia me ajudar a pensar nisso?", "create"), false);
+  assert.equal(luaActionExplicitlyRequested("Não coloca isso na agenda ainda", "commitment"), false);
+  assert.equal(luaActionExplicitlyRequested("não precisa criar tarefa", "create"), false);
+  assert.equal(luaActionExplicitlyRequested("Não esquece: coloca na minha agenda falar com a Aline das 10 às 11", "commitment"), true);
+  assert.equal(luaActionExplicitlyRequested("não esquece de colocar na agenda a reunião com a Aline", "commitment"), true);
   assert.equal(luaActionExplicitlyRequested("Agenda minha conversa amanhã das 10 às 11", "commitment"), true);
   assert.equal(luaActionExplicitlyRequested("Talvez eu devesse terminar essa tarefa", "complete"), false);
 });

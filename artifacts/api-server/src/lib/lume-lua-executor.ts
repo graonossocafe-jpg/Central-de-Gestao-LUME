@@ -40,6 +40,10 @@ function firstName(value: string) {
 export function luaActionExplicitlyRequested(message: string, action: "create" | "complete" | "reminder" | "commitment") {
   const text = message.toLocaleLowerCase("pt-BR");
   if (/\b(talvez|devesse|deveria|acho\s+que|quem\s+sabe)\b/.test(text)) return false;
+  // A negated request ("não coloca isso na agenda") is never an explicit order; it falls back to a proposal.
+  // "Não esquece de…" / "não deixa de…" still ask for the action; only words in the same clause count.
+  const negatedOrder = /\bn[ãa]o\s+(?![^\s,.;:!?]*esque[cç]|deix\S*\s+de\b)(?:[^\s,.;:!?]+\s+){0,2}?(?:cria|adiciona|coloca|anota|inclui|registra|p[õo]e|ponha|conclui|finaliza|termina|marca|lembra|avisa|notifica|agenda)/;
+  if (negatedOrder.test(text)) return false;
   const expressions = {
     create: /\b(cria(?:r)?|adiciona(?:r)?|coloca(?:r)?|anota(?:r)?|inclui(?:r)?|registra(?:r)?|põe|ponha)\b/,
     complete: /\b(conclui(?:r)?|finaliza(?:r)?|termin(?:ei|ar)|marca(?:r)?\s+(?:como\s+)?(?:feito|conclu[ií]do))\b/,

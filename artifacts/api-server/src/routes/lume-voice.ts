@@ -12,6 +12,7 @@ import {
   lumeVoiceEligibility,
 } from "@workspace/db";
 import * as V from "@workspace/api-zod";
+import { LUME_LUA_FAST_MODEL } from "../lib/lume-lua-provider";
 import { careUrgentReply, careUrgentReplyWithoutTeam, classifyCareRisk } from "../lib/lume-floor-messages";
 import { createCareUrgentIncident } from "../lib/lume-care-alerts";
 import { context, HttpError, requireRole } from "../lib/lume-context";
@@ -415,7 +416,7 @@ router.post("/lua/voice/calls", async (_req, res): Promise<void> => {
       sideband,
       privateName: c.name,
       callbacks: {
-        classifyRisk: (transcript) => classifyCareRisk(apiKey, transcript, ""),
+        classifyRisk: (transcript) => classifyCareRisk(apiKey, transcript, "", LUME_LUA_FAST_MODEL),
         executeTool: (name, args, toolCallId, message) =>
           executeLuaToolForContext(c, name, args, toolCallId, message),
         onRisk: async () => {
