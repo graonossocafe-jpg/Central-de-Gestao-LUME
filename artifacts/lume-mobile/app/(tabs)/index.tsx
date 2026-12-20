@@ -35,7 +35,7 @@ export default function Home() {
     <Body muted>{new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long", day: "numeric", month: "long" })}</Body>
     <Status loading={q.isLoading && !(isIlluminado && participant.data?.participant.confirmedProductId === "jornada")} error={q.error} retry={() => { void q.refetch(); }} />
     {["admin", "mentor"].includes(me.data?.role ?? "") && <CareUrgentAlerts />}
-    {isIlluminado && participant.data?.participant.confirmedProductId === "jornada" && !!participantId && <FloorToday key={participantId} participantId={participantId} onOpenLua={(prompt) => DeviceEventEmitter.emit("lume:open-lua-context", prompt)} />}
+    {isIlluminado && participant.data?.participant.confirmedProductId === "jornada" && !!participantId && <FloorToday key={participantId} participantId={participantId} firstName={me.data?.name?.split(" ")[0]} onOpenLua={(prompt) => DeviceEventEmitter.emit("lume:open-lua-context", prompt)} />}
     {isIlluminado && participant.data?.participant.confirmedProductId === "jornada" && !!participantId && <WeeklyCommitment participantId={participantId} />}
     {["admin", "operational", "mentor"].includes(me.data?.role ?? "") && <Panel>
       <Title small>Jornada de Ascensão</Title>

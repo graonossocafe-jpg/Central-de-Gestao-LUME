@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useFieldArray, useForm } from 'react-hook-form';
@@ -128,6 +128,13 @@ export function SelfFloorEditor({ participantId, adjustmentOpen, adjustmentEndsO
       setError('Não foi possível iniciar a pausa agora. Tente novamente.');
     }
   };
+  const continueIncrease = () => {
+    if (intent && !expired && remainingSeconds === 0) {
+      setPauseOpen(false);
+      return;
+    }
+    void requestIncrease();
+  };
   const submit = form.handleSubmit(async (values) => {
     if (!data || saveFloor.isPending) return;
     const isIncrease = !freeWeek && items.some((item) => !item.id);
@@ -163,30 +170,31 @@ export function SelfFloorEditor({ participantId, adjustmentOpen, adjustmentEndsO
     <p className="text-sm text-muted-foreground">Não conseguimos abrir as escolhas do seu piso.</p>
     <button type="button" onClick={() => void refetch()} className="mt-2 inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-amber" data-testid="self-floor-retry"><RotateCw className="h-4 w-4" />Tentar novamente</button>
   </div>;
-  return <div className="mt-5 border-t border-border/75 pt-5" data-testid="self-floor-editor">
-    {data.items.length > 0 && <button type="button" onClick={() => setEditorOpen((open) => !open)} aria-expanded={editorOpen}
-      className="min-h-10 rounded-lg px-2 text-sm font-semibold text-muted-foreground transition-colors hover:text-amber" data-testid="self-floor-toggle">
-      Ajustar meu piso
-    </button>}
-    {(isFirstFloor || editorOpen) && <Form {...form}><form onSubmit={submit} className="space-y-4">
-    {data.items.length === 0 && <div className="mb-4">
-      <h3 className="font-display text-xl">{'Monte seu piso'}</h3>
-      <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Escolha algo tão pequeno que dê para fazer até no seu pior dia.</p>
-    </div>}
-    {freeWeek && adjustmentEndsOn && <p className="mb-4 rounded-lg border border-[hsl(var(--amber)/.2)] bg-[hsl(var(--amber)/.04)] px-3 py-2 text-xs leading-relaxed text-muted-foreground" data-testid="self-floor-free-week">
-      Semana de ajuste: até {formatDay(adjustmentEndsOn)} você pode mudar livremente.
-    </p>}
-    {data.items.length === 0 && items.length === 0 && <div className="mb-4 grid gap-2 sm:grid-cols-3" aria-label="Exemplos de comportamentos">
+  return <div className={`self-floor-editor ${editorOpen || isFirstFloor ? 'is-open' : ''}`} data-testid="self-floor-editor">
+    <div className="floor-section-heading mt-6">
+      <div className="eyebrow">Seu piso</div>
+      {data.items.length > 0 && <button type="button" onClick={() => setEditorOpen((open) => !open)} aria-expanded={editorOpen}
+        className="min-h-11 rounded-full px-3 text-sm font-semibold text-amber transition-colors hover:bg-[hsl(var(--amber)/.08)]" data-testid="self-floor-toggle">
+        {editorOpen ? 'Fechar ajuste' : 'Ajustar'}
+      </button>}
+    </div>
+    {(isFirstFloor || editorOpen) && <Form {...form}><form onSubmit={submit} className="self-floor-form">
+    <div className="self-floor-form-body">
+    <div className="self-floor-intro">
+      <h3 className="font-display text-2xl">{isFirstFloor ? 'Monte seu piso' : 'Ajustar meu piso'}</h3>
+      {isFirstFloor && <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Escolha algo tão pequeno que dê para fazer até no seu pior dia.</p>}
+    </div>
+    {data.items.length === 0 && items.length === 0 && <div className="self-floor-examples" aria-label="Exemplos de comportamentos">
       {examples.map((example) => <button type="button" key={example.pillar} onClick={() => { array.replace([{ ...example }]); form.setValue('items', [{ ...example }], { shouldDirty: true, shouldValidate: true }); setStatus(''); }}
-        className="min-h-[76px] rounded-xl border border-border/85 bg-background/35 px-3 py-3 text-left transition-colors hover:border-[hsl(var(--amber)/.42)] hover:bg-[hsl(var(--amber)/.04)]" data-testid={`self-floor-example-${example.pillar}`}>
-        <span className="block text-sm font-semibold leading-snug">{example.text}</span>
-        <span className="mt-1 block text-xs text-muted-foreground">{pillars.find((pillar) => pillar.id === example.pillar)?.label}</span>
+        className="min-h-10 rounded-full border border-border/85 bg-background/35 px-3 text-left text-xs font-semibold transition-colors hover:border-[hsl(var(--amber)/.42)] hover:bg-[hsl(var(--amber)/.04)]" data-testid={`self-floor-example-${example.pillar}`}>
+        {example.text}
       </button>)}
     </div>}
     {array.fields.length > 0 && <div className="space-y-3">
-      {array.fields.map((field, index) => <div key={field.fieldKey} className="rounded-xl border border-border/80 bg-background/30 p-3" data-testid={`self-floor-item-${index}`}>
+      {array.fields.map((field, index) => <div key={field.fieldKey} className="self-floor-field rounded-xl border border-border/80 bg-background/30 p-3" data-testid={`self-floor-item-${index}`}>
         <div className="mb-2 flex items-center justify-between gap-2">
           <div>
+            <span className="eyebrow">Comportamento {index + 1}</span>
             {items[index]?.pillar === 'other' && <span className="ml-2 text-[11px] text-muted-foreground">Outro · pilar atual</span>}
           </div>
           <div className="flex items-center gap-1">
@@ -197,12 +205,12 @@ export function SelfFloorEditor({ participantId, adjustmentOpen, adjustmentEndsO
                 disabled={index === items.length - 1} className="grid h-9 w-9 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-30" data-testid={`self-floor-move-down-${index}`}><MoveDown className="h-4 w-4" /></button>
             </>}
             <button type="button" aria-label={`Remover comportamento ${index + 1}`} onClick={() => { array.remove(index); setStatus(''); setError(''); }}
-              disabled={items.length <= 1} className="grid h-9 w-9 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-30" data-testid={`self-floor-remove-${index}`}><Trash2 className="h-4 w-4" /></button>
+              disabled={items.length <= 1} className="self-floor-remove grid h-10 w-10 place-items-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-30" data-testid={`self-floor-remove-${index}`}><Trash2 className="h-4 w-4" /></button>
           </div>
         </div>
         <FormField control={form.control} name={`items.${index}.text`} render={({ field: input }) => (
           <FormItem>
-            <FormLabel htmlFor={`self-floor-text-${index}`} className="text-xs font-semibold text-muted-foreground">Comportamento {index + 1}</FormLabel>
+            <FormLabel htmlFor={`self-floor-text-${index}`} className="sr-only">Comportamento {index + 1}</FormLabel>
             <FormControl><Input {...input} id={`self-floor-text-${index}`} onChange={(event) => { input.onChange(event); setStatus(''); setError(''); }} maxLength={120} placeholder="Escreva um passo pequeno e concreto"
               className="min-h-12 bg-background/70 text-sm" data-testid={`self-floor-input-${index}`} /></FormControl>
             <FormMessage />
@@ -221,30 +229,42 @@ export function SelfFloorEditor({ participantId, adjustmentOpen, adjustmentEndsO
         )} />
       </div>)}
     </div>}
-    {pauseOpen && <section className="mt-4 rounded-xl border border-[hsl(var(--amber)/.28)] bg-[hsl(var(--amber)/.045)] p-4" aria-label="Pausa antes de aumentar" data-testid="self-floor-conscious-pause">
-      <p className="text-sm leading-relaxed">{increasePause}</p>
-      <div className="mt-4 grid gap-2 sm:grid-cols-2">
-        <button type="button" onClick={chooseLua} className="min-h-11 rounded-xl border border-border px-3 text-sm font-semibold hover:border-[hsl(var(--amber)/.45)]" data-testid="self-floor-talk-lua">Prefiro conversar com a Lua</button>
-        <button type="button" onClick={cancelIncrease} className="min-h-11 rounded-xl border border-border px-3 text-sm font-semibold text-muted-foreground hover:text-foreground" data-testid="self-floor-not-now">Agora não</button>
-      </div>
-      <button type="button" disabled={createIntent.isPending || Boolean(intent && !expired)} onClick={() => void requestIncrease()} className="mt-3 min-h-11 w-full rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-50" data-testid="self-floor-continue-increase">
-        {createIntent.isPending ? 'Preparando sua pausa…' : intent && !expired ? remainingSeconds > 0 ? `Você pode confirmar em ${remainingSeconds}s` : 'Pausa concluída' : expired ? 'Iniciar nova pausa' : 'Quero continuar'}
-      </button>
-    </section>}
     {intent && <div className="mt-3 rounded-lg border border-border/70 px-3 py-2 text-xs leading-relaxed text-muted-foreground" role="status" aria-live="polite" data-testid="self-floor-intent-countdown">
       {expired ? <><p>Esta pausa expirou. Para aumentar, comece uma nova pausa consciente.</p><button type="button" onClick={() => { setIntent(null); setPauseOpen(true); }} className="mt-2 min-h-10 font-semibold text-amber" data-testid="self-floor-restart-intent">Iniciar nova pausa</button></> : remainingSeconds > 0 ? `Sua pausa está acontecendo. Você poderá confirmar em ${remainingSeconds} ${remainingSeconds === 1 ? 'segundo' : 'segundos'}.` : 'Sua pausa terminou. Se ainda fizer sentido, você pode confirmar o novo piso.'}
     </div>}
-    <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
+    </div>
+    <div className="self-floor-savebar">
       <button type="button" disabled={items.length >= 3} onClick={addItem}
-        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border px-4 text-sm font-semibold hover:border-[hsl(var(--amber)/.4)] disabled:opacity-40" data-testid="self-floor-add"><Plus className="h-4 w-4" />Adicionar comportamento</button>
+        className="self-floor-add-area inline-flex min-h-14 items-center justify-center gap-2 rounded-[18px] border border-dashed border-border px-4 text-sm font-semibold hover:border-[hsl(var(--amber)/.4)] disabled:opacity-40" data-testid="self-floor-add"><Plus className="h-4 w-4" />Adicionar comportamento</button>
       {items.length > 0 && <button type="submit" disabled={!dirty || saveFloor.isPending || items.some((item) => !item.text.trim()) || (items.some((item) => !item.id) && !freeWeek && (!intent || remainingSeconds > 0 || expired))}
          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-45" data-testid="self-floor-save">
         <Check className="h-4 w-4" />{saveFloor.isPending ? 'Salvando…' : intent && items.some((item) => !item.id) ? 'Confirmar novo piso' : 'Salvar piso'}
       </button>}
-     </div>
+      {freeWeek && adjustmentEndsOn && <p className="self-floor-adjustment-note text-xs leading-relaxed text-muted-foreground" data-testid="self-floor-free-week">
+        Semana de ajuste: até {formatDay(adjustmentEndsOn)} você pode mudar livremente.
+      </p>}
+    </div>
     {form.formState.errors.items?.root?.message && <p className="text-xs text-destructive" role="alert">{form.formState.errors.items.root.message}</p>}
     {status && <p className="mt-3 text-xs text-muted-foreground" role="status" aria-live="polite" data-testid="self-floor-status">{status}</p>}
     {error && <p className="mt-3 text-xs text-destructive" role="alert" data-testid="self-floor-save-error">{error}</p>}
     </form></Form>}
+    {pauseOpen && <div className="floor-pause-backdrop" role="presentation">
+      <section className="floor-pause-sheet" role="dialog" aria-modal="true" aria-label="Pausa antes de aumentar" data-testid="self-floor-conscious-pause">
+        <div className="floor-pause-grab" aria-hidden="true" />
+        <p className="eyebrow text-amber">Pausa antes de aumentar</p>
+        <p className="mt-3 text-sm leading-relaxed">{increasePause}</p>
+        {intent && !expired && <div className="floor-pause-ring" style={{ '--pause-progress': `${Math.max(0, Math.min(100, (1 - remainingSeconds / 20) * 100))}%` } as CSSProperties & { '--pause-progress': string }} aria-label={`${remainingSeconds} segundos restantes`} data-testid="self-floor-pause-ring">
+          <span>{remainingSeconds}s</span>
+        </div>}
+        <button type="button" disabled={createIntent.isPending || Boolean(intent && !expired && remainingSeconds > 0)} onClick={continueIncrease} className="floor-pause-primary rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-50" data-testid="self-floor-continue-increase">
+          {createIntent.isPending ? 'Preparando sua pausa…' : intent && !expired ? remainingSeconds > 0 ? `Você pode confirmar em ${remainingSeconds}s` : 'Pausa concluída' : expired ? 'Iniciar nova pausa' : 'Quero continuar'}
+        </button>
+        <div className="floor-pause-secondary mt-2">
+          <button type="button" onClick={chooseLua} data-testid="self-floor-talk-lua">Prefiro conversar com a Lua</button>
+          <button type="button" onClick={cancelIncrease} className="text-muted-foreground" data-testid="self-floor-not-now">Agora não</button>
+        </div>
+        {error && <p className="mt-3 text-xs text-destructive" role="alert" data-testid="self-floor-increase-error">{error}</p>}
+      </section>
+    </div>}
   </div>;
 }

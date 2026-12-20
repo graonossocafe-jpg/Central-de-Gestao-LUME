@@ -44,7 +44,7 @@ function LoadingFloor() {
   </Panel>;
 }
 
-export function FloorToday({ participantId, onOpenLua }: { participantId: string; onOpenLua?: (prompt: string) => void }) {
+export function FloorToday({ participantId, firstName, onOpenLua }: { participantId: string; firstName?: string; onOpenLua?: (prompt: string) => void }) {
   const c = useColors();
   const queryClient = useQueryClient();
   const queryKey = getGetParticipantFloorTodayQueryKey(participantId);
@@ -260,12 +260,45 @@ export function FloorToday({ participantId, onOpenLua }: { participantId: string
 
   const completed = new Set(data.completedItemIds);
   const flameLabel = data.flame === "rekindled" ? "Reacendida" : data.flame === "lit" ? "Acesa" : "Pronta para acender";
+  const todayLabel = new Intl.DateTimeFormat("pt-BR", {
+    weekday: "long", day: "numeric", month: "long", timeZone: "America/Sao_Paulo",
+  }).format(new Date(`${data.date.slice(0, 10)}T12:00:00-03:00`));
+  const completedCount = data.completedItemIds.length;
   return (
-    <Panel>
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 14 }}>
-        <View style={{ flex: 1, gap: 5 }}>
-          <Text style={{ color: c.primary, fontFamily: "Manrope_700Bold", fontSize: 11, letterSpacing: 1.1 }}>PISO DE HOJE</Text>
-          <Title small>Um dia de cada vez.</Title>
+    <View style={{ padding: 18, borderWidth: 1, borderColor: "#3F3A36", backgroundColor: "#211E1C", borderRadius: 18 }}>
+      <View style={{ gap: 20, paddingBottom: 98 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+          <View style={{ flex: 1, gap: 6 }}>
+            <Text style={{ color: c.mutedForeground, fontFamily: "Manrope_600SemiBold", fontSize: 12, textTransform: "capitalize" }}>{todayLabel}</Text>
+          <Title small>{firstName ? `Olá, ${firstName}.` : "Seu dia"}</Title>
+          </View>
+          <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: "#322D2A", borderWidth: 1, borderColor: "#3F3A36" }}>
+            {firstName ? <Text style={{ color: "#F7BC50", fontFamily: "Fraunces_500Medium", fontSize: 17 }}>{firstName.charAt(0).toLocaleUpperCase()}</Text> : <Ionicons name="person-outline" size={18} color="#BCB2A9" />}
+          </View>
+        </View>
+
+        <View style={{ alignItems: "center", paddingVertical: 7, gap: 7, overflow: "hidden", borderRadius: 22, backgroundColor: "#211E1C" }}>
+          <View pointerEvents="none" style={{ position: "absolute", width: 86, height: 86, borderRadius: 43, top: -24, right: -18, backgroundColor: "rgba(242, 129, 54, 0.14)" }} />
+          <View style={{ width: 112, height: 112, borderRadius: 56, alignItems: "center", justifyContent: "center", backgroundColor: "#322D2A", borderWidth: 1, borderColor: "#67412B" }}>
+            <Animated.View style={flameStyle}>
+              <Ionicons name="flame" size={52} color="#F28136" />
+            </Animated.View>
+          </View>
+          <Text style={{ color: "#F0ECE6", fontFamily: "Fraunces_500Medium", fontSize: 26 }}>{flameLabel}</Text>
+          <Text style={{ color: "#BCB2A9", fontFamily: "Manrope_400Regular", fontSize: 13 }}>Seu piso te espera, no seu ritmo.</Text>
+          <View style={{ width: "100%", paddingHorizontal: 18, paddingTop: 7, gap: 8 }}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+              <Text style={{ color: "#BCB2A9", fontFamily: "Manrope_500Medium", fontSize: 12 }}>Seu piso de hoje</Text>
+              <Text style={{ color: "#F7BC50", fontFamily: "Manrope_700Bold", fontSize: 12 }}>{completedCount}/{data.floorItems.length}</Text>
+            </View>
+            <View style={{ flexDirection: "row", gap: 5 }}>
+              {data.floorItems.map((item) => <View key={`progress-${item.id}`} style={{ height: 4, flex: 1, borderRadius: 4, backgroundColor: completed.has(item.id) ? "#F7BC50" : "#51473F" }} />)}
+            </View>
+          </View>
+        </View>
+
+        <View style={{ padding: 16, gap: 4, backgroundColor: "#211E1C", borderWidth: 1, borderColor: "#3F3A36", borderRadius: 18 }}>
+          <Text style={{ color: "#F7BC50", fontFamily: "monospace", fontSize: 11, letterSpacing: 1.3 }}>UMA PALAVRA DA LUME</Text>
           <FloorFriendMessage
             participantId={participantId}
             date={data.date}
@@ -273,12 +306,17 @@ export function FloorToday({ participantId, onOpenLua }: { participantId: string
             onOpenLua={onOpenLua}
           />
         </View>
-        <View style={{ alignItems: "center", gap: 4 }}>
-          <Animated.View style={flameStyle}>
-            <Ionicons name="flame" size={26} color={c.primary} />
-          </Animated.View>
-          <Text style={{ color: c.mutedForeground, fontSize: 11, fontFamily: "Manrope_600SemiBold" }}>{flameLabel}</Text>
-        </View>
+
+        <View style={{ gap: 12 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+            <View style={{ gap: 2 }}>
+              <Text style={{ color: "#BCB2A9", fontFamily: "monospace", fontSize: 11, letterSpacing: 1.3 }}>SEU PISO</Text>
+              <Text style={{ color: "#F0ECE6", fontFamily: "Fraunces_500Medium", fontSize: 21 }}>Pequenos passos</Text>
+            </View>
+          </View>
+
+      <View testID={data.floorItems.length === 0 ? "floor-today-empty" : undefined}>
+        {data.canCheckIn && <SelfFloorEditor participantId={participantId} adjustmentOpen={data.adjustmentOpen} adjustmentEndsOn={data.adjustmentEndsOn} onOpenLua={onOpenLua} />}
       </View>
 
       {data.floorItems.length > 0 && (
@@ -302,22 +340,25 @@ export function FloorToday({ participantId, onOpenLua }: { participantId: string
                   save({ completedItemIds: nextIds });
                 }}
                 style={({ pressed }) => ({
-                  minHeight: 60, flexDirection: "row", alignItems: "center", gap: 12,
-                  borderWidth: 1, borderColor: checked ? c.primary : c.border,
-                  borderRadius: c.radius, backgroundColor: checked ? c.secondary : c.background,
+                  minHeight: 64, flexDirection: "row", alignItems: "center", gap: 12,
+                  borderWidth: 1, borderColor: checked ? "#F7BC50" : "#3F3A36",
+                  borderRadius: 18, backgroundColor: checked ? "#302A20" : "#211E1C",
                   paddingHorizontal: 14, opacity: pressed ? 0.78 : 1,
                 })}
               >
-                <Ionicons name={checked ? "checkmark-circle" : "ellipse-outline"} size={24} color={checked ? c.primary : c.mutedForeground} />
-                <Text style={{ flex: 1, color: checked ? c.mutedForeground : c.foreground, fontSize: 15, fontFamily: "Manrope_500Medium" }}>{item.text}</Text>
+                <View style={{ width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: checked ? "#F7BC50" : "#322D2A" }}>
+                  <Ionicons name={checked ? "checkmark" : "ellipse-outline"} size={checked ? 17 : 19} color={checked ? "#211E1C" : "#BCB2A9"} />
+                </View>
+                <View style={{ flex: 1, gap: 3 }}>
+                  <Text style={{ color: checked ? "#BCB2A9" : "#F0ECE6", fontSize: 14, fontFamily: "Manrope_600SemiBold" }}>{item.text}</Text>
+                  <Text style={{ color: checked ? "#F7BC50" : "#BCB2A9", fontFamily: "Manrope_500Medium", fontSize: 10 }}>{item.pillar.replace(/_/g, " ")}</Text>
+                </View>
               </Pressable>
             );
           })}
         </View>
       )}
-      <View testID={data.floorItems.length === 0 ? "floor-today-empty" : undefined}>
-        {data.canCheckIn && <SelfFloorEditor participantId={participantId} adjustmentOpen={data.adjustmentOpen} adjustmentEndsOn={data.adjustmentEndsOn} onOpenLua={onOpenLua} />}
-      </View>
+        </View>
 
       {isEvaluatingSuggestion && !data.suggestion && (
         <View style={{ gap: 8 }} accessibilityLabel="Preparando uma sugestão da Lua" testID="floor-suggestion-loading">
@@ -339,9 +380,10 @@ export function FloorToday({ participantId, onOpenLua }: { participantId: string
       )}
       {!!suggestionStatus && !data.suggestion && <Text accessibilityRole="status" style={{ color: c.mutedForeground, fontSize: 12 }}>{suggestionStatus}</Text>}
 
-      <View style={{ gap: 8, borderTopWidth: 1, borderColor: c.border, paddingTop: 12 }}>
-        <Body>Como você está chegando hoje?</Body>
-        {actions.map((action) => {
+      <View style={{ gap: 9, borderTopWidth: 1, borderColor: "#3F3A36", paddingTop: 16 }}>
+        <Text style={{ color: "#F0ECE6", fontFamily: "Fraunces_500Medium", fontSize: 20 }}>Como você está chegando hoje?</Text>
+        <View style={{ flexDirection: "row", gap: 9 }}>
+        {actions.slice(0, 2).map((action) => {
           const selected = data.state === action.value;
           return (
             <Pressable
@@ -352,15 +394,24 @@ export function FloorToday({ participantId, onOpenLua }: { participantId: string
               testID={`floor-today-state-${action.value}`}
               onPress={() => save({ state: action.value })}
               style={({ pressed }) => ({
-                minHeight: 48, justifyContent: "center", borderWidth: 1,
-                borderColor: selected ? c.primary : c.border, borderRadius: c.radius,
-                backgroundColor: selected ? c.secondary : c.background, paddingHorizontal: 14,
+                 minHeight: 48, flex: 1, alignItems: "center", justifyContent: "center", borderWidth: 1,
+                 borderColor: selected ? "#F28136" : "#3F3A36", borderRadius: 16,
+                 backgroundColor: selected ? "#322D2A" : "#211E1C", paddingHorizontal: 10,
                 opacity: pressed ? 0.78 : 1,
               })}
             >
-              <Text style={{ color: selected ? c.primary : c.foreground, fontFamily: "Manrope_600SemiBold", fontSize: 14 }}>{action.label}</Text>
+              <Text style={{ color: selected ? "#F28136" : "#F0ECE6", fontFamily: "Manrope_600SemiBold", fontSize: 13 }}>{action.label}</Text>
             </Pressable>
           );
+        })}
+        </View>
+        {actions.slice(2).map((action) => {
+          const selected = data.state === action.value;
+          return <Pressable key={action.value} accessibilityRole="button" accessibilityState={{ selected, disabled: !data.canCheckIn }} disabled={!data.canCheckIn}
+            testID={`floor-today-state-${action.value}`} onPress={() => save({ state: action.value })}
+            style={({ pressed }) => ({ minHeight: 48, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: selected ? "#F28136" : "#3F3A36", borderRadius: 16, backgroundColor: selected ? "#322D2A" : "#211E1C", opacity: pressed ? 0.78 : 1 })}>
+            <Text style={{ color: selected ? "#F28136" : "#F0ECE6", fontFamily: "Manrope_600SemiBold", fontSize: 13 }}>Quero conversar com alguém</Text>
+          </Pressable>;
         })}
         {data.state && <Text accessibilityRole="text" style={{ color: c.mutedForeground, fontSize: 12 }}>
           {data.state === "want_to_talk" ? "Avisei a sua mentoria. Alguém vai te procurar." : "Obrigada por compartilhar. Você pode mudar sua resposta quando quiser."}
@@ -376,6 +427,7 @@ export function FloorToday({ participantId, onOpenLua }: { participantId: string
         </View>
       )}
       {data.completed && <Body muted>Você esteve aqui hoje. Isso já importa.</Body>}
-    </Panel>
+      </View>
+    </View>
   );
 }

@@ -549,7 +549,7 @@ export function LuaVoiceCallModal({
 
   return (
     <div
-      className="fixed inset-0 z-[120] flex flex-col items-center justify-between bg-[radial-gradient(circle_at_50%_32%,hsl(32_45%_16%/.55),hsl(24_14%_7%)_68%)] px-6 py-8 text-foreground backdrop-blur-xl"
+      className="lua-voice-surface fixed inset-0 z-[120] flex flex-col items-center justify-between px-6 py-8 text-foreground backdrop-blur-xl"
       role="dialog"
       aria-modal="true"
       aria-label="Ligação ao vivo com a Lua"
@@ -569,24 +569,8 @@ export function LuaVoiceCallModal({
               className="rounded-full border border-border/80 bg-background/50 px-3 py-1 font-mono text-xs tabular-nums text-muted-foreground"
               aria-label={`Tempo restante: ${formatCountdown(secondsRemaining)}`}
             >
-              {formatCountdown(secondsRemaining)}
+              {formatCountdown(secondsRemaining)} · {Math.ceil(secondsRemaining / 60)} min
             </span>
-          )}
-          {phase === 'live' && (
-            <button
-              type="button"
-              onClick={() => setShowCaptions((value) => !value)}
-              aria-pressed={showCaptions}
-              data-testid="button-lua-voice-captions"
-              className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors ${
-                showCaptions
-                  ? 'border-[hsl(var(--amber)/.45)] bg-[hsl(var(--amber)/.14)] text-amber'
-                  : 'border-border/80 bg-background/40 text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              <Captions className="h-3.5 w-3.5" />
-              Legendas
-            </button>
           )}
         </div>
       </header>
@@ -649,17 +633,18 @@ export function LuaVoiceCallModal({
           </div>
         ) : (
           <>
-            <div className="relative flex items-center justify-center">
+            <div className="lua-voice-orb-wrap">
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute h-52 w-52 rounded-full bg-[radial-gradient(circle,hsl(var(--amber)/.26),transparent_68%)]"
+                className="lua-voice-orb-ring pointer-events-none"
                 style={{
                   transform: `scale(${orbScale})`,
                   transition: reducedMotion ? 'none' : 'transform 120ms ease-out',
                 }}
               />
+              <div aria-hidden="true" className="lua-voice-orb-ring lua-voice-orb-ring-inner pointer-events-none" />
               <div
-                className="relative h-36 w-36 overflow-hidden rounded-full border border-[hsl(var(--amber)/.45)] bg-card shadow-[0_0_48px_-12px_hsl(var(--amber)/.45)]"
+                className="lua-voice-orb relative overflow-hidden rounded-full border bg-card"
                 style={{
                   transform: `scale(${reducedMotion ? 1 : 1 + amplitude * 0.08})`,
                   transition: reducedMotion ? 'none' : 'transform 120ms ease-out',
@@ -713,32 +698,44 @@ export function LuaVoiceCallModal({
       </div>
 
       {(phase === 'connecting' || phase === 'live' || phase === 'ending') && (
-        <footer className="flex w-full max-w-sm items-center justify-center gap-4 pb-[env(safe-area-inset-bottom)]">
-          <button
-            type="button"
-            disabled={phase !== 'live'}
-            onClick={() => setMuted((value) => !value)}
-            aria-pressed={muted}
-            data-testid="button-lua-voice-mute"
-            className={`flex min-h-14 flex-1 items-center justify-center gap-2 rounded-2xl border px-4 text-sm font-semibold transition-colors disabled:opacity-50 ${
-              muted
-                ? 'border-[hsl(var(--amber)/.5)] bg-[hsl(var(--amber)/.16)] text-amber'
-                : 'border-border bg-card/85 text-foreground hover:bg-secondary'
-            }`}
-          >
-            {muted ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
-            {muted ? 'Ativar som' : 'Silenciar'}
-          </button>
-          <button
-            type="button"
-            disabled={phase === 'ending'}
-            onClick={() => void finishCall()}
-            data-testid="button-lua-voice-end"
-            className="flex min-h-14 flex-1 items-center justify-center gap-2 rounded-2xl bg-destructive px-4 text-sm font-semibold text-destructive-foreground hover:brightness-110 disabled:opacity-60"
-          >
-            {phase === 'ending' ? <LoaderCircle className="h-5 w-5 animate-spin" /> : <PhoneOff className="h-5 w-5" />}
-            Encerrar
-          </button>
+        <footer className="lua-voice-controls w-full max-w-sm">
+          <div className="lua-voice-control">
+            <button
+              type="button"
+              disabled={phase !== 'live'}
+              onClick={() => setMuted((value) => !value)}
+              aria-pressed={muted}
+              data-testid="button-lua-voice-mute"
+              className={muted ? 'border-[hsl(var(--amber)/.5)] bg-[hsl(var(--amber)/.16)] text-amber' : ''}
+            >
+              {muted ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
+            </button>
+            <span>{muted ? 'Ativar som' : 'Silenciar'}</span>
+          </div>
+          <div className="lua-voice-control is-end">
+            <button
+              type="button"
+              disabled={phase === 'ending'}
+              onClick={() => void finishCall()}
+              data-testid="button-lua-voice-end"
+            >
+              {phase === 'ending' ? <LoaderCircle className="h-5 w-5 animate-spin" /> : <PhoneOff className="h-5 w-5" />}
+            </button>
+            <span>Encerrar</span>
+          </div>
+          <div className="lua-voice-control">
+            <button
+              type="button"
+              disabled={phase !== 'live'}
+              onClick={() => setShowCaptions((value) => !value)}
+              aria-pressed={showCaptions}
+              data-testid="button-lua-voice-captions"
+              className={showCaptions ? 'border-[hsl(var(--amber)/.45)] bg-[hsl(var(--amber)/.14)] text-amber' : ''}
+            >
+              <Captions className="h-5 w-5" />
+            </button>
+            <span>Legendas</span>
+          </div>
         </footer>
       )}
     </div>

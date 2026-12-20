@@ -12,12 +12,14 @@ import {
   useEvaluateParticipantFloorSuggestion,
   useRespondToParticipantFloorSuggestion,
   useUpdateParticipantFloorToday,
+  useGetMe,
   type ParticipantFloorToday,
   type ParticipantFloorTodayInput,
   type ParticipantFloorTodayState,
   type FloorCheckinDraft,
 } from '@workspace/api-client-react';
 import { Check, Flame, RotateCw } from 'lucide-react';
+import { Initials } from '@/components/lume-ui';
 import { FloorFriendMessage } from './floor-friend-message';
 import { SelfFloorEditor } from './self-floor-editor';
 
@@ -26,8 +28,14 @@ type FloorTodayProps = { participantId: string };
 const checkInActions: Array<{ value: Exclude<ParticipantFloorTodayState, null>; label: string }> = [
   { value: 'well', label: 'Tô bem' },
   { value: 'difficult', label: 'Foi difícil' },
-  { value: 'want_to_talk', label: 'Quero conversar' },
+  { value: 'want_to_talk', label: 'Quero conversar com alguém' },
 ];
+const floorPillarLabels: Record<string, string> = {
+  morning_ritual: 'Ritual da manhã',
+  agenda: 'Agenda',
+  body: 'Corpo',
+  other: 'Outro',
+};
 
 function FloorSkeleton() {
   return (
@@ -48,27 +56,25 @@ function FloorSkeleton() {
 
 function FlameStatus({ flame }: { flame: ParticipantFloorToday['flame'] }) {
   const status = {
-    ready: { label: 'Pronta para acender', detail: 'Seu piso está à sua espera, no seu ritmo.' },
+    ready: { label: 'Pronta para acender', detail: 'Seu piso te espera, no seu ritmo.' },
     lit: { label: 'Acesa', detail: 'Seu piso de hoje está concluído.' },
     rekindled: { label: 'Reacendida', detail: 'Você voltou ao seu ritmo.' },
   }[flame];
 
   return (
-    <div className="flex items-center gap-2.5" data-testid="floor-today-flame-status" role="status" aria-label={`Chama ${status.label}`}>
-      <span className="grid h-9 w-9 place-items-center rounded-full border border-[hsl(var(--amber)/.24)] bg-[hsl(var(--amber)/.07)]">
-        <Flame className={`h-4 w-4 ${flame === 'ready' ? 'text-amber/65' : 'text-amber'} ${flame === 'rekindled' ? 'floor-flame-rekindled motion-reduce:animate-none' : ''}`} aria-hidden="true" />
+    <div className="floor-flame-stage" data-testid="floor-today-flame-status" role="status" aria-label={`Chama ${status.label}`}>
+      <span className="floor-flame-orbit">
+        <Flame className={`${flame === 'ready' ? 'text-amber/75' : 'text-amber'} ${flame === 'rekindled' ? 'floor-flame-rekindled motion-reduce:animate-none' : ''}`} aria-hidden="true" />
       </span>
-      <div>
-        <div className="eyebrow">Hoje</div>
-        <div className="mt-0.5 text-sm font-medium">{status.label}</div>
-        <span className="sr-only">{status.detail}</span>
-      </div>
+      <div className="floor-flame-title">{status.label}</div>
+      <p className="floor-flame-subtitle">{status.detail}</p>
     </div>
   );
 }
 
 export function FloorToday({ participantId }: FloorTodayProps) {
   const queryClient = useQueryClient();
+  const { data: me } = useGetMe();
   const queryKey = getGetParticipantFloorTodayQueryKey(participantId);
   const [saveFailure, setSaveFailure] = useState<FloorCheckinDraft | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -282,20 +288,36 @@ export function FloorToday({ participantId }: FloorTodayProps) {
 
   const completedIds = new Set(data.completedItemIds);
   return (
-    <section className="panel relative overflow-hidden p-5 sm:p-6" data-testid="floor-today" aria-busy={isSaving}>
+    <section className="panel floor-today relative overflow-hidden p-5 sm:p-6" data-testid="floor-today" aria-busy={isSaving}>
       <div className="pointer-events-none absolute -right-12 -top-16 h-48 w-48 rounded-full border border-[hsl(var(--amber)/.08)] sm:h-56 sm:w-56" aria-hidden="true" />
       <div className="relative">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <div className="eyebrow text-amber">Piso de hoje</div>
-            <h2 className="font-display mt-2 text-[26px] leading-tight tracking-tight sm:text-3xl">Um dia de cada vez.</h2>
-            <FloorFriendMessage
-              participantId={participantId}
-              date={data.date}
-              returnMessage={data.flame === 'rekindled' ? floorReturnMessage(data.date) : undefined}
-            />
+        <div className="floor-today-head">
+          <div className="flex items-center gap-3">
+            {me && <Initials name={me.name} size={40} color="hsl(39 91% 64%)" />}
+            <div>
+              <div className="eyebrow text-amber">Piso de hoje</div>
+              <p className="floor-today-date mt-1">{new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Sao_Paulo' }).format(new Date(`${data.date.slice(0, 10)}T12:00:00Z`))}</p>
           </div>
-          <FlameStatus flame={data.flame} />
+          </div>
+          <div className="floor-flame-status" aria-hidden="true"><Flame className="h-5 w-5 text-amber" /></div>
+        </div>
+
+        <FlameStatus flame={data.flame} />
+        <div className="floor-friend-card">
+          <FloorFriendMessage
+            participantId={participantId}
+            date={data.date}
+            returnMessage={data.flame === 'rekindled' ? floorReturnMessage(data.date) : undefined}
+          />
+        </div>
+
+        {data.floorItems.length > 0 && <div className="floor-progress" aria-label={`${data.completedItemIds.length} de ${data.floorItems.length} passos concluídos`}>
+          {data.floorItems.map((item) => <span key={`progress-${item.id}`} className={completedIds.has(item.id) ? 'is-done' : ''} />)}
+        </div>}
+        {data.floorItems.length > 0 && <p className="floor-progress-count">{data.completedItemIds.length} de {data.floorItems.length} passos</p>}
+
+        <div data-testid={data.floorItems.length === 0 ? 'floor-today-empty' : undefined}>
+          {data.canCheckIn && <SelfFloorEditor participantId={participantId} adjustmentOpen={data.adjustmentOpen} adjustmentEndsOn={data.adjustmentEndsOn} />}
         </div>
 
         {data.floorItems.length > 0 && <ul className="mt-6 grid gap-2.5" aria-label="Seus passos de hoje">
@@ -315,22 +337,19 @@ export function FloorToday({ participantId }: FloorTodayProps) {
                       : [...current.completedItemIds, item.id];
                     save({ completedItemIds: nextIds });
                   }}
-                  className="group flex min-h-[64px] w-full items-center gap-4 rounded-xl border border-border/85 bg-background/35 px-4 py-3 text-left transition-[border-color,background-color,transform] duration-200 hover:border-[hsl(var(--amber)/.38)] hover:bg-[hsl(var(--amber)/.035)] active:scale-[.995] disabled:cursor-default disabled:opacity-100 motion-reduce:transition-none motion-reduce:active:transform-none sm:px-5"
+                  className={`group flex min-h-[64px] w-full items-center gap-4 rounded-[18px] border border-border/85 bg-background/35 px-4 py-3 text-left transition-[border-color,background-color,transform] duration-200 hover:border-[hsl(var(--amber)/.38)] hover:bg-[hsl(var(--amber)/.035)] active:scale-[.995] disabled:cursor-default disabled:opacity-100 motion-reduce:transition-none motion-reduce:active:transform-none sm:px-5 ${isDone ? 'floor-item-done' : ''}`}
                 >
                   <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full border transition-colors motion-reduce:transition-none ${isDone ? 'border-[hsl(var(--amber)/.6)] bg-[hsl(var(--amber)/.13)] text-amber' : 'border-border text-transparent group-hover:border-[hsl(var(--amber)/.45)]'}`}>
                     <Check className="h-4 w-4" aria-hidden="true" />
                   </span>
-                  <span className={`min-w-0 flex-1 text-[15px] leading-snug sm:text-base ${isDone ? 'text-muted-foreground' : 'text-foreground'}`}>{item.text}</span>
+                  <span className={`floor-item-text min-w-0 flex-1 text-[15px] leading-snug sm:text-base ${isDone ? 'text-muted-foreground' : 'text-foreground'}`}>{item.text}</span>
+                  <span className="shrink-0 text-[11px] text-muted-foreground">{floorPillarLabels[item.pillar] ?? item.pillar.replace(/_/g, ' ')}</span>
                   <span className="sr-only">{index + 1} de {data.floorItems.length}</span>
                 </button>
               </li>
             );
           })}
         </ul>}
-
-        <div data-testid={data.floorItems.length === 0 ? 'floor-today-empty' : undefined}>
-          {data.canCheckIn && <SelfFloorEditor participantId={participantId} adjustmentOpen={data.adjustmentOpen} adjustmentEndsOn={data.adjustmentEndsOn} />}
-        </div>
 
         {isEvaluatingSuggestion && !data.suggestion && (
           <div className="mt-5 space-y-2" aria-label="Preparando uma sugestão da Lua" data-testid="floor-suggestion-loading">
@@ -357,12 +376,12 @@ export function FloorToday({ participantId }: FloorTodayProps) {
         {suggestionStatus && !data.suggestion && <p className="mt-3 text-xs text-muted-foreground" role="status" aria-live="polite">{suggestionStatus}</p>}
 
         <div className="mt-6 border-t border-border/75 pt-5">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-3">
             <div>
               <p className="text-sm font-medium">Como você está chegando hoje?</p>
               <p className="mt-1 text-xs text-muted-foreground">Escolha o que combina com agora.</p>
             </div>
-            <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-3">
+            <div className="floor-checkin-options">
           {checkInActions.map((action) => (
                 <button
                   key={action.value}

@@ -23,6 +23,13 @@ export default function Profile() {
     <Panel><Title small>{isSignedIn ? "Uma conta. A mesma caminhada." : "Explore sem misturar os dados."}</Title><Body muted>{isSignedIn ? "Web e aplicativo consultam a mesma identidade e os mesmos serviços. Seu pacote informado não libera acesso sem conferência da equipe." : "Este é um ambiente demonstrativo isolado, com registros fictícios. Entre para acessar sua conta real."}</Body><Tag>{me.data?.demo ? "Demonstração" : me.data?.role === "admin" ? "Administração" : me.data?.role === "mentor" ? "Mentoria" : "Iluminado"}</Tag></Panel>
      {q.data && <Panel><Title small>Minha participação</Title><Body>{productNames[q.data.participant.confirmedProductId ?? q.data.participant.productId]}</Body><Tag>{q.data.participant.confirmedProductId ? "Pacote confirmado" : "Aguardando conferência"}</Tag>{q.data.enrollments.map((e) => <View key={e.id} style={{ gap: 5 }}><Body>Ecossistema: {dateLabel(e.ecosystemStart)} a {dateLabel(e.ecosystemEnd)}</Body>{hasIndividualPlan(e.productId) && <Body muted>{e.sessionsDone} de {e.sessionsTotal} sessões individuais realizadas.{e.extraOnboarding ? " Onboarding extra separado." : ""}</Body>}</View>)}{welcomeLabel ? <Body muted>{welcomeLabel}</Body> : null}</Panel>}
       {me.data?.role === "participant" && me.data.participantId && q.data?.participant.confirmedProductId === "jornada" && <FloorMessagePreferences participantId={me.data.participantId} />}
+      <Panel>
+        <Title small>Outros espaços</Title>
+        <Body muted>Seus caminhos de participação continuam por aqui.</Body>
+        <Action title="Entrada" secondary icon="mail-outline" onPress={() => router.push("/inbox")} />
+        <Action title="Game" secondary icon="trophy-outline" onPress={() => router.push("/game")} />
+        <Action title="Comunidade" secondary icon="people-outline" onPress={() => router.push("/comunidade")} />
+      </Panel>
     {isSignedIn && me.data?.role === "participant" && consent.data && (
       <Action title="Ver termo do beta" secondary icon="document-text-outline" onPress={() => setTermOpen(true)} />
     )}

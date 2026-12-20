@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { Modal, Pressable, Text, TextInput, View } from "react-native";
 import { useQueryClient } from "@tanstack/react-query";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   getGetParticipantFloorQueryKey,
   getGetParticipantFloorTodayQueryKey,
@@ -12,6 +13,8 @@ import {
 } from "@workspace/api-client-react";
 import { Ionicons } from "@expo/vector-icons";
 import { useColors } from "@/hooks/useColors";
+import { useReducedMotion } from "react-native-reanimated";
+import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
 
 type Pillar = "morning_ritual" | "agenda" | "body" | "other";
 type DraftItem = { id?: string; text: string; pillar: Pillar };
@@ -38,6 +41,8 @@ export function SelfFloorEditor({ participantId, adjustmentOpen, adjustmentEndsO
   onOpenLua?: (prompt: string) => void;
 }) {
   const c = useColors();
+  const insets = useSafeAreaInsets();
+  const reducedMotion = useReducedMotion();
   const client = useQueryClient();
   const profileKey = getGetParticipantFloorQueryKey(participantId);
   const todayKey = getGetParticipantFloorTodayQueryKey(participantId);
@@ -57,6 +62,8 @@ export function SelfFloorEditor({ participantId, adjustmentOpen, adjustmentEndsO
   const freeWeek = adjustmentOpen || Boolean(data && !data.startedOn);
   const seconds = intent ? Math.max(0, Math.ceil((new Date(intent.confirmAt).getTime() - now) / 1000)) : 0;
   const expired = Boolean(intent && now >= new Date(intent.expiresAt).getTime());
+  const canSave = dirty && !saveFloor.isPending && !items.some((item) => !item.text.trim()) &&
+    !(items.some((item) => !item.id) && !freeWeek && (!intent || seconds > 0 || expired));
 
   useEffect(() => {
     if (data && !dirty) setItems(data.items.map(({ id, text, pillar }) => ({ id, text, pillar: pillar as Pillar })));
@@ -160,27 +167,42 @@ export function SelfFloorEditor({ participantId, adjustmentOpen, adjustmentEndsO
       <Text style={{ ...baseText, color: c.primary }}>Tentar novamente</Text>
     </Pressable>
   </View>;
-  return <View style={{ marginTop: 4, paddingTop: 16, borderTopWidth: 1, borderColor: c.border, gap: 10 }} testID="self-floor-editor">
+  return <>
+    <View style={{ marginTop: 4, paddingTop: 12, borderTopWidth: 1, borderColor: "#3F3A36", gap: 10 }} testID="self-floor-editor">
     {data.items.length > 0 && <Pressable accessibilityRole="button" accessibilityState={{ expanded: editorOpen }} testID="self-floor-toggle" onPress={() => setEditorOpen((open) => !open)}
-      style={{ minHeight: 40, justifyContent: "center", paddingHorizontal: 8 }}>
-      <Text style={{ ...baseText, color: c.mutedForeground, fontSize: 13 }}>Ajustar meu piso</Text>
+      style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 4 }}>
+      <Text style={{ ...baseText, color: "#F28136", fontFamily: "Manrope_700Bold", fontSize: 13 }}>Ajustar meu piso</Text>
     </Pressable>}
+    </View>
+
+    <Modal visible={isFirstFloor || editorOpen} animationType={reducedMotion ? "none" : "slide"} presentationStyle="fullScreen" onRequestClose={() => setEditorOpen(false)} statusBarTranslucent>
+      <View style={{ flex: 1, backgroundColor: "#161413", paddingTop: insets.top }}>
+        <View style={{ minHeight: 62, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, borderBottomWidth: 1, borderColor: "#3F3A36" }}>
+          <View style={{ gap: 2 }}>
+            <Text style={{ color: "#BCB2A9", fontFamily: "monospace", fontSize: 11, letterSpacing: 1.5 }}>SEU ESPAÇO</Text>
+            <Text style={{ color: "#F0ECE6", fontFamily: "Fraunces_500Medium", fontSize: 22 }}>Seu piso</Text>
+          </View>
+          {!isFirstFloor && <Pressable accessibilityRole="button" accessibilityLabel="Fechar editor do piso" testID="self-floor-close" onPress={() => setEditorOpen(false)} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 22, backgroundColor: "#322D2A" }}>
+            <Ionicons name="close" size={21} color="#F0ECE6" />
+          </Pressable>}
+        </View>
+        <KeyboardAwareScrollViewCompat keyboardShouldPersistTaps="handled" bottomOffset={68} contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 20, paddingBottom: 24, gap: 14 }}>
     {(isFirstFloor || editorOpen) && <>
     {data.items.length === 0 && <View style={{ gap: 4 }}>
-      <Text style={{ color: c.foreground, fontFamily: "Fraunces_500Medium", fontSize: 21 }}>Monte seu piso</Text>
-      <Text style={{ ...baseText, color: c.mutedForeground, fontSize: 13, lineHeight: 20 }}>Escolha algo tão pequeno que dê para fazer até no seu pior dia.</Text>
+       <Text style={{ color: "#F0ECE6", fontFamily: "Fraunces_500Medium", fontSize: 27 }}>Monte seu piso</Text>
+       <Text style={{ ...baseText, color: "#BCB2A9", fontSize: 14, lineHeight: 22 }}>Escolha algo tão pequeno que dê para fazer até no seu pior dia.</Text>
     </View>}
-    {freeWeek && adjustmentEndsOn && <View style={{ padding: 10, borderWidth: 1, borderColor: `${c.primary}44`, borderRadius: 10, backgroundColor: c.secondary }}>
-      <Text style={{ ...baseText, color: c.mutedForeground, fontSize: 12, lineHeight: 18 }} testID="self-floor-free-week">Semana de ajuste: até {dayMonth(adjustmentEndsOn)} você pode mudar livremente.</Text>
+    {freeWeek && adjustmentEndsOn && <View style={{ padding: 13, borderWidth: 1, borderColor: "#67412B", borderRadius: 18, backgroundColor: "#211E1C" }}>
+      <Text style={{ ...baseText, color: "#BCB2A9", fontSize: 12, lineHeight: 18 }} testID="self-floor-free-week">Semana de ajuste: até {dayMonth(adjustmentEndsOn)} você pode mudar livremente.</Text>
     </View>}
     {data.items.length === 0 && items.length === 0 && <View style={{ gap: 8 }}>
       {examples.map((example) => <Pressable key={example.pillar} accessibilityRole="button" testID={`self-floor-example-${example.pillar}`} onPress={() => { setItems([{ ...example }]); setDirty(true); setStatus(""); }}
-        style={({ pressed }) => ({ minHeight: 64, paddingHorizontal: 12, paddingVertical: 10, borderRadius: c.radius, borderWidth: 1, borderColor: c.border, backgroundColor: pressed ? c.secondary : c.background, justifyContent: "center", gap: 3 })}>
+         style={({ pressed }) => ({ minHeight: 64, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 18, borderWidth: 1, borderColor: "#3F3A36", backgroundColor: pressed ? "#322D2A" : "#211E1C", justifyContent: "center", gap: 3 })}>
         <Text style={{ ...baseText, fontSize: 13, lineHeight: 18 }}>{example.text}</Text>
         <Text style={{ color: c.mutedForeground, fontFamily: "Manrope_600SemiBold", fontSize: 11 }}>{pillars.find((pillar) => pillar.id === example.pillar)?.label}</Text>
       </Pressable>)}
     </View>}
-    {items.map((item, index) => <View key={item.id ?? `new-${index}`} style={{ padding: 11, borderWidth: 1, borderColor: c.border, borderRadius: c.radius, backgroundColor: c.background, gap: 9 }} testID={`self-floor-item-${index}`}>
+    {items.map((item, index) => <View key={item.id ?? `new-${index}`} style={{ padding: 14, borderWidth: 1, borderColor: "#3F3A36", borderRadius: 18, backgroundColor: "#211E1C", gap: 11 }} testID={`self-floor-item-${index}`}>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
         <Text style={{ color: c.mutedForeground, fontFamily: "Manrope_600SemiBold", fontSize: 11 }}>Comportamento {index + 1}</Text>
         <View style={{ flexDirection: "row", alignItems: "center" }}>
@@ -196,34 +218,21 @@ export function SelfFloorEditor({ participantId, adjustmentOpen, adjustmentEndsO
           </>}
           <Pressable accessibilityRole="button" accessibilityLabel={`Remover comportamento ${index + 1}`} accessibilityState={{ disabled: items.length <= 1 }} disabled={items.length <= 1} testID={`self-floor-remove-${index}`}
             onPress={() => { setItems((current) => current.filter((_, i) => i !== index)); setDirty(true); setStatus(""); }}
-            style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center", opacity: items.length <= 1 ? 0.35 : 1 }}>
+             style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center", borderRadius: 20, backgroundColor: "#322D2A", opacity: items.length <= 1 ? 0.35 : 1 }}>
             <Ionicons name="trash-outline" size={18} color={c.mutedForeground} />
           </Pressable>
         </View>
       </View>
       <TextInput accessibilityLabel={`Comportamento ${index + 1}`} testID={`self-floor-input-${index}`} value={item.text} maxLength={120} onChangeText={(text) => changeItem(index, { text })}
         placeholder="Escreva um passo pequeno e concreto" placeholderTextColor={c.mutedForeground} returnKeyType="done"
-        style={{ minHeight: 48, borderWidth: 1, borderColor: c.input, borderRadius: 10, backgroundColor: c.card, paddingHorizontal: 11, color: c.foreground, fontFamily: "Manrope_500Medium", fontSize: 14 }} />
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+         style={{ minHeight: 52, borderWidth: 1, borderColor: "#3F3A36", borderRadius: 16, backgroundColor: "#161413", paddingHorizontal: 14, color: "#F0ECE6", fontFamily: "Manrope_500Medium", fontSize: 14 }} />
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, padding: 4, borderRadius: 18, backgroundColor: "#161413" }}>
         {pillars.map((pillar) => <Pressable key={pillar.id} accessibilityRole="button" accessibilityState={{ selected: item.pillar === pillar.id }} testID={`self-floor-pillar-${index}-${pillar.id}`} onPress={() => changeItem(index, { pillar: pillar.id })}
-          style={({ pressed }) => ({ minHeight: 40, paddingHorizontal: 10, justifyContent: "center", borderWidth: 1, borderColor: item.pillar === pillar.id ? `${c.primary}99` : c.border, borderRadius: 9, backgroundColor: item.pillar === pillar.id || pressed ? c.secondary : "transparent" })}>
-          <Text style={{ color: item.pillar === pillar.id ? c.primary : c.mutedForeground, fontFamily: "Manrope_600SemiBold", fontSize: 11 }}>{pillar.label}</Text>
+           style={({ pressed }) => ({ minHeight: 40, paddingHorizontal: 12, justifyContent: "center", borderWidth: 1, borderColor: item.pillar === pillar.id ? "#F28136" : "#3F3A36", borderRadius: 14, backgroundColor: item.pillar === pillar.id || pressed ? "#322D2A" : "transparent" })}>
+           <Text style={{ color: item.pillar === pillar.id ? "#F28136" : "#BCB2A9", fontFamily: "Manrope_600SemiBold", fontSize: 11 }}>{pillar.label}</Text>
         </Pressable>)}
       </View>
     </View>)}
-    {pauseOpen && <View style={{ padding: 12, borderWidth: 1, borderColor: `${c.primary}66`, borderRadius: c.radius, backgroundColor: c.secondary, gap: 10 }} accessibilityLabel="Pausa antes de aumentar" testID="self-floor-conscious-pause">
-      <Text style={{ ...baseText, fontSize: 13, lineHeight: 20 }}>{increasePause}</Text>
-      <Pressable accessibilityRole="button" testID="self-floor-talk-lua" onPress={openLua} style={{ minHeight: 46, justifyContent: "center", paddingHorizontal: 10, borderRadius: 10, borderWidth: 1, borderColor: c.border }}>
-        <Text style={{ ...baseText, textAlign: "center", fontSize: 12 }}>Prefiro conversar com a Lua</Text>
-      </Pressable>
-      <Pressable accessibilityRole="button" testID="self-floor-not-now" onPress={cancelIncrease} style={{ minHeight: 46, justifyContent: "center", paddingHorizontal: 10, borderRadius: 10, borderWidth: 1, borderColor: c.border }}>
-        <Text style={{ ...baseText, color: c.mutedForeground, textAlign: "center", fontSize: 12 }}>Agora não</Text>
-      </Pressable>
-      <Pressable accessibilityRole="button" disabled={createIntent.isPending || Boolean(intent && !expired)} testID="self-floor-continue-increase" onPress={() => { void requestIncrease(); }}
-        style={{ minHeight: 48, justifyContent: "center", alignItems: "center", borderRadius: 10, backgroundColor: c.primary, opacity: createIntent.isPending || Boolean(intent && !expired) ? 0.5 : 1 }}>
-        <Text style={{ color: c.primaryForeground, fontFamily: "Manrope_700Bold", fontSize: 13 }}>{createIntent.isPending ? "Preparando sua pausa…" : intent && !expired ? seconds > 0 ? `Você pode confirmar em ${seconds}s` : "Pausa concluída" : expired ? "Iniciar nova pausa" : "Quero continuar"}</Text>
-      </Pressable>
-    </View>}
     {!!intent && <View accessibilityLiveRegion="polite" testID="self-floor-intent-countdown" style={{ gap: 5 }}>
       <Text style={{ ...baseText, color: c.mutedForeground, fontSize: 12, lineHeight: 18 }}>
         {expired ? "Esta pausa expirou. Para aumentar, comece uma nova pausa consciente." : seconds > 0 ? `Sua pausa está acontecendo. Você poderá confirmar em ${seconds} ${seconds === 1 ? "segundo" : "segundos"}.` : "Sua pausa terminou. Se ainda fizer sentido, você pode confirmar o novo piso."}
@@ -234,17 +243,47 @@ export function SelfFloorEditor({ participantId, adjustmentOpen, adjustmentEndsO
     </View>}
     <View style={{ gap: 8 }}>
       <Pressable accessibilityRole="button" disabled={items.length >= 3} testID="self-floor-add" onPress={addItem}
-        style={{ minHeight: 46, justifyContent: "center", alignItems: "center", flexDirection: "row", gap: 7, borderWidth: 1, borderColor: c.border, borderRadius: 10, opacity: items.length >= 3 ? 0.4 : 1 }}>
+        style={{ minHeight: 52, justifyContent: "center", alignItems: "center", flexDirection: "row", gap: 7, borderWidth: 1, borderStyle: "dashed", borderColor: "#51473F", borderRadius: 16, opacity: items.length >= 3 ? 0.4 : 1 }}>
         <Ionicons name="add" size={18} color={c.foreground} /><Text style={{ ...baseText, fontSize: 13 }}>Adicionar comportamento</Text>
       </Pressable>
-      {items.length > 0 && <Pressable accessibilityRole="button" disabled={!dirty || saveFloor.isPending || items.some((item) => !item.text.trim()) || (items.some((item) => !item.id) && !freeWeek && (!intent || seconds > 0 || expired))}
-        testID="self-floor-save" onPress={() => { void save(); }}
-        style={{ minHeight: 48, justifyContent: "center", alignItems: "center", borderRadius: 10, backgroundColor: c.primary, opacity: !dirty || saveFloor.isPending || items.some((item) => !item.text.trim()) || (items.length > data.items.length && !freeWeek && (!intent || seconds > 0 || expired)) ? 0.45 : 1 }}>
-        <Text style={{ color: c.primaryForeground, fontFamily: "Manrope_700Bold", fontSize: 13 }}>{saveFloor.isPending ? "Salvando…" : intent && items.some((item) => !item.id) ? "Confirmar novo piso" : "Salvar piso"}</Text>
-      </Pressable>}
     </View>
     {!!status && <Text accessibilityRole="text" accessibilityLiveRegion="polite" testID="self-floor-status" style={{ ...baseText, color: c.mutedForeground, fontSize: 12, lineHeight: 18 }}>{status}</Text>}
     {!!error && <Text accessibilityRole="alert" testID="self-floor-save-error" style={{ ...baseText, color: c.destructive, fontSize: 12, lineHeight: 18 }}>{error}</Text>}
     </>}
-  </View>;
+        </KeyboardAwareScrollViewCompat>
+        {(isFirstFloor || editorOpen) && items.length > 0 && !pauseOpen && <View style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: Math.max(insets.bottom, 18), borderTopWidth: 1, borderColor: "#3F3A36", backgroundColor: "#161413" }}>
+          <Pressable accessibilityRole="button" disabled={!canSave} testID="self-floor-save" onPress={() => { void save(); }}
+            style={{ minHeight: 52, justifyContent: "center", alignItems: "center", borderRadius: 16, backgroundColor: "#F28136", opacity: canSave ? 1 : 0.45 }}>
+            <Text style={{ color: "#211E1C", fontFamily: "Manrope_700Bold", fontSize: 14 }}>{saveFloor.isPending ? "Salvando…" : intent && items.some((item) => !item.id) ? "Confirmar novo piso" : "Salvar piso"}</Text>
+          </Pressable>
+        </View>}
+        {pauseOpen && <View pointerEvents="box-none" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, justifyContent: "flex-end", zIndex: 20, elevation: 20 }} accessibilityLabel="Pausa antes de aumentar" testID="self-floor-conscious-pause">
+          <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(10, 8, 6, 0.68)" }} />
+          <View style={{ paddingHorizontal: 22, paddingTop: 20, paddingBottom: Math.max(insets.bottom, 22), borderTopLeftRadius: 28, borderTopRightRadius: 28, borderTopWidth: 1, borderColor: "#3F3A36", backgroundColor: "#211E1C", gap: 11 }}>
+            <View style={{ width: 42, height: 4, borderRadius: 2, backgroundColor: "#51473F", alignSelf: "center" }} />
+            <Text style={{ color: "#F0ECE6", fontFamily: "Fraunces_500Medium", fontSize: 22 }}>Uma pausa antes de aumentar</Text>
+            <View style={{ width: 112, height: 112, borderRadius: 56, alignSelf: "center", alignItems: "center", justifyContent: "center", borderWidth: 5, borderColor: seconds > 0 ? "#67412B" : "#F7BC50", backgroundColor: "#161413" }}>
+              <Text style={{ color: "#F7BC50", fontFamily: "Fraunces_500Medium", fontSize: 33 }}>{seconds}</Text>
+              <Text style={{ color: "#BCB2A9", fontFamily: "Manrope_600SemiBold", fontSize: 9, letterSpacing: 1 }}>{seconds === 1 ? "SEGUNDO" : "SEGUNDOS"}</Text>
+            </View>
+            <Text style={{ ...baseText, color: "#BCB2A9", fontSize: 12, lineHeight: 18 }}>{increasePause}</Text>
+            <Pressable accessibilityRole="button" testID="self-floor-talk-lua" onPress={openLua} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 10, borderRadius: 16, borderWidth: 1, borderColor: "#3F3A36" }}>
+              <Text style={{ ...baseText, textAlign: "center", fontSize: 12 }}>Prefiro conversar com a Lua</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" testID="self-floor-not-now" onPress={cancelIncrease} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 10, borderRadius: 16, borderWidth: 1, borderColor: "#3F3A36" }}>
+              <Text style={{ ...baseText, color: "#BCB2A9", textAlign: "center", fontSize: 12 }}>Agora não</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" disabled={createIntent.isPending || Boolean(intent && !expired)} testID="self-floor-continue-increase" onPress={() => { void requestIncrease(); }}
+              style={{ minHeight: 52, justifyContent: "center", alignItems: "center", borderRadius: 16, backgroundColor: "#F28136", opacity: createIntent.isPending || Boolean(intent && !expired) ? 0.5 : 1 }}>
+              <Text style={{ color: "#211E1C", fontFamily: "Manrope_700Bold", fontSize: 13 }}>{createIntent.isPending ? "Preparando sua pausa…" : intent && !expired ? seconds > 0 ? `Você pode confirmar em ${seconds}s` : "Pausa concluída" : expired ? "Iniciar nova pausa" : "Quero continuar"}</Text>
+            </Pressable>
+            {(isFirstFloor || editorOpen) && items.length > 0 && <Pressable accessibilityRole="button" disabled={!canSave} testID="self-floor-save" onPress={() => { void save(); }}
+              style={{ minHeight: 52, justifyContent: "center", alignItems: "center", borderRadius: 16, backgroundColor: "#F28136", opacity: canSave ? 1 : 0.45 }}>
+              <Text style={{ color: "#211E1C", fontFamily: "Manrope_700Bold", fontSize: 14 }}>{saveFloor.isPending ? "Salvando…" : intent && items.some((item) => !item.id) ? "Confirmar novo piso" : "Salvar piso"}</Text>
+            </Pressable>}
+          </View>
+        </View>}
+      </View>
+    </Modal>
+  </>;
 }

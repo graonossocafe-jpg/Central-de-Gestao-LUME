@@ -24,6 +24,7 @@ import {
   type LuaChatMessage,
   type LuaImageInputContentType,
   type LuaStreamEvent,
+  type LuaVoiceStatus,
 } from '@workspace/api-client-react';
 import { Link } from 'wouter';
 import { useMode } from '@/lib/lume';
@@ -85,7 +86,7 @@ function Orb({ size = 'large' }: { size?: 'large' | 'small' }) {
   );
 }
 
-function DockFrame({ children, onClose, demo = false, hidden = false, style }: { children: ReactNode; onClose: () => void; demo?: boolean; hidden?: boolean; style?: React.CSSProperties }) {
+function DockFrame({ children, onClose, demo = false, hidden = false, style, voiceAction, voiceEnabled = false }: { children: ReactNode; onClose: () => void; demo?: boolean; hidden?: boolean; style?: React.CSSProperties; voiceAction?: () => void; voiceEnabled?: boolean }) {
   const dockRef = useRef<HTMLElement>(null);
   useEffect(() => {
     if (hidden) return;
@@ -102,10 +103,13 @@ function DockFrame({ children, onClose, demo = false, hidden = false, style }: {
           <Orb size="small" />
           <div className="min-w-0">
             <p className="font-display text-lg leading-tight">Lua</p>
-            <p className="text-[11px] text-muted-foreground">{demo ? 'Demonstração' : 'Mentoria ligada ao seu quadro'}</p>
+            <p className="text-[11px] text-muted-foreground">{demo ? 'Demonstração' : 'Sempre por aqui'}</p>
           </div>
         </div>
-        <button type="button" aria-label="Fechar Lua" data-testid="button-close-lua" onClick={onClose} className="lua-icon-button"><X className="h-4 w-4" /></button>
+        <div className="flex items-center gap-2">
+          {voiceAction && <button type="button" aria-label="Ligar para a Lua" data-testid="button-call-lua" onClick={voiceAction} disabled={!voiceEnabled} className="lua-icon-button disabled:opacity-45"><Phone className="h-4 w-4" /></button>}
+          <button type="button" aria-label="Fechar Lua" data-testid="button-close-lua" onClick={onClose} className="lua-icon-button"><X className="h-4 w-4" /></button>
+        </div>
       </header>
       {children}
     </section>
@@ -334,6 +338,12 @@ function RealLuaDock({ userId, open, setOpen, initialPrompt, position, onPositio
 }) {
   const abortRef = useRef<AbortController | null>(null);
   const status = useGetLuaStatus({ query: { queryKey: getGetLuaStatusQueryKey(), retry: false } });
+  const { data: me } = useGetMe();
+  const voiceStatusQuery = useGetLuaVoiceStatus({
+    query: { enabled: me?.role === 'participant', queryKey: getGetLuaVoiceStatusQueryKey(), retry: false },
+  });
+  const voiceStatus = voiceStatusQuery.data as LuaVoiceStatus | undefined;
+  const voice = useLuaVoiceLauncher(voiceStatus);
   // Status is deliberately fail-closed for Lua only; never for the authenticated home.
   if (!status.data?.enabled) return null;
   const viewportWidth = window.innerWidth;
@@ -357,8 +367,8 @@ function RealLuaDock({ userId, open, setOpen, initialPrompt, position, onPositio
   };
   return <>
     <DraggableOrbLauncher open={open} position={position} onPositionChange={onPositionChange} onClick={() => open ? close() : setOpen(true)} />
-    <DockFrame hidden={!open} style={panelStyle} onClose={close}>
-      <RealLua key={userId} initialPrompt={initialPrompt} abortRef={abortRef} />
+    <DockFrame hidden={!open} style={panelStyle} onClose={close} voiceAction={me?.role === 'participant' ? voice.openVoice : undefined} voiceEnabled={Boolean(voiceStatus?.available && voiceStatus.remainingSeconds > 0)}>
+      <RealLua key={userId} initialPrompt={initialPrompt} abortRef={abortRef} voiceStatus={voiceStatus} voice={voice} />
     </DockFrame>
   </>;
 }
@@ -652,15 +662,11 @@ type RealLuaImage = ComposerImage & {
   uploaded?: boolean;
 };
 
-function RealLua({ initialPrompt, abortRef }: { initialPrompt?: string; abortRef: React.MutableRefObject<AbortController | null> }) {
+type LuaVoiceLauncher = ReturnType<typeof useLuaVoiceLauncher>;
+function RealLua({ initialPrompt, abortRef, voiceStatus, voice }: { initialPrompt?: string; abortRef: React.MutableRefObject<AbortController | null>; voiceStatus: LuaVoiceStatus | undefined; voice: LuaVoiceLauncher }) {
   const { base } = useMode();
   const { data: me } = useGetMe();
   const participantId = me?.participantId ?? '';
-  const voiceStatusQuery = useGetLuaVoiceStatus({
-    query: { enabled: me?.role === 'participant', queryKey: getGetLuaVoiceStatusQueryKey(), retry: false },
-  });
-  const voiceStatus = voiceStatusQuery.data;
-  const voice = useLuaVoiceLauncher(voiceStatus);
   const tasksQuery = useListTasks(undefined, { query: { queryKey: getListTasksQueryKey(), enabled: true } });
   const tasks = tasksQuery.data ?? [];
   const determinant = sortActiveDeterminants(tasks, saoPauloToday())[0];
@@ -931,16 +937,7 @@ function RealLua({ initialPrompt, abortRef }: { initialPrompt?: string; abortRef
                 : 'Limite diário atingido hoje'}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={voice.openVoice}
-            disabled={voiceStatus.remainingSeconds <= 0}
-            data-testid="button-call-lua"
-            className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl bg-primary px-3 text-xs font-semibold text-primary-foreground hover:brightness-110 disabled:opacity-50"
-          >
-            <Phone className="h-3.5 w-3.5" />
-            Ligar para a Lua
-          </button>
+          <span className="sr-only">{voiceStatus.remainingSeconds <= 0 ? 'Limite diário atingido hoje' : 'Ligação disponível'}</span>
         </div>
       )}
       <RealShortcuts onPrompt={(value) => { void sendText(value); }} />

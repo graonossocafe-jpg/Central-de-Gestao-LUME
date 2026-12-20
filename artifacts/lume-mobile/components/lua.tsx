@@ -10,6 +10,7 @@ import {
   PanResponder,
   Pressable,
   Alert,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -236,9 +237,10 @@ function MessageBubble({ item, colors, onOpenTask }: { item: ChatLine; colors: R
       {!user && <View style={[styles.miniMoon, { borderColor: colors.accent }]}><Ionicons name="moon" size={12} color={colors.accent} /></View>}
       <View style={[
         styles.messageBubble,
-        { backgroundColor: user ? colors.primary : colors.card, borderColor: user ? colors.primary : colors.border },
+        { backgroundColor: user ? "#3A281E" : "#211E1C", borderColor: user ? "#67412B" : "#3F3A36" },
+        user && styles.userBubble,
       ]}>
-        <Text style={[styles.messageText, { color: user ? colors.primaryForeground : colors.foreground }]}>{item.content}</Text>
+        <Text style={[styles.messageText, { color: "#F0ECE6" }]}>{item.content}</Text>
         {!!item.imageUris?.length && <View style={styles.messageImages}>
           {item.imageUris.map((uri, index) => <Image key={`${item.id}-image-${index}`} source={{ uri }} style={styles.messageImage} />)}
         </View>}
@@ -343,8 +345,8 @@ function ProposalCard({ proposal, onOpenTask }: { proposal: LuaActionProposal; o
   };
 
   return (
-    <View style={[styles.proposal, { borderColor: colors.accent, backgroundColor: colors.background }]}>
-      <Text style={[styles.proposalEyebrow, { color: colors.accent }]}>
+    <View style={[styles.proposal, { borderColor: "#67412B", backgroundColor: "#211E1C" }]}>
+      <Text style={[styles.proposalEyebrow, { color: "#F7BC50" }]}>
         {proposal.kind === "create" ? "NOVO PASSO" : proposal.kind === "move" ? "MOVER NO QUADRO" : proposal.kind === "archive" ? "ARQUIVAR TAREFA" : proposal.kind === "organize_day" ? "ORGANIZAR MEU DIA" : "AJUSTAR TAREFA"}
       </Text>
       <Text style={[styles.proposalTitle, { color: colors.foreground }]}>{proposal.title || proposal.summary}</Text>
@@ -354,7 +356,11 @@ function ProposalCard({ proposal, onOpenTask }: { proposal: LuaActionProposal; o
           <Text style={[styles.proposalDescription, { color: colors.foreground }]}>{index + 1}. {task.title}</Text>
           <Text style={[styles.proposalMeta, { color: colors.mutedForeground }]}>{task.boardName} · {task.sectionName}{task.dueDate ? ` · ${task.dueDate}${task.dueTime ? ` às ${task.dueTime}` : ""}` : ""}</Text>
         </View>
-      )) : <Text style={[styles.proposalMeta, { color: colors.mutedForeground }]}>{proposal.boardName}{proposal.sectionName ? ` · ${proposal.sectionName}` : ""}{proposal.dueDate ? ` · ${proposal.dueDate}${proposal.dueTime ? ` às ${proposal.dueTime}` : ""}` : ""}</Text>}
+      )) : <View style={styles.proposalMetaGrid}>
+        {!!proposal.boardName && <View style={styles.proposalMetaCell}><Text style={[styles.proposalMetaLabel, { color: colors.mutedForeground }]}>Quadro</Text><Text style={[styles.proposalMeta, { color: colors.foreground }]}>{proposal.boardName}</Text></View>}
+        {!!proposal.sectionName && <View style={styles.proposalMetaCell}><Text style={[styles.proposalMetaLabel, { color: colors.mutedForeground }]}>Etapa</Text><Text style={[styles.proposalMeta, { color: colors.foreground }]}>{proposal.sectionName}</Text></View>}
+        {!!proposal.dueDate && <View style={styles.proposalMetaCell}><Text style={[styles.proposalMetaLabel, { color: colors.mutedForeground }]}>Data</Text><Text style={[styles.proposalMeta, { color: colors.foreground }]}>{proposal.dueDate}{proposal.dueTime ? ` · ${proposal.dueTime}` : ""}</Text></View>}
+      </View>}
       {proposal.kind === "archive" && <Text style={[styles.proposalMeta, { color: colors.mutedForeground }]}>A tarefa será arquivada e sairá do quadro; não será apagada definitivamente.</Text>}
       {result === "cancelled" ? (
         <Text style={[styles.proposalMeta, { color: colors.mutedForeground }]}>Tudo bem. Não apliquei esta proposta.</Text>
@@ -377,27 +383,29 @@ function ProposalCard({ proposal, onOpenTask }: { proposal: LuaActionProposal; o
         <>
           {!!errorText && <Text accessibilityRole="alert" style={[styles.recoverableError, { color: colors.destructive }]}>{errorText} Tente novamente.</Text>}
           {!canApply && <Text style={[styles.proposalMeta, { color: colors.mutedForeground }]}>Esta proposta não tem os dados necessários para ser aplicada.</Text>}
-          <Pressable
-            accessibilityRole="button"
-            testID={`apply-lua-proposal-${proposal.id}`}
-            disabled={!canApply || isPending}
-            onPress={() => void apply()}
-            style={({ pressed }) => [styles.applyButton, { backgroundColor: colors.primary, opacity: !canApply || isPending ? 0.55 : pressed ? 0.8 : 1 }]}
-          >
-            <Text style={[styles.applyText, { color: colors.primaryForeground }]}>{isPending ? "Salvando no servidor…" : result === "error" ? "Tentar novamente" : proposal.kind === "archive" ? "Apagar esta tarefa" : "Confirmar"}</Text>
-          </Pressable>
-          {result !== "error" && <Pressable
-            accessibilityRole="button"
-            testID={`cancel-lua-proposal-${proposal.id}`}
-            disabled={isPending}
-            onPress={() => {
-              void decideLuaProposal.mutateAsync({ proposalId: proposal.id, data: { decision: "cancelled" } }).catch(() => undefined);
-              setResult("cancelled");
-            }}
-            style={[styles.cancelProposalButton, { borderColor: colors.border }]}
-          >
-            <Text style={[styles.cancelProposalText, { color: colors.mutedForeground }]}>Cancelar</Text>
-          </Pressable>}
+          <View style={styles.proposalActions}>
+            <Pressable
+              accessibilityRole="button"
+              testID={`apply-lua-proposal-${proposal.id}`}
+              disabled={!canApply || isPending}
+              onPress={() => void apply()}
+              style={({ pressed }) => [styles.applyButton, { backgroundColor: "#F28136", opacity: !canApply || isPending ? 0.55 : pressed ? 0.8 : 1 }]}
+            >
+              <Text style={[styles.applyText, { color: "#211E1C" }]}>{isPending ? "Salvando no servidor…" : result === "error" ? "Tentar novamente" : proposal.kind === "archive" ? "Apagar esta tarefa" : "Confirmar"}</Text>
+            </Pressable>
+            {result !== "error" && <Pressable
+              accessibilityRole="button"
+              testID={`cancel-lua-proposal-${proposal.id}`}
+              disabled={isPending}
+              onPress={() => {
+                void decideLuaProposal.mutateAsync({ proposalId: proposal.id, data: { decision: "cancelled" } }).catch(() => undefined);
+                setResult("cancelled");
+              }}
+              style={[styles.cancelProposalButton, { borderColor: colors.border }]}
+            >
+              <Text style={[styles.cancelProposalText, { color: colors.mutedForeground }]}>Cancelar</Text>
+            </Pressable>}
+          </View>
         </>
       )}
     </View>
@@ -608,33 +616,31 @@ export function LuaPanel({ visible, onClose, onOpenTask, initialPrompt }: { visi
   return (
     <Modal
       visible={visible}
-      transparent
+      transparent={false}
       animationType="none"
+      presentationStyle="fullScreen"
       onRequestClose={handleClose}
       onShow={() => { requestAnimationFrame(() => inputRef.current?.focus()); }}
       statusBarTranslucent
     >
-      <View style={[styles.modalRoot, { backgroundColor: "rgba(18, 20, 24, 0.56)" }]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={handleClose} accessibilityLabel="Fechar Lua" />
+      <View style={[styles.modalRoot, { backgroundColor: "#161413", paddingTop: insets.top }]}>
         <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={0} style={styles.keyboardRoot}>
           <View accessibilityViewIsModal style={[
             styles.panel,
             {
-              backgroundColor: colors.background,
-              borderColor: colors.border,
+              backgroundColor: "#161413",
+              borderColor: "#3F3A36",
               paddingBottom: Math.max(insets.bottom, 14),
-              maxHeight: "96%",
             },
           ]}>
-            <View style={[styles.grabber, { backgroundColor: colors.border }]} />
             <View style={styles.panelHeader}>
               <View style={styles.headerTitleGroup}>
-                <View style={[styles.headerMoon, { borderColor: colors.accent }]}>
+                <View style={[styles.headerMoon, { borderColor: "#F7BC50" }]}>
                   <Image source={require("../assets/images/moon-mosaic.webp")} resizeMode="cover" style={styles.headerMoonImage} accessibilityIgnoresInvertColors />
                 </View>
                 <View style={{ gap: 2 }}>
                   <Text style={[styles.panelTitle, { color: colors.foreground }]}>Lua</Text>
-                  <Text style={[styles.panelSubhead, { color: colors.mutedForeground }]}>Um próximo passo, com calma.</Text>
+                  <Text style={[styles.panelSubhead, { color: colors.mutedForeground }]}>Sempre por aqui</Text>
                 </View>
               </View>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -645,9 +651,9 @@ export function LuaPanel({ visible, onClose, onOpenTask, initialPrompt }: { visi
                     testID="mobile-call-lua"
                     onPress={() => setVoiceNoticeOpen((open) => !open)}
                     hitSlop={10}
-                    style={[styles.closeButton, { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.accent }]}
+                    style={[styles.closeButton, { backgroundColor: "#322D2A", borderWidth: 1, borderColor: "#67412B" }]}
                   >
-                    <Ionicons name="call-outline" size={18} color={colors.accent} />
+                    <Ionicons name="call-outline" size={18} color="#F7BC50" />
                   </Pressable>
                 )}
                 <Pressable
@@ -656,14 +662,14 @@ export function LuaPanel({ visible, onClose, onOpenTask, initialPrompt }: { visi
                   testID="close-lua"
                   onPress={handleClose}
                   hitSlop={12}
-                  style={[styles.closeButton, { backgroundColor: colors.secondary }]}
+                  style={[styles.closeButton, { backgroundColor: "#322D2A", borderWidth: 1, borderColor: "#3F3A36" }]}
                 >
-                  <Ionicons name="close" size={21} color={colors.foreground} />
+                  <Ionicons name="close" size={21} color="#F0ECE6" />
                 </Pressable>
               </View>
             </View>
             {voiceStatus.data?.available && voiceNoticeOpen && (
-              <View style={{ marginHorizontal: 16, marginBottom: 10, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, gap: 8 }}>
+              <View style={{ marginHorizontal: 3, marginBottom: 10, padding: 14, borderRadius: 18, borderWidth: 1, borderColor: "#3F3A36", backgroundColor: "#211E1C", gap: 8 }}>
                 <Text style={{ color: colors.foreground, fontSize: 13, lineHeight: 18 }}>
                   A ligação com a Lua está disponível pelo navegador.
                 </Text>
@@ -673,7 +679,7 @@ export function LuaPanel({ visible, onClose, onOpenTask, initialPrompt }: { visi
                       accessibilityRole="link"
                       testID="open-lua-voice-web"
                       onPress={() => { void Linking.openURL(webAppUrl).catch(() => undefined); }}
-                      style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, backgroundColor: colors.primary }}
+                      style={{ minHeight: 44, paddingHorizontal: 14, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: "#F28136" }}
                     >
                       <Text style={{ color: colors.primaryForeground, fontSize: 12, fontWeight: "600" }}>Abrir no navegador</Text>
                     </Pressable>
@@ -684,8 +690,9 @@ export function LuaPanel({ visible, onClose, onOpenTask, initialPrompt }: { visi
                 </View>
               </View>
             )}
-            <View style={[styles.divider, { backgroundColor: colors.border }]} />
+            <View style={[styles.divider, { backgroundColor: "#3F3A36" }]} />
             <FlatList
+              style={{ flex: 1 }}
               data={[...messages].reverse()}
               keyExtractor={(item) => item.id}
               renderItem={renderLine}
@@ -699,7 +706,7 @@ export function LuaPanel({ visible, onClose, onOpenTask, initialPrompt }: { visi
                 <View style={styles.emptyChat}>
                   <Text style={[styles.emptyTitle, { color: colors.foreground }]}>Oi, estou por aqui.</Text>
                   <Text style={[styles.emptyDescription, { color: colors.mutedForeground }]}>O que você gostaria de organizar hoje?</Text>
-                  <View style={styles.quickPrompts}>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.quickPrompts} contentContainerStyle={styles.quickPromptContent}>
                     {quickPrompts.map((prompt) => (
                       <Pressable
                         key={prompt.title}
@@ -707,13 +714,13 @@ export function LuaPanel({ visible, onClose, onOpenTask, initialPrompt }: { visi
                         disabled={sending}
                         testID={`lua-prompt-${prompt.title === "Travei" ? "stuck" : prompt.title === "Organizar meu dia" ? "organize-day" : "next"}`}
                         onPress={() => void submitMessage(prompt.title)}
-                        style={({ pressed }) => [styles.promptButton, { borderColor: colors.border, backgroundColor: colors.card, opacity: sending ? 0.5 : pressed ? 0.75 : 1 }]}
+                        style={({ pressed }) => [styles.promptButton, { borderColor: "#3F3A36", backgroundColor: "#211E1C", opacity: sending ? 0.5 : pressed ? 0.75 : 1 }]}
                       >
-                        <Ionicons name={prompt.icon} size={17} color={colors.primary} />
+                          <Ionicons name={prompt.icon} size={17} color="#F28136" />
                         <Text style={[styles.promptText, { color: colors.foreground }]}>{prompt.title}</Text>
                       </Pressable>
                     ))}
-                  </View>
+                  </ScrollView>
                 </View>
               }
             />
@@ -726,13 +733,13 @@ export function LuaPanel({ visible, onClose, onOpenTask, initialPrompt }: { visi
               </View>
             )}
             {messages.length > 0 && (
-              <View style={styles.inlinePrompts}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.inlinePrompts} contentContainerStyle={styles.inlinePromptContent}>
                 {quickPrompts.map((prompt) => (
-                  <Pressable key={prompt.title} accessibilityRole="button" disabled={sending} onPress={() => void submitMessage(prompt.title)} style={[styles.inlinePrompt, { borderColor: colors.border }]}>
-                    <Text style={[styles.inlinePromptText, { color: colors.primary }]}>{prompt.title}</Text>
+                  <Pressable key={prompt.title} accessibilityRole="button" disabled={sending} onPress={() => void submitMessage(prompt.title)} style={[styles.inlinePrompt, { borderColor: "#3F3A36" }]}>
+                    <Text style={[styles.inlinePromptText, { color: "#F28136" }]}>{prompt.title}</Text>
                   </Pressable>
                 ))}
-              </View>
+              </ScrollView>
             )}
             {images.length > 0 && <View style={styles.imageStrip} accessibilityLabel="Imagens anexadas">
               {images.map((image) => <View key={image.id} style={styles.imagePreview}>
@@ -742,12 +749,12 @@ export function LuaPanel({ visible, onClose, onOpenTask, initialPrompt }: { visi
                 </Pressable>
               </View>)}
             </View>}
-            <View style={[styles.composer, { borderColor: colors.border, backgroundColor: colors.card }]}>
-              <Pressable accessibilityRole="button" accessibilityLabel="Escolher fotos" disabled={sending || images.length >= 3} onPress={() => void chooseImages()} style={styles.attachButton}>
-                <Ionicons name="images-outline" size={19} color={colors.primary} />
+            <View style={[styles.composer, { borderColor: "#3F3A36", backgroundColor: "#211E1C" }]}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Escolher fotos" testID="lua-choose-photos" disabled={sending || images.length >= 3} onPress={() => void chooseImages()} style={styles.attachButton}>
+                <Ionicons name="images-outline" size={19} color="#F28136" />
               </Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel="Tirar foto" disabled={sending || images.length >= 3} onPress={() => void takePhoto()} style={styles.attachButton}>
-                <Ionicons name="camera-outline" size={19} color={colors.primary} />
+              <Pressable accessibilityRole="button" accessibilityLabel="Tirar foto" testID="lua-take-photo" disabled={sending || images.length >= 3} onPress={() => void takePhoto()} style={styles.attachButton}>
+                <Ionicons name="camera-outline" size={19} color="#F28136" />
               </Pressable>
               <TextInput
                 ref={inputRef}
@@ -756,7 +763,7 @@ export function LuaPanel({ visible, onClose, onOpenTask, initialPrompt }: { visi
                 value={draft}
                 onChangeText={setDraft}
                 placeholder="Escreva para Lua…"
-                placeholderTextColor={colors.mutedForeground}
+                placeholderTextColor="#BCB2A9"
                 multiline
                 maxLength={1200}
                 blurOnSubmit
@@ -765,17 +772,20 @@ export function LuaPanel({ visible, onClose, onOpenTask, initialPrompt }: { visi
                   void submitMessage(draft);
                   requestAnimationFrame(() => inputRef.current?.focus());
                 }}
-                style={[styles.input, { color: colors.foreground }]}
+                style={[styles.input, { color: "#F0ECE6" }]}
               />
+              <Pressable accessibilityRole="button" accessibilityLabel="Gravação de voz indisponível no app" disabled style={[styles.attachButton, { opacity: 0.38 }]}>
+                <Ionicons name="mic-outline" size={19} color={colors.mutedForeground} />
+              </Pressable>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Enviar mensagem"
                 testID="send-lua-message"
                 disabled={(!draft.trim() && images.length === 0) || sending}
                 onPress={() => void submitMessage(draft)}
-                style={({ pressed }) => [styles.sendButton, { backgroundColor: colors.primary, opacity: (!draft.trim() && images.length === 0) || sending ? 0.4 : pressed ? 0.78 : 1 }]}
+                style={({ pressed }) => [styles.sendButton, { backgroundColor: "#F28136", opacity: (!draft.trim() && images.length === 0) || sending ? 0.4 : pressed ? 0.78 : 1 }]}
               >
-                <Ionicons name={sending ? "hourglass-outline" : "arrow-up"} size={19} color={colors.primaryForeground} />
+                <Ionicons name={sending ? "hourglass-outline" : "arrow-up"} size={19} color="#211E1C" />
               </Pressable>
             </View>
             <Text style={[styles.credit, { color: colors.mutedForeground }]}>Imagem lunar · NASA/GSFC/SVS</Text>
@@ -789,44 +799,50 @@ export function LuaPanel({ visible, onClose, onOpenTask, initialPrompt }: { visi
 const styles = StyleSheet.create({
   orbButton: { position: "absolute", width: 72, height: 72, alignItems: "center", justifyContent: "center", zIndex: 999 },
   orbHalo: { position: "absolute", width: 68, height: 68, borderRadius: 34, borderWidth: 1, opacity: 0.34 },
-  orbShell: { width: 58, height: 58, borderRadius: 29, borderWidth: 1, padding: 3, overflow: "hidden", shadowColor: "#A96A2A", shadowOpacity: 0.22, shadowRadius: 12, shadowOffset: { width: 0, height: 3 }, elevation: 5 },
+  orbShell: { width: 58, height: 58, borderRadius: 29, borderWidth: 1, padding: 3, overflow: "hidden", shadowColor: "#F28136", shadowOpacity: 0.22, shadowRadius: 12, shadowOffset: { width: 0, height: 3 }, elevation: 5 },
   moonImage: { width: "100%", height: "100%", borderRadius: 26 },
   moonShade: { ...StyleSheet.absoluteFill, borderRadius: 29, backgroundColor: "rgba(20, 22, 26, 0.13)", borderLeftWidth: 6, borderLeftColor: "rgba(20, 22, 26, 0.42)", borderTopWidth: 2, borderTopColor: "rgba(255, 250, 232, 0.22)" },
   modalRoot: { flex: 1, justifyContent: "flex-end" },
-  keyboardRoot: { justifyContent: "flex-end", maxHeight: "100%" },
-  panel: { width: "100%", height: "96%", borderRadius: 28, borderWidth: 1, paddingTop: 9, paddingHorizontal: 19, overflow: "hidden" },
+  keyboardRoot: { flex: 1, justifyContent: "flex-end" },
+  panel: { flex: 1, width: "100%", borderRadius: 0, borderTopWidth: 1, paddingTop: 5, paddingHorizontal: 19, overflow: "hidden" },
   grabber: { width: 38, height: 4, borderRadius: 2, alignSelf: "center", marginBottom: 14, opacity: 0.75 },
   panelHeader: { minHeight: 53, flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 13 },
   headerTitleGroup: { flexDirection: "row", alignItems: "center", gap: 11 },
-  headerMoon: { width: 38, height: 38, borderRadius: 19, overflow: "hidden", borderWidth: 1, padding: 2 },
+  headerMoon: { width: 40, height: 40, borderRadius: 20, overflow: "hidden", borderWidth: 1, padding: 2 },
   headerMoonImage: { width: "100%", height: "100%", borderRadius: 18 },
   panelTitle: { fontFamily: "Fraunces_500Medium", fontSize: 23, lineHeight: 27 },
   panelSubhead: { fontFamily: "Manrope_400Regular", fontSize: 11 },
-  closeButton: { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center" },
+  closeButton: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   divider: { height: StyleSheet.hairlineWidth, marginBottom: 5 },
   messageList: { flexGrow: 1, paddingTop: 12, paddingBottom: 10 },
   messageRow: { flexDirection: "row", alignItems: "flex-end", gap: 8, marginVertical: 6, paddingRight: 20 },
   userMessageRow: { justifyContent: "flex-end", paddingRight: 0, paddingLeft: 28 },
   miniMoon: { width: 23, height: 23, borderRadius: 12, borderWidth: 1, alignItems: "center", justifyContent: "center", marginBottom: 2 },
-  messageBubble: { maxWidth: "92%", borderRadius: 18, borderWidth: 1, paddingHorizontal: 13, paddingVertical: 10 },
+  messageBubble: { maxWidth: "92%", borderTopLeftRadius: 18, borderTopRightRadius: 18, borderBottomLeftRadius: 5, borderBottomRightRadius: 18, borderWidth: 1, paddingHorizontal: 13, paddingVertical: 10 },
+  userBubble: { borderBottomLeftRadius: 18, borderBottomRightRadius: 5 },
   messageText: { fontFamily: "Manrope_400Regular", fontSize: 13, lineHeight: 20 },
   messageImages: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 },
-  messageImage: { width: 72, height: 72, borderRadius: 10 },
+  messageImage: { width: 120, height: 90, borderRadius: 10 },
   emptyChat: { flex: 1, justifyContent: "center", paddingVertical: 24, gap: 10 },
   emptyTitle: { fontFamily: "Fraunces_500Medium", fontSize: 24, lineHeight: 30 },
   emptyDescription: { fontFamily: "Manrope_400Regular", fontSize: 13, lineHeight: 20, maxWidth: 310 },
-  quickPrompts: { flexDirection: "row", gap: 9, flexWrap: "wrap", marginTop: 8 },
+  quickPrompts: { flexGrow: 0, marginTop: 8 },
+  quickPromptContent: { flexDirection: "row", gap: 9, paddingRight: 4 },
   promptButton: { minHeight: 42, flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 12, borderRadius: 20, borderWidth: 1 },
   promptText: { fontFamily: "Manrope_600SemiBold", fontSize: 12 },
-  proposal: { borderWidth: 1, borderRadius: 14, padding: 12, marginTop: 10, gap: 7 },
-  proposalEyebrow: { fontFamily: "Manrope_700Bold", fontSize: 9, letterSpacing: 1.4 },
+  proposal: { borderWidth: 1, borderRadius: 18, padding: 12, marginTop: 10, gap: 8 },
+  proposalEyebrow: { fontFamily: "monospace", fontSize: 11, letterSpacing: 1.2 },
   proposalTitle: { fontFamily: "Manrope_700Bold", fontSize: 13, lineHeight: 19 },
   proposalDescription: { fontFamily: "Manrope_400Regular", fontSize: 11, lineHeight: 17 },
   proposalMeta: { fontFamily: "Manrope_500Medium", fontSize: 10, lineHeight: 15 },
+  proposalMetaGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 3 },
+  proposalMetaCell: { minWidth: "46%", flex: 1, borderWidth: 1, borderColor: "#3F3A36", borderRadius: 12, backgroundColor: "#161413", padding: 9, gap: 3 },
+  proposalMetaLabel: { fontFamily: "Manrope_500Medium", fontSize: 9, letterSpacing: 0.5 },
   batchTask: { borderWidth: 1, borderRadius: 10, padding: 8, gap: 4 },
-  applyButton: { minHeight: 41, borderRadius: 12, alignItems: "center", justifyContent: "center", marginTop: 4 },
+  proposalActions: { flexDirection: "row", gap: 8, marginTop: 4 },
+  applyButton: { minHeight: 52, flex: 1, borderRadius: 16, alignItems: "center", justifyContent: "center", paddingHorizontal: 10 },
   applyText: { fontFamily: "Manrope_700Bold", fontSize: 12 },
-  cancelProposalButton: { minHeight: 38, borderWidth: 1, borderRadius: 12, alignItems: "center", justifyContent: "center" },
+  cancelProposalButton: { minHeight: 52, flex: 1, borderWidth: 1, borderRadius: 16, alignItems: "center", justifyContent: "center" },
   cancelProposalText: { fontFamily: "Manrope_600SemiBold", fontSize: 11 },
   successLine: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 5 },
   successText: { fontFamily: "Manrope_700Bold", fontSize: 12 },
@@ -840,16 +856,17 @@ const styles = StyleSheet.create({
   sendErrorRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingBottom: 8 },
   sendErrorText: { fontFamily: "Manrope_500Medium", fontSize: 11 },
   retryText: { fontFamily: "Manrope_700Bold", fontSize: 11 },
-  inlinePrompts: { flexDirection: "row", gap: 7, marginBottom: 8 },
-  inlinePrompt: { paddingHorizontal: 10, paddingVertical: 7, borderRadius: 18, borderWidth: 1 },
+  inlinePrompts: { flexGrow: 0, marginBottom: 8 },
+  inlinePromptContent: { flexDirection: "row", alignItems: "center", gap: 7, paddingRight: 4 },
+  inlinePrompt: { minHeight: 44, justifyContent: "center", paddingHorizontal: 12, paddingVertical: 7, borderRadius: 24, borderWidth: 1 },
   inlinePromptText: { fontFamily: "Manrope_600SemiBold", fontSize: 10 },
-  composer: { minHeight: 49, borderWidth: 1, borderRadius: 17, paddingLeft: 13, paddingRight: 6, paddingVertical: 5, flexDirection: "row", alignItems: "center", gap: 8 },
-  attachButton: { width: 32, height: 36, alignItems: "center", justifyContent: "center" },
+  composer: { minHeight: 58, borderWidth: 1, borderRadius: 29, paddingLeft: 8, paddingRight: 7, paddingVertical: 6, flexDirection: "row", alignItems: "center", gap: 2 },
+  attachButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   imageStrip: { flexDirection: "row", gap: 8, paddingBottom: 7 },
   imagePreview: { position: "relative", width: 58, height: 58 },
   imageThumbnail: { width: 58, height: 58, borderWidth: 1, borderRadius: 10 },
   removeImageButton: { position: "absolute", top: -4, right: -4, width: 20, height: 20, borderWidth: 1, borderRadius: 10, alignItems: "center", justifyContent: "center" },
   input: { flex: 1, maxHeight: 92, minHeight: 36, paddingTop: 9, paddingBottom: 7, fontFamily: "Manrope_400Regular", fontSize: 13, lineHeight: 19 },
-  sendButton: { width: 36, height: 36, borderRadius: 12, alignItems: "center", justifyContent: "center" },
+  sendButton: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   credit: { textAlign: "center", marginTop: 7, fontFamily: "Manrope_400Regular", fontSize: 9, letterSpacing: 0.15 },
 });
