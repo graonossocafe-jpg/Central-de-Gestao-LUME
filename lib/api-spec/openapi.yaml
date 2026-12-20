@@ -665,6 +665,17 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/WelcomeProfile" }
+  /lume/welcome/submissions/{id}/approve:
+    post:
+      operationId: approveWelcomeSubmission
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "200":
+          description: Aprovação direta pela administração, sem exigir testes ou etapas de entrada.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApprovalResult" }
   /lume/welcome/mentors:
     get:
       operationId: listWelcomeMentors
@@ -886,6 +897,17 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Participant" }
+  /lume/participants/{id}/approve:
+    post:
+      operationId: approveParticipant
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "200":
+          description: Ativa o iluminado e garante uma matrícula vigente, sem exigir testes ou etapas de entrada.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApprovalResult" }
   /lume/participants/{id}/enrollments:
     post:
       operationId: createEnrollment
@@ -2602,6 +2624,14 @@ components:
       required: [participantId]
       properties:
         participantId: { type: string, minLength: 1 }
+    ApprovalResult:
+      type: object
+      required: [participantId, productName, enrollmentCreated, ecosystemEnd]
+      properties:
+        participantId: { type: string }
+        productName: { type: string }
+        enrollmentCreated: { type: boolean }
+        ecosystemEnd: { type: string }
     WelcomePlanReview:
       type: object
       required: [reviewedProductId]

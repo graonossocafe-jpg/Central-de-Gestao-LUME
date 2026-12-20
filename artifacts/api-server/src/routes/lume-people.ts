@@ -7,6 +7,7 @@ import { id, mustPerson, personDtos, catalogFor, enrollmentDtos, listTasksFor, l
 import { addCalendarMonths } from "../lib/lume-catalog";
 import { resolveTaskPlacement } from "./lume-boards";
 import { syncCircleSessionSchedulingTasks } from "../lib/lume-scheduling-tasks";
+import { approveNow } from "../lib/lume-approval";
 
 const router = Router();
 router.get("/products", async (_req, res) => {
@@ -74,6 +75,11 @@ router.patch("/participants/:id", async (req, res) => {
     return row;
   });
   res.json(V.UpdateParticipantResponse.parse((await personDtos(c, [person]))[0]));
+});
+router.post("/participants/:id/approve", async (req, res) => {
+  const c = context(res); requireRole(c, "admin");
+  const { id: key } = V.ApproveParticipantParams.parse(req.params);
+  res.json(V.ApproveParticipantResponse.parse(await approveNow(c, { participantId: key })));
 });
 router.post("/participants/:id/enrollments", async (req, res) => {
   const c = context(res); requireRole(c, "admin");

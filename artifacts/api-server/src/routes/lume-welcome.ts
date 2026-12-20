@@ -15,6 +15,7 @@ import * as V from "@workspace/api-zod";
 import { context, HttpError, requireRole } from "../lib/lume-context";
 import { ensureParticipantStarterBoard } from "../lib/lume-board-data";
 import { audit } from "../lib/lume-data";
+import { approveNow } from "../lib/lume-approval";
 import { WELCOME_TEST_DEFAULTS, WELCOME_TEST_IMAGE_MAX_BYTES, WELCOME_TEST_IMAGE_TYPES } from "../lib/lume-welcome-config";
 import { ObjectStorageService } from "../lib/objectStorage";
 import { matchesFileSignature } from "../lib/file-signature";
@@ -508,6 +509,13 @@ router.patch("/welcome/submissions/:id/plan", async (req, res): Promise<void> =>
     return updated!;
   });
   res.json(V.ReviewWelcomePlanResponse.parse(profileDto(saved)));
+});
+
+router.post("/welcome/submissions/:id/approve", async (req, res): Promise<void> => {
+  const c = context(res);
+  requireRole(c, "admin");
+  const { id } = V.ApproveWelcomeSubmissionParams.parse(req.params);
+  res.json(V.ApproveWelcomeSubmissionResponse.parse(await approveNow(c, { profileId: id })));
 });
 
 router.get("/welcome/mentors", async (_req, res): Promise<void> => {

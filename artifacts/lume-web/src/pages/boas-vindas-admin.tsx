@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Check, Pencil, Plus, Search, ShieldCheck, UserRound, UserRoundPlus, X } from 'lucide-react';
-import { getListParticipantsQueryKey, getListWelcomeMentorsQueryKey, getListWelcomeSubmissionsQueryKey, useCreateWelcomeMentor, useGetMe, useLinkWelcomeSubmission, useListParticipants, useListProducts, useListWelcomeMentors, useListWelcomeSubmissions, useReviewWelcomePlan, useUpdateWelcomeMentor } from '@workspace/api-client-react';
+import { getListParticipantsQueryKey, getListWelcomeMentorsQueryKey, getListWelcomeSubmissionsQueryKey, useApproveWelcomeSubmission, useCreateWelcomeMentor, useGetMe, useLinkWelcomeSubmission, useListParticipants, useListProducts, useListWelcomeMentors, useListWelcomeSubmissions, useReviewWelcomePlan, useUpdateWelcomeMentor } from '@workspace/api-client-react';
 import type { Product, WelcomeMentor, WelcomeSubmission } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -11,6 +11,31 @@ import { WelcomeBrand, WelcomeFrame } from '@/components/welcome-ui';
 
 type Tab = 'submissions' | 'mentors';
 const fmtDate = (value: string) => new Intl.DateTimeFormat('pt-BR', { dateStyle: 'medium' }).format(new Date(value));
+
+/** One tap: the account becomes an active Iluminado with a current enrollment, whatever is still pending. */
+function ApproveNow({ submission }: { submission: WelcomeSubmission }) {
+  const qc = useQueryClient();
+  const approve = useApproveWelcomeSubmission();
+  const [done, setDone] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const approved = Boolean(submission.profile.participantId && submission.profile.planReviewedAt);
+  if (done || approved) return <span className="inline-flex items-center gap-1 text-xs font-medium text-[hsl(145_45%_68%)]" data-testid={`status-approved-${submission.profile.id}`}><Check className="h-3.5 w-3.5" />{done ?? 'Aprovado'}</span>;
+  return <span className="inline-flex items-center gap-2">
+    {failed && <span className="text-xs text-destructive-foreground" role="alert">Não deu, tenta de novo</span>}
+    <Button size="sm" data-testid={`button-approve-${submission.profile.id}`} disabled={approve.isPending} onClick={(event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      setFailed(false);
+      approve.mutate({ id: submission.profile.id }, {
+        onSuccess: async (result) => {
+          setDone(`Aprovado · ${result.productName}`);
+          await Promise.all([qc.invalidateQueries({ queryKey: getListWelcomeSubmissionsQueryKey() }), qc.invalidateQueries({ queryKey: getListParticipantsQueryKey() })]);
+        },
+        onError: () => setFailed(true),
+      });
+    }}>{approve.isPending ? 'Aprovando…' : 'Aprovar agora'}</Button>
+  </span>;
+}
 function SubmissionDetails({ submission, products }: { submission: WelcomeSubmission; products: Product[] }) {
   const p = submission.profile;
   const productName = (id: string | null) => id ? products.find((product) => product.id === id)?.name ?? id : '—';
@@ -165,7 +190,7 @@ export default function BoasVindasAdmin() {
     {tab === 'submissions' && <section>
       <div className="mb-4 flex items-center gap-2"><div className="relative flex-1"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input data-testid="input-search-welcome-submissions" className="pl-9" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar nome ou e-mail" /></div><span className="eyebrow">{filtered.length} registros</span></div>
       {submissionsQuery.isLoading ? <ListSkeleton rows={5} /> : filtered.length === 0 ? <EmptyState title={search ? 'Nenhum resultado para esta busca' : 'Nenhum cadastro para revisar'}>{search ? 'Tente outro nome ou e-mail.' : 'Novas chegadas aparecerão aqui para revisão administrativa.'}</EmptyState> :
-        <div className="space-y-3">{filtered.map((s) => <details key={s.profile.id} className="group rounded-2xl border border-border bg-card/55 p-4 open:border-[hsl(var(--ember)/.35)]" data-testid={`submission-card-${s.profile.id}`}><summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-4 gap-y-2"><span className="grid h-10 w-10 place-items-center rounded-full bg-[hsl(var(--ember)/.12)] text-amber">{s.profile.name.slice(0, 1)}</span><span className="min-w-0 flex-1"><span className="block truncate font-medium">{s.profile.preferredName || s.profile.name}</span><span className="block truncate text-xs text-muted-foreground">{s.email} · conta {s.accountName || 'sem nome'}</span></span><Pill tone={s.profile.completedAt && s.profile.participantId && s.profile.planReviewedAt && s.bigFiveResult && s.predominanceResult ? 'ok' : 'amber'}>{!s.profile.completedAt ? 'Em preenchimento' : !s.bigFiveResult || !s.predominanceResult ? 'Testes pendentes' : !s.profile.participantId ? 'Vínculo pendente' : !s.profile.planReviewedAt ? 'Plano pendente' : 'Revisado'}</Pill><span className="text-xs text-muted-foreground">{fmtDate(s.profile.createdAt)}</span></summary><div className="mt-5 border-t border-border pt-4"><div className="mb-4 flex items-center gap-2 text-xs text-muted-foreground"><ShieldCheck className="h-4 w-4 text-amber" />Respostas e capturas privadas: visíveis para a pessoa e para a administração.</div><SubmissionDetails submission={s} products={products} /><div className="mt-5 grid gap-3 lg:grid-cols-2"><TestResultReview title="Mindset" result={s.bigFiveResult} /><TestResultReview title="Diagnóstico de propósito" result={s.predominanceResult} /></div><PlanReview submission={s} products={products} productsLoading={productsQuery.isLoading} productsError={productsQuery.isError} /><LinkSubmission submission={s} participants={participants} participantsLoading={participantsQuery.isLoading} participantsError={participantsQuery.isError} /></div></details>)}</div>}
+        <div className="space-y-3">{filtered.map((s) => <details key={s.profile.id} className="group rounded-2xl border border-border bg-card/55 p-4 open:border-[hsl(var(--ember)/.35)]" data-testid={`submission-card-${s.profile.id}`}><summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-4 gap-y-2"><span className="grid h-10 w-10 place-items-center rounded-full bg-[hsl(var(--ember)/.12)] text-amber">{s.profile.name.slice(0, 1)}</span><span className="min-w-0 flex-1"><span className="block truncate font-medium">{s.profile.preferredName || s.profile.name}</span><span className="block truncate text-xs text-muted-foreground">{s.email} · conta {s.accountName || 'sem nome'}</span></span><Pill tone={(s.profile.participantId && s.profile.planReviewedAt) || (s.profile.completedAt && s.bigFiveResult && s.predominanceResult) ? 'ok' : 'amber'}>{s.profile.participantId && s.profile.planReviewedAt ? 'Aprovado' : !s.profile.completedAt ? 'Em preenchimento' : !s.bigFiveResult || !s.predominanceResult ? 'Testes pendentes' : !s.profile.participantId ? 'Vínculo pendente' : !s.profile.planReviewedAt ? 'Plano pendente' : 'Revisado'}</Pill><span className="text-xs text-muted-foreground">{fmtDate(s.profile.createdAt)}</span><ApproveNow submission={s} /></summary><div className="mt-5 border-t border-border pt-4"><div className="mb-4 flex items-center gap-2 text-xs text-muted-foreground"><ShieldCheck className="h-4 w-4 text-amber" />Respostas e capturas privadas: visíveis para a pessoa e para a administração.</div><SubmissionDetails submission={s} products={products} /><div className="mt-5 grid gap-3 lg:grid-cols-2"><TestResultReview title="Mindset" result={s.bigFiveResult} /><TestResultReview title="Diagnóstico de propósito" result={s.predominanceResult} /></div><PlanReview submission={s} products={products} productsLoading={productsQuery.isLoading} productsError={productsQuery.isError} /><LinkSubmission submission={s} participants={participants} participantsLoading={participantsQuery.isLoading} participantsError={participantsQuery.isError} /></div></details>)}</div>}
     </section>}
     {tab === 'mentors' && <section>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-muted-foreground">Mentores ativos aparecem como opção na etapa de convite. Ser indicado não define responsabilidade pelo acompanhamento.</p><Button onClick={() => { setAdding((v) => !v); setFormError(''); }} data-testid="button-add-welcome-mentor">{adding ? <X className="mr-2 h-4 w-4" /> : <Plus className="mr-2 h-4 w-4" />}{adding ? 'Cancelar' : 'Adicionar mentor'}</Button></div>

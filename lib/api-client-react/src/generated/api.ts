@@ -27,6 +27,7 @@ import type {
 import type {
   Activity,
   AdminAccessCodeCreate,
+  ApprovalResult,
   BetaConsentStatus,
   BetaDashboard,
   Board,
@@ -4260,6 +4261,74 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getReviewWelcomePlanMutationOptions(options), queryClient);
     }
 
+export const getApproveWelcomeSubmissionUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/welcome/submissions/${id}/approve`
+}
+
+export const approveWelcomeSubmission = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<ApprovalResult> => {
+
+  return customFetch<ApprovalResult>(getApproveWelcomeSubmissionUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getApproveWelcomeSubmissionMutationKey = () => ['approveWelcomeSubmission'] as const;
+
+export const getApproveWelcomeSubmissionMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof approveWelcomeSubmission>>, TError,ApproveWelcomeSubmissionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof approveWelcomeSubmission>>, TError,ApproveWelcomeSubmissionMutationVariables, TContext> => {
+
+const mutationKey = getApproveWelcomeSubmissionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof approveWelcomeSubmission>>, ApproveWelcomeSubmissionMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  approveWelcomeSubmission(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ApproveWelcomeSubmissionMutationResult = NonNullable<Awaited<ReturnType<typeof approveWelcomeSubmission>>>
+
+    export type ApproveWelcomeSubmissionMutationError = ErrorType<unknown>
+    export type ApproveWelcomeSubmissionMutationVariables = {id: string}
+
+    export const useApproveWelcomeSubmission = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof approveWelcomeSubmission>>, TError,ApproveWelcomeSubmissionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof approveWelcomeSubmission>>,
+        TError,
+        ApproveWelcomeSubmissionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getApproveWelcomeSubmissionMutationOptions(options), queryClient);
+    }
+
 export const getListWelcomeMentorsUrl = () => {
 
 
@@ -5847,6 +5916,74 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getUpdateParticipantMutationOptions(options), queryClient);
+    }
+
+export const getApproveParticipantUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/participants/${id}/approve`
+}
+
+export const approveParticipant = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<ApprovalResult> => {
+
+  return customFetch<ApprovalResult>(getApproveParticipantUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getApproveParticipantMutationKey = () => ['approveParticipant'] as const;
+
+export const getApproveParticipantMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof approveParticipant>>, TError,ApproveParticipantMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof approveParticipant>>, TError,ApproveParticipantMutationVariables, TContext> => {
+
+const mutationKey = getApproveParticipantMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof approveParticipant>>, ApproveParticipantMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  approveParticipant(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ApproveParticipantMutationResult = NonNullable<Awaited<ReturnType<typeof approveParticipant>>>
+
+    export type ApproveParticipantMutationError = ErrorType<unknown>
+    export type ApproveParticipantMutationVariables = {id: string}
+
+    export const useApproveParticipant = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof approveParticipant>>, TError,ApproveParticipantMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof approveParticipant>>,
+        TError,
+        ApproveParticipantMutationVariables,
+        TContext
+      > => {
+      return useMutation(getApproveParticipantMutationOptions(options), queryClient);
     }
 
 export const getCreateEnrollmentUrl = (id: string,) => {

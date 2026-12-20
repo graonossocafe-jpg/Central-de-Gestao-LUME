@@ -1926,6 +1926,18 @@ export const ReviewWelcomePlanResponse = zod.object({
 })
 
 
+export const ApproveWelcomeSubmissionParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const ApproveWelcomeSubmissionResponse = zod.object({
+  "participantId": zod.string(),
+  "productName": zod.string(),
+  "enrollmentCreated": zod.boolean(),
+  "ecosystemEnd": zod.string()
+})
+
+
 export const ListWelcomeMentorsResponseItem = zod.object({
   "id": zod.string(),
   "name": zod.string(),
@@ -2547,6 +2559,18 @@ export const UpdateParticipantResponse = zod.object({
   "welcomeMeetingEnrollmentId": zod.string().nullable(),
   "version": zod.int(),
   "createdAt": zod.string()
+})
+
+
+export const ApproveParticipantParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const ApproveParticipantResponse = zod.object({
+  "participantId": zod.string(),
+  "productName": zod.string(),
+  "enrollmentCreated": zod.boolean(),
+  "ecosystemEnd": zod.string()
 })
 
 

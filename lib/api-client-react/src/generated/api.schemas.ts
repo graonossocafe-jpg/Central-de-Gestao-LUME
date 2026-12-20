@@ -1188,6 +1188,13 @@ export interface WelcomeSubmissionLink {
   participantId: string;
 }
 
+export interface ApprovalResult {
+  participantId: string;
+  productName: string;
+  enrollmentCreated: boolean;
+  ecosystemEnd: string;
+}
+
 export type WelcomePlanReviewReviewedProductId = typeof WelcomePlanReviewReviewedProductId[keyof typeof WelcomePlanReviewReviewedProductId];
 
 

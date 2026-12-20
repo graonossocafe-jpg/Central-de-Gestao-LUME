@@ -5,8 +5,8 @@ import { after, before, test } from "node:test";
 import express, { type ErrorRequestHandler } from "express";
 import { and, eq } from "drizzle-orm";
 import {
-  db, pool, lumeActivity, lumeEnrollments, lumeParticipants, lumeSettings, lumeUsers, lumeWelcomeMentors,
-  lumeWelcomeProfiles, lumeWelcomeTestResults,
+  db, pool, lumeActivity, lumeBoardRooms, lumeBoards, lumeBoardSections, lumeEnrollments, lumeParticipants, lumeSettings,
+  lumeTasks, lumeUsers, lumeWelcomeMentors, lumeWelcomeProfiles, lumeWelcomeTestResults,
 } from "@workspace/db";
 import router from "../routes/lume-welcome";
 import { HttpError, type Context } from "../lib/lume-context";
@@ -72,6 +72,11 @@ after(async () => {
   await db.delete(lumeWelcomeProfiles).where(eq(lumeWelcomeProfiles.scope, scope));
   await db.delete(lumeWelcomeMentors).where(eq(lumeWelcomeMentors.scope, scope));
   await db.delete(lumeActivity).where(eq(lumeActivity.scope, scope));
+  await db.delete(lumeEnrollments).where(eq(lumeEnrollments.scope, scope));
+  await db.delete(lumeTasks).where(eq(lumeTasks.scope, scope));
+  await db.delete(lumeBoardSections).where(eq(lumeBoardSections.scope, scope));
+  await db.delete(lumeBoards).where(eq(lumeBoards.scope, scope));
+  await db.delete(lumeBoardRooms).where(eq(lumeBoardRooms.scope, scope));
   await db.delete(lumeParticipants).where(eq(lumeParticipants.scope, scope));
   await db.delete(lumeSettings).where(eq(lumeSettings.scope, scope));
   for (const id of [participant, admin, other, workspaceMember]) await db.delete(lumeUsers).where(eq(lumeUsers.id, id));
@@ -239,4 +244,35 @@ test("only administrators can maintain the mentor directory", async () => {
   const active = await api("/welcome/mentors", "GET", undefined, participant);
   assert.equal(active.status, 200);
   assert.equal(active.data.some((entry: { name: string }) => entry.name === "Mentor Fixture"), true);
+});
+
+test("a administração aprova com um toque, sem testes nem etapas, e repetir não duplica a matrícula", async () => {
+  const view = await api("/welcome", "GET", undefined, other);
+  assert.equal(view.status, 200);
+  const profileId = view.data.profile.id as string;
+  assert.equal((await api(`/welcome/submissions/${profileId}/approve`, "POST", undefined, other)).status, 403);
+
+  const approved = await api(`/welcome/submissions/${profileId}/approve`, "POST", undefined, admin);
+  assert.equal(approved.status, 200, JSON.stringify(approved.data));
+  assert.equal(approved.data.productName, "Jornada de Ascensão");
+  assert.equal(approved.data.enrollmentCreated, true);
+  const [person] = await db.select().from(lumeParticipants).where(and(
+    eq(lumeParticipants.scope, scope), eq(lumeParticipants.id, approved.data.participantId),
+  ));
+  assert.equal(person?.status, "active");
+  assert.equal(person?.ownerId, other);
+  const rows = await db.select().from(lumeEnrollments).where(and(
+    eq(lumeEnrollments.scope, scope), eq(lumeEnrollments.participantId, approved.data.participantId),
+  ));
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]!.productId, "jornada");
+  const [profile] = await db.select().from(lumeWelcomeProfiles).where(eq(lumeWelcomeProfiles.id, profileId));
+  assert.equal(profile?.participantId, approved.data.participantId);
+  assert.ok(profile?.planReviewedAt);
+  assert.equal(profile?.completedAt, null, "a aprovação não finge que a pessoa concluiu as etapas");
+
+  const again = await api(`/welcome/submissions/${profileId}/approve`, "POST", undefined, admin);
+  assert.equal(again.status, 200);
+  assert.equal(again.data.enrollmentCreated, false);
+  assert.equal(again.data.participantId, approved.data.participantId);
 });

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams } from 'wouter';
-import { ArrowLeft, CalendarPlus, ChevronDown, FileSignature, MessageSquarePlus, Pencil, Plus } from 'lucide-react';
+import { ArrowLeft, CalendarPlus, Check, ChevronDown, FileSignature, MessageSquarePlus, Pencil, Plus } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { ConversationPanel } from '@/components/follow-up/conversation-panel';
 import { MindsetGallery } from '@/components/follow-up/mindset-gallery';
@@ -8,7 +8,8 @@ import { AttentionCandle } from '@/components/follow-up/attention-candle';
 import { FloorEditor } from '@/components/floor-editor';
 import { RegisterMentoringDialog } from '@/components/follow-up/mentoring-dialog';
 import { canFollowUp, SESSION_STATUS } from '@/lib/follow-up';
-import { useGetMe, useGetParticipant, getGetParticipantQueryKey } from '@workspace/api-client-react';
+import { useApproveParticipant, useGetMe, useGetParticipant, getGetParticipantQueryKey, getListParticipantsQueryKey } from '@workspace/api-client-react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -65,6 +66,7 @@ export default function ParticipantDetail() {
           </DropdownMenu>
         ) : <Button variant="outline" data-testid="button-add-contact" onClick={() => setDlg('contact')}><MessageSquarePlus className="mr-1.5 h-4 w-4" />Contato</Button>)}
         {staff && <Button variant="outline" data-testid="button-add-meeting" onClick={() => setDlg('meeting')}><CalendarPlus className="mr-1.5 h-4 w-4" />Encontro</Button>}
+        {isAdmin(me) && (p.status !== 'active' || !data.enrollments.some((e) => enrollState(e) === 'current')) && <ApproveParticipantButton participantId={p.id} />}
         {isAdmin(me) && <Button data-testid="button-add-enrollment" onClick={() => setDlg('enroll')}><FileSignature className="mr-1.5 h-4 w-4" />Matricular</Button>}
       </PageHeader>
 
@@ -157,4 +159,26 @@ export default function ParticipantDetail() {
       <TaskDialog open={dlg === 'task'} onOpenChange={close} participantId={p.id} participantName={p.name} />
     </div>
   );
+}
+
+/** One tap: active, with a current enrollment (Jornada unless another plan was set), whatever is still pending. */
+function ApproveParticipantButton({ participantId }: { participantId: string }) {
+  const qc = useQueryClient();
+  const approve = useApproveParticipant();
+  const [failed, setFailed] = useState(false);
+  return <>
+    {failed && <span className="self-center text-xs text-destructive-foreground" role="alert">Não deu, tenta de novo</span>}
+    <Button data-testid="button-approve-participant" disabled={approve.isPending} onClick={() => {
+      setFailed(false);
+      approve.mutate({ id: participantId }, {
+        onSuccess: async () => {
+          await Promise.all([
+            qc.invalidateQueries({ queryKey: getGetParticipantQueryKey(participantId) }),
+            qc.invalidateQueries({ queryKey: getListParticipantsQueryKey() }),
+          ]);
+        },
+        onError: () => setFailed(true),
+      });
+    }}><Check className="mr-1.5 h-4 w-4" />{approve.isPending ? 'Aprovando…' : 'Aprovar agora'}</Button>
+  </>;
 }
