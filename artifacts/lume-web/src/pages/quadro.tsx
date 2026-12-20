@@ -1,4 +1,5 @@
 import { Fragment, memo, useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { setLuaBoardContext } from '@/lib/lua-bus';
 import { useQueryClient } from '@tanstack/react-query';
 import { motion, Reorder, useDragControls, useReducedMotion, type DragControls } from 'framer-motion';
 import { Archive, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CalendarDays, Check, ChevronRight, Flame, GripVertical, Heart, Leaf, Loader2, MoreHorizontal, Pencil, Plus, Search, Settings2, Sparkles, Star, Sun, Tag, Target, Trash2, Users, X, Zap, type LucideIcon } from 'lucide-react';
@@ -1127,6 +1128,10 @@ export default function Quadro() {
   const isManager = me?.role === 'admin' || me?.role === 'operational';
   const activeRoom = active ? rooms.find((room) => room.id === active.roomId) : undefined;
   const activeBoard = activeRoom?.boards.find((board) => board.id === active?.boardId);
+  useEffect(() => {
+    setLuaBoardContext(activeBoard ? { boardId: activeBoard.id, boardName: activeBoard.name } : null);
+  }, [activeBoard?.id, activeBoard?.name]);
+  useEffect(() => () => setLuaBoardContext(null), []);
   const taskQueryParams = activeBoard
     ? { boardId: activeBoard.id }
     : taskLinkId

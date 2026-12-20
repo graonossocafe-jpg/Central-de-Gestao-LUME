@@ -788,12 +788,12 @@ export async function executeLuaImmediateTool(
   c: Context,
   name: LuaToolName,
   args: Record<string, unknown>,
-  input: { toolCallId: string; message: string; contextBoardId?: string | null },
+  input: { toolCallId: string; message: string; contextBoardId?: string | null; explicitCreate?: boolean },
 ) {
   requireRole(c, ...roles);
   await requireBetaConsent(c);
   if (name === "criar_tarefa") {
-    if (!luaActionExplicitlyRequested(input.message, "create")) return { confirmationRequired: true, message: "A pessoa ainda não pediu explicitamente para criar essa tarefa. Pergunte antes de gravar." };
+    if (!input.explicitCreate && !luaActionExplicitlyRequested(input.message, "create")) return { confirmationRequired: true, message: "A pessoa ainda não pediu explicitamente para criar essa tarefa. Pergunte antes de gravar." };
     const requestedBoard = typeof args.quadroId === "string" && args.quadroId ? args.quadroId : null;
     const requestedSection = typeof args.colunaId === "string" && args.colunaId ? args.colunaId : null;
     const destination = await resolveLuaDestination(

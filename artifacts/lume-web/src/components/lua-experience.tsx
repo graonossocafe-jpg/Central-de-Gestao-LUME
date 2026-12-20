@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useAuth } from '@clerk/react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowDownLeft, ArrowUpRight, Camera, Check, ImagePlus, LoaderCircle, Phone, RotateCcw, Send, X } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Camera, Check, ImagePlus, Inbox as InboxIcon, LoaderCircle, Mic, Phone, RotateCcw, Send, X } from 'lucide-react';
 import {
   getGetDashboardQueryKey,
   getGetParticipantQueryKey,
@@ -33,12 +33,76 @@ import {
   type LuaVoiceStatus,
   type Task,
 } from '@workspace/api-client-react';
-import { Link } from 'wouter';
+import { Link, useLocation } from 'wouter';
 import { useMode } from '@/lib/lume';
 import { saoPauloToday, sortActiveDeterminants } from '@/lib/determinant-tasks';
+import { openInbox, useLuaBoardContext, type LuaMode, type OpenLuaDetail } from '@/lib/lua-bus';
 import { LuaVoiceCallModal, LuaVoiceConsentModal, useLuaVoiceLauncher, type LuaVoiceCallSummary } from '@/components/lua-voice';
 
-type ChatLine = { role: 'user' | 'assistant'; content: string; imageUrls?: string[]; suggestOrganizeDay?: boolean; action?: LuaAction; actions?: LuaAction[] };
+type LuaStep = { id: string; label: string; state: 'running' | 'done' | 'failed' };
+type ChatLine = { role: 'user' | 'assistant'; content: string; imageUrls?: string[]; suggestOrganizeDay?: boolean; action?: LuaAction; actions?: LuaAction[]; steps?: LuaStep[]; care?: boolean };
+type LuaRequest = OpenLuaDetail & { id: number };
+type LuaScreen = 'inicio' | 'esvaziar' | 'dia' | 'quadro' | 'agenda' | 'outra';
+
+/** Speech to text in the browser (pt-BR), so the person can just talk and see the words appear. */
+type SpeechResultList = ArrayLike<ArrayLike<{ transcript: string }>>;
+type SpeechRecognitionLike = {
+  lang: string; continuous: boolean; interimResults: boolean;
+  onresult: ((event: { results: SpeechResultList }) => void) | null;
+  onend: (() => void) | null; onerror: (() => void) | null;
+  start: () => void; stop: () => void; abort: () => void;
+};
+function useDictation(onText: (text: string) => void) {
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const onTextRef = useRef(onText);
+  onTextRef.current = onText;
+  const [listening, setListening] = useState(false);
+  const [unsupported, setUnsupported] = useState(false);
+  useEffect(() => () => recognitionRef.current?.abort(), []);
+  const start = (prefix = '') => {
+    const speechWindow = window as unknown as { SpeechRecognition?: new () => SpeechRecognitionLike; webkitSpeechRecognition?: new () => SpeechRecognitionLike };
+    const Recognition = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition;
+    if (!Recognition) { setUnsupported(true); return false; }
+    recognitionRef.current?.abort();
+    const recognition = new Recognition();
+    recognition.lang = 'pt-BR';
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.onresult = (event) => {
+      let text = '';
+      for (let index = 0; index < event.results.length; index++) text += event.results[index]![0]!.transcript;
+      onTextRef.current(`${prefix ? `${prefix} ` : ''}${text.trim()}`);
+    };
+    recognition.onend = () => { if (recognitionRef.current === recognition) recognitionRef.current = null; setListening(false); };
+    recognition.onerror = () => setListening(false);
+    try {
+      recognition.start();
+      recognitionRef.current = recognition;
+      setListening(true);
+      return true;
+    } catch {
+      setUnsupported(true);
+      return false;
+    }
+  };
+  const stop = () => { recognitionRef.current?.stop(); setListening(false); };
+  return { listening, unsupported, start, stop };
+}
+
+function CareCard() {
+  return <div className="lua-care-card" data-testid="lua-care-card">
+    <a href="tel:188" className="lua-care-primary">Ligar pro CVV · 188</a>
+    <a href="https://cvv.org.br" target="_blank" rel="noreferrer">Conversar por chat</a>
+    <a href="tel:192">Emergência · SAMU 192</a>
+  </div>;
+}
+
+function LuaStepList({ steps }: { steps: LuaStep[] }) {
+  if (!steps.length) return null;
+  return <ol className="lua-steps" aria-label="O que a Lua está fazendo">
+    {steps.map((step) => <li key={step.id} className={`lua-step lua-step-${step.state}`}><span className="lua-step-dot" aria-hidden="true" />{step.label}</li>)}
+  </ol>;
+}
 type DemoTask = { id: string; title: string; board: string; section: string; due: string | null; determinant: boolean };
 type DemoBatch = { id: string; tasks: DemoTask[]; dueDate: string | null };
 
@@ -93,7 +157,7 @@ function Orb({ size = 'large' }: { size?: 'large' | 'small' }) {
   );
 }
 
-function DockFrame({ children, onClose, demo = false, hidden = false, style, voiceAction, voiceEnabled = false }: { children: ReactNode; onClose: () => void; demo?: boolean; hidden?: boolean; style?: React.CSSProperties; voiceAction?: () => void; voiceEnabled?: boolean }) {
+function DockFrame({ children, onClose, demo = false, hidden = false, style, voiceAction, voiceEnabled = false, subtitle, care = false }: { children: ReactNode; onClose: () => void; demo?: boolean; hidden?: boolean; style?: React.CSSProperties; voiceAction?: () => void; voiceEnabled?: boolean; subtitle?: ReactNode; care?: boolean }) {
   const dockRef = useRef<HTMLElement>(null);
   useEffect(() => {
     if (hidden) return;
@@ -104,13 +168,13 @@ function DockFrame({ children, onClose, demo = false, hidden = false, style, voi
   }, [hidden]);
 
   return (
-    <section ref={dockRef} id="lua-panel" className="lua-dock" style={style} aria-label="Lua, apoio para tarefas" data-testid="panel-lua" hidden={hidden}>
+    <section ref={dockRef} id="lua-panel" className={care ? 'lua-dock lua-care' : 'lua-dock'} style={style} aria-label="Lua, apoio para tarefas" data-testid="panel-lua" hidden={hidden}>
       <header className="lua-head">
         <div className="flex min-w-0 items-center gap-3">
           <Orb size="small" />
           <div className="min-w-0">
             <p className="font-display text-xl leading-tight">Lua</p>
-            <p className="text-[11px] text-muted-foreground">{demo ? 'Demonstração' : 'Sempre por aqui'}</p>
+            <p className="truncate text-[11px] text-muted-foreground" data-testid="text-lua-context">{demo ? 'Demonstração' : subtitle ?? 'Sempre por aqui'}</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -220,14 +284,14 @@ export function LuaExperience() {
   const { base } = useMode();
   const { isLoaded, isSignedIn, userId } = useAuth();
   const [open, setOpen] = useState(false);
-  const [initialPrompt, setInitialPrompt] = useState<string | undefined>();
+  const [request, setRequest] = useState<LuaRequest | undefined>();
   const [position, setPosition] = useState<OrbPoint | null>(null);
   const storageKey = userId ? `lume-lua-orb:v1:${userId}` : null;
   useEffect(() => {
     if (!isLoaded || !isSignedIn || !storageKey) {
       setOpen(false);
       setPosition(null);
-      setInitialPrompt(undefined);
+      setRequest(undefined);
       return;
     }
     try {
@@ -241,9 +305,9 @@ export function LuaExperience() {
   }, [isLoaded, isSignedIn, storageKey]);
   useEffect(() => {
     const onContext = (event: Event) => {
-      const prompt = (event as CustomEvent<{ prompt?: unknown }>).detail?.prompt;
-      if (typeof prompt !== 'string' || !prompt.trim()) return;
-      setInitialPrompt(prompt);
+      const detail = ((event as CustomEvent<OpenLuaDetail>).detail ?? {}) as OpenLuaDetail;
+      const prompt = typeof detail.prompt === 'string' && detail.prompt.trim() ? detail.prompt.trim().slice(0, 3000) : undefined;
+      setRequest({ prompt, send: Boolean(detail.send && prompt), mode: detail.mode, listen: Boolean(detail.listen), id: Date.now() });
       setOpen(true);
     };
     window.addEventListener('lume:open-lua-context', onContext);
@@ -262,7 +326,7 @@ export function LuaExperience() {
     userId={userId}
     open={open}
     setOpen={setOpen}
-    initialPrompt={initialPrompt}
+    request={request}
     position={position}
     onPositionChange={savePosition}
   />;
@@ -339,8 +403,8 @@ export function LuaDemoHome() {
   );
 }
 
-function RealLuaDock({ userId, open, setOpen, initialPrompt, position, onPositionChange }: {
-  userId: string; open: boolean; setOpen: (v: boolean) => void; initialPrompt?: string;
+function RealLuaDock({ userId, open, setOpen, request, position, onPositionChange }: {
+  userId: string; open: boolean; setOpen: (v: boolean) => void; request?: LuaRequest;
   position: OrbPoint | null; onPositionChange: (point: OrbPoint, persist: boolean) => void;
 }) {
   const abortRef = useRef<AbortController | null>(null);
@@ -351,13 +415,29 @@ function RealLuaDock({ userId, open, setOpen, initialPrompt, position, onPositio
   });
   const voiceStatus = voiceStatusQuery.data as LuaVoiceStatus | undefined;
   const voice = useLuaVoiceLauncher(voiceStatus);
+  const [location] = useLocation();
+  const board = useLuaBoardContext();
+  const [mode, setMode] = useState<LuaMode>('conversa');
+  const [care, setCare] = useState(false);
+  useEffect(() => { if (request) setMode(request.mode ?? 'conversa'); }, [request?.id]);
   // Status is deliberately fail-closed for Lua only; never for the authenticated home.
   if (!status.data?.enabled) return null;
+  const onBoard = location.startsWith('/app/quadro') && Boolean(board);
+  const screen: LuaScreen = mode === 'esvaziar' ? 'esvaziar'
+    : mode === 'dia' ? 'dia'
+      : onBoard ? 'quadro'
+        : location.startsWith('/app/agenda') ? 'agenda'
+          : location === '/app' || location === '/app/' ? 'inicio' : 'outra';
+  const subtitle = care ? 'Estou aqui com você'
+    : mode === 'esvaziar' ? <span className="lua-context-chip"><InboxIcon className="h-3 w-3" aria-hidden="true" />Esvaziar a cabeça · vai pra caixa de entrada</span>
+      : mode === 'dia' ? 'Seu dia, sem pressa'
+        : onBoard && board ? <span className="lua-context-chip">no quadro {board.boardName}</span>
+          : 'Sempre por aqui';
   const viewportWidth = window.innerWidth;
   const viewportHeight = window.innerHeight;
   const mobile = viewportWidth < 768;
   const point = position ?? { x: viewportWidth - LUA_ORB_SIZE - 18, y: viewportHeight - LUA_ORB_SIZE - 100 };
-  const panelWidth = Math.min(388, viewportWidth - 28);
+  const panelWidth = Math.min(mode === 'esvaziar' ? 440 : 400, viewportWidth - 28);
   const panelHeight = Math.min(680, viewportHeight - 28);
   const panelLeft = point.x + LUA_ORB_SIZE / 2 > viewportWidth / 2
     ? point.x - panelWidth - 14
@@ -371,11 +451,12 @@ function RealLuaDock({ userId, open, setOpen, initialPrompt, position, onPositio
   const close = () => {
     abortRef.current?.abort();
     setOpen(false);
+    setMode('conversa');
   };
   return <>
     <DraggableOrbLauncher open={open} position={position} onPositionChange={onPositionChange} onClick={() => open ? close() : setOpen(true)} />
-    <DockFrame hidden={!open} style={panelStyle} onClose={close} voiceAction={me?.role === 'participant' ? voice.openVoice : undefined} voiceEnabled={Boolean(voiceStatus?.available && voiceStatus.remainingSeconds > 0)}>
-      <RealLua key={userId} open={open} initialPrompt={initialPrompt} abortRef={abortRef} voiceStatus={voiceStatus} voice={voice} />
+    <DockFrame hidden={!open} style={panelStyle} onClose={close} subtitle={subtitle} care={care} voiceAction={me?.role === 'participant' ? voice.openVoice : undefined} voiceEnabled={Boolean(voiceStatus?.available && voiceStatus.remainingSeconds > 0)}>
+      <RealLua key={userId} open={open} request={request} mode={mode} screen={screen} boardId={onBoard ? board?.boardId : undefined} onCareChange={setCare} abortRef={abortRef} voiceStatus={voiceStatus} voice={voice} />
     </DockFrame>
   </>;
 }
@@ -428,9 +509,10 @@ function LuaUndoAction({ action }: { action: LuaAction }) {
   const qc = useQueryClient();
   const [done, setDone] = useState(action.undone);
   const [error, setError] = useState('');
-  if (action.undone || done) return <p className="mt-2 text-xs text-muted-foreground">Ação desfeita.</p>;
-  return <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-[hsl(var(--amber)/.25)] bg-[hsl(var(--amber)/.06)] px-3 py-2">
-    <span className="text-xs text-muted-foreground">Você pode desfazer esta ação por 24 horas.</span>
+  if (action.undone || done) return <p className="mt-2 text-xs text-muted-foreground">Desfeito: {action.title}</p>;
+  const inInbox = /caixa de entrada/i.test(action.title);
+  return <div className="lua-action-card">
+    <span className="min-w-0 text-xs leading-snug text-foreground">{action.title}{inInbox && <button type="button" onClick={openInbox} className="ml-1.5 text-amber underline-offset-2 hover:underline" data-testid={`button-lua-open-inbox-${action.id}`}>Ver</button>}</span>
     <button type="button" disabled={undo.isPending} onClick={() => {
       setError('');
       undo.mutate({ actionId: action.id }, {
@@ -448,14 +530,14 @@ function LuaUndoAction({ action }: { action: LuaAction }) {
   </div>;
 }
 
-function ChatTranscript({ lines, waiting, statusMessage, card, onOrganizeDay, recentActions = [] }: { lines: ChatLine[]; waiting?: boolean; statusMessage?: string; card?: ReactNode; onOpenCard?: () => void; onOrganizeDay?: () => void; recentActions?: LuaAction[] }) {
+function ChatTranscript({ lines, waiting, statusMessage, card, onOrganizeDay, recentActions = [], steps = [], welcome }: { lines: ChatLine[]; waiting?: boolean; statusMessage?: string; card?: ReactNode; onOpenCard?: () => void; onOrganizeDay?: () => void; recentActions?: LuaAction[]; steps?: LuaStep[]; welcome?: ReactNode }) {
   const shownActionIds = new Set(lines.flatMap((line) => [...(line.action ? [line.action.id] : []), ...(line.actions ?? []).map((action) => action.id)]));
   return (
     <div className="lua-transcript" aria-live="polite" data-testid="lua-conversation">
-      {!lines.length && <div className="lua-welcome"><p className="text-sm font-medium">Oi, estou por aqui.</p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">O que você gostaria de organizar hoje?</p></div>}
+      {!lines.length && (welcome ?? <div className="lua-welcome"><p className="text-sm font-medium">Oi, estou por aqui.</p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">O que você gostaria de organizar hoje?</p></div>)}
       {recentActions.filter((action) => !shownActionIds.has(action.id)).map((action) => <div key={action.id} className="lua-message lua-message-assistant"><span className="lua-message-by">Lua · ação recente</span><p>{action.title}</p><LuaUndoAction action={action} /></div>)}
-      {lines.map((line, index) => <div key={`${index}-${line.role}`} className={`lua-message lua-message-${line.role}`} data-testid={`lua-message-${index}`}><span className="lua-message-by">{line.role === 'user' ? 'Você' : 'Lua'}</span><p>{line.content}</p>{!!line.imageUrls?.length && <div className="lua-message-images">{line.imageUrls.map((url, imageIndex) => <img key={`${index}-${imageIndex}`} src={url} alt={`Imagem anexada ${imageIndex + 1}`} />)}</div>}{line.action && <LuaUndoAction action={line.action} />}{line.actions?.map((action) => <LuaUndoAction key={action.id} action={action} />)}{line.suggestOrganizeDay && onOrganizeDay && <button type="button" onClick={onOrganizeDay} data-testid="button-lua-voice-organize-day" className="lua-primary-button mt-2.5">Organizar meu dia</button>}</div>)}
-      {waiting && <div className="lua-message lua-message-assistant" role="status"><span className="lua-message-by">Lua</span><div className="flex items-center gap-2 text-xs text-muted-foreground"><span className="lua-wait-pip" />{statusMessage || 'Estou aqui, acompanhando…'}</div></div>}
+      {lines.map((line, index) => <div key={`${index}-${line.role}`} className={`lua-message lua-message-${line.role}`} data-testid={`lua-message-${index}`}><span className="lua-message-by">{line.role === 'user' ? 'Você' : 'Lua'}</span><p>{line.content}</p>{!!line.imageUrls?.length && <div className="lua-message-images">{line.imageUrls.map((url, imageIndex) => <img key={`${index}-${imageIndex}`} src={url} alt={`Imagem anexada ${imageIndex + 1}`} />)}</div>}{line.steps && <LuaStepList steps={line.steps} />}{line.care && <CareCard />}{line.action && <LuaUndoAction action={line.action} />}{line.actions?.map((action) => <LuaUndoAction key={action.id} action={action} />)}{line.suggestOrganizeDay && onOrganizeDay && <button type="button" onClick={onOrganizeDay} data-testid="button-lua-voice-organize-day" className="lua-primary-button mt-2.5">Organizar meu dia</button>}</div>)}
+      {waiting && <div className="lua-message lua-message-assistant" role="status"><span className="lua-message-by">Lua</span><div className="flex items-center gap-2 text-xs text-muted-foreground"><span className="lua-wait-pip" />{statusMessage || 'Estou aqui, acompanhando…'}</div><LuaStepList steps={steps} /></div>}
       {card && <div className="lua-demo-related">{card}</div>}
     </div>
   );
@@ -478,9 +560,9 @@ function RealShortcuts({ onPrompt }: { onPrompt: (value: string) => void }) {
 }
 
 type ComposerImage = { key: string; previewUrl: string; name: string };
-function Composer({ onSend, disabled, value, setValue, placeholder = 'Escreva para a Lua…', images = [], onPickImages, onTakePhoto, onRemoveImage }: {
+function Composer({ onSend, disabled, value, setValue, placeholder = 'Escreva para a Lua…', images = [], onPickImages, onTakePhoto, onRemoveImage, onMic }: {
   onSend: (event: FormEvent) => void; disabled?: boolean; value: string; setValue: (v: string) => void; placeholder?: string;
-  images?: ComposerImage[]; onPickImages?: () => void; onTakePhoto?: () => void; onRemoveImage?: (key: string) => void;
+  images?: ComposerImage[]; onPickImages?: () => void; onTakePhoto?: () => void; onRemoveImage?: (key: string) => void; onMic?: () => void;
 }) {
   return <>
   {images.length > 0 && <div className="lua-attachment-strip" aria-label="Imagens anexadas">
@@ -497,7 +579,7 @@ function Composer({ onSend, disabled, value, setValue, placeholder = 'Escreva pa
       id="lua-input"
       data-testid="input-lua-message"
       rows={2}
-      maxLength={1200}
+      maxLength={3000}
       value={value}
       onChange={(event) => setValue(event.target.value)}
       onKeyDown={(event) => {
@@ -510,7 +592,9 @@ function Composer({ onSend, disabled, value, setValue, placeholder = 'Escreva pa
       placeholder={placeholder}
       disabled={disabled}
     />
-    <button type="submit" aria-label="Enviar mensagem" disabled={disabled || (!value.trim() && images.length === 0)} data-testid="button-send-lua"><Send className="h-4 w-4" /></button>
+    {onMic && !value.trim() && images.length === 0
+      ? <button type="button" aria-label="Falar em vez de escrever" title="Falar" onClick={onMic} disabled={disabled} data-testid="button-lua-mic"><Mic className="h-4 w-4" /></button>
+      : <button type="submit" aria-label="Enviar mensagem" disabled={disabled || (!value.trim() && images.length === 0)} data-testid="button-send-lua"><Send className="h-4 w-4" /></button>}
   </form>
   </>;
 }
@@ -698,7 +782,10 @@ type RealLuaImage = ComposerImage & {
 };
 
 type LuaVoiceLauncher = ReturnType<typeof useLuaVoiceLauncher>;
-function RealLua({ open, initialPrompt, abortRef, voiceStatus, voice }: { open: boolean; initialPrompt?: string; abortRef: React.MutableRefObject<AbortController | null>; voiceStatus: LuaVoiceStatus | undefined; voice: LuaVoiceLauncher }) {
+function RealLua({ open, request, mode, screen, boardId, onCareChange, abortRef, voiceStatus, voice }: {
+  open: boolean; request?: LuaRequest; mode: LuaMode; screen: LuaScreen; boardId?: string; onCareChange: (care: boolean) => void;
+  abortRef: React.MutableRefObject<AbortController | null>; voiceStatus: LuaVoiceStatus | undefined; voice: LuaVoiceLauncher;
+}) {
   const { base } = useMode();
   const { data: me } = useGetMe();
   const participantId = me?.participantId ?? '';
@@ -735,9 +822,16 @@ function RealLua({ open, initialPrompt, abortRef, voiceStatus, voice }: { open: 
     for (const url of previewUrlsRef.current) URL.revokeObjectURL(url);
     previewUrlsRef.current.clear();
   }, []);
-  useEffect(() => {
-    if (initialPrompt) setInput(initialPrompt);
-  }, [initialPrompt]);
+  const [steps, setSteps] = useState<LuaStep[]>([]);
+  const stepsRef = useRef<LuaStep[]>([]);
+  const careRef = useRef(false);
+  const inputRef = useRef(input);
+  inputRef.current = input;
+  const dictation = useDictation((text) => setInput(text));
+  const pushStep = (update: (old: LuaStep[]) => LuaStep[]) => {
+    stepsRef.current = update(stepsRef.current);
+    setSteps(stepsRef.current);
+  };
   const create = useCreateTask();
   const update = useUpdateTask();
   const decideLuaProposal = useDecideLuaProposal();
@@ -750,8 +844,23 @@ function RealLua({ open, initialPrompt, abortRef, voiceStatus, voice }: { open: 
   // Optimistic screen: what the Lua does on request shows up right away and is reconciled with the server.
   const optimisticCompleteRef = useRef(new Map<string, string>());
   const applyOptimisticLuaEvent = (event: LuaStreamEvent) => {
-    if (event.type === 'action_started' && event.actionKind === 'create' && event.title) {
-      setStatusMessage(`Criando “${event.title}”…`);
+    if (event.type === 'action_started' && event.tempId) {
+      const tempId = event.tempId;
+      const named = event.taskId ? tasks.find((item) => item.id === event.taskId)?.title : undefined;
+      const label = event.actionKind === 'create'
+        ? `Anotando “${event.title ?? 'tarefa'}”${screen === 'quadro' ? '' : ' na caixa de entrada'}`
+        : event.actionKind === 'move' ? `Movendo “${named ?? 'tarefa'}”`
+          : `Concluindo “${named ?? 'tarefa'}”`;
+      pushStep((old) => [...old.filter((step) => step.id !== tempId), { id: tempId, label, state: 'running' }]);
+      if (event.actionKind === 'create' && event.title) setStatusMessage(`Anotando “${event.title}”…`);
+    }
+    if ((event.type === 'action_completed' || event.type === 'action_failed') && event.tempId) {
+      const tempId = event.tempId;
+      const state: LuaStep['state'] = event.type === 'action_completed' ? 'done' : 'failed';
+      pushStep((old) => old.map((step) => step.id === tempId ? { ...step, state, label: state === 'failed' ? `${step.label} · não deu certo` : step.label } : step));
+    }
+    if (event.type === 'action_started' && event.actionKind === 'move') {
+      void qc.invalidateQueries({ queryKey: getListTasksQueryKey() });
     }
     if (event.type === 'action_started' && event.actionKind === 'complete' && event.taskId && event.tempId) {
       const taskId = event.taskId;
@@ -805,7 +914,10 @@ function RealLua({ open, initialPrompt, abortRef, voiceStatus, voice }: { open: 
     setSavedTaskId(undefined);
     busyRef.current = true;
     setBusy(true);
-    setStatusMessage('Estou aqui, acompanhando…');
+    setStatusMessage(mode === 'esvaziar' ? 'Separando o que você disse…' : 'Estou aqui, acompanhando…');
+    stepsRef.current = [];
+    setSteps([]);
+    careRef.current = false;
     const controller = new AbortController();
     abortRef.current = controller;
     try {
@@ -848,6 +960,8 @@ function RealLua({ open, initialPrompt, abortRef, voiceStatus, voice }: { open: 
         history,
         ...(imageIds.length ? { imageIds } : {}),
         ...(todayContextQuery.data?.contextId ? { todayContextId: todayContextQuery.data.contextId } : {}),
+        screen,
+        ...(boardId ? { boardId } : {}),
       }, (event: LuaStreamEvent) => {
         applyOptimisticLuaEvent(event);
         if (event.type === 'status') setStatusMessage(event.message ?? 'Estou aqui, acompanhando…');
@@ -860,10 +974,13 @@ function RealLua({ open, initialPrompt, abortRef, voiceStatus, voice }: { open: 
           });
         }
         if (event.type === 'replace') {
+          // The server swaps the reply when it notices someone may need care: show the calm care card at once.
+          careRef.current = true;
+          onCareChange(true);
           setLines((old) => {
             const next = [...old];
             const last = next[next.length - 1];
-            if (last?.role === 'assistant') next[next.length - 1] = { ...last, content: event.text ?? '' };
+            if (last?.role === 'assistant') next[next.length - 1] = { ...last, content: event.text ?? '', care: true };
             return next;
           });
         }
@@ -871,9 +988,16 @@ function RealLua({ open, initialPrompt, abortRef, voiceStatus, voice }: { open: 
       setLines((old) => {
         const next = [...old];
         const last = next[next.length - 1];
-        if (last?.role === 'assistant') next[next.length - 1] = { ...last, content: response.message, actions: response.actions };
+        const care = response.careUrgent || careRef.current;
+        const doneSteps = stepsRef.current.map((step) => step.state === 'running' ? { ...step, state: 'done' as const } : step);
+        const created = response.actions.filter((action) => /caixa de entrada/i.test(action.title)).length;
+        const finalSteps = !care && created > 1 ? [...doneSteps, { id: 'resumo', label: `Pronto · ${created} na caixa de entrada`, state: 'done' as const }] : doneSteps;
+        if (last?.role === 'assistant') next[next.length - 1] = { ...last, content: response.message, actions: care ? [] : response.actions, steps: care ? [] : finalSteps, care };
         return next;
       });
+      onCareChange(Boolean(response.careUrgent || careRef.current));
+      stepsRef.current = [];
+      setSteps([]);
       setProposal(response.proposal);
       setSuccess(false);
       setSavedTaskId(undefined);
@@ -893,6 +1017,35 @@ function RealLua({ open, initialPrompt, abortRef, voiceStatus, voice }: { open: 
     return true;
   };
   const lastUser = [...lines].reverse().find((line) => line.role === 'user')?.content ?? sentMessage;
+  const canCall = Boolean(voiceStatus?.available && voiceStatus.remainingSeconds > 0);
+  const startListening = () => {
+    if (busyRef.current) return;
+    dictation.start(inputRef.current.trim());
+  };
+  // "Pronto": stop listening and hand everything to the Lua. Final words arrive a moment after stop().
+  const finishListening = () => {
+    dictation.stop();
+    window.setTimeout(() => {
+      const text = inputRef.current.trim();
+      if (!text) return;
+      setInput('');
+      void sendText(text);
+    }, 350);
+  };
+  const handledRequestRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!request || handledRequestRef.current === request.id) return;
+    handledRequestRef.current = request.id;
+    if (request.prompt && request.send) void sendText(request.prompt);
+    else if (request.prompt) setInput(request.prompt);
+    if (request.listen) {
+      // Full voice call only for the voice group; everyone else talks and sees the words typed live.
+      if (request.mode !== 'esvaziar' && canCall) voice.openVoice();
+      else startListening();
+    }
+    // sendText and the voice launcher change every render; the request id is what matters here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [request?.id]);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const clean = input.trim() || (images.length ? 'Pode me ajudar a organizar o que aparece nesta imagem?' : '');
@@ -1044,13 +1197,17 @@ function RealLua({ open, initialPrompt, abortRef, voiceStatus, voice }: { open: 
           <span className="sr-only">{voiceStatus.remainingSeconds <= 0 ? 'Limite diário atingido hoje' : 'Ligação disponível'}</span>
         </div>
       )}
-      <RealShortcuts onPrompt={(value) => { void sendText(value); }} />
+      {mode === 'conversa' && <RealShortcuts onPrompt={(value) => { void sendText(value); }} />}
       {tasksQuery.isError && <p className="lua-error-inline" role="alert">Não foi possível carregar o contexto agora. A conversa continua disponível.</p>}
       <ChatTranscript
         lines={lines}
         waiting={busy}
         statusMessage={statusMessage}
-        recentActions={actionsQuery.data ?? []}
+        recentActions={mode === 'conversa' ? actionsQuery.data ?? [] : []}
+        steps={steps}
+        welcome={mode === 'esvaziar'
+          ? <div className="lua-welcome"><p className="text-sm font-medium">Respira. Fala tudo, do jeito que vier.</p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">Cada coisa vira uma tarefa na sua caixa de entrada. Depois a gente escolhe juntos por onde começar. Tudo pode ser desfeito.</p></div>
+          : mode === 'dia' ? <div className="lua-welcome"><p className="text-sm font-medium">Olhando seu dia…</p></div> : undefined}
         onOrganizeDay={() => { void sendText('Organizar meu dia com o que combinamos na ligação'); }}
       />
       {lastError && !proposal && <div className="lua-error-inline" role="alert"><p>{lastError}</p><button type="button" className="lua-text-button mt-2" onClick={() => void sendText(lastUser, true)}><RotateCcw className="mr-1 inline h-3.5 w-3.5" />Tentar novamente</button></div>}
@@ -1082,6 +1239,12 @@ function RealLua({ open, initialPrompt, abortRef, voiceStatus, voice }: { open: 
       />
     )}
     <div className="lua-footer">
+      {dictation.listening && <div className="lua-listen" role="status" data-testid="lua-listening">
+        <span className="lua-listen-wave" aria-hidden="true">{[8, 14, 18, 12, 16, 9].map((height, index) => <span key={index} style={{ height, animationDelay: `${index * 90}ms` }} />)}</span>
+        <span className="min-w-0 flex-1 text-muted-foreground">Ouvindo… pode falar tudo.</span>
+        <button type="button" onClick={finishListening} className="lua-primary-button !min-h-8 !px-3 !text-xs" data-testid="button-lua-finish-listening">{mode === 'esvaziar' ? 'Pronto, organiza' : 'Pronto'}</button>
+      </div>}
+      {dictation.unsupported && !dictation.listening && <p className="mb-2 text-[11px] text-muted-foreground">Este navegador não transcreve a voz. Pode escrever aqui que eu organizo.</p>}
       <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/webp" multiple className="sr-only" tabIndex={-1} onChange={(event) => { addImages(event.currentTarget.files); event.currentTarget.value = ''; }} />
       <input ref={cameraInputRef} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" className="sr-only" tabIndex={-1} onChange={(event) => { addImages(event.currentTarget.files); event.currentTarget.value = ''; }} />
       <Composer
@@ -1093,6 +1256,8 @@ function RealLua({ open, initialPrompt, abortRef, voiceStatus, voice }: { open: 
         onPickImages={() => fileInputRef.current?.click()}
         onTakePhoto={() => cameraInputRef.current?.click()}
         onRemoveImage={removeImage}
+        onMic={dictation.unsupported ? undefined : startListening}
+        placeholder={mode === 'esvaziar' ? 'Fala ou escreve tudo, do jeito que vier…' : boardId ? 'Pede algo pra este quadro…' : undefined}
       />
     </div>
   </>;

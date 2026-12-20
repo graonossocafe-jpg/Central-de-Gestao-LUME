@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useClerk } from '@clerk/react';
 import {
@@ -27,6 +27,13 @@ function useNav(): Item[] {
   const { data: me } = useGetMe();
   const staff = isStaff(me);
   const items: Item[] = [{ href: base, label: 'Início', icon: Home, exact: true }];
+  // Beta: the participant sees only what helps the day. Products, game, phases and invites come back later.
+  if (base === '/app' && me && !staff) {
+    items.push({ href: `${base}/quadro`, label: 'Quadros', icon: KanbanSquare }, { href: `${base}/agenda`, label: 'Agenda', icon: CalendarDays });
+    if (me.participantId) items.push({ href: `${base}/iluminados/${me.participantId}`, label: 'Meu registro', icon: UserRound });
+    items.push({ href: `${base}/perfil`, label: 'Perfil', icon: UserRound });
+    return items;
+  }
   if (staff) items.push({ href: `${base}/iluminados`, label: 'Iluminados', icon: Users });
   if (!isAdmin(me) && me?.participantId) items.push({ href: `${base}/iluminados/${me.participantId}`, label: 'Meu registro', icon: UserRound });
   items.push(
@@ -74,12 +81,17 @@ export function Shell({ children }: { children: ReactNode }) {
   const active = useActive();
   const { data: me } = useGetMe();
   const fullScreenBoards = nav.some((item) => item.label === 'Quadros' && active(item));
-  const [collapsed, setCollapsed] = useState(() => localStorage.getItem('lume-sidebar') === '1');
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem('lume-sidebar') !== '0');
   const [inboxOpen, setInboxOpen] = useState(() => base === '/app' && location === '/app/caixa-de-entrada');
   const [more, setMore] = useState(false);
   const toggle = () => { setCollapsed((c) => { localStorage.setItem('lume-sidebar', c ? '0' : '1'); return !c; }); };
 
   const rest = nav.slice(4);
+  useEffect(() => {
+    const open = () => setInboxOpen(true);
+    window.addEventListener('lume:open-inbox', open);
+    return () => window.removeEventListener('lume:open-inbox', open);
+  }, []);
 
   return (
     <div className={cn('flex min-h-[100dvh]', fullScreenBoards && 'h-[100dvh] min-h-0 overflow-hidden')}>

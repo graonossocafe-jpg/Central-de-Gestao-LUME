@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react';
-import { Link } from 'wouter';
-import { ArrowUpRight, CalendarClock, Flame as FlameIcon, Plus, Sparkles, X } from 'lucide-react';
-import { useGetDashboard, useGetMe, useGetParticipant, useListTasks, useUpdateParticipant, useListWelcomeSubmissions, getGetParticipantQueryKey, getListTasksQueryKey, getListWelcomeSubmissionsQueryKey, type ParticipantInputProductId, type Task } from '@workspace/api-client-react';
+import { useMemo, useState, type FormEvent } from 'react';
+import { Link, useLocation } from 'wouter';
+import { ArrowUpRight, AudioLines, BrainCircuit, CalendarClock, Flame as FlameIcon, KanbanSquare, Plus, Send, Sparkles, Sun, X } from 'lucide-react';
+import { useGetDashboard, useGetLuaStatus, useGetLuaTodayContext, useGetParticipantFloorToday, getGetLuaStatusQueryKey, getGetLuaTodayContextQueryKey, getGetParticipantFloorTodayQueryKey, type LuaTodayContextResponse, useGetMe, useGetParticipant, useListTasks, useUpdateParticipant, useListWelcomeSubmissions, getGetParticipantQueryKey, getListTasksQueryKey, getListWelcomeSubmissionsQueryKey, type ParticipantInputProductId, type Task } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -14,6 +14,8 @@ import { LuaDemoHome } from '@/components/lua-experience';
 import { taskAgendaLabel, taskAgendaValue } from '@/lib/task-agenda';
 import { FloorToday } from '@/components/floor-today';
 import { WeeklyCommitment } from '@/components/weekly-commitment';
+import { LiveOrb } from '@/components/live-orb';
+import { openInbox, openLua } from '@/lib/lua-bus';
 
 function greeting() { const h = new Date().getHours(); return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'; }
 type MembershipTenure = 'new' | 'one_to_three_months' | 'over_three_months';
@@ -409,16 +411,41 @@ function LuaOrbHomePreview({ scenario }: { scenario: 'determinante' | 'sem-deter
   );
 }
 
+function todayLine(context: LuaTodayContextResponse | undefined, floorDone: number, floorTotal: number) {
+  if (floorTotal > 0 && floorDone >= floorTotal) return 'Piso feito hoje. Isso é você cuidando de você.';
+  if (!context) return 'Estou por aqui. Me conta o que está na sua cabeça.';
+  const today = context.tasks.filter((task) => task.date === context.date);
+  const next = context.appointments.find((item) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date(item.startsAt)) === context.date);
+  const nextTime = next ? new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }).format(new Date(next.startsAt)) : '';
+  const nextText = next ? ` Às ${nextTime} tem ${next.title}.` : '';
+  if (!today.length) return `Seu dia está leve.${nextText} Se algo estiver martelando aí, me conta.`;
+  return `Hoje tem ${today.length} ${today.length === 1 ? 'coisa' : 'coisas'} no seu dia.${nextText} Uma de cada vez.`;
+}
+
+function TypedLine({ text }: { text: string }) {
+  const words = text.split(' ');
+  return (
+    <p key={text} className="max-w-xl text-center text-lg text-[hsl(30_14%_78%)]" aria-live="polite">
+      {words.map((word, index) => <span key={`${index}-${word}`} className="live-word" style={{ animationDelay: `${index * 70}ms` }}>{word} </span>)}
+    </p>
+  );
+}
+
 function ParticipantHome() {
   const { base } = useMode();
+  const [, setLocation] = useLocation();
   const { data: me } = useGetMe();
   const pid = me?.participantId ?? '';
   const { data, isLoading, isError, refetch } = useGetParticipant(pid, { query: { enabled: !!pid, queryKey: getGetParticipantQueryKey(pid) } });
-  const visibleTasks = useListTasks(undefined, { query: { enabled: !!pid, queryKey: getListTasksQueryKey() } });
+  const luaStatus = useGetLuaStatus({ query: { queryKey: getGetLuaStatusQueryKey(), retry: false } });
+  const luaOn = luaStatus.data?.enabled === true;
+  const todayContext = useGetLuaTodayContext({ query: { queryKey: getGetLuaTodayContextQueryKey(), enabled: luaOn, staleTime: 50_000, retry: false } });
+  const isJornada = data?.participant.confirmedProductId === 'jornada';
+  const floor = useGetParticipantFloorToday(pid, { query: { enabled: !!pid && isJornada, queryKey: getGetParticipantFloorTodayQueryKey(pid), retry: false } });
   const update = useUpdateParticipant();
   const fb = useMutationFeedback();
-  const [newTask, setNewTask] = useState(false);
   const [tenureChoice, setTenureChoice] = useState<MembershipTenure | ''>('');
+  const [draft, setDraft] = useState('');
 
   if (!pid) return (
     <div>
@@ -430,27 +457,75 @@ function ParticipantHome() {
   if (isError || !data) return <ErrorState onRetry={() => refetch()} />;
   const p = data.participant;
   const pending = p.status === 'pending';
-  const determinants = sortActiveDeterminants(visibleTasks.data ?? [], saoPauloToday());
-  const hasIndividualBalance = !!p.sessionEnrollmentId && (p.sessionEnrollmentProductId === 'circulo' || p.sessionEnrollmentProductId === 'black');
-  const welcomeStatusLabel = p.welcomeMeetingStatus === 'available'
-    ? 'Um encontro individual de boas-vindas está disponível para agendamento pela equipe.'
-    : p.welcomeMeetingStatus === 'scheduled'
-      ? 'Seu encontro individual de boas-vindas está agendado.'
-      : p.welcomeMeetingStatus === 'used' ? 'Seu encontro individual de boas-vindas foi realizado.' : '';
+  const floorTotal = floor.data?.floorItems.length ?? 0;
+  const floorDone = floor.data ? floor.data.completedItemIds.filter((id) => floor.data!.floorItems.some((item) => item.id === id)).length : 0;
+  const nextMeeting = data.meetings
+    .filter((m) => (m.status === 'scheduled' || m.status === 'rescheduled') && new Date(m.startsAt).getTime() > Date.now() - 60 * 60 * 1000)
+    .sort((a, b) => a.startsAt.localeCompare(b.startsAt))[0];
+  const firstName = p.name.split(' ')[0];
+
+  const askDay = () => luaOn ? openLua({ prompt: 'Como tá meu dia?', send: true, mode: 'dia' }) : setLocation(`${base}/agenda`);
+  const emptyHead = () => luaOn ? openLua({ mode: 'esvaziar', listen: true }) : openInbox();
+  const talk = () => openLua({ mode: 'conversa', listen: true });
+  const send = (event: FormEvent) => {
+    event.preventDefault();
+    const text = draft.trim();
+    if (!text) { openLua({}); return; }
+    setDraft('');
+    openLua({ prompt: text, send: true, mode: 'conversa' });
+  };
 
   return (
-    <div>
-      <PageHeader eyebrow={pending ? 'Aguardando confirmação da equipe' : 'Sua jornada'} title={<>{greeting()}, <span className="italic text-amber">{p.name.split(' ')[0]}</span>.</>}
-        lead={pending ? 'Seu acesso está pendente. Nada foi aprovado ou contratado automaticamente: a equipe confirma seu produto e registra sua matrícula.' : 'Sua intenção, seus compromissos e seus próximos encontros.'}>
-        <Button data-testid="button-new-task" onClick={() => setNewTask(true)}><Plus className="mr-1.5 h-4 w-4" />Nova tarefa</Button>
-      </PageHeader>
-      {p.confirmedProductId === 'jornada' && <>
-        <div className="rise mb-5"><FloorToday key={p.id} participantId={p.id} /></div>
-        <div className="rise mb-5"><WeeklyCommitment participantId={p.id} /></div>
-      </>}
+    <div className="home-live" data-testid="home-live">
+      <LiveOrb energy={floorDone} onClick={luaOn ? talk : undefined} label="Falar com a Lua" />
+      <div className="flex flex-col items-center gap-2.5 text-center">
+        <h1 className="font-display text-4xl font-light leading-[1.05] tracking-tight md:text-[54px]" data-testid="text-home-greeting">{greeting()}, {firstName}.</h1>
+        <TypedLine text={todayLine(todayContext.data, floorDone, floorTotal)} />
+        {pending && <p className="max-w-lg text-xs text-muted-foreground">Seu acesso está sendo confirmado pela equipe. Enquanto isso, a Central já está aberta para você se organizar.</p>}
+      </div>
+
+      <div className="home-live-actions">
+        <button type="button" className="home-live-action" onClick={askDay} data-testid="button-home-day">
+          <Sun className="h-6 w-6 text-amber" aria-hidden="true" />
+          <span className="text-[17px] font-extrabold">Como tá meu dia?</span>
+          <span className="text-sm text-muted-foreground">{luaOn ? 'A Lua resume em 30 segundos' : 'Sua agenda de hoje'}</span>
+        </button>
+        <button type="button" className="home-live-action home-live-action-hot" onClick={emptyHead} data-testid="button-home-empty-head">
+          <BrainCircuit className="h-6 w-6 text-[hsl(var(--ember))]" aria-hidden="true" />
+          <span className="text-[17px] font-extrabold">Esvaziar a cabeça</span>
+          <span className="text-sm text-[hsl(30_50%_78%)]">{luaOn ? 'Fala tudo. A Lua organiza.' : 'Joga tudo na caixa de entrada'}</span>
+        </button>
+        <Link href={`${base}/quadro`} className="home-live-action" data-testid="link-home-boards">
+          <KanbanSquare className="h-6 w-6 text-amber" aria-hidden="true" />
+          <span className="text-[17px] font-extrabold">Ver meus quadros</span>
+          <span className="text-sm text-muted-foreground">Tudo no lugar, num clique</span>
+        </Link>
+      </div>
+
+      {luaOn && (
+        <form className="home-live-composer" onSubmit={send} data-testid="form-home-lua">
+          <label htmlFor="home-lua-input" className="sr-only">Fala com a Lua</label>
+          <input id="home-lua-input" value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="Fala com a Lua…" autoComplete="off" />
+          {draft.trim()
+            ? <button type="submit" className="home-live-talk" data-testid="button-home-send"><Send className="h-5 w-5" aria-hidden="true" />Enviar</button>
+            : <button type="button" className="home-live-talk" onClick={talk} data-testid="button-home-talk"><AudioLines className="h-5 w-5" aria-hidden="true" />Falar</button>}
+        </form>
+      )}
+
+      {nextMeeting && (
+        <p className="text-sm text-muted-foreground" data-testid="text-next-meeting">
+          <CalendarClock className="mr-1.5 inline h-4 w-4 text-amber" aria-hidden="true" />
+          Próximo encontro: <span className="text-foreground">{nextMeeting.title}</span> · {fDateTime(nextMeeting.startsAt)}
+        </p>
+      )}
+
+      {isJornada && <div className="w-full space-y-5">
+        <div className="rise"><FloorToday key={p.id} participantId={p.id} /></div>
+        <div className="rise"><WeeklyCommitment participantId={p.id} /></div>
+      </div>}
+
       {!p.membershipTenure && (
-        <Section className="rise mb-4" title="Há quanto tempo você faz parte da LUME?">
-          <p className="mb-3 text-sm text-muted-foreground">Sua resposta fica salva no seu cadastro e ajuda a equipe a confirmar os benefícios de entrada.</p>
+        <Section className="rise w-full" title="Há quanto tempo você faz parte da LUME?">
           <div className="grid gap-2 sm:grid-cols-3">
             {TENURE_OPTIONS.map((option) => (
               <button key={option.value} type="button" data-testid={`button-dashboard-tenure-${option.value}`} aria-pressed={tenureChoice === option.value}
@@ -470,54 +545,6 @@ function ParticipantHome() {
           </Button>
         </Section>
       )}
-      {pending && (
-        <Section className="rise mb-4" title="Qual produto você contratou?">
-          <p className="mb-3 text-sm text-muted-foreground">Informe o produto que você adquiriu. Isso é apenas uma informação para a equipe conferir; não concede acesso por si só.</p>
-          <div className="grid gap-2 sm:grid-cols-3">
-            {Object.entries(PRODUCT_LABEL).map(([id, label]) => (
-              <button key={id} data-testid={`button-report-${id}`} disabled={update.isPending}
-                onClick={() => update.mutate({ id: p.id, data: { version: p.version, productId: id as ParticipantInputProductId } }, { onSuccess: () => fb.done('Produto informado', 'A equipe vai conferir e confirmar.'), onError: fb.fail })}
-                className={cn('lift rounded-xl border p-4 text-left', p.productId === id ? 'border-[hsl(var(--amber)/.6)] bg-[hsl(var(--amber)/.06)]' : 'border-border')}>
-                <ProductBadge id={id} /><div className="font-display mt-2 text-xl">{label}</div>
-                <div className="mt-1 text-xs text-muted-foreground">{p.productId === id ? 'Informado por você' : 'Selecionar'}</div>
-              </button>
-            ))}
-          </div>
-        </Section>
-      )}
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Section className="rise lg:col-span-2" title="Ponto A → Ponto B">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="rounded-xl border border-border p-3"><div className="eyebrow">Hoje</div><p className="mt-1 text-sm">{p.pointA || 'Ainda não descrito.'}</p></div>
-            <div className="rounded-xl border border-[hsl(var(--amber)/.3)] p-3"><div className="eyebrow text-amber">Destino</div><p className="mt-1 text-sm">{p.pointB || 'Ainda não descrito.'}</p></div>
-          </div>
-          <Link href={`${base}/iluminados/${p.id}`} className="mt-4 inline-flex items-center gap-1 text-sm text-amber">Abrir meu registro <ArrowUpRight className="h-4 w-4" /></Link>
-        </Section>
-        {hasIndividualBalance && <Section className="rise" title="Sessões individuais">
-          <div className="font-display text-4xl tabular-nums">{p.sessionsDone}<span className="text-muted-foreground">/{p.sessionsTotal}</span></div>
-          <p className="mt-1 text-xs text-muted-foreground">realizadas na matrícula de {PRODUCT_LABEL[p.sessionEnrollmentProductId!] ?? p.sessionEnrollmentProductId}</p>
-          <div className="mt-3 text-xs text-muted-foreground">Ecossistema: {p.ecosystemStart ? `${fDate(p.ecosystemStart)} → ${fDate(p.ecosystemEnd)}` : 'aguardando matrícula'}</div>
-        </Section>}
-        {welcomeStatusLabel && <Section className="rise" title="Encontro de boas-vindas"><p className="text-sm text-muted-foreground">{welcomeStatusLabel}</p></Section>}
-        <Section className="rise lg:col-span-3" title="Próximos encontros">
-          {data.meetings.filter((m) => m.status === 'scheduled' || m.status === 'rescheduled').length === 0 ? <EmptyState title="Nenhum encontro marcado" /> : (
-            <ul className="grid gap-2 sm:grid-cols-2">
-              {data.meetings.filter((m) => m.status === 'scheduled' || m.status === 'rescheduled').map((m) => (
-                <li key={m.id} className="rounded-xl border border-border p-3"><div className="text-xs text-amber">{fDateTime(m.startsAt)}</div><div className="mt-1 text-sm">{m.title}</div></li>
-              ))}
-            </ul>
-          )}
-        </Section>
-      </div>
-      <DeterminantsSection
-        determinants={determinants}
-        isLoading={visibleTasks.isLoading}
-        isError={visibleTasks.isError}
-        onRetry={() => { void visibleTasks.refetch(); }}
-        pointB={p.pointB}
-        base={base}
-      />
-      <TaskDialog open={newTask} onOpenChange={setNewTask} participantId={p.id} />
     </div>
   );
 }

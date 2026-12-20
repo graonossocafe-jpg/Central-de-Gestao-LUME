@@ -844,6 +844,17 @@ test("Lua move na hora quando o pedido é claro, desfaz e respeita o quadro aber
   assert.equal(foreignBoard.status, 200, JSON.stringify(foreignBoard.data));
   const [inboxTask] = await db.select().from(lumeTasks).where(and(eq(lumeTasks.scope, scope), eq(lumeTasks.title, "Comprar pão")));
   assert.equal(inboxTask?.boardId, null, "quadro de outra pessoa é ignorado e a tarefa vai para a caixa de entrada");
+  nextLuaToolCall = {
+    name: "criar_tarefa",
+    arguments: { titulo: "Pagar a conta de luz", descricao: "", data: null, horario: null, quadroId: null, colunaId: null },
+    callId: "empty-head-item",
+  };
+  const emptied = await request("admin", "/lua/chat", "POST", { message: "a conta de luz que vence, o dentista, a Aline", screen: "esvaziar", boardId: luaBoardId });
+  assert.equal(emptied.status, 200, JSON.stringify(emptied.data));
+  assert.equal(emptied.data.proposal, null, "esvaziar a cabeça grava direto, com Desfazer");
+  const [emptiedTask] = await db.select().from(lumeTasks).where(and(eq(lumeTasks.scope, scope), eq(lumeTasks.title, "Pagar a conta de luz")));
+  assert.equal(emptiedTask?.boardId, null, "no esvaziar, tudo cai na caixa de entrada");
+  await db.delete(lumeTasks).where(and(eq(lumeTasks.scope, scope), eq(lumeTasks.title, "Pagar a conta de luz")));
   await db.delete(lumeTasks).where(and(eq(lumeTasks.scope, scope), eq(lumeTasks.title, "Revisar post")));
   await db.delete(lumeTasks).where(and(eq(lumeTasks.scope, scope), eq(lumeTasks.title, "Comprar pão")));
   classifierRisk = true;

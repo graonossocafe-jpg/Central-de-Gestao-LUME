@@ -407,6 +407,7 @@ function toolInstructions() {
     "telaAtual diz onde a pessoa está. Se quadroAtual existir, \"aqui\", \"neste quadro\" e pedidos sem destino valem para ele: crie e mova nele, usando as colunas de quadroAtual (por exemplo, \"em feito\" é a coluna com status done). Fora de um quadro, tarefas novas vão para a caixa de entrada; não escolha quadro sozinha. Destino dito pela pessoa sempre vence.",
     "Quando a pessoa despejar várias coisas de uma vez (esvaziar a cabeça), crie uma tarefa curta por item, com verbo no início, sem juntar itens. No fim, diga quantas criou e ofereça ajuda para escolher a primeira, sem cobrar.",
     "Para mandar uma tarefa para a coluna de feito, prefira mover_tarefa; se o servidor disser que a tarefa se repete, use concluir_tarefa.",
+    "Quando telaAtual for dia, resuma o dia em até quatro frases curtas, usando todayContext: um próximo passo pequeno para começar agora, o que tem hoje com horário, e o que ficou de ontem, sem culpa e sem cobrança. Não crie nem altere nada sem pedido.",
     "Use `{{PRIMEIRO_NOME}}` quando chamar a pessoa pelo nome; o servidor substitui esse marcador depois da resposta. Nunca tente inferir ou perguntar o nome.",
     "Interprete datas e horários em America/Sao_Paulo usando a data e o horário atuais fornecidos no contexto. Se a pessoa disser hoje, amanhã, um dia da semana ou próxima semana, deixe o servidor resolver a data.",
     "Não invente tarefas, quadros, colunas, prazos, links nem resultados. Preserve campos existentes que não foram solicitados para alteração.",
@@ -657,7 +658,9 @@ async function processLuaChat(
     nome: currentBoardSections[0]!.boardName,
     colunas: currentBoardSections.map(({ sectionId, sectionName, status }) => ({ id: sectionId, nome: sectionName, status })),
   } : null;
-  const contextBoardId = currentBoard?.id ?? null;
+  const contextBoardId = input.screen === "esvaziar" ? null : currentBoard?.id ?? null;
+  // Tapping "Esvaziar a cabeça" is itself the order to write things down: each item lands in the caixa de entrada.
+  const explicitCreate = input.screen === "esvaziar" || luaActionExplicitlyRequested(message, "create");
   const boardMap = new Map(boardSections.map((entry) => [entry.boardId, entry.boardName]));
   const sectionMap = new Map(boardSections.map((entry) => [entry.sectionId, entry.sectionName]));
   let todayContext = getCachedLuaTodayContext(c.scope, c.userId, input.todayContextId)?.value ?? null;
@@ -793,14 +796,14 @@ async function processLuaChat(
         }
         const proposalTools = ["atualizar_tarefa", "arquivar_tarefa", "organizar_dia"].includes(toolCall.name) ||
           (toolCall.name === "mover_tarefa" && !explicitMove(message, toolCall.arguments)) ||
-          (toolCall.name === "criar_tarefa" && !luaActionExplicitlyRequested(message, "create")) ||
+          (toolCall.name === "criar_tarefa" && !explicitCreate) ||
           (toolCall.name === "criar_lembrete" && !luaActionExplicitlyRequested(message, "reminder")) ||
           (toolCall.name === "criar_compromisso" && !luaActionExplicitlyRequested(message, "commitment")) ||
           (toolCall.name === "concluir_tarefa" && !luaActionExplicitlyRequested(message, "complete"));
         if (proposal && proposalTools) throw new HttpError(409, "Prepare uma alteração por vez.");
         const args = JSON.parse(toolCall.arguments) as unknown;
         if (!LUA_TOOL_REGISTRY.some((tool) => tool.name === toolCall.name)) throw new HttpError(400, "Ferramenta não disponível.");
-        if ((toolCall.name === "criar_tarefa" && luaActionExplicitlyRequested(message, "create")) ||
+        if ((toolCall.name === "criar_tarefa" && explicitCreate) ||
           (toolCall.name === "criar_lembrete" && luaActionExplicitlyRequested(message, "reminder"))) {
           if (!args || typeof args !== "object") throw new HttpError(400, "Não consegui validar os dados desta ação.");
           const title = String((args as Record<string, unknown>).titulo ?? "").trim();
@@ -826,6 +829,7 @@ async function processLuaChat(
           toolCallId: toolCall.call_id,
           message,
           contextBoardId,
+          explicitCreate,
         });
         if (resultForTool.proposal) {
           if (proposal) throw new HttpError(409, "Prepare uma alteração por vez.");
@@ -923,7 +927,7 @@ async function dispatchLuaTool(
   c: ReturnType<typeof context>,
   name: LuaToolName,
   raw: unknown,
-  input: { toolCallId: string; message: string; contextBoardId?: string | null },
+  input: { toolCallId: string; message: string; contextBoardId?: string | null; explicitCreate?: boolean },
 ): Promise<{ output: unknown; proposal?: Proposal; action?: LuaEvent["action"] }> {
   requireRole(c, "admin", "mentor", "participant");
   await requireBetaConsent(c);

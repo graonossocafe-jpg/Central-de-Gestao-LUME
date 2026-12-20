@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { motion, useDragControls, useReducedMotion } from 'framer-motion';
-import { ArrowRight, CalendarDays, Check, CheckCircle2, ChevronDown, Circle, Clock3, GripVertical, Inbox, LockKeyhole, Plus, Trash2, UserRound, X } from 'lucide-react';
+import { ArrowRight, CalendarDays, Check, CheckCircle2, ChevronDown, Circle, Clock3, GripVertical, Inbox, LockKeyhole, Plus, Sparkles, Trash2, UserRound, X } from 'lucide-react';
 import {
   getGetParticipantQueryKey, getGetTaskDetailsQueryKey, getListBoardRoomsQueryKey, getListInboxDeliveriesQueryKey, getListInboxDestinationsQueryKey,
   getListInboxItemsQueryKey, getListTasksQueryKey, useCreateBoard, useCreateBoardRoom, useCreateBoardSection,
   useCreateInboxItem, useDeleteInboxItem, useGetMe, useListBoardRooms, useListInboxDeliveries, useListInboxDestinations,
-  useListInboxItems, useMoveInboxItemToBoard, useOrganizeInboxDelivery, useUpdateInboxItem, useUpdateTask,
+  useListInboxItems, useListTasks, useMoveInboxItemToBoard, useOrganizeInboxDelivery, useUpdateInboxItem, useUpdateTask,
   type Board, type BoardSection, type InboxDestination, type InboxItem, type Task,
 } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
@@ -240,19 +240,19 @@ function senderInitials(name: string) {
   return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? '').join('') || 'L';
 }
 
-function DeliveryTaskCard({ task, onOpen, onMove, onToggle, pending }: {
-  task: Task; onOpen: (task: Task) => void; onMove: (task: Task) => void; onToggle: (task: Task) => void; pending: boolean;
+function DeliveryTaskCard({ task, onOpen, onMove, onToggle, pending, fromLua = false }: {
+  task: Task; onOpen: (task: Task) => void; onMove: (task: Task) => void; onToggle: (task: Task) => void; pending: boolean; fromLua?: boolean;
 }) {
-  const sender = task.sentByName ?? 'Equipe LUME';
+  const sender = fromLua ? 'Lua' : task.sentByName ?? 'Equipe LUME';
   return (
-    <article data-testid={`card-inbox-delivery-${task.id}`} className="rounded-2xl border border-[hsl(var(--amber)/.22)] bg-card/70 p-3.5 shadow-sm">
+    <article data-testid={`card-inbox-${fromLua ? 'lua' : 'delivery'}-${task.id}`} className={`rounded-2xl border border-[hsl(var(--amber)/.22)] bg-card/70 p-3.5 shadow-sm ${fromLua ? 'live-drop' : ''}`}>
       <div className="flex items-start gap-3">
         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-border bg-secondary text-[11px] font-semibold text-foreground" aria-hidden="true">{senderInitials(sender)}</span>
         <div className="min-w-0 flex-1">
           <button type="button" data-testid={`button-open-delivery-${task.id}`} onClick={() => onOpen(task)} className={`block w-full break-words text-left text-[15px] font-semibold leading-6 hover:text-amber ${task.completed ? 'text-muted-foreground line-through' : 'text-foreground'}`}>
             {task.title}
           </button>
-          <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground"><UserRound className="h-3 w-3 shrink-0" />Enviado por {sender}</p>
+          <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">{fromLua ? <><Sparkles className="h-3 w-3 shrink-0 text-amber" />Anotado pela Lua</> : <><UserRound className="h-3 w-3 shrink-0" />Enviado por {sender}</>}</p>
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
             {taskAgendaLabel(task, (date) => new Date(`${date}T12:00:00`).toLocaleDateString('pt-BR')) && <span className="inline-flex items-center gap-1"><CalendarDays className="h-3 w-3" />{taskAgendaLabel(task, (date) => new Date(`${date}T12:00:00`).toLocaleDateString('pt-BR'))}</span>}
             {task.isDeterminant && <span className="rounded-full border border-[hsl(var(--amber)/.35)] px-2 py-0.5 text-amber">Determinante</span>}
@@ -405,6 +405,10 @@ export default function InboxPage({ onClose }: { onClose: () => void }) {
   const inbox = useListInboxItems();
   const canReceive = me.data?.role === 'participant' && !!me.data.participantId;
   const receivedQuery = useListInboxDeliveries({ query: { enabled: canReceive, queryKey: getListInboxDeliveriesQueryKey() } });
+  // What the Lua wrote down lands here first, without a board, until the person (or the Lua) moves it.
+  const tasksQuery = useListTasks(undefined, { query: { queryKey: getListTasksQueryKey() } });
+  const luaTasks = (tasksQuery.data ?? []).filter((task) => !task.boardId && !task.deliveryState && task.origin === 'lua' && task.visibility === 'private' && !task.completed);
+  const [movingLua, setMovingLua] = useState<Task | null>(null);
   const workspace = useListBoardRooms();
   const remove = useDeleteInboxItem();
   const move = useMoveInboxItemToBoard();
@@ -476,6 +480,21 @@ export default function InboxPage({ onClose }: { onClose: () => void }) {
     },
     onError: feedback.fail,
   });
+  const confirmMoveLuaTask = (task: Task, boardId: string, sectionId: string) => updateTask.mutate({ id: task.id, data: { version: task.version, boardId, sectionId } }, {
+    onSuccess: () => {
+      void Promise.all([
+        queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: getListBoardRoomsQueryKey() }),
+      ]);
+      setMovingLua(null);
+      feedback.done('Tarefa movida', 'Ela já está no quadro escolhido.');
+    },
+    onError: feedback.fail,
+  });
+  const toggleLuaTask = (task: Task) => updateTask.mutate({ id: task.id, data: { version: task.version, completed: !task.completed } }, {
+    onSuccess: () => { void queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() }); feedback.done('Tarefa concluída'); },
+    onError: feedback.fail,
+  });
   const announceDragTarget = (item: InboxItem, sectionId: string | null) => {
     window.dispatchEvent(new CustomEvent('lume:inbox-drag-target', { detail: { itemId: item.id, sectionId } }));
   };
@@ -501,6 +520,13 @@ export default function InboxPage({ onClose }: { onClose: () => void }) {
         <section aria-label="Captura rápida" className="sticky top-0 z-10 mb-4 bg-[hsl(24_10%_10%/.98)] pb-3">
           <CaptureComposer />
         </section>
+        {luaTasks.length > 0 && <section aria-labelledby="lua-inbox-heading" className="mb-6">
+          <div className="mb-3 flex items-end justify-between gap-2 border-b border-border/70 pb-2">
+            <h3 id="lua-inbox-heading" className="font-display text-lg font-semibold">Da Lua</h3>
+            <span data-testid="text-lua-inbox-count" className="rounded-full border border-border bg-card/60 px-2.5 py-1 font-mono text-[11px] text-muted-foreground">{luaTasks.length}</span>
+          </div>
+          <div className="grid gap-3" data-testid="list-inbox-lua">{luaTasks.map((task) => <DeliveryTaskCard key={task.id} fromLua task={task} onOpen={setDetailDelivery} onMove={setMovingLua} onToggle={toggleLuaTask} pending={updateTask.isPending && updateTask.variables?.id === task.id} />)}</div>
+        </section>}
         {canReceive && <section aria-labelledby="received-deliveries-heading" className="mb-6">
           <div className="mb-3 flex items-end justify-between gap-2 border-b border-border/70 pb-2">
             <h3 id="received-deliveries-heading" className="font-display text-lg font-semibold">Tarefas recebidas</h3>
@@ -518,7 +544,7 @@ export default function InboxPage({ onClose }: { onClose: () => void }) {
           </div>
           {inbox.isLoading ? <div className="grid gap-3" aria-label="Carregando caixa de entrada">{[0, 1, 2].map((index) => <div key={index} className="h-32 animate-pulse rounded-2xl border border-border/60 bg-card/50" />)}</div> :
           inbox.isError ? <ErrorState message="Não foi possível carregar sua caixa de entrada." onRetry={() => { void inbox.refetch(); }} /> :
-          items.length === 0 && received.length === 0 ? <EmptyState title="Sua caixa está vazia" action={<button type="button" data-testid="button-empty-inbox-focus" onClick={() => document.querySelector<HTMLButtonElement>('[data-testid="button-expand-inbox-composer"]')?.click()} className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[hsl(var(--amber)/.32)] px-3 text-xs text-amber transition-colors hover:bg-[hsl(var(--amber)/.08)]"><Inbox className="h-4 w-4" />Adicionar tarefa</button>}>Anote uma tarefa ou ideia. Só você vê até decidir movê-la para um quadro.</EmptyState> :
+          items.length === 0 && received.length === 0 && luaTasks.length === 0 ? <EmptyState title="Sua caixa está vazia" action={<button type="button" data-testid="button-empty-inbox-focus" onClick={() => document.querySelector<HTMLButtonElement>('[data-testid="button-expand-inbox-composer"]')?.click()} className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[hsl(var(--amber)/.32)] px-3 text-xs text-amber transition-colors hover:bg-[hsl(var(--amber)/.08)]"><Inbox className="h-4 w-4" />Adicionar tarefa</button>}>Anote uma tarefa ou ideia. Só você vê até decidir movê-la para um quadro.</EmptyState> :
           items.length === 0 ? null :
           <div className="space-y-4">
             {openItems.length ? <div className="grid gap-3" data-testid="list-inbox-items">{renderCards(openItems)}</div> :
@@ -541,6 +567,7 @@ export default function InboxPage({ onClose }: { onClose: () => void }) {
       </div>
       <MoveDialog item={moving} destinations={destinations} loading={workspace.isLoading} error={workspace.isError} onClose={() => setMoving(null)} onMove={confirmMove} pending={move.isPending} />
       <OrganizeDeliveryDialog task={movingDelivery} onClose={() => setMovingDelivery(null)} onOrganize={confirmOrganizeDelivery} pending={organize.isPending} />
+      <OrganizeDeliveryDialog task={movingLua} onClose={() => setMovingLua(null)} onOrganize={confirmMoveLuaTask} pending={updateTask.isPending} />
       <TaskDetailsDialog
         task={detailDelivery}
         boardName="Entrada"
