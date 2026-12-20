@@ -333,6 +333,7 @@ test("consentimento único, ticket temporário de uso único, resposta segura e 
   assert.equal((lastSessionConfig as any)?.tool_choice, "auto");
   assert.ok((lastSessionConfig as any)?.tools?.some((tool: any) => tool.name === "buscar_tarefas"));
   assert.ok((lastSessionConfig as any)?.tools?.some((tool: any) => tool.name === "criar_compromisso"));
+  assert.ok((lastSessionConfig as any)?.tools?.every((tool: any) => !("strict" in tool)), "Realtime recusa o campo strict");
 
   // Another participant cannot request ticket or end someone else's call
   assert.equal((await request("otherParticipant", `/lua/voice/calls/${started.data.callId}/socket-ticket`, "POST")).status, 403);

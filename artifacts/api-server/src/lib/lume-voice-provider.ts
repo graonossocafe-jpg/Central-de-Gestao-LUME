@@ -52,7 +52,9 @@ export function luaVoiceSessionConfig(input: {
     output_modalities: ["audio"],
     max_output_tokens: 180,
     tool_choice: "auto",
-    tools: luaToolDefinitions(),
+    // The Realtime API refuses `strict` (a Responses-only field). Arguments are
+    // still validated by each tool's strict schema on this server before running.
+    tools: luaToolDefinitions().map(({ strict: _strict, ...tool }) => tool),
     tracing: null,
     audio: {
       input: {
