@@ -1,4 +1,5 @@
-import type { CSSProperties } from 'react';
+import { useRef, useState, type CSSProperties } from 'react';
+import { playLuaChime } from '@/lib/lua-sound';
 import { cn } from '@/lib/utils';
 
 const sparks = [
@@ -24,6 +25,16 @@ export function LiveOrb({ energy = 0, size = 200, listening = false, calm = fals
   className?: string;
 }) {
   const level = Math.max(0, Math.min(3, energy));
+  const [tapped, setTapped] = useState(false);
+  const tapTimer = useRef<number | null>(null);
+  const tap = () => {
+    playLuaChime('open');
+    setTapped(false);
+    window.requestAnimationFrame(() => setTapped(true));
+    if (tapTimer.current) window.clearTimeout(tapTimer.current);
+    tapTimer.current = window.setTimeout(() => setTapped(false), 700);
+    onClick?.();
+  };
   const style = {
     width: size,
     height: size,
@@ -44,10 +55,10 @@ export function LiveOrb({ energy = 0, size = 200, listening = false, calm = fals
       <span className="live-orb-core" aria-hidden="true"><span className="live-orb-swirl" /></span>
     </>
   );
-  const classes = cn('live-orb', listening && 'live-orb-listening', calm && 'live-orb-calm', className);
+  const classes = cn('live-orb', listening && 'live-orb-listening', calm && 'live-orb-calm', tapped && 'live-orb-tap', className);
   if (!onClick) return <span className={classes} style={style} aria-hidden="true">{content}</span>;
   return (
-    <button type="button" className={classes} style={style} onClick={onClick} aria-label={label} data-testid="button-live-orb">
+    <button type="button" className={classes} style={style} onClick={tap} aria-label={label} data-testid="button-live-orb">
       {content}
     </button>
   );

@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useAuth } from '@clerk/react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowDownLeft, ArrowUpRight, Camera, Check, ImagePlus, Inbox as InboxIcon, LoaderCircle, Mic, Phone, RotateCcw, Send, X } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, AudioLines, Camera, Check, ImagePlus, Inbox as InboxIcon, LoaderCircle, Mic, Phone, RotateCcw, Send, X } from 'lucide-react';
 import {
   getGetDashboardQueryKey,
   getGetParticipantQueryKey,
@@ -36,7 +37,8 @@ import {
 import { Link, useLocation } from 'wouter';
 import { useMode } from '@/lib/lume';
 import { saoPauloToday, sortActiveDeterminants } from '@/lib/determinant-tasks';
-import { openInbox, useLuaBoardContext, type LuaMode, type OpenLuaDetail } from '@/lib/lua-bus';
+import { openInbox, setLuaHomeConversation, useLuaBoardContext, useLuaHomeSlot, type LuaMode, type OpenLuaDetail } from '@/lib/lua-bus';
+import { playLuaChime } from '@/lib/lua-sound';
 import { LuaVoiceCallModal, LuaVoiceConsentModal, useLuaVoiceLauncher, type LuaVoiceCallSummary } from '@/components/lua-voice';
 
 type LuaStep = { id: string; label: string; state: 'running' | 'done' | 'failed' };
@@ -157,7 +159,10 @@ function Orb({ size = 'large' }: { size?: 'large' | 'small' }) {
   );
 }
 
-function DockFrame({ children, onClose, demo = false, hidden = false, style, voiceAction, voiceEnabled = false, subtitle, care = false }: { children: ReactNode; onClose: () => void; demo?: boolean; hidden?: boolean; style?: React.CSSProperties; voiceAction?: () => void; voiceEnabled?: boolean; subtitle?: ReactNode; care?: boolean }) {
+function DockFrame({ children, onClose, demo = false, hidden = false, style, voiceAction, voiceEnabled = false, subtitle, care = false, onMoveStart, onResizeStart, onResetPlace }: {
+  children: ReactNode; onClose: () => void; demo?: boolean; hidden?: boolean; style?: React.CSSProperties; voiceAction?: () => void; voiceEnabled?: boolean; subtitle?: ReactNode; care?: boolean;
+  onMoveStart?: (event: React.PointerEvent<HTMLElement>) => void; onResizeStart?: (event: React.PointerEvent<HTMLElement>) => void; onResetPlace?: () => void;
+}) {
   const dockRef = useRef<HTMLElement>(null);
   useEffect(() => {
     if (hidden) return;
@@ -169,7 +174,12 @@ function DockFrame({ children, onClose, demo = false, hidden = false, style, voi
 
   return (
     <section ref={dockRef} id="lua-panel" className={care ? 'lua-dock lua-care' : 'lua-dock'} style={style} aria-label="Lua, apoio para tarefas" data-testid="panel-lua" hidden={hidden}>
-      <header className="lua-head">
+      <header
+        className={onMoveStart ? 'lua-head lua-head-movable' : 'lua-head'}
+        onPointerDown={onMoveStart}
+        onDoubleClick={(event) => { if (!(event.target as HTMLElement).closest('button')) onResetPlace?.(); }}
+        title={onMoveStart ? 'Arraste para mover. Dois cliques voltam ao lugar.' : undefined}
+      >
         <div className="flex min-w-0 items-center gap-3">
           <Orb size="small" />
           <div className="min-w-0">
@@ -183,6 +193,7 @@ function DockFrame({ children, onClose, demo = false, hidden = false, style, voi
         </div>
       </header>
       {children}
+      {onResizeStart && <span className="lua-resize-grip" onPointerDown={onResizeStart} title="Arraste para mudar o tamanho" aria-hidden="true" data-testid="lua-resize-grip" />}
     </section>
   );
 }
@@ -403,6 +414,25 @@ export function LuaDemoHome() {
   );
 }
 
+type PanelPlace = { x: number; y: number; w: number; h: number };
+function clampPanelPlace(place: PanelPlace): PanelPlace {
+  const w = Math.round(Math.min(Math.max(place.w, 320), window.innerWidth - 16));
+  const h = Math.round(Math.min(Math.max(place.h, 360), window.innerHeight - 16));
+  return {
+    w, h,
+    x: Math.round(Math.min(Math.max(8, place.x), window.innerWidth - w - 8)),
+    y: Math.round(Math.min(Math.max(8, place.y), window.innerHeight - h - 8)),
+  };
+}
+function readPanelPlace(key: string): PanelPlace | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) ?? 'null') as PanelPlace | null;
+    return saved && [saved.x, saved.y, saved.w, saved.h].every(Number.isFinite) ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
 function RealLuaDock({ userId, open, setOpen, request, position, onPositionChange }: {
   userId: string; open: boolean; setOpen: (v: boolean) => void; request?: LuaRequest;
   position: OrbPoint | null; onPositionChange: (point: OrbPoint, persist: boolean) => void;
@@ -420,6 +450,63 @@ function RealLuaDock({ userId, open, setOpen, request, position, onPositionChang
   const [mode, setMode] = useState<LuaMode>('conversa');
   const [care, setCare] = useState(false);
   useEffect(() => { if (request) setMode(request.mode ?? 'conversa'); }, [request?.id]);
+  // On the home screen the Lua talks inline (in the page's slot); elsewhere she lives in the floating panel.
+  // The chat is rendered once into a host element that is moved between the two places, so the conversation survives.
+  const homeSlot = useLuaHomeSlot();
+  const inline = Boolean(homeSlot) && (location === '/app' || location === '/app/');
+  const [dockBody, setDockBody] = useState<HTMLDivElement | null>(null);
+  const [host] = useState(() => {
+    const element = document.createElement('div');
+    element.style.display = 'contents';
+    return element;
+  });
+  useLayoutEffect(() => {
+    const target = inline ? homeSlot : dockBody;
+    if (target && host.parentElement !== target) target.appendChild(host);
+  }, [inline, homeSlot, dockBody, host]);
+  useEffect(() => () => host.remove(), [host]);
+  const wasInline = useRef(inline);
+  useEffect(() => {
+    // Leaving the home screen keeps the conversation, but the floating panel starts closed.
+    if (wasInline.current && !inline) setOpen(false);
+    wasInline.current = inline;
+  }, [inline, setOpen]);
+  useEffect(() => { if (!inline) setLuaHomeConversation({ active: false, care: false }); }, [inline]);
+  // Panel place and size, chosen by dragging, are remembered per person on this device.
+  const placeKey = `lume-lua-panel:v1:${userId}`;
+  const [place, setPlace] = useState<PanelPlace | null>(() => readPanelPlace(placeKey));
+  const startGesture = (kind: 'move' | 'resize', event: React.PointerEvent<HTMLElement>) => {
+    if (window.innerWidth < 768 || event.button !== 0) return;
+    if (kind === 'move' && (event.target as HTMLElement).closest('button, a, input, textarea')) return;
+    const panel = (event.currentTarget as HTMLElement).closest('section');
+    if (!panel) return;
+    event.preventDefault();
+    const rect = panel.getBoundingClientRect();
+    const startX = event.clientX;
+    const startY = event.clientY;
+    let latest: PanelPlace = { x: rect.left, y: rect.top, w: rect.width, h: rect.height };
+    const move = (moveEvent: PointerEvent) => {
+      const dx = moveEvent.clientX - startX;
+      const dy = moveEvent.clientY - startY;
+      latest = clampPanelPlace(kind === 'move'
+        ? { x: rect.left + dx, y: rect.top + dy, w: rect.width, h: rect.height }
+        : { x: rect.left, y: rect.top, w: rect.width + dx, h: rect.height + dy });
+      setPlace(latest);
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      try { localStorage.setItem(placeKey, JSON.stringify(latest)); } catch { /* Private browsing can block storage. */ }
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  };
+  const resetPlace = () => {
+    setPlace(null);
+    try { localStorage.removeItem(placeKey); } catch { /* Private browsing can block storage. */ }
+  };
   // Status is deliberately fail-closed for Lua only; never for the authenticated home.
   if (!status.data?.enabled) return null;
   const onBoard = location.startsWith('/app/quadro') && Boolean(board);
@@ -442,7 +529,10 @@ function RealLuaDock({ userId, open, setOpen, request, position, onPositionChang
   const panelLeft = point.x + LUA_ORB_SIZE / 2 > viewportWidth / 2
     ? point.x - panelWidth - 14
     : point.x + LUA_ORB_SIZE + 14;
-  const panelStyle: React.CSSProperties | undefined = mobile ? undefined : {
+  const fitted = place ? clampPanelPlace(place) : null;
+  const panelStyle: React.CSSProperties | undefined = mobile ? undefined : fitted ? {
+    left: fitted.x, top: fitted.y, width: fitted.w, height: fitted.h, maxHeight: 'none', right: 'auto', bottom: 'auto',
+  } : {
     left: Math.max(14, Math.min(viewportWidth - panelWidth - 14, panelLeft)),
     top: Math.max(14, Math.min(viewportHeight - panelHeight - 14, point.y - panelHeight / 2 + LUA_ORB_SIZE / 2)),
     right: 'auto',
@@ -454,10 +544,25 @@ function RealLuaDock({ userId, open, setOpen, request, position, onPositionChang
     setMode('conversa');
   };
   return <>
-    <DraggableOrbLauncher open={open} position={position} onPositionChange={onPositionChange} onClick={() => open ? close() : setOpen(true)} />
-    <DockFrame hidden={!open} style={panelStyle} onClose={close} subtitle={subtitle} care={care} voiceAction={me?.role === 'participant' ? voice.openVoice : undefined} voiceEnabled={Boolean(voiceStatus?.available && voiceStatus.remainingSeconds > 0)}>
-      <RealLua key={userId} open={open} request={request} mode={mode} screen={screen} boardId={onBoard ? board?.boardId : undefined} onCareChange={setCare} abortRef={abortRef} voiceStatus={voiceStatus} voice={voice} />
-    </DockFrame>
+    {!inline && <DraggableOrbLauncher open={open} position={position} onPositionChange={onPositionChange} onClick={() => { if (!open) playLuaChime('open'); if (open) close(); else setOpen(true); }} />}
+    {!inline && <DockFrame
+      hidden={!open}
+      style={panelStyle}
+      onClose={close}
+      subtitle={subtitle}
+      care={care}
+      voiceAction={me?.role === 'participant' ? voice.openVoice : undefined}
+      voiceEnabled={Boolean(voiceStatus?.available && voiceStatus.remainingSeconds > 0)}
+      onMoveStart={mobile ? undefined : (event) => startGesture('move', event)}
+      onResizeStart={mobile ? undefined : (event) => startGesture('resize', event)}
+      onResetPlace={resetPlace}
+    >
+      <div ref={setDockBody} style={{ display: 'contents' }} />
+    </DockFrame>}
+    {createPortal(
+      <RealLua key={userId} open={open || inline} inline={inline} onReset={() => { setMode('conversa'); setCare(false); }} request={request} mode={mode} screen={screen} boardId={onBoard ? board?.boardId : undefined} onCareChange={setCare} abortRef={abortRef} voiceStatus={voiceStatus} voice={voice} />,
+      host,
+    )}
   </>;
 }
 
@@ -560,9 +665,9 @@ function RealShortcuts({ onPrompt }: { onPrompt: (value: string) => void }) {
 }
 
 type ComposerImage = { key: string; previewUrl: string; name: string };
-function Composer({ onSend, disabled, value, setValue, placeholder = 'Escreva para a Lua…', images = [], onPickImages, onTakePhoto, onRemoveImage, onMic }: {
+function Composer({ onSend, disabled, value, setValue, placeholder = 'Escreva para a Lua…', images = [], onPickImages, onTakePhoto, onRemoveImage, onMic, talkLabel }: {
   onSend: (event: FormEvent) => void; disabled?: boolean; value: string; setValue: (v: string) => void; placeholder?: string;
-  images?: ComposerImage[]; onPickImages?: () => void; onTakePhoto?: () => void; onRemoveImage?: (key: string) => void; onMic?: () => void;
+  images?: ComposerImage[]; onPickImages?: () => void; onTakePhoto?: () => void; onRemoveImage?: (key: string) => void; onMic?: () => void; talkLabel?: string;
 }) {
   return <>
   {images.length > 0 && <div className="lua-attachment-strip" aria-label="Imagens anexadas">
@@ -593,7 +698,7 @@ function Composer({ onSend, disabled, value, setValue, placeholder = 'Escreva pa
       disabled={disabled}
     />
     {onMic && !value.trim() && images.length === 0
-      ? <button type="button" aria-label="Falar em vez de escrever" title="Falar" onClick={onMic} disabled={disabled} data-testid="button-lua-mic"><Mic className="h-4 w-4" /></button>
+      ? <button type="button" aria-label="Falar em vez de escrever" title="Falar" onClick={onMic} disabled={disabled} data-testid="button-lua-mic" className={talkLabel ? 'lua-talk-pill' : undefined}>{talkLabel ? <><AudioLines className="h-5 w-5" aria-hidden="true" />{talkLabel}</> : <Mic className="h-4 w-4" />}</button>
       : <button type="submit" aria-label="Enviar mensagem" disabled={disabled || (!value.trim() && images.length === 0)} data-testid="button-send-lua"><Send className="h-4 w-4" /></button>}
   </form>
   </>;
@@ -782,8 +887,8 @@ type RealLuaImage = ComposerImage & {
 };
 
 type LuaVoiceLauncher = ReturnType<typeof useLuaVoiceLauncher>;
-function RealLua({ open, request, mode, screen, boardId, onCareChange, abortRef, voiceStatus, voice }: {
-  open: boolean; request?: LuaRequest; mode: LuaMode; screen: LuaScreen; boardId?: string; onCareChange: (care: boolean) => void;
+function RealLua({ open, inline = false, request, mode, screen, boardId, onCareChange, onReset, abortRef, voiceStatus, voice }: {
+  open: boolean; inline?: boolean; request?: LuaRequest; onReset?: () => void; mode: LuaMode; screen: LuaScreen; boardId?: string; onCareChange: (care: boolean) => void;
   abortRef: React.MutableRefObject<AbortController | null>; voiceStatus: LuaVoiceStatus | undefined; voice: LuaVoiceLauncher;
 }) {
   const { base } = useMode();
@@ -839,8 +944,27 @@ function RealLua({ open, request, mode, screen, boardId, onCareChange, abortRef,
   const activeTask = determinant ?? tasks.find((task) => task.id === proposal?.taskId);
   useEffect(() => {
     const body = bodyRef.current;
-    if (body) body.scrollTo({ top: body.scrollHeight, behavior: 'auto' });
-  }, [lines, proposal, lastError, success]);
+    if (!body) return;
+    // Inline at home the page itself scrolls; in the panel, the panel body does.
+    if (inline) { if (lines.length) body.lastElementChild?.scrollIntoView({ block: 'end', behavior: 'smooth' }); }
+    else body.scrollTo({ top: body.scrollHeight, behavior: 'auto' });
+  }, [lines, proposal, lastError, success, inline]);
+  const careNow = lines.some((line) => line.care);
+  const inlineActive = lines.length > 0 || mode !== 'conversa' || dictation.listening || Boolean(proposal);
+  useEffect(() => {
+    if (inline) setLuaHomeConversation({ active: inlineActive, care: careNow });
+  }, [inline, inlineActive, careNow]);
+  const startOver = () => {
+    abortRef.current?.abort();
+    dictation.stop();
+    setLines([]);
+    setProposal(null);
+    setLastError(null);
+    setInput('');
+    conversationIdRef.current = crypto.randomUUID();
+    onCareChange(false);
+    onReset?.();
+  };
   // Optimistic screen: what the Lua does on request shows up right away and is reconciled with the server.
   const optimisticCompleteRef = useRef(new Map<string, string>());
   const applyOptimisticLuaEvent = (event: LuaStreamEvent) => {
@@ -1020,7 +1144,7 @@ function RealLua({ open, request, mode, screen, boardId, onCareChange, abortRef,
   const canCall = Boolean(voiceStatus?.available && voiceStatus.remainingSeconds > 0);
   const startListening = () => {
     if (busyRef.current) return;
-    dictation.start(inputRef.current.trim());
+    if (dictation.start(inputRef.current.trim())) playLuaChime('listen');
   };
   // "Pronto": stop listening and hand everything to the Lua. Final words arrive a moment after stop().
   const finishListening = () => {
@@ -1183,8 +1307,9 @@ function RealLua({ open, request, mode, screen, boardId, onCareChange, abortRef,
     }
   };
   return <>
-    <div className="lua-content" ref={bodyRef} data-testid="lua-scroll-body">
-      {voiceStatus?.available && (
+    <div className={inline ? `lua-content lua-content-inline${inlineActive || lastError ? '' : ' lua-content-empty'}` : 'lua-content'} ref={bodyRef} data-testid="lua-scroll-body">
+      {inline && inlineActive && <button type="button" onClick={startOver} className="lua-start-over" data-testid="button-lua-start-over"><RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />Começar de novo</button>}
+      {voiceStatus?.available && !inline && (
         <div className="mb-2 flex items-center justify-between gap-2 rounded-2xl border border-[hsl(var(--amber)/.32)] bg-[hsl(var(--amber)/.08)] px-3 py-2">
           <div className="min-w-0">
             <p className="text-xs font-semibold text-foreground">Ligação ao vivo</p>
@@ -1197,17 +1322,17 @@ function RealLua({ open, request, mode, screen, boardId, onCareChange, abortRef,
           <span className="sr-only">{voiceStatus.remainingSeconds <= 0 ? 'Limite diário atingido hoje' : 'Ligação disponível'}</span>
         </div>
       )}
-      {mode === 'conversa' && <RealShortcuts onPrompt={(value) => { void sendText(value); }} />}
+      {mode === 'conversa' && !inline && <RealShortcuts onPrompt={(value) => { void sendText(value); }} />}
       {tasksQuery.isError && <p className="lua-error-inline" role="alert">Não foi possível carregar o contexto agora. A conversa continua disponível.</p>}
       <ChatTranscript
         lines={lines}
         waiting={busy}
         statusMessage={statusMessage}
-        recentActions={mode === 'conversa' ? actionsQuery.data ?? [] : []}
+        recentActions={mode === 'conversa' && !inline ? actionsQuery.data ?? [] : []}
         steps={steps}
         welcome={mode === 'esvaziar'
           ? <div className="lua-welcome"><p className="text-sm font-medium">Respira. Fala tudo, do jeito que vier.</p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">Cada coisa vira uma tarefa na sua caixa de entrada. Depois a gente escolhe juntos por onde começar. Tudo pode ser desfeito.</p></div>
-          : mode === 'dia' ? <div className="lua-welcome"><p className="text-sm font-medium">Olhando seu dia…</p></div> : undefined}
+          : mode === 'dia' ? <div className="lua-welcome"><p className="text-sm font-medium">Olhando seu dia…</p></div> : inline ? false : undefined}
         onOrganizeDay={() => { void sendText('Organizar meu dia com o que combinamos na ligação'); }}
       />
       {lastError && !proposal && <div className="lua-error-inline" role="alert"><p>{lastError}</p><button type="button" className="lua-text-button mt-2" onClick={() => void sendText(lastUser, true)}><RotateCcw className="mr-1 inline h-3.5 w-3.5" />Tentar novamente</button></div>}
@@ -1238,7 +1363,7 @@ function RealLua({ open, request, mode, screen, boardId, onCareChange, abortRef,
         }}
       />
     )}
-    <div className="lua-footer">
+    <div className={inline ? 'lua-footer lua-footer-inline' : 'lua-footer'}>
       {dictation.listening && <div className="lua-listen" role="status" data-testid="lua-listening">
         <span className="lua-listen-wave" aria-hidden="true">{[8, 14, 18, 12, 16, 9].map((height, index) => <span key={index} style={{ height, animationDelay: `${index * 90}ms` }} />)}</span>
         <span className="min-w-0 flex-1 text-muted-foreground">Ouvindo… pode falar tudo.</span>
@@ -1257,7 +1382,8 @@ function RealLua({ open, request, mode, screen, boardId, onCareChange, abortRef,
         onTakePhoto={() => cameraInputRef.current?.click()}
         onRemoveImage={removeImage}
         onMic={dictation.unsupported ? undefined : startListening}
-        placeholder={mode === 'esvaziar' ? 'Fala ou escreve tudo, do jeito que vier…' : boardId ? 'Pede algo pra este quadro…' : undefined}
+        talkLabel={inline ? 'Falar' : undefined}
+        placeholder={mode === 'esvaziar' ? 'Fala ou escreve tudo, do jeito que vier…' : boardId ? 'Pede algo pra este quadro…' : inline ? 'Fala com a Lua…' : undefined}
       />
     </div>
   </>;

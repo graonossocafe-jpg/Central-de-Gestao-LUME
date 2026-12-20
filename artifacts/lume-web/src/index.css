@@ -922,3 +922,32 @@ button.live-orb:focus-visible { outline: 2px solid hsl(var(--amber)); outline-of
 .lua-listen { display: flex; align-items: center; gap: .6rem; margin-bottom: .5rem; border: 1px solid hsl(var(--ember) / .45); border-radius: 14px; background: hsl(var(--ember) / .08); padding: .45rem .6rem; font-size: .78rem; }
 .lua-listen-wave { display: flex; height: 18px; align-items: center; gap: 2px; }
 .lua-listen-wave span { width: 3px; border-radius: 2px; background: hsl(var(--ember)); animation: live-breathe .6s ease-in-out infinite alternate; }
+@keyframes live-tap { 0% { transform: scale(1); } 35% { transform: scale(1.12); box-shadow: 0 0 120px rgba(246,193,90,.75); } 100% { transform: scale(1); } }
+.live-orb-tap .live-orb-core { animation: live-tap .7s cubic-bezier(.2,.8,.2,1); }
+.live-orb-tap .live-orb-halo { animation-duration: 1s; }
+
+/* Lua na própria tela inicial (sem janelinha) */
+.lua-inline { display: flex; width: 100%; flex-direction: column; gap: .9rem; }
+.lua-content-inline { flex: none; overflow: visible; padding: 0; scrollbar-gutter: auto; }
+.lua-content-empty { display: none; }
+.lua-content-inline .lua-message { max-width: 82%; }
+.lua-content-inline .lua-message p { font-size: .95rem; }
+.lua-content-inline .lua-message-assistant { border-color: transparent; background: transparent; padding-inline: 0; }
+.lua-start-over { display: inline-flex; align-self: flex-end; align-items: center; gap: .35rem; color: hsl(var(--muted-foreground)); font-size: .75rem; }
+.lua-start-over:hover { color: hsl(var(--amber)); }
+.lua-footer-inline { position: sticky; bottom: 5.75rem; z-index: 5; border: 0; background: transparent; padding: 0; }
+.lua-footer-inline .lua-composer { border-color: hsl(24 20% 19%); border-radius: 26px; background: hsl(24 16% 8.5%); padding: .55rem .55rem .55rem .85rem; box-shadow: 0 10px 40px rgba(0,0,0,.35); }
+.lua-footer-inline .lua-composer textarea { min-height: 48px; font-size: 1.02rem; }
+.lua-composer .lua-talk-pill { display: inline-flex; width: auto; height: 52px; gap: .5rem; border-radius: 999px; background: hsl(var(--ember)); padding: 0 1.2rem 0 1rem; color: #1A120C; font-size: .95rem; font-weight: 800; box-shadow: 0 0 24px hsl(var(--ember) / .45); }
+.home-live-chatting { gap: 1rem; padding-top: 0; }
+.home-live-actions-compact { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; }
+.home-live-actions-compact .home-live-action { min-height: 0; flex-direction: row; align-items: center; gap: .5rem; border-radius: 999px; padding: .5rem .95rem; }
+.home-live-actions-compact .home-live-action > span:first-of-type { font-size: .85rem; }
+.home-live-actions-compact .home-live-action > span:last-child { display: none; }
+.home-live-actions-compact .home-live-action svg { width: 1rem; height: 1rem; }
+
+/* Janelinha da Lua: arrastar pelo topo e mudar o tamanho pelo canto */
+.lua-head-movable { cursor: grab; touch-action: none; user-select: none; }
+.lua-head-movable:active { cursor: grabbing; }
+.lua-resize-grip { position: absolute; right: 3px; bottom: 3px; z-index: 2; width: 18px; height: 18px; cursor: nwse-resize; touch-action: none; border-radius: 0 0 14px 0; background: linear-gradient(135deg, transparent 52%, hsl(var(--amber) / .55) 52% 58%, transparent 58% 70%, hsl(var(--amber) / .55) 70% 76%, transparent 76%); opacity: .6; }
+.lua-resize-grip:hover { opacity: 1; }

@@ -1,6 +1,6 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useLocation } from 'wouter';
-import { ArrowUpRight, AudioLines, BrainCircuit, CalendarClock, Flame as FlameIcon, KanbanSquare, Plus, Send, Sparkles, Sun, X } from 'lucide-react';
+import { ArrowUpRight, BrainCircuit, CalendarClock, Flame as FlameIcon, KanbanSquare, Plus, Sparkles, Sun, X } from 'lucide-react';
 import { useGetDashboard, useGetLuaStatus, useGetLuaTodayContext, useGetParticipantFloorToday, getGetLuaStatusQueryKey, getGetLuaTodayContextQueryKey, getGetParticipantFloorTodayQueryKey, type LuaTodayContextResponse, useGetMe, useGetParticipant, useListTasks, useUpdateParticipant, useListWelcomeSubmissions, getGetParticipantQueryKey, getListTasksQueryKey, getListWelcomeSubmissionsQueryKey, type ParticipantInputProductId, type Task } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -15,7 +15,7 @@ import { taskAgendaLabel, taskAgendaValue } from '@/lib/task-agenda';
 import { FloorToday } from '@/components/floor-today';
 import { WeeklyCommitment } from '@/components/weekly-commitment';
 import { LiveOrb } from '@/components/live-orb';
-import { openInbox, openLua } from '@/lib/lua-bus';
+import { openInbox, openLua, setLuaHomeSlot, useLuaHomeConversation } from '@/lib/lua-bus';
 
 function greeting() { const h = new Date().getHours(); return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'; }
 type MembershipTenure = 'new' | 'one_to_three_months' | 'over_three_months';
@@ -445,7 +445,8 @@ function ParticipantHome() {
   const update = useUpdateParticipant();
   const fb = useMutationFeedback();
   const [tenureChoice, setTenureChoice] = useState<MembershipTenure | ''>('');
-  const [draft, setDraft] = useState('');
+  const conversation = useLuaHomeConversation();
+  const chatting = luaOn && conversation.active;
 
   if (!pid) return (
     <div>
@@ -467,24 +468,17 @@ function ParticipantHome() {
   const askDay = () => luaOn ? openLua({ prompt: 'Como tá meu dia?', send: true, mode: 'dia' }) : setLocation(`${base}/agenda`);
   const emptyHead = () => luaOn ? openLua({ mode: 'esvaziar', listen: true }) : openInbox();
   const talk = () => openLua({ mode: 'conversa', listen: true });
-  const send = (event: FormEvent) => {
-    event.preventDefault();
-    const text = draft.trim();
-    if (!text) { openLua({}); return; }
-    setDraft('');
-    openLua({ prompt: text, send: true, mode: 'conversa' });
-  };
 
   return (
-    <div className="home-live" data-testid="home-live">
-      <LiveOrb energy={floorDone} onClick={luaOn ? talk : undefined} label="Falar com a Lua" />
+    <div className={cn('home-live', chatting && 'home-live-chatting')} data-testid="home-live">
+      <LiveOrb energy={floorDone} size={chatting ? 92 : 200} calm={conversation.care} onClick={luaOn ? talk : undefined} label="Falar com a Lua" />
       <div className="flex flex-col items-center gap-2.5 text-center">
-        <h1 className="font-display text-4xl font-light leading-[1.05] tracking-tight md:text-[54px]" data-testid="text-home-greeting">{greeting()}, {firstName}.</h1>
-        <TypedLine text={todayLine(todayContext.data, floorDone, floorTotal)} />
+        <h1 className={cn('font-display font-light leading-[1.05] tracking-tight transition-all', chatting ? 'text-2xl' : 'text-4xl md:text-[54px]')} data-testid="text-home-greeting">{greeting()}, {firstName}.</h1>
+        {!chatting && <TypedLine text={todayLine(todayContext.data, floorDone, floorTotal)} />}
         {pending && <p className="max-w-lg text-xs text-muted-foreground">Seu acesso está sendo confirmado pela equipe. Enquanto isso, a Central já está aberta para você se organizar.</p>}
       </div>
 
-      <div className="home-live-actions">
+      <div className={cn('home-live-actions', chatting && 'home-live-actions-compact')}>
         <button type="button" className="home-live-action" onClick={askDay} data-testid="button-home-day">
           <Sun className="h-6 w-6 text-amber" aria-hidden="true" />
           <span className="text-[17px] font-extrabold">Como tá meu dia?</span>
@@ -502,29 +496,22 @@ function ParticipantHome() {
         </Link>
       </div>
 
-      {luaOn && (
-        <form className="home-live-composer" onSubmit={send} data-testid="form-home-lua">
-          <label htmlFor="home-lua-input" className="sr-only">Fala com a Lua</label>
-          <input id="home-lua-input" value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="Fala com a Lua…" autoComplete="off" />
-          {draft.trim()
-            ? <button type="submit" className="home-live-talk" data-testid="button-home-send"><Send className="h-5 w-5" aria-hidden="true" />Enviar</button>
-            : <button type="button" className="home-live-talk" onClick={talk} data-testid="button-home-talk"><AudioLines className="h-5 w-5" aria-hidden="true" />Falar</button>}
-        </form>
-      )}
+      {/* The Lua talks right here on the home screen: the conversation and the composer are placed in this slot. */}
+      {luaOn && <div ref={setLuaHomeSlot} className="lua-inline" data-testid="lua-home-slot" />}
 
-      {nextMeeting && (
+      {nextMeeting && !chatting && (
         <p className="text-sm text-muted-foreground" data-testid="text-next-meeting">
           <CalendarClock className="mr-1.5 inline h-4 w-4 text-amber" aria-hidden="true" />
           Próximo encontro: <span className="text-foreground">{nextMeeting.title}</span> · {fDateTime(nextMeeting.startsAt)}
         </p>
       )}
 
-      {isJornada && <div className="w-full space-y-5">
+      {isJornada && !chatting && <div className="w-full space-y-5">
         <div className="rise"><FloorToday key={p.id} participantId={p.id} /></div>
         <div className="rise"><WeeklyCommitment participantId={p.id} /></div>
       </div>}
 
-      {!p.membershipTenure && (
+      {!p.membershipTenure && !chatting && (
         <Section className="rise w-full" title="Há quanto tempo você faz parte da LUME?">
           <div className="grid gap-2 sm:grid-cols-3">
             {TENURE_OPTIONS.map((option) => (

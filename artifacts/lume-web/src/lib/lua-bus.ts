@@ -39,3 +39,36 @@ export function useLuaBoardContext(): BoardContext {
     () => null,
   );
 }
+
+/** The home page offers a slot where the Lua talks inline, like a chat on the main screen. */
+let homeSlot: HTMLElement | null = null;
+const slotListeners = new Set<() => void>();
+export function setLuaHomeSlot(element: HTMLElement | null) {
+  if (homeSlot === element) return;
+  homeSlot = element;
+  for (const listener of slotListeners) listener();
+}
+export function useLuaHomeSlot(): HTMLElement | null {
+  return useSyncExternalStore(
+    (listener) => { slotListeners.add(listener); return () => { slotListeners.delete(listener); }; },
+    () => homeSlot,
+    () => null,
+  );
+}
+
+/** Whether a conversation is going on inline at home (the hero then gets compact), and whether it is a care moment. */
+export type HomeConversation = { active: boolean; care: boolean };
+let homeConversation: HomeConversation = { active: false, care: false };
+const conversationListeners = new Set<() => void>();
+export function setLuaHomeConversation(next: HomeConversation) {
+  if (homeConversation.active === next.active && homeConversation.care === next.care) return;
+  homeConversation = next;
+  for (const listener of conversationListeners) listener();
+}
+export function useLuaHomeConversation(): HomeConversation {
+  return useSyncExternalStore(
+    (listener) => { conversationListeners.add(listener); return () => { conversationListeners.delete(listener); }; },
+    () => homeConversation,
+    () => homeConversation,
+  );
+}
