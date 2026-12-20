@@ -1,4 +1,4 @@
-import { Router } from "express";
+import express, { Router } from "express";
 import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import {
@@ -31,6 +31,12 @@ import { LUME_LUA_FAST_MODEL } from "../lib/lume-lua-provider";
 import { luaAlma } from "../lib/lua-alma";
 import { loadLuaPersonContext } from "../lib/lume-lua-person";
 import { clearLuaMemories, deleteLuaMemory, listLuaMemories, loadLuaMemories, saveLuaMemory } from "../lib/lume-lua-memory";
+import { LUA_DICTATION_MAX_BYTES, LuaTranscribeError, transcribeLuaAudio } from "../lib/lume-lua-transcribe";
+
+let transcribeFetch: typeof fetch = (...args) => fetch(...args);
+export function setLuaTranscribeFetchForTests(value: typeof fetch | null) {
+  transcribeFetch = value ?? ((...args) => fetch(...args));
+}
 
 const router = Router();
 const model = LUME_LUA_MODEL;
@@ -1121,6 +1127,34 @@ export async function executeLuaToolForContext(
   // Only the voice call reaches the Lua's tools through here.
   return dispatchLuaTool(c, name as LuaToolName, args, { toolCallId, message, source: "voz" });
 }
+
+/** Dictation: the recorded speech comes back as punctuated text. The audio is never stored. */
+router.post(
+  "/lua/transcribe",
+  express.raw({ type: ["audio/*"], limit: LUA_DICTATION_MAX_BYTES }),
+  async (req, res): Promise<void> => {
+    const c = context(res);
+    requireRole(c, ...roles);
+    if (c.demo) throw new HttpError(403, "O ditado não está disponível na demonstração.");
+    await requireBetaConsent(c);
+    const apiKey = openAIKey();
+    if (!apiKey) throw new HttpError(503, "A transcrição não está disponível agora.");
+    const audio = req.body as unknown;
+    if (!Buffer.isBuffer(audio) || audio.length < 800) throw new HttpError(400, "Não ouvi nada para transcrever.");
+    try {
+      const text = await transcribeLuaAudio(apiKey, audio, String(req.headers["content-type"] ?? ""), transcribeFetch);
+      res.json({ text });
+    } catch (error) {
+      if (error instanceof LuaTranscribeError) {
+        if (error.kind === "format") throw new HttpError(415, "Formato de áudio não aceito.");
+        if (error.kind === "empty") throw new HttpError(422, "Não consegui entender o áudio.");
+        logger.warn("Lua dictation could not be transcribed by the provider");
+        throw new HttpError(503, "A transcrição não respondeu agora.");
+      }
+      throw error;
+    }
+  },
+);
 
 /** "O que a Lua lembra": each account sees and erases only its own notebook. */
 router.get("/lua/memories", async (_req, res): Promise<void> => {

@@ -124,3 +124,19 @@ test("isolated demo scope cannot use the authenticated AI endpoint", async () =>
   assert.equal(response.status, 403);
   assert.equal(providerCalls, 0);
 });
+
+test("o ditado respeita a chave desligada e a demonstração, sem chamar a OpenAI", async () => {
+  const before = providerCalls;
+  const audio = new Uint8Array(4000).fill(1);
+  const send = (profile: string, contentType = "audio/webm") => requestFetch(`${base}/lua/transcribe`, {
+    method: "POST",
+    headers: { "x-fixture-profile": profile, "content-type": contentType },
+    body: audio,
+  });
+  const disabled = await send("participant");
+  assert.equal(disabled.status, 503);
+  assert.match(((await disabled.json()) as { error: string }).error, /transcrição não está disponível/);
+  const notAudio = await send("participant", "application/octet-stream");
+  assert.equal(notAudio.status, 503, "sem chave, nem chega a olhar o corpo");
+  assert.equal(providerCalls, before);
+});

@@ -4,6 +4,7 @@ import { useAuth } from '@clerk/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowDownLeft, ArrowUpRight, AudioLines, BookHeart, Camera, Check, ImagePlus, Inbox as InboxIcon, LoaderCircle, MessageCircle, Mic, Phone, RotateCcw, Send, X } from 'lucide-react';
 import {
+  customFetchStream,
   getGetDashboardQueryKey,
   getGetParticipantQueryKey,
   getGetLuaStatusQueryKey,
@@ -67,19 +68,94 @@ export function punctuateSpoken(words: string) {
   return `${capital}${QUESTION_START.test(text) ? '?' : '.'}`;
 }
 
+const RECORDING_TYPES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
+const MAX_DICTATION_MS = 10 * 60 * 1000;
+
+/** Sends the recorded speech to the server, which returns it transcribed with real punctuation. */
+async function transcribeSpeech(audio: Blob): Promise<string | null> {
+  if (audio.size < 800) return null;
+  try {
+    const response = await customFetchStream('/api/lume/lua/transcribe', {
+      method: 'POST',
+      headers: { 'content-type': audio.type.split(';')[0] || 'audio/webm' },
+      body: audio,
+      signal: AbortSignal.timeout(35_000),
+    });
+    const body = await response.json() as { text?: unknown };
+    return typeof body.text === 'string' && body.text.trim() ? body.text.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Dictation in two layers: the browser shows the words live while the person talks, and the same speech is
+ * recorded; on "Pronto" the recording is transcribed by OpenAI with punctuation and replaces the live text.
+ * If the transcription fails, the live text stays. Browsers without live captions still record.
+ */
 function useDictation(onText: (text: string) => void) {
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const finishRef = useRef<(() => void) | null>(null);
+  const recorderRef = useRef<{ recorder: MediaRecorder; stream: MediaStream; chunks: Blob[]; prefix: string; limit: number } | null>(null);
+  const sessionRef = useRef(0);
   const onTextRef = useRef(onText);
   onTextRef.current = onText;
   const [listening, setListening] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
   const [unsupported, setUnsupported] = useState(false);
-  useEffect(() => () => recognitionRef.current?.abort(), []);
+  const releaseRecorder = () => {
+    const current = recorderRef.current;
+    recorderRef.current = null;
+    if (!current) return;
+    window.clearTimeout(current.limit);
+    if (current.recorder.state !== 'inactive') {
+      try { current.recorder.stop(); } catch { /* already stopped */ }
+    }
+    current.stream.getTracks().forEach((track) => track.stop());
+  };
+  useEffect(() => () => { recognitionRef.current?.abort(); releaseRecorder(); }, []);
+  const startRecorder = async (session: number, prefix: string) => {
+    if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices?.getUserMedia) return;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      // Listening may have been cancelled while the browser asked for the microphone.
+      if (sessionRef.current !== session) { stream.getTracks().forEach((track) => track.stop()); return; }
+      const mimeType = RECORDING_TYPES.find((type) => MediaRecorder.isTypeSupported?.(type));
+      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+      const chunks: Blob[] = [];
+      recorder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
+      recorder.start(1000);
+      const limit = window.setTimeout(() => { void finish(); }, MAX_DICTATION_MS);
+      recorderRef.current = { recorder, stream, chunks, prefix, limit };
+      setListening(true);
+    } catch {
+      /* Without the recording, the live captions alone still work. */
+    }
+  };
+  const stopRecorder = () => new Promise<Blob | null>((resolve) => {
+    const current = recorderRef.current;
+    if (!current) { resolve(null); return; }
+    recorderRef.current = null;
+    window.clearTimeout(current.limit);
+    const done = () => {
+      current.stream.getTracks().forEach((track) => track.stop());
+      resolve(current.chunks.length ? new Blob(current.chunks, { type: current.recorder.mimeType || 'audio/webm' }) : null);
+    };
+    if (current.recorder.state === 'inactive') { done(); return; }
+    current.recorder.onstop = done;
+    try { current.recorder.stop(); } catch { done(); }
+  });
   const start = (prefix = '') => {
     const speechWindow = window as unknown as { SpeechRecognition?: new () => SpeechRecognitionLike; webkitSpeechRecognition?: new () => SpeechRecognitionLike };
     const Recognition = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition;
-    if (!Recognition) { setUnsupported(true); return false; }
+    const canRecord = typeof MediaRecorder !== 'undefined' && Boolean(navigator.mediaDevices?.getUserMedia);
+    if (!Recognition && !canRecord) { setUnsupported(true); return false; }
     recognitionRef.current?.abort();
+    releaseRecorder();
+    const session = sessionRef.current + 1;
+    sessionRef.current = session;
+    void startRecorder(session, prefix);
+    if (!Recognition) { setListening(true); return true; }
     const recognition = new Recognition();
     recognition.lang = 'pt-BR';
     recognition.continuous = true;
@@ -97,40 +173,62 @@ function useDictation(onText: (text: string) => void) {
     };
     recognition.onend = () => {
       if (recognitionRef.current === recognition) recognitionRef.current = null;
-      setListening(false);
+      // Live captions can end on their own after a silence; the recording keeps the person heard.
+      if (!recorderRef.current) setListening(false);
       const done = finishRef.current;
       finishRef.current = null;
       done?.();
     };
-    recognition.onerror = () => setListening(false);
+    recognition.onerror = () => { if (!recorderRef.current) setListening(false); };
     try {
       recognition.start();
       recognitionRef.current = recognition;
       setListening(true);
       return true;
     } catch {
+      if (canRecord) { setListening(true); return true; }
       setUnsupported(true);
       return false;
     }
   };
-  /** Stops listening and keeps the last words: resolves once the browser delivered its final result. */
-  const finish = () => new Promise<void>((resolve) => {
+  const stopCaptions = () => new Promise<void>((resolve) => {
     const recognition = recognitionRef.current;
     if (!recognition) { resolve(); return; }
     const timer = window.setTimeout(() => { finishRef.current = null; recognitionRef.current = null; resolve(); }, 1500);
     finishRef.current = () => { window.clearTimeout(timer); resolve(); };
     recognition.stop();
   });
+  /**
+   * Stops listening and keeps what was said. Resolves with the punctuated transcript (prefix included),
+   * or null when only the live captions are available.
+   */
+  const finish = async (): Promise<string | null> => {
+    const session = sessionRef.current;
+    const prefix = recorderRef.current?.prefix ?? '';
+    const [, audio] = await Promise.all([stopCaptions(), stopRecorder()]);
+    setListening(false);
+    if (!audio || sessionRef.current !== session) return null;
+    setTranscribing(true);
+    const text = await transcribeSpeech(audio);
+    setTranscribing(false);
+    if (!text || sessionRef.current !== session) return null;
+    const full = `${prefix ? `${prefix} ` : ''}${text}`;
+    onTextRef.current(full);
+    return full;
+  };
   /** Stops listening and ignores anything still on the way (used when the person sends by hand). */
   const cancel = () => {
+    sessionRef.current += 1;
     const recognition = recognitionRef.current;
     recognitionRef.current = null;
     finishRef.current = null;
     recognition?.abort();
+    releaseRecorder();
     setListening(false);
+    setTranscribing(false);
   };
   const stop = cancel;
-  return { listening, unsupported, start, stop, finish, cancel };
+  return { listening, transcribing, unsupported, start, stop, finish, cancel };
 }
 
 function CareCard() {
@@ -1027,8 +1125,8 @@ function RealLua({ open, inline = false, request, mode, screen, boardId, onCareC
     window.addEventListener('lume:home-reset', tuck);
     return () => window.removeEventListener('lume:home-reset', tuck);
   }, []);
-  const tucked = inline && collapsed && !careNow && !busy && !dictation.listening && !proposal;
-  const inlineActive = !tucked && (lines.length > 0 || mode !== 'conversa' || dictation.listening || Boolean(proposal));
+  const tucked = inline && collapsed && !careNow && !busy && !dictation.listening && !dictation.transcribing && !proposal;
+  const inlineActive = !tucked && (lines.length > 0 || mode !== 'conversa' || dictation.listening || dictation.transcribing || Boolean(proposal));
   useEffect(() => {
     if (inline) setLuaHomeConversation({ active: inlineActive, care: careNow });
   }, [inline, inlineActive, careNow]);
@@ -1228,8 +1326,9 @@ function RealLua({ open, inline = false, request, mode, screen, boardId, onCareC
   };
   // "Pronto": stop listening and hand everything to the Lua. Final words arrive a moment after stop().
   const finishListening = async () => {
-    await dictation.finish();
-    const text = inputRef.current.trim();
+    // The punctuated transcript wins; if it does not come back, the live captions already in the field go.
+    const transcript = await dictation.finish();
+    const text = (transcript ?? inputRef.current).trim();
     if (!text) return;
     setInput('');
     inputRef.current = '';
@@ -1450,10 +1549,10 @@ function RealLua({ open, inline = false, request, mode, screen, boardId, onCareC
       {tucked && lines.length > 0 && <button type="button" onClick={() => setCollapsed(false)} className="lua-continue" data-testid="button-lua-continue">
         <MessageCircle className="h-4 w-4" aria-hidden="true" />Continuar a conversa
       </button>}
-      {dictation.listening && <div className="lua-listen" role="status" data-testid="lua-listening">
-        <span className="lua-listen-wave" aria-hidden="true">{[8, 14, 18, 12, 16, 9].map((height, index) => <span key={index} style={{ height, animationDelay: `${index * 90}ms` }} />)}</span>
-        <span className="min-w-0 flex-1 text-muted-foreground">Ouvindo… pode falar tudo.</span>
-        <button type="button" onClick={() => { void finishListening(); }} className="lua-primary-button !min-h-8 !px-3 !text-xs" data-testid="button-lua-finish-listening">{mode === 'esvaziar' ? 'Pronto, organiza' : 'Pronto'}</button>
+      {(dictation.listening || dictation.transcribing) && <div className="lua-listen" role="status" data-testid="lua-listening">
+        <span className={`lua-listen-wave${dictation.transcribing ? ' is-writing' : ''}`} aria-hidden="true">{[8, 14, 18, 12, 16, 9].map((height, index) => <span key={index} style={{ height, animationDelay: `${index * 90}ms` }} />)}</span>
+        <span className="min-w-0 flex-1 text-muted-foreground">{dictation.transcribing ? 'Escrevendo o que você disse…' : 'Ouvindo… pode falar tudo.'}</span>
+        <button type="button" disabled={dictation.transcribing} onClick={() => { void finishListening(); }} className="lua-primary-button !min-h-8 !px-3 !text-xs disabled:opacity-60" data-testid="button-lua-finish-listening">{dictation.transcribing ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : mode === 'esvaziar' ? 'Pronto, organiza' : 'Pronto'}</button>
       </div>}
       {dictation.unsupported && !dictation.listening && <p className="mb-2 text-[11px] text-muted-foreground">Este navegador não transcreve a voz. Pode escrever aqui que eu organizo.</p>}
       <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/webp" multiple className="sr-only" tabIndex={-1} onChange={(event) => { addImages(event.currentTarget.files); event.currentTarget.value = ''; }} />

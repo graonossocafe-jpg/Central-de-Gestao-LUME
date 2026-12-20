@@ -1016,3 +1016,4 @@ button.live-orb:focus-visible { outline: 2px solid hsl(var(--amber)); outline-of
 .lua-memory-delete { display: grid; height: 32px; width: 32px; flex-shrink: 0; place-items: center; border-radius: 999px; color: hsl(var(--muted-foreground)); transition: color .15s, background .15s; }
 .lua-memory-delete:hover, .lua-memory-delete:focus-visible { color: hsl(var(--destructive)); background: hsl(var(--destructive) / .1); }
 .lua-memory-empty { border: 1px dashed hsl(var(--border)); border-radius: 16px; padding: 18px; font-size: 14px; line-height: 1.6; color: hsl(var(--muted-foreground)); }
+.lua-listen-wave.is-writing span { background: hsl(var(--amber)); animation-duration: 1.1s; opacity: .7; }
