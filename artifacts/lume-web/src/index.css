@@ -977,3 +977,30 @@ button.live-orb:focus-visible { outline: 2px solid hsl(var(--amber)); outline-of
 .lua-orb-flame::before, .lua-orb-flame::after { display: none; }
 .lua-orb-flame .live-orb { width: 100% !important; height: 100% !important; }
 .lua-orb-flame .live-orb-spark { display: none; }
+
+/* ── Ligação: a Lua sobe e a conversa flutua (sem caixa) ── */
+.lua-voice-orb-wrap { transition: width .5s cubic-bezier(.2,.8,.2,1), height .5s cubic-bezier(.2,.8,.2,1); }
+.lua-voice-orb-wrap.is-compact { width: 150px; height: 150px; flex-shrink: 0; }
+.lua-voice-orb-wrap.is-compact .lua-voice-orb-ring { inset: 6px; }
+.lua-voice-orb-wrap.is-compact .lua-voice-orb-ring-inner { inset: 18px; }
+.lua-voice-transcript {
+  display: flex; flex: 1 1 auto; min-height: 0; flex-direction: column; gap: 14px;
+  overflow-y: auto; padding: 28px 4px 12px; scrollbar-width: thin;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 56px);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 56px);
+}
+.lua-voice-line { animation: lua-line-in .35s ease-out both; user-select: text; }
+.lua-voice-line.is-lua p { font-size: 17px; line-height: 1.6; color: hsl(var(--foreground) / .96); max-width: 60ch; }
+.lua-voice-line.is-you {
+  align-self: flex-end; max-width: 80%; font-size: 14px; line-height: 1.55; text-align: right;
+  color: hsl(var(--muted-foreground)); font-style: italic;
+}
+.lua-voice-copy {
+  margin-top: 4px; display: inline-flex; align-items: center; gap: 5px; border-radius: 999px;
+  padding: 3px 8px; font-size: 11px; color: hsl(var(--muted-foreground)); opacity: 0; transition: opacity .15s, color .15s;
+}
+.lua-voice-line.is-lua:hover .lua-voice-copy, .lua-voice-copy:focus-visible { opacity: 1; }
+.lua-voice-copy:hover { color: hsl(var(--amber)); }
+@keyframes lua-line-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (hover: none) { .lua-voice-copy { opacity: .7; } }
+@media (prefers-reduced-motion: reduce) { .lua-voice-line { animation: none; } .lua-voice-orb-wrap { transition: none; } }

@@ -13,6 +13,7 @@ import {
   ShieldAlert,
   X,
   Check,
+  Copy,
 } from 'lucide-react';
 import {
   getListLuaActionsQueryKey,
@@ -330,9 +331,9 @@ export function LuaVoiceCallModal({
     setCaptions((current) => {
       const last = current[current.length - 1];
       if (last && last.speaker === speaker) {
-        return [...current.slice(0, -1), { ...last, text: (last.text + delta).slice(-600) }];
+        return [...current.slice(0, -1), { ...last, text: (last.text + delta).slice(-4000) }];
       }
-      return [...current.slice(-11), { id: `${Date.now()}-${Math.random()}`, speaker, text: delta }];
+      return [...current.slice(-59), { id: `${Date.now()}-${Math.random()}`, speaker, text: delta }];
     });
   }, []);
 
@@ -613,6 +614,15 @@ export function LuaVoiceCallModal({
   }, []);
 
   const orbScale = reducedMotion ? 1 : 1 + amplitude * 0.16;
+  // Once the conversation starts, the Lua rises and the words get the room.
+  const talking = captions.length > 0 && phase !== 'care' && phase !== 'error';
+  const transcriptRef = useRef<HTMLDivElement | null>(null);
+  const followRef = useRef(true);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  useEffect(() => {
+    const box = transcriptRef.current;
+    if (box && followRef.current) box.scrollTop = box.scrollHeight;
+  }, [captions]);
 
   return (
     <div
@@ -635,7 +645,7 @@ export function LuaVoiceCallModal({
         </div>
       </header>
 
-      <div className="flex w-full max-w-lg flex-1 flex-col items-center justify-center gap-6 py-6">
+      <div className={`flex min-h-0 w-full max-w-2xl flex-1 flex-col items-center gap-6 py-6 ${talking ? 'justify-start' : 'justify-center'}`}>
         {phase === 'care' ? (
           <div
             className="w-full rounded-3xl border border-[hsl(var(--amber)/.45)] bg-[hsl(24_14%_10%/.95)] p-6 text-left shadow-2xl"
@@ -693,7 +703,7 @@ export function LuaVoiceCallModal({
           </div>
         ) : (
           <>
-            <div className="lua-voice-orb-wrap">
+            <div className={`lua-voice-orb-wrap ${talking ? 'is-compact' : ''}`}>
               <div
                 aria-hidden="true"
                 className={`lua-voice-orb-ring pointer-events-none ${statusText === 'Falando…' ? 'is-speaking' : ''}`}
@@ -710,7 +720,7 @@ export function LuaVoiceCallModal({
                   transition: reducedMotion ? 'none' : 'transform 120ms ease-out',
                 }}
               >
-                <LiveOrb size={150} energy={statusText === 'Falando…' ? 3 : phase === 'live' ? 2 : 1} listening={phase === 'live' && statusText === 'Ouvindo você…'} />
+                <LiveOrb size={talking ? 92 : 150} energy={statusText === 'Falando…' ? 3 : phase === 'live' ? 2 : 1} listening={phase === 'live' && statusText === 'Ouvindo você…'} />
               </div>
               {!reducedMotion && <span className="lua-voice-embers" aria-hidden="true">
                 {VOICE_EMBERS.map((ember, index) => <span key={index} style={{ left: ember.x, width: ember.size, height: ember.size, animationDelay: ember.delay, animationDuration: ember.duration, '--drift': ember.drift } as React.CSSProperties} />)}
@@ -766,18 +776,38 @@ export function LuaVoiceCallModal({
 
             {captions.length > 0 && (
               <div
-                className="max-h-40 w-full overflow-y-auto rounded-2xl border border-border/80 bg-background/55 p-3.5"
+                ref={transcriptRef}
+                onScroll={(event) => {
+                  const box = event.currentTarget;
+                  followRef.current = box.scrollHeight - box.scrollTop - box.clientHeight < 48;
+                }}
+                className="lua-voice-transcript w-full"
                 aria-live="polite"
                 data-testid="panel-lua-voice-captions"
               >
-                <div className="space-y-2">
-                  {captions.map((line) => (
-                    <p key={line.id} className={`text-xs leading-relaxed ${line.speaker === 'Você' ? 'text-center italic text-muted-foreground' : 'text-left'}`}>
-                      <span className="font-semibold text-amber">{line.speaker}: </span>
-                      <span className="text-foreground/90">{line.text}</span>
-                    </p>
-                  ))}
-                </div>
+                {captions.map((line) => line.speaker === 'Você' ? (
+                  <p key={line.id} className="lua-voice-line is-you">
+                    <span className="sr-only">Você: </span>{line.text}
+                  </p>
+                ) : (
+                  <div key={line.id} className="lua-voice-line is-lua group">
+                    <p><span className="sr-only">Lua: </span>{line.text}</p>
+                    <button
+                      type="button"
+                      className="lua-voice-copy"
+                      aria-label="Copiar o que a Lua disse"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(line.text).then(() => {
+                          setCopiedId(line.id);
+                          window.setTimeout(() => setCopiedId((current) => current === line.id ? null : current), 1600);
+                        }).catch(() => undefined);
+                      }}
+                    >
+                      {copiedId === line.id ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                      {copiedId === line.id ? 'Copiado' : 'Copiar'}
+                    </button>
+                  </div>
+                ))}
               </div>
             )}
           </>

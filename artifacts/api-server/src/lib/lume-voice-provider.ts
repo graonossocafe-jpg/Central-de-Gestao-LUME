@@ -50,7 +50,8 @@ export function luaVoiceSessionConfig(input: {
     model: input.model,
     instructions: input.instructions,
     output_modalities: ["audio"],
-    max_output_tokens: 180,
+    // Audio counts as output tokens (about 20 per spoken second): 180 cut her off mid-sentence.
+    max_output_tokens: 1200,
     tool_choice: "auto",
     // The Realtime API refuses `strict` (a Responses-only field). Arguments are
     // still validated by each tool's strict schema on this server before running.

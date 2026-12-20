@@ -46,9 +46,9 @@ export function luaActionExplicitlyRequested(message: string, action: "create" |
   const negatedOrder = /\bn[ãa]o\s+(?![^\s,.;:!?]*esque[cç]|deix\S*\s+de\b)(?:[^\s,.;:!?]+\s+){0,2}?(?:cria|adiciona|coloca|anota|inclui|registra|p[õo]e|ponha|conclui|finaliza|termina|marca|lembra|avisa|notifica|agenda|move|manda|passa|leva|joga|transfere)/;
   if (negatedOrder.test(text)) return false;
   const expressions = {
-    create: /\b(cria(?:r)?|adiciona(?:r)?|coloca(?:r)?|anota(?:r)?|inclui(?:r)?|registra(?:r)?|põe|ponha)\b/,
+    create: /\b(cria(?:r)?|crie|adiciona(?:r)?|adicione|coloca(?:r)?|coloque|anota(?:r)?|anote|inclui(?:r)?|inclua|registra(?:r)?|registre|põe|ponha)\b/,
     complete: /\b(conclui(?:r)?|finaliza(?:r)?|termin(?:ei|ar)|marca(?:r)?\s+(?:como\s+)?(?:feito|conclu[ií]do))\b/,
-    reminder: /\b(lembra(?:r)?|avisa(?:r)?|notifica(?:r)?|me\s+lembra)\b/,
+    reminder: /\b(lembra(?:r)?|lembre|avisa(?:r)?|avise|notifica(?:r)?|notifique|me\s+lembra)\b/,
     commitment: /\b(agenda(?:r)?|marca(?:r)?|coloca(?:r)?\s+(?:na|em)\s+(?:minha\s+)?agenda|compromisso)\b/,
     move: /\b(move(?:r)?|mova|manda(?:r)?|passa(?:r)?|leva(?:r)?|joga(?:r)?|transfere|transferir|tira(?:r)?|(?:coloca(?:r)?|p[õo]e|ponha|bota(?:r)?)\b[^.;!?\n]{0,80}?\b(?:em|no|na|nos|nas|pro|pra|para)\b)/,
   };

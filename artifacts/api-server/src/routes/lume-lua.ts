@@ -383,8 +383,10 @@ async function ownDefaultPlacement(c: ReturnType<typeof context>) {
       eq(rooms.isPersonal, true),
       eq(boards.isDefault, true),
     )).limit(1);
-  const boardId = personalBoard[0]?.boardId;
-  const section = sections.find((item) => item.boardId === boardId && item.status === "week");
+  // Without a personal board (the team's own accounts), the first own board with a "semana" column takes it.
+  const section = sections.find((item) => item.boardId === personalBoard[0]?.boardId && item.status === "week") ??
+    sections.find((item) => item.status === "week");
+  const boardId = section?.boardId;
   if (!boardId || !section) throw new HttpError(409, "Não encontrei um quadro pessoal pronto para receber essa tarefa.");
   return { boardId, sectionId: section.sectionId, status: section.status };
 }
@@ -966,7 +968,10 @@ async function dispatchLuaTool(
     const result = await executeLuaImmediateTool(c, name, args, input);
     if (result && "confirmationRequired" in result) {
       if (name === "criar_tarefa" || name === "criar_lembrete") {
-        const placement = await ownDefaultPlacement(c);
+        const placement = await ownDefaultPlacement(c).catch(() => null);
+        if (!placement) {
+          return { output: { needsClarification: true, question: "Pergunte em uma frase curta se pode criar na caixa de entrada (por exemplo: “Posso criar ‘…’ na sua caixa de entrada?”). Com um sim, crie." } };
+        }
         const proposal = await prepareAndRecord(c, await prepareProposal(c, {
           kind: "create",
           taskId: null,
