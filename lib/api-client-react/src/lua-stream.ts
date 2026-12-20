@@ -30,9 +30,11 @@ export async function readLuaMessageStream(
     listener(event);
     if (event.type === "error") throw new Error(event.message || "A Lua não conseguiu concluir agora.");
     if (event.type === "delta") accumulatedMessage += event.text ?? "";
+    // The care check runs in parallel: "replace" swaps everything already shown for the care message.
+    if (event.type === "replace") accumulatedMessage = event.text ?? "";
     if (event.type === "result") {
       result = {
-        message: accumulatedMessage || event.message || "",
+        message: event.careUrgent ? (event.message || accumulatedMessage) : (accumulatedMessage || event.message || ""),
         proposal: event.proposal ?? null,
         careUrgent: event.careUrgent ?? false,
         action: event.action ?? null,

@@ -806,6 +806,14 @@ function RealLua({ initialPrompt, abortRef, voiceStatus, voice }: { initialPromp
             return next;
           });
         }
+        if (event.type === 'replace') {
+          setLines((old) => {
+            const next = [...old];
+            const last = next[next.length - 1];
+            if (last?.role === 'assistant') next[next.length - 1] = { ...last, content: event.text ?? '' };
+            return next;
+          });
+        }
       }, controller.signal);
       setLines((old) => {
         const next = [...old];

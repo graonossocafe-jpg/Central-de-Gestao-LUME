@@ -564,6 +564,11 @@ export function LuaPanel({ visible, onClose, onOpenTask, initialPrompt }: { visi
           historyRef.current = next;
           setMessages(next);
         }
+        if (event.type === "replace") {
+          const next = historyRef.current.map((line) => line.id === assistantId ? { ...line, content: event.text ?? "" } : line);
+          historyRef.current = next;
+          setMessages(next);
+        }
       }, controller.signal, expoFetch);
       const next = historyRef.current.map((line) => line.id === assistantId
         ? { ...line, content: response.message, proposal: response.proposal, actions: response.actions }
