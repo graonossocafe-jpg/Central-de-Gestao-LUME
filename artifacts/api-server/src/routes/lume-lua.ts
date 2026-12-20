@@ -28,6 +28,8 @@ import { LUA_TOOL_REGISTRY, luaToolDefinitions, parseLuaToolArguments, type LuaT
 import { cacheLuaTodayContext, getCachedLuaTodayContext, invalidateLuaTodayContext } from "../lib/lume-lua-context-cache";
 import { recordLuaLatency } from "../lib/lume-lua-latency";
 import { LUME_LUA_FAST_MODEL } from "../lib/lume-lua-provider";
+import { luaAlma } from "../lib/lua-alma";
+import { loadLuaPersonContext } from "../lib/lume-lua-person";
 
 const router = Router();
 const model = LUME_LUA_MODEL;
@@ -398,7 +400,8 @@ const functionTools = luaToolDefinitions();
 
 function toolInstructions() {
   return [
-    "Você é Lua, a amiga prática da Central LUME. Fale em português do Brasil com tom de amor, nunca de cobrança. Use frases curtas, sem emojis.",
+    ...luaAlma(),
+    "sobreAPessoa traz o que a própria pessoa já registrou na LUME (ponto A e B, piso, compromisso da semana, retorno). Use para personalizar e reconhecer conquistas reais, com leveza: não recite tudo, não transforme em cobrança e não comente o que não ajuda agora. Se sobreAPessoa for nulo, converse sem esses dados.",
     "Use as ferramentas para buscar somente dados da própria conta. Nunca peça nem consulte dados de participantes quando a conta for mentor ou administração.",
     "Leia os filtros e resultados antes de responder. Se faltar um dia, horário, tarefa ou houver duas opções parecidas, faça uma pergunta; não chute.",
     "Crie tarefa, lembrete, compromisso ou conclua tarefa sem proposta somente quando a pessoa pediu explicitamente. Repita o título e os campos de data por extenso que o servidor retornar (dataPorExtenso ou quando), sem recalcular, e informe que pode desfazer em até 24 horas.",
@@ -426,11 +429,12 @@ function explicitMove(message: string, raw: unknown) {
   return !date && luaActionExplicitlyRequested(message, "move");
 }
 
-function isSimpleLuaRequest(message: string) {
-  const text = message.trim().toLocaleLowerCase("pt-BR");
-  if (text.length > 180) return false;
-  return /\b(o que eu tenho|tenho o que|minha agenda hoje|tarefas de hoje|atrasadas hoje)\b/.test(text) ||
-    /\b(cria|criar|coloca|colocar|adiciona|adicionar|marca|marcar|conclui|concluir|finaliza|finalizar|move|mover|manda|mandar|passa|passar|leva|levar|joga|jogar)\b/.test(text);
+/** Only a short, direct command goes to the fast model; any conversation gets the full Lua. */
+export function isSimpleLuaRequest(message: string) {
+  const text = message.trim().toLocaleLowerCase("pt-BR").replace(/^(lua|oi lua|ei lua)[,!.\s]+/u, "");
+  if (text.length > 120 || text.includes("?")) return false;
+  if (/\b(n[ãa]o consigo|n[ãa]o consegui|travei|travado|travada|cansad[oa]|ansios[oa]|triste|desanimad[oa]|sobrecarregad[oa]|me ajuda|ajuda|como|por que|porque|acho|sinto)\b/u.test(text)) return false;
+  return /^(cria|crie|coloca|coloque|adiciona|adicione|anota|anote|marca|marque|conclui|conclua|finaliza|finalize|move|mova|manda|passa|leva|joga|p[õo]e|bota|lembra|lembre|agenda)\b/u.test(text);
 }
 
 type OpenAIOutputItem = {
@@ -639,7 +643,7 @@ async function processLuaChat(
 
   onEvent?.({ type: "status", message: "Estou pensando com cuidado…" });
   if (imageIds.length) await cleanupExpiredLuaImages(c.scope);
-  const [tasks, boardSections, selectedTask, images] = await Promise.all([
+  const [tasks, boardSections, selectedTask, images, person] = await Promise.all([
     listTasksFor(c, { ownerOnly: true }),
     visibleBoardSections(c),
     input.contextTaskId ? (async () => {
@@ -648,6 +652,10 @@ async function processLuaChat(
       return mustTask(c, input.contextTaskId!);
     })() : Promise.resolve(null),
     getLuaImageInputs(c, imageIds),
+    loadLuaPersonContext(c).catch(() => {
+      logger.warn("Lua person context could not be loaded; continuing without it");
+      return null;
+    }),
   ]);
   const determinant = sortDeterminants(tasks)[0] ?? null;
   const task = selectedTask ?? determinant;
@@ -693,11 +701,22 @@ async function processLuaChat(
     })),
     telaAtual: input.screen ?? "outra",
     quadroAtual: currentBoard,
+    sobreAPessoa: person?.about ?? null,
   };
-  const recentHistory = (input.history ?? []).filter(({ role }) => role === "user").slice(-6).map(({ role, content }) => ({
-    role,
-    content: content.slice(0, 1200),
-  }));
+  const marker = "{{PRIMEIRO_NOME}}";
+  const serverName = c.name.trim().split(/\s+/)[0] || "você";
+  // The Lua remembers her own side of the conversation too; both the account name and the participant
+  // record name are turned back into the marker before it goes to the AI.
+  const firstNames = [...new Set([c.name, person?.privateName ?? ""]
+    .map((value) => value.trim().split(/\s+/)[0] ?? "")
+    .filter((value) => value.length >= 2))];
+  const namePattern = firstNames.length
+    ? new RegExp(`(?<![\\p{L}\\p{N}])(?:${firstNames.map((value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})(?![\\p{L}\\p{N}])`, "giu")
+    : null;
+  const recentHistory = (input.history ?? []).slice(-10).map(({ role, content }) => ({
+    role: role === "assistant" ? "assistant" as const : "user" as const,
+    content: (role === "assistant" && namePattern ? content.replace(namePattern, marker) : content).slice(0, 1200),
+  })).filter(({ content }) => content.trim());
   const instructions = toolInstructions();
   const prompt = JSON.stringify(authorizedContext);
   const userContent = [
@@ -706,8 +725,6 @@ async function processLuaChat(
   ];
   let streamedText = "";
   let pendingStreamText = "";
-  const marker = "{{PRIMEIRO_NOME}}";
-  const serverName = c.name.trim().split(/\s+/)[0] || "você";
   const streamCallbacks = {
     onText: (text: string) => {
       streamedText += text;
@@ -758,7 +775,7 @@ async function processLuaChat(
     input: baseInput,
     tools: functionTools,
     tool_choice: "auto",
-    max_output_tokens: chosenModel === LUME_LUA_FAST_MODEL ? 400 : 700,
+    max_output_tokens: chosenModel === LUME_LUA_FAST_MODEL ? 400 : 900,
   });
   if (careInterruption) return careReply();
   let proposal: Proposal | null = null;
@@ -874,7 +891,7 @@ async function processLuaChat(
       input: functionOutputs,
       tools: functionTools,
       tool_choice: "auto",
-      max_output_tokens: chosenModel === LUME_LUA_FAST_MODEL ? 400 : 700,
+      max_output_tokens: chosenModel === LUME_LUA_FAST_MODEL ? 400 : 900,
     });
     if (careInterruption) return careReply();
   }

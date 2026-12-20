@@ -20,7 +20,7 @@ import { containsCareRiskSignal, fixedFriendMessage, friendMessageAllowedToday, 
 import { weekStartInSaoPaulo } from "../lib/lume-floor-logic";
 import floorMessageRoutes from "../routes/lume-floor-messages";
 import attentionRoutes from "../routes/lume-attention";
-import luaRoutes from "../routes/lume-lua";
+import luaRoutes, { isSimpleLuaRequest } from "../routes/lume-lua";
 import luaImageRoutes from "../routes/lume-lua-images";
 
 const scope = `test-floor-message:${randomUUID()}`;
@@ -858,4 +858,45 @@ test("Lua move na hora quando o pedido é claro, desfaz e respeita o quadro aber
   await db.delete(lumeTasks).where(and(eq(lumeTasks.scope, scope), eq(lumeTasks.title, "Revisar post")));
   await db.delete(lumeTasks).where(and(eq(lumeTasks.scope, scope), eq(lumeTasks.title, "Comprar pão")));
   classifierRisk = true;
+});
+
+test("a Lua conhece a caminhada da pessoa e lembra da própria fala, sem nunca enviar o nome", async () => {
+  classifierRisk = false;
+  await db.update(lumeParticipants).set({
+    pointA: "Pessoa vive adiando tudo e se cobra demais",
+    pointB: "Terminar o curso com calma",
+    membershipTenure: "one_to_three_months",
+  }).where(and(eq(lumeParticipants.scope, scope), eq(lumeParticipants.id, participantId)));
+  const before = providerInputs.length;
+  const reply = await request("participant", "/lua/chat", "POST", {
+    message: "Hoje não rendeu nada e estou desanimado.",
+    screen: "inicio",
+    history: [
+      { role: "user", content: "Oi" },
+      { role: "assistant", content: "Oi Pessoa, que bom te ver por aqui." },
+    ],
+  });
+  assert.equal(reply.status, 200, JSON.stringify(reply.data));
+  const chatInput = providerInputs.slice(before).find((input) => input.includes("sobreAPessoa")) ?? "";
+  assert.match(chatInput, /Terminar o curso com calma/);
+  assert.match(chatInput, /de um a três meses/);
+  assert.match(chatInput, /\[nome removido\] vive adiando/);
+  assert.match(chatInput, /"role":"assistant"/);
+  assert.match(chatInput, /Oi \{\{PRIMEIRO_NOME\}\}, que bom/);
+  assert.equal(chatInput.includes("Pessoa Fictícia"), false);
+  assert.equal(chatInput.includes("Oi Pessoa"), false);
+  assert.equal(chatInput.includes(`${participantId}@example.invalid`), false);
+  await db.update(lumeParticipants).set({ pointA: "", pointB: "", membershipTenure: null })
+    .where(and(eq(lumeParticipants.scope, scope), eq(lumeParticipants.id, participantId)));
+  classifierRisk = true;
+});
+
+test("só comando curto e direto vai para o modelo rápido; conversa usa a Lua inteira", () => {
+  assert.equal(isSimpleLuaRequest("cria tarefa comprar pão amanhã"), true);
+  assert.equal(isSimpleLuaRequest("Lua, move o dentista pro quadro pessoal"), true);
+  assert.equal(isSimpleLuaRequest("oi"), false);
+  assert.equal(isSimpleLuaRequest("Como tá meu dia?"), false);
+  assert.equal(isSimpleLuaRequest("Não consegui fazer nada hoje"), false);
+  assert.equal(isSimpleLuaRequest("coloca isso pra amanhã que hoje travei"), false);
+  assert.equal(isSimpleLuaRequest("o que eu tenho hoje"), false);
 });

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { LUA_NA_VOZ, luaAlma } from "../lib/lua-alma";
 import { and, desc, eq, gte, lte, sql } from "drizzle-orm";
 import { Router } from "express";
 import {
@@ -102,7 +103,8 @@ function voiceInstructions(input: {
     pontoB: input.pointB?.slice(0, 500) ?? null,
   };
   return [
-    "Você é a Lua, a amiga prática da Central LUME. Fale em português do Brasil com tom de amor, nunca de cobrança, e use frases curtas.",
+    ...luaAlma(),
+    ...LUA_NA_VOZ,
     "Use as ferramentas para agir somente no espaço próprio da pessoa. Leia apenas o mínimo necessário. Nunca consulte dados de participantes para contas de equipe.",
     "Crie tarefa, lembrete, compromisso e conclua tarefa sem pedir toque somente quando a pessoa pediu explicitamente. Repita o título e o campo quando/dataPorExtenso que o servidor fornecer, sem recalcular, e avise que pode desfazer em 24 horas.",
     "Atualizar, mover, arquivar e organizar o dia sempre viram proposta com toque. A proposta deve aparecer na tela da ligação.",

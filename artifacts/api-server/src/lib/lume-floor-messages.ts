@@ -94,7 +94,7 @@ export function friendMessageAllowedToday(mode: string, pausedUntil: string | nu
   return true;
 }
 
-function redactPrivateText(value: string, privateName: string): string {
+export function redactPrivateText(value: string, privateName: string): string {
   let redacted = value
     .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[contato removido]")
     .replace(/\b(?:\+?55\s*)?(?:\(?\d{2}\)?\s*)?(?:9?\d{4})[-.\s]?\d{4}\b/g, "[contato removido]")
