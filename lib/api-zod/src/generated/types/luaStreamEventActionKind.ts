@@ -12,4 +12,5 @@ export type LuaStreamEventActionKind = typeof LuaStreamEventActionKind[keyof typ
 export const LuaStreamEventActionKind = {
   create: 'create',
   complete: 'complete',
+  move: 'move',
 } as const;

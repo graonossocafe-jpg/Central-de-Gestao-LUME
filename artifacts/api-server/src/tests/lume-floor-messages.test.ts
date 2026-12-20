@@ -286,7 +286,7 @@ test("organizar o dia valida até cinco destinos e propostas de arquivo respeita
     arguments: { tarefaId: luaAdminTaskId, quadroId: luaBoardId, colunaId: luaSectionLaterId, data: null },
     callId: "move-task-proposal",
   };
-  const move = await request("admin", "/lua/chat", "POST", { message: "Move essa tarefa para Depois." });
+  const move = await request("admin", "/lua/chat", "POST", { message: "Acho que essa tarefa ficaria melhor em Depois." });
   assert.equal(move.status, 200);
   assert.equal(move.data.proposal.kind, "move");
   assert.equal((await db.select().from(lumeTasks).where(eq(lumeTasks.id, luaAdminTaskId)))[0]?.sectionId, luaSectionId);
@@ -777,4 +777,74 @@ test("stream roda em paralelo à verificação de cuidado, troca a resposta quan
   } finally {
     streamProviderFails = false;
   }
+});
+
+test("Lua move na hora quando o pedido é claro, desfaz e respeita o quadro aberto na tela", async () => {
+  classifierRisk = false;
+  nextLuaToolCall = {
+    name: "mover_tarefa",
+    arguments: { tarefaId: luaAdminTaskId, quadroId: luaBoardId, colunaId: luaSectionLaterId, data: null },
+    callId: "move-task-now",
+  };
+  const moved = await request("admin", "/lua/chat", "POST", { message: "Manda essa tarefa pra coluna Depois." });
+  assert.equal(moved.status, 200, JSON.stringify(moved.data));
+  assert.equal(moved.data.proposal, null);
+  assert.equal(moved.data.actions.length, 1);
+  let task = (await db.select().from(lumeTasks).where(eq(lumeTasks.id, luaAdminTaskId)))[0]!;
+  assert.equal(task.sectionId, luaSectionLaterId);
+  assert.equal(task.status, "later");
+  const undo = await request("admin", `/lua/actions/${moved.data.actions[0].id}/undo`, "POST");
+  assert.equal(undo.status, 200, JSON.stringify(undo.data));
+  task = (await db.select().from(lumeTasks).where(eq(lumeTasks.id, luaAdminTaskId)))[0]!;
+  assert.equal(task.sectionId, luaSectionId);
+  assert.equal(task.status, "week");
+  assert.equal(task.archived, false, "desfazer um movimento não arquiva a tarefa");
+
+  nextLuaToolCall = {
+    name: "mover_tarefa",
+    arguments: { tarefaId: luaAdminTaskId, quadroId: null, colunaId: null, data: null },
+    callId: "move-task-inbox",
+  };
+  const inbox = await request("admin", "/lua/chat", "POST", { message: "Tira isso do quadro e joga na caixa de entrada." });
+  assert.equal(inbox.status, 200, JSON.stringify(inbox.data));
+  task = (await db.select().from(lumeTasks).where(eq(lumeTasks.id, luaAdminTaskId)))[0]!;
+  assert.equal(task.boardId, null);
+  assert.equal(task.sectionId, null);
+  await request("admin", `/lua/actions/${inbox.data.actions[0].id}/undo`, "POST");
+  task = (await db.select().from(lumeTasks).where(eq(lumeTasks.id, luaAdminTaskId)))[0]!;
+  assert.equal(task.boardId, luaBoardId);
+
+  nextLuaToolCall = {
+    name: "mover_tarefa",
+    arguments: { tarefaId: luaAdminTaskId, quadroId: luaBoardId, colunaId: luaSectionLaterId, data: null },
+    callId: "move-other-account",
+  };
+  const foreign = await request("participant", "/lua/chat", "POST", { message: "Manda essa tarefa pra coluna Depois." });
+  assert.equal(foreign.status, 200);
+  assert.equal(foreign.data.actions.length, 0);
+  assert.equal((await db.select().from(lumeTasks).where(eq(lumeTasks.id, luaAdminTaskId)))[0]?.sectionId, luaSectionId);
+
+  nextLuaToolCall = {
+    name: "criar_tarefa",
+    arguments: { titulo: "Revisar post", descricao: "", data: null, horario: null, quadroId: null, colunaId: null },
+    callId: "create-on-open-board",
+  };
+  const onBoard = await request("admin", "/lua/chat", "POST", { message: "Cria aqui: revisar post.", screen: "quadro", boardId: luaBoardId });
+  assert.equal(onBoard.status, 200, JSON.stringify(onBoard.data));
+  const [boardTask] = await db.select().from(lumeTasks).where(and(eq(lumeTasks.scope, scope), eq(lumeTasks.title, "Revisar post")));
+  assert.equal(boardTask?.boardId, luaBoardId, "no quadro aberto, a tarefa nasce nele");
+  assert.equal(boardTask?.origin, "lua");
+
+  nextLuaToolCall = {
+    name: "criar_tarefa",
+    arguments: { titulo: "Comprar pão", descricao: "", data: null, horario: null, quadroId: null, colunaId: null },
+    callId: "create-on-foreign-board",
+  };
+  const foreignBoard = await request("participant", "/lua/chat", "POST", { message: "Cria aqui: comprar pão.", screen: "quadro", boardId: luaBoardId });
+  assert.equal(foreignBoard.status, 200, JSON.stringify(foreignBoard.data));
+  const [inboxTask] = await db.select().from(lumeTasks).where(and(eq(lumeTasks.scope, scope), eq(lumeTasks.title, "Comprar pão")));
+  assert.equal(inboxTask?.boardId, null, "quadro de outra pessoa é ignorado e a tarefa vai para a caixa de entrada");
+  await db.delete(lumeTasks).where(and(eq(lumeTasks.scope, scope), eq(lumeTasks.title, "Revisar post")));
+  await db.delete(lumeTasks).where(and(eq(lumeTasks.scope, scope), eq(lumeTasks.title, "Comprar pão")));
+  classifierRisk = true;
 });

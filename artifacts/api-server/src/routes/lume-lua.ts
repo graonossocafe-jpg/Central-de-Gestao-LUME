@@ -279,7 +279,7 @@ async function prepareProposal(c: ReturnType<typeof context>, raw: unknown): Pro
       tasks: [],
     };
   }
-  if (!current.boardId || !current.sectionId) {
+  if ((!current.boardId || !current.sectionId) && args.kind !== "move") {
     throw new HttpError(400, "Organize primeiro esta tarefa da Entrada pelo fluxo “Mover para…”.");
   }
   const [delivery] = await db.select().from(taskDeliveries).where(and(
@@ -402,7 +402,11 @@ function toolInstructions() {
     "Use as ferramentas para buscar somente dados da própria conta. Nunca peça nem consulte dados de participantes quando a conta for mentor ou administração.",
     "Leia os filtros e resultados antes de responder. Se faltar um dia, horário, tarefa ou houver duas opções parecidas, faça uma pergunta; não chute.",
     "Crie tarefa, lembrete, compromisso ou conclua tarefa sem proposta somente quando a pessoa pediu explicitamente. Repita o título e os campos de data por extenso que o servidor retornar (dataPorExtenso ou quando), sem recalcular, e informe que pode desfazer em até 24 horas.",
-    "Atualizar, mover, arquivar e organizar o dia sempre geram proposta que a pessoa precisa confirmar. Não diga que essas alterações já foram feitas.",
+    "Mover tarefa com pedido claro (\"manda o dentista pro quadro pessoal\", \"coloca isso em fazendo\") é feito na hora com mover_tarefa e pode ser desfeito. Diga para onde foi. Para tirar de um quadro e voltar para a caixa de entrada, use quadroId e colunaId nulos.",
+    "Atualizar, arquivar, organizar o dia e mover sem pedido claro geram proposta que a pessoa precisa confirmar. Não diga que essas alterações já foram feitas.",
+    "telaAtual diz onde a pessoa está. Se quadroAtual existir, \"aqui\", \"neste quadro\" e pedidos sem destino valem para ele: crie e mova nele, usando as colunas de quadroAtual (por exemplo, \"em feito\" é a coluna com status done). Fora de um quadro, tarefas novas vão para a caixa de entrada; não escolha quadro sozinha. Destino dito pela pessoa sempre vence.",
+    "Quando a pessoa despejar várias coisas de uma vez (esvaziar a cabeça), crie uma tarefa curta por item, com verbo no início, sem juntar itens. No fim, diga quantas criou e ofereça ajuda para escolher a primeira, sem cobrar.",
+    "Para mandar uma tarefa para a coluna de feito, prefira mover_tarefa; se o servidor disser que a tarefa se repete, use concluir_tarefa.",
     "Use `{{PRIMEIRO_NOME}}` quando chamar a pessoa pelo nome; o servidor substitui esse marcador depois da resposta. Nunca tente inferir ou perguntar o nome.",
     "Interprete datas e horários em America/Sao_Paulo usando a data e o horário atuais fornecidos no contexto. Se a pessoa disser hoje, amanhã, um dia da semana ou próxima semana, deixe o servidor resolver a data.",
     "Não invente tarefas, quadros, colunas, prazos, links nem resultados. Preserve campos existentes que não foram solicitados para alteração.",
@@ -411,11 +415,21 @@ function toolInstructions() {
   ].join("\n");
 }
 
+/** A move runs at once only on a clear order that changes nothing but the place; a new date still asks first. */
+function explicitMove(message: string, raw: unknown) {
+  let args = raw;
+  if (typeof raw === "string") {
+    try { args = JSON.parse(raw); } catch { return false; }
+  }
+  const date = args && typeof args === "object" ? (args as Record<string, unknown>).data : null;
+  return !date && luaActionExplicitlyRequested(message, "move");
+}
+
 function isSimpleLuaRequest(message: string) {
   const text = message.trim().toLocaleLowerCase("pt-BR");
   if (text.length > 180) return false;
   return /\b(o que eu tenho|tenho o que|minha agenda hoje|tarefas de hoje|atrasadas hoje)\b/.test(text) ||
-    /\b(cria|criar|coloca|colocar|adiciona|adicionar|marca|marcar|conclui|concluir|finaliza|finalizar)\b/.test(text);
+    /\b(cria|criar|coloca|colocar|adiciona|adicionar|marca|marcar|conclui|concluir|finaliza|finalizar|move|mover|manda|mandar|passa|passar|leva|levar|joga|jogar)\b/.test(text);
 }
 
 type OpenAIOutputItem = {
@@ -486,13 +500,17 @@ type LuaEvent = {
   taskId?: string;
   title?: string;
   task?: Awaited<ReturnType<typeof listTasksFor>>[number];
-  actionKind?: "create" | "complete";
+  actionKind?: "create" | "complete" | "move";
 };
+
+type LuaScreen = "inicio" | "esvaziar" | "dia" | "quadro" | "agenda" | "outra";
 
 type LuaChatInput = {
   message: string;
   conversationId?: string;
   contextTaskId?: string;
+  screen?: LuaScreen;
+  boardId?: string;
   history?: Array<{ role: "user" | "assistant"; content: string }>;
   imageIds?: string[];
   todayContextId?: string;
@@ -632,6 +650,14 @@ async function processLuaChat(
   ]);
   const determinant = sortDeterminants(tasks)[0] ?? null;
   const task = selectedTask ?? determinant;
+  // The board on screen only counts when it is one of the person's own boards; anything else is ignored.
+  const currentBoardSections = input.boardId ? boardSections.filter((entry) => entry.boardId === input.boardId) : [];
+  const currentBoard = currentBoardSections.length ? {
+    id: currentBoardSections[0]!.boardId,
+    nome: currentBoardSections[0]!.boardName,
+    colunas: currentBoardSections.map(({ sectionId, sectionName, status }) => ({ id: sectionId, nome: sectionName, status })),
+  } : null;
+  const contextBoardId = currentBoard?.id ?? null;
   const boardMap = new Map(boardSections.map((entry) => [entry.boardId, entry.boardName]));
   const sectionMap = new Map(boardSections.map((entry) => [entry.sectionId, entry.sectionName]));
   let todayContext = getCachedLuaTodayContext(c.scope, c.userId, input.todayContextId)?.value ?? null;
@@ -662,6 +688,8 @@ async function processLuaChat(
     visibleDestinations: boardSections.slice(0, 30).map(({ boardId, boardName, sectionId, sectionName, status }) => ({
       boardId, boardName, sectionId, sectionName, status,
     })),
+    telaAtual: input.screen ?? "outra",
+    quadroAtual: currentBoard,
   };
   const recentHistory = (input.history ?? []).filter(({ role }) => role === "user").slice(-6).map(({ role, content }) => ({
     role,
@@ -742,9 +770,9 @@ async function processLuaChat(
     for (const toolCall of calls) {
       if (!toolCall.name || !toolCall.call_id || typeof toolCall.arguments !== "string") continue;
       let outputValue: unknown;
-      let optimisticAction: { tempId: string; taskId?: string; actionKind: "create" | "complete" } | null = null;
+      let optimisticAction: { tempId: string; taskId?: string; actionKind: "create" | "complete" | "move" } | null = null;
       try {
-        if (actionCount >= 5) throw new HttpError(429, "A Lua chegou ao limite de cinco ações nesta mensagem.");
+        if (actionCount >= 8) throw new HttpError(429, "A Lua chegou ao limite de oito ações nesta mensagem.");
         actionCount += 1;
         const isRead = ["buscar_tarefas", "ver_quadro", "ver_agenda", "ver_sessoes", "ver_piso_e_semana"].includes(toolCall.name);
         if (!isRead && classifierPromise) {
@@ -763,7 +791,8 @@ async function processLuaChat(
             continue;
           }
         }
-        const proposalTools = ["atualizar_tarefa", "mover_tarefa", "arquivar_tarefa", "organizar_dia"].includes(toolCall.name) ||
+        const proposalTools = ["atualizar_tarefa", "arquivar_tarefa", "organizar_dia"].includes(toolCall.name) ||
+          (toolCall.name === "mover_tarefa" && !explicitMove(message, toolCall.arguments)) ||
           (toolCall.name === "criar_tarefa" && !luaActionExplicitlyRequested(message, "create")) ||
           (toolCall.name === "criar_lembrete" && !luaActionExplicitlyRequested(message, "reminder")) ||
           (toolCall.name === "criar_compromisso" && !luaActionExplicitlyRequested(message, "commitment")) ||
@@ -785,11 +814,18 @@ async function processLuaChat(
             optimisticAction = { tempId: `lua-pending-${toolCall.call_id}`, taskId, actionKind: "complete" };
             onEvent?.({ type: "action_started", tempId: optimisticAction.tempId, actionKind: "complete", taskId });
           }
+        } else if (toolCall.name === "mover_tarefa" && explicitMove(message, toolCall.arguments) && args && typeof args === "object") {
+          const taskId = String((args as Record<string, unknown>).tarefaId ?? "");
+          if (taskId) {
+            optimisticAction = { tempId: `lua-pending-${toolCall.call_id}`, taskId, actionKind: "move" };
+            onEvent?.({ type: "action_started", tempId: optimisticAction.tempId, actionKind: "move", taskId });
+          }
         }
         const actionStartedAt = performance.now();
         const resultForTool = await dispatchLuaTool(c, toolCall.name as LuaToolName, args, {
           toolCallId: toolCall.call_id,
           message,
+          contextBoardId,
         });
         if (resultForTool.proposal) {
           if (proposal) throw new HttpError(409, "Prepare uma alteração por vez.");
@@ -887,7 +923,7 @@ async function dispatchLuaTool(
   c: ReturnType<typeof context>,
   name: LuaToolName,
   raw: unknown,
-  input: { toolCallId: string; message: string },
+  input: { toolCallId: string; message: string; contextBoardId?: string | null },
 ): Promise<{ output: unknown; proposal?: Proposal; action?: LuaEvent["action"] }> {
   requireRole(c, "admin", "mentor", "participant");
   await requireBetaConsent(c);
@@ -896,7 +932,8 @@ async function dispatchLuaTool(
     return { output: await executeLuaReadTool(c, name, args) };
   }
 
-  if (["criar_tarefa", "criar_lembrete", "criar_compromisso", "concluir_tarefa"].includes(name)) {
+  const immediateMove = name === "mover_tarefa" && explicitMove(input.message, args);
+  if (["criar_tarefa", "criar_lembrete", "criar_compromisso", "concluir_tarefa"].includes(name) || immediateMove) {
     if (name === "criar_lembrete" &&
       (!serverResolvedDate(input.message) || !("horario" in serverResolvedTimes(input.message)))) {
       return { output: { needsClarification: true, question: "Pergunte qual é o dia e o horário do lembrete antes de gravar." } };

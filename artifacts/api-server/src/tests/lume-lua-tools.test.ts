@@ -36,3 +36,13 @@ test("ações diretas exigem um pedido explícito, mas uma sugestão não é suf
   assert.equal(luaActionExplicitlyRequested("Agenda minha conversa amanhã das 10 às 11", "commitment"), true);
   assert.equal(luaActionExplicitlyRequested("Talvez eu devesse terminar essa tarefa", "complete"), false);
 });
+
+test("mover vale na hora só com pedido claro de mover", () => {
+  assert.equal(luaActionExplicitlyRequested("Manda o dentista pro meu quadro pessoal", "move"), true);
+  assert.equal(luaActionExplicitlyRequested("Lu, coloca tal coisa aqui em feito", "move"), true);
+  assert.equal(luaActionExplicitlyRequested("Move a tarefa do relatório para Fazendo", "move"), true);
+  assert.equal(luaActionExplicitlyRequested("Passa isso pra próxima coluna", "move"), true);
+  assert.equal(luaActionExplicitlyRequested("Acho que o dentista ficaria melhor no quadro pessoal", "move"), false);
+  assert.equal(luaActionExplicitlyRequested("Não manda isso pro quadro ainda", "move"), false);
+  assert.equal(luaActionExplicitlyRequested("O que eu tenho pra hoje?", "move"), false);
+});

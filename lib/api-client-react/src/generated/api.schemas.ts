@@ -2277,10 +2277,22 @@ export interface LuaChatMessage {
   content: string;
 }
 
+export type LuaChatInputScreen = typeof LuaChatInputScreen[keyof typeof LuaChatInputScreen];
+
+
+export const LuaChatInputScreen = {
+  inicio: 'inicio',
+  esvaziar: 'esvaziar',
+  dia: 'dia',
+  quadro: 'quadro',
+  agenda: 'agenda',
+  outra: 'outra',
+} as const;
+
 export interface LuaChatInput {
   /**
      * @minLength 1
-     * @maxLength 1200
+     * @maxLength 3000
      */
   message: string;
   /**
@@ -2290,6 +2302,12 @@ export interface LuaChatInput {
   conversationId?: string;
   /** @maxLength 120 */
   contextTaskId?: string;
+  screen?: LuaChatInputScreen;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  boardId?: string;
   /**
      * @minLength 8
      * @maxLength 100
@@ -2341,6 +2359,7 @@ export type LuaStreamEventActionKind = typeof LuaStreamEventActionKind[keyof typ
 export const LuaStreamEventActionKind = {
   create: 'create',
   complete: 'complete',
+  move: 'move',
 } as const;
 
 export interface LuaStreamEvent {

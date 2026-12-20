@@ -5,12 +5,13 @@
  * Serviços compartilhados da Central LUME para web e mobile.
  * OpenAPI spec version: 0.1.0
  */
+import type { LuaChatInputScreen } from './luaChatInputScreen';
 import type { LuaChatMessage } from './luaChatMessage';
 
 export interface LuaChatInput {
   /**
      * @minLength 1
-     * @maxLength 1200
+     * @maxLength 3000
      */
   message: string;
   /**
@@ -20,6 +21,12 @@ export interface LuaChatInput {
   conversationId?: string;
   /** @maxLength 120 */
   contextTaskId?: string;
+  screen?: LuaChatInputScreen;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  boardId?: string;
   /**
      * @minLength 8
      * @maxLength 100

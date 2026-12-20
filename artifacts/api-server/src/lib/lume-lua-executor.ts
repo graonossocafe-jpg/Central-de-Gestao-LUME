@@ -14,6 +14,7 @@ import {
   lumeParticipants,
   lumePersonalCalendarEvents,
   lumePersonalReminders,
+  lumeTaskDeliveries,
   lumeTaskOccurrences,
   lumeTasks,
 } from "@workspace/db";
@@ -37,18 +38,19 @@ function firstName(value: string) {
   return value.trim().split(/\s+/)[0] || "você";
 }
 
-export function luaActionExplicitlyRequested(message: string, action: "create" | "complete" | "reminder" | "commitment") {
+export function luaActionExplicitlyRequested(message: string, action: "create" | "complete" | "reminder" | "commitment" | "move") {
   const text = message.toLocaleLowerCase("pt-BR");
   if (/\b(talvez|devesse|deveria|acho\s+que|quem\s+sabe)\b/.test(text)) return false;
   // A negated request ("não coloca isso na agenda") is never an explicit order; it falls back to a proposal.
   // "Não esquece de…" / "não deixa de…" still ask for the action; only words in the same clause count.
-  const negatedOrder = /\bn[ãa]o\s+(?![^\s,.;:!?]*esque[cç]|deix\S*\s+de\b)(?:[^\s,.;:!?]+\s+){0,2}?(?:cria|adiciona|coloca|anota|inclui|registra|p[õo]e|ponha|conclui|finaliza|termina|marca|lembra|avisa|notifica|agenda)/;
+  const negatedOrder = /\bn[ãa]o\s+(?![^\s,.;:!?]*esque[cç]|deix\S*\s+de\b)(?:[^\s,.;:!?]+\s+){0,2}?(?:cria|adiciona|coloca|anota|inclui|registra|p[õo]e|ponha|conclui|finaliza|termina|marca|lembra|avisa|notifica|agenda|move|manda|passa|leva|joga|transfere)/;
   if (negatedOrder.test(text)) return false;
   const expressions = {
     create: /\b(cria(?:r)?|adiciona(?:r)?|coloca(?:r)?|anota(?:r)?|inclui(?:r)?|registra(?:r)?|põe|ponha)\b/,
     complete: /\b(conclui(?:r)?|finaliza(?:r)?|termin(?:ei|ar)|marca(?:r)?\s+(?:como\s+)?(?:feito|conclu[ií]do))\b/,
     reminder: /\b(lembra(?:r)?|avisa(?:r)?|notifica(?:r)?|me\s+lembra)\b/,
     commitment: /\b(agenda(?:r)?|marca(?:r)?|coloca(?:r)?\s+(?:na|em)\s+(?:minha\s+)?agenda|compromisso)\b/,
+    move: /\b(move(?:r)?|mova|manda(?:r)?|passa(?:r)?|leva(?:r)?|joga(?:r)?|transfere|transferir|tira(?:r)?|(?:coloca(?:r)?|p[õo]e|ponha|bota(?:r)?)\b[^.;!?\n]{0,80}?\b(?:em|no|na|nos|nas|pro|pra|para)\b)/,
   };
   return expressions[action].test(text);
 }
@@ -136,6 +138,37 @@ async function requireOwnTask(c: Context, taskId: string, tx: typeof db | Parame
   return task;
 }
 
+export type LuaDestination = { boardId: string; boardName: string; sectionId: string; sectionName: string; status: string };
+
+/** Boards and columns in rooms the person owns: the only places the Lua may put or move tasks. */
+export async function ownLuaDestinations(c: Context): Promise<LuaDestination[]> {
+  const rows = await db.select({
+    room: lumeBoardRooms,
+    boardId: lumeBoards.id,
+    boardName: lumeBoards.name,
+    sectionId: lumeBoardSections.id,
+    sectionName: lumeBoardSections.name,
+    status: lumeBoardSections.status,
+  }).from(lumeBoards)
+    .innerJoin(lumeBoardRooms, and(eq(lumeBoardRooms.scope, c.scope), eq(lumeBoardRooms.id, lumeBoards.roomId)))
+    .innerJoin(lumeBoardSections, and(eq(lumeBoardSections.scope, c.scope), eq(lumeBoardSections.boardId, lumeBoards.id)))
+    .where(eq(lumeBoards.scope, c.scope))
+    .orderBy(asc(lumeBoardRooms.position), asc(lumeBoards.position), asc(lumeBoardSections.position));
+  return rows.filter((row) => row.room.ownerId === c.userId && canViewBoard(c, row.room, row.boardId))
+    .map(({ boardId, boardName, sectionId, sectionName, status }) => ({ boardId, boardName, sectionId, sectionName, status }));
+}
+
+/** Picks a column the person owns; with no column, the board's first one. Null board means the caixa de entrada. */
+export async function resolveLuaDestination(c: Context, boardId: string | null, sectionId: string | null) {
+  if (!boardId && !sectionId) return null;
+  const destinations = await ownLuaDestinations(c);
+  const target = sectionId
+    ? destinations.find((entry) => entry.sectionId === sectionId && (!boardId || entry.boardId === boardId))
+    : destinations.find((entry) => entry.boardId === boardId);
+  if (!target) throw new HttpError(404, "Esse quadro ou coluna não está entre os seus quadros.");
+  return target;
+}
+
 async function existingCall(c: Context, toolCallId: string, args: unknown) {
   const [row] = await db.select().from(lumeLuaActions).where(and(
     eq(lumeLuaActions.scope, c.scope),
@@ -152,6 +185,7 @@ async function createOwnTask(
   args: { titulo: string; descricao: string; data: string | null; horario: string | null },
   toolCallId: string,
   reminder: boolean,
+  destination: LuaDestination | null = null,
 ) {
   if (!toolCallId || toolCallId.length > 200) throw new HttpError(400, "Não consegui identificar esta ação com segurança.");
   const replay = await existingCall(c, toolCallId, { ...args, reminder });
@@ -175,17 +209,18 @@ async function createOwnTask(
       return { action: previous, task: await requireOwnTask(c, previous.resourceId, tx) };
     }
     const taskId = id();
+    const position = destination ? await nextPosition(tx, c, destination.boardId, destination.sectionId) : 0;
     const [task] = await tx.insert(lumeTasks).values({
       id: taskId,
       scope: c.scope,
       ownerId: c.userId,
-      boardId: null,
-      sectionId: null,
+      boardId: destination?.boardId ?? null,
+      sectionId: destination?.sectionId ?? null,
       participantId: null,
       title: args.titulo.trim(),
       description: args.descricao,
-      position: 0,
-      status: "week",
+      position,
+      status: (destination?.status === "done" ? "week" : destination?.status ?? "week") as "later" | "week" | "progress" | "done" | "not_done",
       completed: false,
       priority: "medium",
       isDeterminant: false,
@@ -222,7 +257,7 @@ async function createOwnTask(
       actionName: reminder ? "criar_lembrete" : "criar_tarefa",
       resourceType: "task",
       resourceId: taskId,
-      summary: reminder ? `Lembrete: ${task.title}` : `Tarefa criada: ${task.title}`,
+      summary: reminder ? `Lembrete: ${task.title}` : destination ? `Tarefa criada em ${destination.boardName}: ${task.title}` : `Tarefa criada na caixa de entrada: ${task.title}`,
       previousState: null,
       resultVersion: task.version,
       createdAt: now,
@@ -248,6 +283,89 @@ async function createOwnTask(
     return { action: { id: actionId }, task };
   });
   return { actionId: result.action.id, taskId: result.task.id, title: result.task.title, replayed: false };
+}
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+async function nextPosition(tx: Tx, c: Context, boardId: string | null, sectionId: string | null) {
+  const [last] = await tx.select({ position: sql<number>`coalesce(max(${lumeTasks.position}), -1)::int` }).from(lumeTasks).where(and(
+    eq(lumeTasks.scope, c.scope),
+    boardId ? eq(lumeTasks.boardId, boardId) : sql`${lumeTasks.boardId} is null`,
+    sectionId ? eq(lumeTasks.sectionId, sectionId) : sql`${lumeTasks.sectionId} is null`,
+    eq(lumeTasks.archived, false),
+  ));
+  return (last?.position ?? -1) + 1;
+}
+
+/** Moves one of the person's own tasks to a column they own, or back to the caixa de entrada. */
+async function moveOwnTask(c: Context, taskId: string, destination: LuaDestination | null, toolCallId: string) {
+  if (!toolCallId || toolCallId.length > 200) throw new HttpError(400, "Não consegui identificar esta ação com segurança.");
+  const args = { tarefaId: taskId, colunaId: destination?.sectionId ?? null };
+  const replay = await existingCall(c, toolCallId, args);
+  if (replay) return { actionId: replay.id, taskId: replay.resourceId, title: replay.summary, noChange: false };
+  const digest = actionHash(args);
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`${c.scope}:${c.userId}:${toolCallId}`}))`);
+    const [previousAction] = await tx.select().from(lumeLuaActions).where(and(
+      eq(lumeLuaActions.scope, c.scope), eq(lumeLuaActions.userId, c.userId), eq(lumeLuaActions.toolCallId, toolCallId),
+    )).limit(1);
+    if (previousAction) {
+      if (previousAction.argumentsHash !== digest) throw new HttpError(409, "Esta chamada já foi usada para outra ação.");
+      return { actionId: previousAction.id, taskId: previousAction.resourceId, title: previousAction.summary, noChange: false };
+    }
+    await tx.execute(sql`select id from lume_tasks where scope=${c.scope} and id=${taskId} for update`);
+    const task = await requireOwnTask(c, taskId, tx);
+    const [delivery] = await tx.select({ state: lumeTaskDeliveries.state }).from(lumeTaskDeliveries).where(and(
+      eq(lumeTaskDeliveries.scope, c.scope), eq(lumeTaskDeliveries.taskId, taskId),
+    )).limit(1);
+    if (delivery) throw new HttpError(400, "Esta tarefa foi enviada pela equipe. Mova pela tela, em “Mover para…”.");
+    const toDone = destination?.status === "done";
+    const recurring = task.agendaConfigured && task.agendaFrequency !== "none";
+    if (toDone && recurring) throw new HttpError(409, "Esta tarefa se repete. Para concluir, use concluir_tarefa.");
+    const sameColumn = (destination?.sectionId ?? null) === task.sectionId && (destination?.boardId ?? null) === task.boardId;
+    if (sameColumn) return { actionId: "", taskId, title: task.title, noChange: true };
+    const status = (destination ? destination.status : task.status === "done" ? "week" : task.status) as typeof task.status;
+    const position = await nextPosition(tx, c, destination?.boardId ?? null, destination?.sectionId ?? null);
+    const [updated] = await tx.update(lumeTasks).set({
+      boardId: destination?.boardId ?? null,
+      sectionId: destination?.sectionId ?? null,
+      status,
+      completed: destination ? toDone : false,
+      position,
+      version: sql`${lumeTasks.version} + 1`,
+    }).where(and(
+      eq(lumeTasks.scope, c.scope),
+      eq(lumeTasks.id, taskId),
+      eq(lumeTasks.ownerId, c.userId),
+      eq(lumeTasks.version, task.version),
+      eq(lumeTasks.archived, false),
+    )).returning();
+    if (!updated) throw new HttpError(409, "A tarefa mudou em outra janela. Confira o estado atual.");
+    const where = destination ? `${destination.boardName} · ${destination.sectionName}` : "caixa de entrada";
+    const actionId = id();
+    await tx.insert(lumeLuaActions).values({
+      id: actionId,
+      scope: c.scope,
+      userId: c.userId,
+      toolCallId,
+      argumentsHash: digest,
+      actionName: "mover_tarefa",
+      resourceType: "task",
+      resourceId: taskId,
+      summary: `${task.title} → ${where}`,
+      previousState: { move: { boardId: task.boardId, sectionId: task.sectionId, status: task.status, completed: task.completed, position: task.position } },
+      resultVersion: updated.version,
+      createdAt: new Date(),
+      undoExpiresAt: actionExpiry(),
+    });
+    await audit(tx, c, {
+      title: "Lua moveu tarefa",
+      kind: "lua_action",
+      visibility: "private",
+      description: auditText(c, `${task.title} → ${where}`),
+    });
+    return { actionId, taskId, title: task.title, noChange: false, where };
+  });
 }
 
 async function completeOwnTask(c: Context, taskId: string, toolCallId: string) {
@@ -670,24 +788,32 @@ export async function executeLuaImmediateTool(
   c: Context,
   name: LuaToolName,
   args: Record<string, unknown>,
-  input: { toolCallId: string; message: string },
+  input: { toolCallId: string; message: string; contextBoardId?: string | null },
 ) {
   requireRole(c, ...roles);
   await requireBetaConsent(c);
   if (name === "criar_tarefa") {
     if (!luaActionExplicitlyRequested(input.message, "create")) return { confirmationRequired: true, message: "A pessoa ainda não pediu explicitamente para criar essa tarefa. Pergunte antes de gravar." };
+    const requestedBoard = typeof args.quadroId === "string" && args.quadroId ? args.quadroId : null;
+    const requestedSection = typeof args.colunaId === "string" && args.colunaId ? args.colunaId : null;
+    const destination = await resolveLuaDestination(
+      c,
+      requestedBoard ?? (requestedSection ? null : input.contextBoardId ?? null),
+      requestedSection,
+    );
     const result = await createOwnTask(c, {
       titulo: String(args.titulo),
       descricao: String(args.descricao ?? ""),
       data: typeof args.data === "string" ? args.data : null,
       horario: typeof args.horario === "string" ? args.horario : null,
-    }, input.toolCallId, false);
+    }, input.toolCallId, false, destination);
     return {
       done: true,
       actionId: result.actionId,
       undoExpiresInHours: 24,
       taskId: result.taskId,
       titulo: result.title,
+      onde: destination ? `${destination.boardName} · ${destination.sectionName}` : "caixa de entrada",
       ...(args.data ? { dataPorExtenso: actionDateLabel(String(args.data)) } : {}),
       ...(args.horario ? { horario: args.horario } : {}),
     };
@@ -728,6 +854,23 @@ export async function executeLuaImmediateTool(
     const taskId = String(args.tarefaId);
     const result = await completeOwnTask(c, taskId, input.toolCallId);
     return { done: true, actionId: result.actionId || null, undoExpiresInHours: result.actionId ? 24 : 0, taskId, titulo: result.title, alreadyCompleted: Boolean(result.noChange) };
+  }
+  if (name === "mover_tarefa") {
+    if (!luaActionExplicitlyRequested(input.message, "move")) return { confirmationRequired: true, message: "A pessoa ainda não pediu claramente para mover essa tarefa. Pergunte antes de alterar." };
+    const taskId = String(args.tarefaId);
+    const boardId = typeof args.quadroId === "string" && args.quadroId ? args.quadroId : null;
+    const sectionId = typeof args.colunaId === "string" && args.colunaId ? args.colunaId : null;
+    const destination = await resolveLuaDestination(c, boardId, sectionId);
+    const result = await moveOwnTask(c, taskId, destination, input.toolCallId);
+    return {
+      done: true,
+      actionId: result.actionId || null,
+      undoExpiresInHours: result.actionId ? 24 : 0,
+      taskId,
+      titulo: result.title,
+      onde: destination ? `${destination.boardName} · ${destination.sectionName}` : "caixa de entrada",
+      jaEstavaAli: Boolean(result.noChange),
+    };
   }
   return null;
 }
@@ -816,6 +959,30 @@ export async function undoLuaAction(c: Context, actionId: string) {
       }
       await audit(tx, c, {
         title: "Lua desfez conclusão de tarefa",
+        kind: "lua_action",
+        visibility: "private",
+        description: auditText(c, task.title),
+      });
+    } else if (current.resourceType === "task" && current.actionName === "mover_tarefa") {
+      const [task] = await tx.select().from(lumeTasks).where(and(
+        eq(lumeTasks.scope, c.scope),
+        eq(lumeTasks.id, current.resourceId),
+        eq(lumeTasks.ownerId, c.userId),
+      )).for("update").limit(1);
+      const previous = (current.previousState as { move?: { boardId: string | null; sectionId: string | null; status: string; completed: boolean | null; position: number } } | null)?.move;
+      if (!task || !previous || task.version !== current.resultVersion || task.archived) {
+        throw new HttpError(409, "A tarefa mudou desde então. Confira o estado atual antes de desfazer.");
+      }
+      await tx.update(lumeTasks).set({
+        boardId: previous.boardId,
+        sectionId: previous.sectionId,
+        status: previous.status as typeof task.status,
+        completed: previous.completed,
+        position: previous.position,
+        version: sql`${lumeTasks.version} + 1`,
+      }).where(and(eq(lumeTasks.scope, c.scope), eq(lumeTasks.id, task.id), eq(lumeTasks.version, task.version)));
+      await audit(tx, c, {
+        title: "Lua desfez movimentação de tarefa",
         kind: "lua_action",
         visibility: "private",
         description: auditText(c, task.title),

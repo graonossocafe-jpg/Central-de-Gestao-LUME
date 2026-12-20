@@ -156,6 +156,7 @@ export * from './luaActionTaskPriority';
 export * from './luaActionTaskStatus';
 export * from './luaActionUndoResponse';
 export * from './luaChatInput';
+export * from './luaChatInputScreen';
 export * from './luaChatMessage';
 export * from './luaChatMessageRole';
 export * from './luaChatResponse';

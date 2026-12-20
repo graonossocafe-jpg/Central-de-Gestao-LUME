@@ -2968,9 +2968,11 @@ components:
       type: object
       required: [message]
       properties:
-        message: { type: string, minLength: 1, maxLength: 1200 }
+        message: { type: string, minLength: 1, maxLength: 3000 }
         conversationId: { type: string, minLength: 8, maxLength: 100 }
         contextTaskId: { type: string, maxLength: 120 }
+        screen: { type: string, enum: [inicio, esvaziar, dia, quadro, agenda, outra] }
+        boardId: { type: string, minLength: 1, maxLength: 120 }
         todayContextId: { type: string, minLength: 8, maxLength: 100 }
         history:
           type: array
@@ -3048,7 +3050,7 @@ components:
         tempId: { type: string, maxLength: 200 }
         taskId: { type: string, maxLength: 120 }
         title: { type: string, maxLength: 300 }
-        actionKind: { type: string, enum: [create, complete] }
+        actionKind: { type: string, enum: [create, complete, move] }
         task: { $ref: "#/components/schemas/Task" }
     LuaTodayContextResponse:
       type: object

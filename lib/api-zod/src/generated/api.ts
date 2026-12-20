@@ -2857,12 +2857,14 @@ export const GetLuaTodayContextResponse = zod.object({
 })
 
 
-export const sendLuaMessageBodyMessageMax = 1200;
+export const sendLuaMessageBodyMessageMax = 3000;
 
 export const sendLuaMessageBodyConversationIdMin = 8;
 export const sendLuaMessageBodyConversationIdMax = 100;
 
 export const sendLuaMessageBodyContextTaskIdMax = 120;
+
+export const sendLuaMessageBodyBoardIdMax = 120;
 
 export const sendLuaMessageBodyTodayContextIdMin = 8;
 export const sendLuaMessageBodyTodayContextIdMax = 100;
@@ -2881,6 +2883,8 @@ export const SendLuaMessageBody = zod.object({
   "message": zod.string().min(1).max(sendLuaMessageBodyMessageMax),
   "conversationId": zod.string().min(sendLuaMessageBodyConversationIdMin).max(sendLuaMessageBodyConversationIdMax).optional(),
   "contextTaskId": zod.string().max(sendLuaMessageBodyContextTaskIdMax).optional(),
+  "screen": zod.enum(['inicio', 'esvaziar', 'dia', 'quadro', 'agenda', 'outra']).optional(),
+  "boardId": zod.string().min(1).max(sendLuaMessageBodyBoardIdMax).optional(),
   "todayContextId": zod.string().min(sendLuaMessageBodyTodayContextIdMin).max(sendLuaMessageBodyTodayContextIdMax).optional(),
   "history": zod.array(zod.object({
   "role": zod.enum(['user', 'assistant']),
@@ -2977,12 +2981,14 @@ export const SendLuaMessageResponse = zod.object({
 })
 
 
-export const streamLuaMessageBodyMessageMax = 1200;
+export const streamLuaMessageBodyMessageMax = 3000;
 
 export const streamLuaMessageBodyConversationIdMin = 8;
 export const streamLuaMessageBodyConversationIdMax = 100;
 
 export const streamLuaMessageBodyContextTaskIdMax = 120;
+
+export const streamLuaMessageBodyBoardIdMax = 120;
 
 export const streamLuaMessageBodyTodayContextIdMin = 8;
 export const streamLuaMessageBodyTodayContextIdMax = 100;
@@ -3001,6 +3007,8 @@ export const StreamLuaMessageBody = zod.object({
   "message": zod.string().min(1).max(streamLuaMessageBodyMessageMax),
   "conversationId": zod.string().min(streamLuaMessageBodyConversationIdMin).max(streamLuaMessageBodyConversationIdMax).optional(),
   "contextTaskId": zod.string().max(streamLuaMessageBodyContextTaskIdMax).optional(),
+  "screen": zod.enum(['inicio', 'esvaziar', 'dia', 'quadro', 'agenda', 'outra']).optional(),
+  "boardId": zod.string().min(1).max(streamLuaMessageBodyBoardIdMax).optional(),
   "todayContextId": zod.string().min(streamLuaMessageBodyTodayContextIdMin).max(streamLuaMessageBodyTodayContextIdMax).optional(),
   "history": zod.array(zod.object({
   "role": zod.enum(['user', 'assistant']),
