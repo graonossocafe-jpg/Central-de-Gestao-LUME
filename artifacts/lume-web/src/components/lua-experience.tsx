@@ -56,6 +56,7 @@ type SpeechRecognitionLike = {
 };
 function useDictation(onText: (text: string) => void) {
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const finishRef = useRef<(() => void) | null>(null);
   const onTextRef = useRef(onText);
   onTextRef.current = onText;
   const [listening, setListening] = useState(false);
@@ -71,11 +72,19 @@ function useDictation(onText: (text: string) => void) {
     recognition.continuous = true;
     recognition.interimResults = true;
     recognition.onresult = (event) => {
+      // Once the words were sent (or listening was cancelled), late results must not refill the composer.
+      if (recognitionRef.current !== recognition) return;
       let text = '';
       for (let index = 0; index < event.results.length; index++) text += event.results[index]![0]!.transcript;
       onTextRef.current(`${prefix ? `${prefix} ` : ''}${text.trim()}`);
     };
-    recognition.onend = () => { if (recognitionRef.current === recognition) recognitionRef.current = null; setListening(false); };
+    recognition.onend = () => {
+      if (recognitionRef.current === recognition) recognitionRef.current = null;
+      setListening(false);
+      const done = finishRef.current;
+      finishRef.current = null;
+      done?.();
+    };
     recognition.onerror = () => setListening(false);
     try {
       recognition.start();
@@ -87,8 +96,24 @@ function useDictation(onText: (text: string) => void) {
       return false;
     }
   };
-  const stop = () => { recognitionRef.current?.stop(); setListening(false); };
-  return { listening, unsupported, start, stop };
+  /** Stops listening and keeps the last words: resolves once the browser delivered its final result. */
+  const finish = () => new Promise<void>((resolve) => {
+    const recognition = recognitionRef.current;
+    if (!recognition) { resolve(); return; }
+    const timer = window.setTimeout(() => { finishRef.current = null; recognitionRef.current = null; resolve(); }, 1500);
+    finishRef.current = () => { window.clearTimeout(timer); resolve(); };
+    recognition.stop();
+  });
+  /** Stops listening and ignores anything still on the way (used when the person sends by hand). */
+  const cancel = () => {
+    const recognition = recognitionRef.current;
+    recognitionRef.current = null;
+    finishRef.current = null;
+    recognition?.abort();
+    setListening(false);
+  };
+  const stop = cancel;
+  return { listening, unsupported, start, stop, finish, cancel };
 }
 
 function CareCard() {
@@ -1147,14 +1172,13 @@ function RealLua({ open, inline = false, request, mode, screen, boardId, onCareC
     if (dictation.start(inputRef.current.trim())) playLuaChime('listen');
   };
   // "Pronto": stop listening and hand everything to the Lua. Final words arrive a moment after stop().
-  const finishListening = () => {
-    dictation.stop();
-    window.setTimeout(() => {
-      const text = inputRef.current.trim();
-      if (!text) return;
-      setInput('');
-      void sendText(text);
-    }, 350);
+  const finishListening = async () => {
+    await dictation.finish();
+    const text = inputRef.current.trim();
+    if (!text) return;
+    setInput('');
+    inputRef.current = '';
+    void sendText(text);
   };
   const handledRequestRef = useRef<number | null>(null);
   useEffect(() => {
@@ -1174,7 +1198,9 @@ function RealLua({ open, inline = false, request, mode, screen, boardId, onCareC
     event.preventDefault();
     const clean = input.trim() || (images.length ? 'Pode me ajudar a organizar o que aparece nesta imagem?' : '');
     if (!clean || busy) return;
+    dictation.cancel();
     setInput('');
+    inputRef.current = '';
     void sendText(clean);
   };
   const applyProposal = async (current: LuaActionProposal): Promise<boolean> => {
@@ -1367,7 +1393,7 @@ function RealLua({ open, inline = false, request, mode, screen, boardId, onCareC
       {dictation.listening && <div className="lua-listen" role="status" data-testid="lua-listening">
         <span className="lua-listen-wave" aria-hidden="true">{[8, 14, 18, 12, 16, 9].map((height, index) => <span key={index} style={{ height, animationDelay: `${index * 90}ms` }} />)}</span>
         <span className="min-w-0 flex-1 text-muted-foreground">Ouvindo… pode falar tudo.</span>
-        <button type="button" onClick={finishListening} className="lua-primary-button !min-h-8 !px-3 !text-xs" data-testid="button-lua-finish-listening">{mode === 'esvaziar' ? 'Pronto, organiza' : 'Pronto'}</button>
+        <button type="button" onClick={() => { void finishListening(); }} className="lua-primary-button !min-h-8 !px-3 !text-xs" data-testid="button-lua-finish-listening">{mode === 'esvaziar' ? 'Pronto, organiza' : 'Pronto'}</button>
       </div>}
       {dictation.unsupported && !dictation.listening && <p className="mb-2 text-[11px] text-muted-foreground">Este navegador não transcreve a voz. Pode escrever aqui que eu organizo.</p>}
       <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/webp" multiple className="sr-only" tabIndex={-1} onChange={(event) => { addImages(event.currentTarget.files); event.currentTarget.value = ''; }} />
