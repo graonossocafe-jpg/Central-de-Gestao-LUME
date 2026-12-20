@@ -25,7 +25,7 @@ export function voiceFailureReason(detail: string): string {
   if (/insufficient_quota|quota|billing|429/.test(text)) return "a conta da OpenAI está sem créditos ou no limite de uso";
   if (/model_not_found|does not exist|not have access|403|model/.test(text)) return "o modelo de voz não está liberado para esta chave da OpenAI";
   if (/timeout/.test(text)) return "a OpenAI demorou demais para responder";
-  if (/session/.test(text)) return "a OpenAI não aceitou a configuração da ligação";
+  if (/session/.test(text)) return `a OpenAI não aceitou a configuração da ligação (${detail.slice(0, 200)})`;
   return detail ? `resposta da OpenAI: ${detail.slice(0, 160)}` : "a OpenAI não respondeu";
 }
 
