@@ -33,7 +33,9 @@ import {
   getGetLuaVoiceStatusQueryKey,
   getListLuaActionsQueryKey,
   getListTasksQueryKey,
+  getGetLuaTodayContextQueryKey,
   readLuaMessageStream,
+  useGetLuaTodayContext,
   useCompleteLuaImageUpload,
   useCreateTask,
   useDecideLuaProposal,
@@ -51,6 +53,7 @@ import {
   type LuaChatMessage,
   type LuaImageInputContentType,
   type LuaStreamEvent,
+  type Task,
 } from "@workspace/api-client-react";
 import { useColors } from "@/hooks/useColors";
 
@@ -477,6 +480,54 @@ export function LuaPanel({ visible, onClose, onOpenTask, initialPrompt }: { visi
   });
   const actionHistory = useListLuaActions({ query: { enabled: visible, queryKey: getListLuaActionsQueryKey() } });
   const client = useQueryClient();
+  // Prefetch: when the Lua opens, she already knows the person's day (server cache of 60 s).
+  const todayContext = useGetLuaTodayContext({
+    query: { enabled: visible, queryKey: getGetLuaTodayContextQueryKey(), staleTime: 50_000, retry: false },
+  });
+  // Optimistic screen: what the Lua does on request shows up right away and is reconciled with the server.
+  const optimisticCompleteRef = useRef(new Map<string, string>());
+  const applyOptimisticLuaEvent = (event: LuaStreamEvent) => {
+    if (event.type === "action_started" && event.actionKind === "create" && event.title) {
+      setStatusMessage(`Criando “${event.title}”…`);
+    }
+    if (event.type === "action_started" && event.actionKind === "complete" && event.taskId && event.tempId) {
+      const taskId = event.taskId;
+      const tempId = event.tempId;
+      client.setQueriesData<Task[]>({ queryKey: getListTasksQueryKey() }, (old) => {
+        if (!Array.isArray(old)) return old;
+        const current = old.find((item) => item.id === taskId);
+        if (current) optimisticCompleteRef.current.set(tempId, current.status);
+        return old.map((item) => item.id === taskId ? { ...item, status: "done" } : item);
+      });
+    }
+    if (event.type === "action_completed") {
+      if (event.task) {
+        const task = event.task as Task;
+        client.setQueriesData<Task[]>({ queryKey: getListTasksQueryKey() }, (old) => {
+          if (!Array.isArray(old)) return old;
+          return old.some((item) => item.id === task.id)
+            ? old.map((item) => item.id === task.id ? task : item)
+            : [task, ...old];
+        });
+      }
+      if (event.tempId) optimisticCompleteRef.current.delete(event.tempId);
+      void client.invalidateQueries({ queryKey: getListTasksQueryKey() });
+      void client.invalidateQueries({ queryKey: getListLuaActionsQueryKey() });
+      void client.invalidateQueries({ queryKey: getGetLuaTodayContextQueryKey() });
+      void client.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
+    }
+    if (event.type === "action_failed") {
+      const previousStatus = event.tempId ? optimisticCompleteRef.current.get(event.tempId) : undefined;
+      if (event.tempId && previousStatus && event.taskId) {
+        const taskId = event.taskId;
+        client.setQueriesData<Task[]>({ queryKey: getListTasksQueryKey() }, (old) => Array.isArray(old)
+          ? old.map((item) => item.id === taskId ? { ...item, status: previousStatus as Task["status"] } : item)
+          : old);
+        optimisticCompleteRef.current.delete(event.tempId);
+      }
+      void client.invalidateQueries({ queryKey: getListTasksQueryKey() });
+    }
+  };
   const [voiceNoticeOpen, setVoiceNoticeOpen] = useState(false);
   const webAppUrl = process.env.EXPO_PUBLIC_DOMAIN ? `https://${process.env.EXPO_PUBLIC_DOMAIN}/app` : null;
   const uploadImage = useRequestLuaImageUpload();
@@ -557,7 +608,9 @@ export function LuaPanel({ visible, onClose, onOpenTask, initialPrompt }: { visi
         conversationId: conversationIdRef.current!,
         history,
         ...(imageIds.length ? { imageIds } : {}),
+        ...(todayContext.data?.contextId ? { todayContextId: todayContext.data.contextId } : {}),
       }, (event: LuaStreamEvent) => {
+        applyOptimisticLuaEvent(event);
         if (event.type === "status") setStatusMessage(event.message ?? "Estou aqui, acompanhando…");
         if (event.type === "delta" && event.text) {
           const next = historyRef.current.map((line) => line.id === assistantId ? { ...line, content: line.content + event.text } : line);
@@ -579,6 +632,10 @@ export function LuaPanel({ visible, onClose, onOpenTask, initialPrompt }: { visi
       setImages([]);
       setRetryText("");
     } catch {
+      if (optimisticCompleteRef.current.size) {
+        optimisticCompleteRef.current.clear();
+        void client.invalidateQueries({ queryKey: getListTasksQueryKey() });
+      }
       if (!controller.signal.aborted) setSendError(true);
     } finally {
       if (abortRef.current === controller) abortRef.current = null;

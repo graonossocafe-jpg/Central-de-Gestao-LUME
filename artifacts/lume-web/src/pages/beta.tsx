@@ -12,7 +12,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 
 type Period = '7d' | '28d' | 'since_beta';
 type MetricKey = keyof BetaPeriodMetrics;
-type MetricFormat = 'count' | 'percent' | 'days' | 'minutes';
+type MetricFormat = 'count' | 'percent' | 'days' | 'minutes' | 'milliseconds';
 
 const periodOptions: { value: Period; label: string }[] = [
   { value: '7d', label: '7 dias' },
@@ -32,6 +32,7 @@ function metricText(value: unknown, format: MetricFormat): string {
   if (format === 'percent') return `${numberFormat.format(value)}%`;
   if (format === 'days') return `${numberFormat.format(value)} dias`;
   if (format === 'minutes') return `${numberFormat.format(value)} min`;
+  if (format === 'milliseconds') return `${numberFormat.format(value / 1000)} s`;
   return numberFormat.format(value);
 }
 
@@ -69,7 +70,9 @@ function Comparison({ current, previous, format }: { current: unknown; previous:
   const delta = current - previous;
   const deltaText = format === 'percent'
     ? `${numberFormat.format(Math.abs(delta))} p.p.`
-    : numberFormat.format(Math.abs(delta));
+    : format === 'milliseconds'
+      ? `${numberFormat.format(Math.abs(delta) / 1000)} s`
+      : numberFormat.format(Math.abs(delta));
   const direction = delta > 0 ? 'acima' : delta < 0 ? 'abaixo' : 'igual';
 
   return (
@@ -208,6 +211,12 @@ function DashboardContent({ data, period, onPeriodChange }: { data: BetaDashboar
     { label: 'Minutos de voz', key: 'voiceMinutes', detail: 'Duração agregada das ligações, em minutos.', format: 'minutes' },
   ];
 
+  const latencyMetrics: { label: string; key: 'chatFirstText' | 'voiceFirstSpeech' | 'actionCompleted'; detail: string }[] = [
+    { label: 'Primeira palavra no chat', key: 'chatFirstText', detail: 'Do envio da mensagem até o primeiro texto da Lua.' },
+    { label: 'Primeira fala na ligação', key: 'voiceFirstSpeech', detail: 'Do fim da sua fala até a Lua começar a responder.' },
+    { label: 'Ação concluída', key: 'actionCompleted', detail: 'Tempo para criar ou concluir o que você pediu.' },
+  ];
+
   const renderMetric = (item: { label: string; key: MetricKey; format?: MetricFormat; detail?: string }) => (
     <MetricCard
       key={item.key}
@@ -279,6 +288,31 @@ function DashboardContent({ data, period, onPeriodChange }: { data: BetaDashboar
 
       <Section title="Uso da Lua" aside={<span className="eyebrow">totais do período</span>}>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{luaMetrics.map(renderMetric)}</div>
+      </Section>
+
+      <Section title="Velocidade da Lua" aside={<span className="eyebrow">média · 90% das vezes até</span>}>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {latencyMetrics.flatMap((item) => [
+            <MetricCard
+              key={`${item.key}-avg`}
+              label={`${item.label} · média`}
+              current={current.luaLatency?.[item.key]?.averageMs}
+              previous={previous?.luaLatency?.[item.key]?.averageMs}
+              format="milliseconds"
+              comparison={compare}
+              detail={item.detail}
+            />,
+            <MetricCard
+              key={`${item.key}-p90`}
+              label={`${item.label} · 90% das vezes até`}
+              current={current.luaLatency?.[item.key]?.p90Ms}
+              previous={previous?.luaLatency?.[item.key]?.p90Ms}
+              format="milliseconds"
+              comparison={compare}
+              detail="Os casos mais lentos ficam acima deste tempo."
+            />,
+          ])}
+        </div>
       </Section>
 
       <p className="px-1 pb-2 text-xs leading-relaxed text-muted-foreground" data-testid="text-beta-privacy-note">

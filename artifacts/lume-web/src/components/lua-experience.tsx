@@ -8,7 +8,9 @@ import {
   getGetLuaStatusQueryKey,
   getGetLuaVoiceStatusQueryKey,
   getListTasksQueryKey,
+  getGetLuaTodayContextQueryKey,
   readLuaMessageStream,
+  useGetLuaTodayContext,
   useCreateTask,
   useDecideLuaProposal,
   useCompleteLuaImageUpload,
@@ -29,6 +31,7 @@ import {
   type LuaImageInputContentType,
   type LuaStreamEvent,
   type LuaVoiceStatus,
+  type Task,
 } from '@workspace/api-client-react';
 import { Link } from 'wouter';
 import { useMode } from '@/lib/lume';
@@ -372,7 +375,7 @@ function RealLuaDock({ userId, open, setOpen, initialPrompt, position, onPositio
   return <>
     <DraggableOrbLauncher open={open} position={position} onPositionChange={onPositionChange} onClick={() => open ? close() : setOpen(true)} />
     <DockFrame hidden={!open} style={panelStyle} onClose={close} voiceAction={me?.role === 'participant' ? voice.openVoice : undefined} voiceEnabled={Boolean(voiceStatus?.available && voiceStatus.remainingSeconds > 0)}>
-      <RealLua key={userId} initialPrompt={initialPrompt} abortRef={abortRef} voiceStatus={voiceStatus} voice={voice} />
+      <RealLua key={userId} open={open} initialPrompt={initialPrompt} abortRef={abortRef} voiceStatus={voiceStatus} voice={voice} />
     </DockFrame>
   </>;
 }
@@ -695,13 +698,17 @@ type RealLuaImage = ComposerImage & {
 };
 
 type LuaVoiceLauncher = ReturnType<typeof useLuaVoiceLauncher>;
-function RealLua({ initialPrompt, abortRef, voiceStatus, voice }: { initialPrompt?: string; abortRef: React.MutableRefObject<AbortController | null>; voiceStatus: LuaVoiceStatus | undefined; voice: LuaVoiceLauncher }) {
+function RealLua({ open, initialPrompt, abortRef, voiceStatus, voice }: { open: boolean; initialPrompt?: string; abortRef: React.MutableRefObject<AbortController | null>; voiceStatus: LuaVoiceStatus | undefined; voice: LuaVoiceLauncher }) {
   const { base } = useMode();
   const { data: me } = useGetMe();
   const participantId = me?.participantId ?? '';
   const actionsQuery = useListLuaActions({ query: { queryKey: getListLuaActionsQueryKey() } });
   const tasksQuery = useListTasks(undefined, { query: { queryKey: getListTasksQueryKey(), enabled: true } });
   const tasks = tasksQuery.data ?? [];
+  // Prefetch: when the Lua opens, she already knows the person's day (server cache of 60 s).
+  const todayContextQuery = useGetLuaTodayContext({
+    query: { queryKey: getGetLuaTodayContextQueryKey(), enabled: open, staleTime: 50_000, retry: false },
+  });
   const determinant = sortActiveDeterminants(tasks, saoPauloToday())[0];
   const [lines, setLines] = useState<ChatLine[]>([]);
   const [input, setInput] = useState('');
@@ -740,6 +747,50 @@ function RealLua({ initialPrompt, abortRef, voiceStatus, voice }: { initialPromp
     const body = bodyRef.current;
     if (body) body.scrollTo({ top: body.scrollHeight, behavior: 'auto' });
   }, [lines, proposal, lastError, success]);
+  // Optimistic screen: what the Lua does on request shows up right away and is reconciled with the server.
+  const optimisticCompleteRef = useRef(new Map<string, string>());
+  const applyOptimisticLuaEvent = (event: LuaStreamEvent) => {
+    if (event.type === 'action_started' && event.actionKind === 'create' && event.title) {
+      setStatusMessage(`Criando “${event.title}”…`);
+    }
+    if (event.type === 'action_started' && event.actionKind === 'complete' && event.taskId && event.tempId) {
+      const taskId = event.taskId;
+      const tempId = event.tempId;
+      qc.setQueriesData<Task[]>({ queryKey: getListTasksQueryKey() }, (old) => {
+        if (!Array.isArray(old)) return old;
+        const current = old.find((item) => item.id === taskId);
+        if (current) optimisticCompleteRef.current.set(tempId, current.status);
+        return old.map((item) => item.id === taskId ? { ...item, status: 'done' } : item);
+      });
+    }
+    if (event.type === 'action_completed') {
+      if (event.task) {
+        const task = event.task as Task;
+        qc.setQueriesData<Task[]>({ queryKey: getListTasksQueryKey() }, (old) => {
+          if (!Array.isArray(old)) return old;
+          return old.some((item) => item.id === task.id)
+            ? old.map((item) => item.id === task.id ? task : item)
+            : [task, ...old];
+        });
+      }
+      if (event.tempId) optimisticCompleteRef.current.delete(event.tempId);
+      void qc.invalidateQueries({ queryKey: getListTasksQueryKey() });
+      void qc.invalidateQueries({ queryKey: getListLuaActionsQueryKey() });
+      void qc.invalidateQueries({ queryKey: getGetLuaTodayContextQueryKey() });
+      void qc.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
+    }
+    if (event.type === 'action_failed') {
+      const previousStatus = event.tempId ? optimisticCompleteRef.current.get(event.tempId) : undefined;
+      if (event.tempId && previousStatus && event.taskId) {
+        const taskId = event.taskId;
+        qc.setQueriesData<Task[]>({ queryKey: getListTasksQueryKey() }, (old) => Array.isArray(old)
+          ? old.map((item) => item.id === taskId ? { ...item, status: previousStatus as Task['status'] } : item)
+          : old);
+        optimisticCompleteRef.current.delete(event.tempId);
+      }
+      void qc.invalidateQueries({ queryKey: getListTasksQueryKey() });
+    }
+  };
   const sendText = async (message: string, retry = false) => {
     if (busyRef.current) return false;
     const previous = retry && lines.at(-1)?.role === 'assistant' && !lines.at(-1)?.content
@@ -796,7 +847,9 @@ function RealLua({ initialPrompt, abortRef, voiceStatus, voice }: { initialPromp
         ...(activeTask?.id ? { contextTaskId: activeTask.id } : {}),
         history,
         ...(imageIds.length ? { imageIds } : {}),
+        ...(todayContextQuery.data?.contextId ? { todayContextId: todayContextQuery.data.contextId } : {}),
       }, (event: LuaStreamEvent) => {
+        applyOptimisticLuaEvent(event);
         if (event.type === 'status') setStatusMessage(event.message ?? 'Estou aqui, acompanhando…');
         if (event.type === 'delta' && event.text) {
           setLines((old) => {
@@ -826,6 +879,10 @@ function RealLua({ initialPrompt, abortRef, voiceStatus, voice }: { initialPromp
       setSavedTaskId(undefined);
       setImages([]);
     } catch {
+      if (optimisticCompleteRef.current.size) {
+        optimisticCompleteRef.current.clear();
+        void qc.invalidateQueries({ queryKey: getListTasksQueryKey() });
+      }
       if (!controller.signal.aborted) setLastError('A Lua não conseguiu responder agora. Sua mensagem continua aqui para tentar novamente.');
     } finally {
       if (abortRef.current === controller) abortRef.current = null;
