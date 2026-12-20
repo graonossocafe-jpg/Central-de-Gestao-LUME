@@ -47,7 +47,7 @@ export function BetaConsentText({ term }: { term: TermFields }) {
       <section aria-labelledby="beta-ai-title" className="space-y-3">
         <h2 id="beta-ai-title" className="font-display text-xl text-foreground">A Lua e a inteligência artificial</h2>
         <p className="text-foreground/90">
-          A Lua usa a tecnologia da OpenAI para conversar com você. Para responder, o que você escreve, as fotos que envia e o que fala nas ligações passam pelos servidores da OpenAI.
+          A Lua usa a tecnologia da OpenAI para conversar com você. Para responder, o que você escreve, as fotos que envia, o que fala nas ligações e as informações do seu espaço que a Lua consulta para te ajudar (suas tarefas, agenda, sessões e piso) passam pelos servidores da OpenAI.
         </p>
         <ul className="list-disc space-y-2 pl-5 text-foreground/90 marker:text-amber">
           <li>Seu nome não é enviado nas mensagens automáticas da Lua.</li>
