@@ -30,6 +30,7 @@ import { recordLuaLatency } from "../lib/lume-lua-latency";
 import { LUME_LUA_FAST_MODEL } from "../lib/lume-lua-provider";
 import { luaAlma } from "../lib/lua-alma";
 import { loadLuaPersonContext } from "../lib/lume-lua-person";
+import { clearLuaMemories, deleteLuaMemory, listLuaMemories, loadLuaMemories, saveLuaMemory } from "../lib/lume-lua-memory";
 
 const router = Router();
 const model = LUME_LUA_MODEL;
@@ -646,7 +647,7 @@ async function processLuaChat(
 
   onEvent?.({ type: "status", message: "Estou pensando com cuidado…" });
   if (imageIds.length) await cleanupExpiredLuaImages(c.scope);
-  const [tasks, boardSections, selectedTask, images, person] = await Promise.all([
+  const [tasks, boardSections, selectedTask, images, person, memorias] = await Promise.all([
     listTasksFor(c, { ownerOnly: true }),
     visibleBoardSections(c),
     input.contextTaskId ? (async () => {
@@ -658,6 +659,10 @@ async function processLuaChat(
     loadLuaPersonContext(c).catch(() => {
       logger.warn("Lua person context could not be loaded; continuing without it");
       return null;
+    }),
+    loadLuaMemories(c).catch(() => {
+      logger.warn("Lua memories could not be loaded; continuing without them");
+      return [];
     }),
   ]);
   const determinant = sortDeterminants(tasks)[0] ?? null;
@@ -705,6 +710,7 @@ async function processLuaChat(
     telaAtual: input.screen ?? "outra",
     quadroAtual: currentBoard,
     sobreAPessoa: person?.about ?? null,
+    memorias,
   };
   const marker = "{{PRIMEIRO_NOME}}";
   const serverName = c.name.trim().split(/\s+/)[0] || "você";
@@ -947,13 +953,18 @@ async function dispatchLuaTool(
   c: ReturnType<typeof context>,
   name: LuaToolName,
   raw: unknown,
-  input: { toolCallId: string; message: string; contextBoardId?: string | null; explicitCreate?: boolean },
+  input: { toolCallId: string; message: string; contextBoardId?: string | null; explicitCreate?: boolean; source?: "chat" | "voz" },
 ): Promise<{ output: unknown; proposal?: Proposal; action?: LuaEvent["action"] }> {
   requireRole(c, "admin", "mentor", "participant");
   await requireBetaConsent(c);
   const args = normalizeToolDates(name, raw, input.message);
   if (["buscar_tarefas", "ver_quadro", "ver_agenda", "ver_sessoes", "ver_piso_e_semana"].includes(name)) {
     return { output: await executeLuaReadTool(c, name, args) };
+  }
+  if (name === "lembrar") {
+    const parsed = parseLuaToolArguments("lembrar", args) as { texto: string; tipo: "fato" | "resumo" };
+    const kept = await saveLuaMemory(c, { kind: parsed.tipo, source: input.source ?? "chat", text: parsed.texto });
+    return { output: kept ? { guardado: true } : { guardado: false, motivo: "Isso não fica no caderno (saúde, crise, contato ou documento)." } };
   }
 
   const immediateMove = name === "mover_tarefa" && explicitMove(input.message, args);
@@ -1107,8 +1118,33 @@ export async function executeLuaToolForContext(
   if (!LUA_TOOL_REGISTRY.some((tool) => tool.name === name)) {
     throw new HttpError(400, "Essa ferramenta não está disponível.");
   }
-  return dispatchLuaTool(c, name as LuaToolName, args, { toolCallId, message });
+  // Only the voice call reaches the Lua's tools through here.
+  return dispatchLuaTool(c, name as LuaToolName, args, { toolCallId, message, source: "voz" });
 }
+
+/** "O que a Lua lembra": each account sees and erases only its own notebook. */
+router.get("/lua/memories", async (_req, res): Promise<void> => {
+  const c = context(res);
+  requireRole(c, ...roles);
+  const items = await listLuaMemories(c);
+  res.json(V.ListLuaMemoriesResponse.parse({
+    items: items.map((item) => ({ ...item, createdAt: item.createdAt.toISOString() })),
+  }));
+});
+
+router.delete("/lua/memories/:id", async (req, res): Promise<void> => {
+  const c = context(res);
+  requireRole(c, ...roles);
+  await deleteLuaMemory(c, String(req.params.id).slice(0, 120));
+  res.status(204).end();
+});
+
+router.delete("/lua/memories", async (_req, res): Promise<void> => {
+  const c = context(res);
+  requireRole(c, ...roles);
+  await clearLuaMemories(c);
+  res.status(204).end();
+});
 
 router.get("/lua/status", (_req, res) => {
   const c = context(res);

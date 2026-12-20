@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { LUA_NA_VOZ, luaAlma } from "../lib/lua-alma";
 import { loadLuaPersonContext, type LuaPersonContext } from "../lib/lume-lua-person";
+import { loadLuaMemories, saveLuaMemory } from "../lib/lume-lua-memory";
 import { and, desc, eq, isNotNull, lte, sql } from "drizzle-orm";
 import { Router } from "express";
 import {
@@ -101,6 +102,7 @@ export function voiceInstructions(input: {
   firstName?: string | null;
   history?: Array<{ role: "user" | "assistant"; content: string }>;
   today?: unknown;
+  memories?: unknown[];
 }) {
   // What the person already shared with the LUME, the same picture the text chat has.
   const sobreAPessoa = input.about ?? {
@@ -134,6 +136,7 @@ export function voiceInstructions(input: {
       "hojeEPendencias traz as tarefas de hoje e as que ficaram para trás, os próximos compromissos e a próxima sessão. Use para responder sobre o dia sem precisar buscar; para outras tarefas e quadros, use as ferramentas de leitura.",
       `hojeEPendencias: ${JSON.stringify(input.today)}`,
     ] : []),
+    `memorias: ${JSON.stringify(input.memories ?? [])}`,
     ...(history.length ? [
       "A ligação continua a conversa do chat de texto abaixo. Retome dela com naturalidade, sem repetir o que já foi dito nem resumir em voz alta.",
       `conversaRecente: ${JSON.stringify(history)}`,
@@ -372,7 +375,7 @@ router.post("/lua/voice/calls", async (req, res): Promise<void> => {
 
   try {
     const body = V.StartLuaVoiceCallBody.safeParse(req.body ?? {});
-    const [person, floorItems, [commitment], personContext, todayContext] = await Promise.all([
+    const [person, floorItems, [commitment], personContext, todayContext, memories] = await Promise.all([
       db.select({ pointB: lumeParticipants.pointB }).from(lumeParticipants).where(and(
         eq(lumeParticipants.scope, c.scope),
         eq(lumeParticipants.id, participantId),
@@ -389,6 +392,7 @@ router.post("/lua/voice/calls", async (req, res): Promise<void> => {
       )).orderBy(desc(lumeFloorWeeklyCommitments.version)).limit(1),
       loadLuaPersonContext(c).catch(() => null),
       loadLuaTodayContext(c).catch(() => null),
+      loadLuaMemories(c).catch(() => []),
     ]);
     const instructions = voiceInstructions({
       floorItems,
@@ -398,6 +402,7 @@ router.post("/lua/voice/calls", async (req, res): Promise<void> => {
       firstName: personContext?.privateName ?? c.name,
       history: body.success ? body.data.history ?? [] : [],
       today: todayContext,
+      memories,
       currentDate: day,
       currentTime: new Intl.DateTimeFormat("pt-BR", {
         timeZone: "America/Sao_Paulo",
@@ -428,7 +433,15 @@ router.post("/lua/voice/calls", async (req, res): Promise<void> => {
           const notified = Boolean(incident?.recipientCount);
           return { reply: notified ? careUrgentReply : careUrgentReplyWithoutTeam, notified };
         },
-        summarize: (turns) => summarizeLuaVoiceCall(apiKey, turns),
+        summarize: async (turns) => {
+          const result = await summarizeLuaVoiceCall(apiKey, turns);
+          // The call's summary goes into the Lua's notebook (never for care calls: those are not summarized).
+          if (turns.some((turn) => turn.role === "user")) {
+            await saveLuaMemory(c, { kind: "resumo", source: "voz", text: `Ligação: ${result.summary}` })
+              .catch(() => logger.warn("Lua voice summary could not be kept in memory"));
+          }
+          return result;
+        },
         hangup: async () => { sideband.close(); },
         persist: (callId, startedAt, alertTriggered) => persistVoiceCall({
           callId, scope: c.scope, participantHash, startedAt, alertTriggered,

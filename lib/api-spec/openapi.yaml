@@ -980,6 +980,33 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/LuaStatus" }
+  /lume/lua/memories:
+    get:
+      operationId: listLuaMemories
+      responses:
+        "200":
+          description: O caderno da Lua da própria conta, do mais recente ao mais antigo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LuaMemoryList" }
+    delete:
+      operationId: clearLuaMemories
+      responses:
+        "204":
+          description: Todas as lembranças da própria conta foram apagadas
+  /lume/lua/memories/{id}:
+    delete:
+      operationId: deleteLuaMemory
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 120 }
+      responses:
+        "204":
+          description: Lembrança apagada
+        "404":
+          description: A lembrança não está no caderno da própria conta
   /lume/lua/context/today:
     get:
       operationId: getLuaTodayContext
@@ -2993,6 +3020,22 @@ components:
           oneOf:
             - { $ref: "#/components/schemas/LuaActionProposal" }
             - { type: "null" }
+    LuaMemory:
+      type: object
+      required: [id, kind, source, text, createdAt]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [fato, resumo] }
+        source: { type: string, enum: [chat, voz] }
+        text: { type: string }
+        createdAt: { type: string, format: date-time }
+    LuaMemoryList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/LuaMemory" }
     LuaVoiceCallStart:
       type: object
       additionalProperties: false

@@ -94,6 +94,10 @@ const dayPlanTask = z.object({
   horario: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/).nullable(),
 }).strict();
 const organizeDay = z.object({ tarefas: z.array(dayPlanTask).min(1).max(5) }).strict();
+const remember = z.object({
+  texto: z.string().trim().min(3).max(300),
+  tipo: z.enum(["fato", "resumo"]),
+}).strict();
 
 export const LUA_TOOL_REGISTRY = [
   tool("buscar_tarefas", "Busca somente tarefas próprias, com filtros de texto, estado, coluna e período.", taskFilters,
@@ -142,6 +146,8 @@ export const LUA_TOOL_REGISTRY = [
         }),
       },
     })),
+  tool("lembrar", "Guarda no caderno da Lua uma lembrança curta desta pessoa: um fato duradouro ou o resumo de uma conversa. Sem o nome dela, remédios, diagnósticos, crises ou contatos. A pessoa vê e apaga tudo em \"O que a Lua lembra\".", remember,
+    properties({ texto: { type: "string" }, tipo: { type: "string", enum: ["fato", "resumo"] } })),
 ] as const;
 
 export type LuaToolName = typeof LUA_TOOL_REGISTRY[number]["name"];

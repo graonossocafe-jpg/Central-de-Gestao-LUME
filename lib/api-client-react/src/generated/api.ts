@@ -101,6 +101,7 @@ import type {
   LuaImage,
   LuaImageInput,
   LuaImageUpload,
+  LuaMemoryList,
   LuaProposalDecisionInput,
   LuaProposalDecisionResponse,
   LuaStatus,
@@ -6457,6 +6458,237 @@ export function useGetLuaStatus<TData = Awaited<ReturnType<typeof getLuaStatus>>
 
 
 
+
+export const getListLuaMemoriesUrl = () => {
+
+
+
+
+  return `/api/lume/lua/memories`
+}
+
+export const listLuaMemories = async ( options?: Parameters<typeof customFetch>[1]): Promise<LuaMemoryList> => {
+
+  return customFetch<LuaMemoryList>(getListLuaMemoriesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListLuaMemoriesQueryKey = () => {
+    return [
+    `/api/lume/lua/memories`
+    ] as const;
+    }
+
+
+export const getListLuaMemoriesQueryOptions = <TData = Awaited<ReturnType<typeof listLuaMemories>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLuaMemories>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListLuaMemoriesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listLuaMemories>>> = ({ signal }) => listLuaMemories({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listLuaMemories>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListLuaMemoriesQueryResult = NonNullable<Awaited<ReturnType<typeof listLuaMemories>>>
+export type ListLuaMemoriesQueryError = ErrorType<unknown>
+
+
+export function useListLuaMemories<TData = Awaited<ReturnType<typeof listLuaMemories>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLuaMemories>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listLuaMemories>>,
+          TError,
+          Awaited<ReturnType<typeof listLuaMemories>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListLuaMemories<TData = Awaited<ReturnType<typeof listLuaMemories>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLuaMemories>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listLuaMemories>>,
+          TError,
+          Awaited<ReturnType<typeof listLuaMemories>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListLuaMemories<TData = Awaited<ReturnType<typeof listLuaMemories>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLuaMemories>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListLuaMemories<TData = Awaited<ReturnType<typeof listLuaMemories>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLuaMemories>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListLuaMemoriesQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getClearLuaMemoriesUrl = () => {
+
+
+
+
+  return `/api/lume/lua/memories`
+}
+
+export const clearLuaMemories = async ( options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getClearLuaMemoriesUrl(),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getClearLuaMemoriesMutationKey = () => ['clearLuaMemories'] as const;
+
+export const getClearLuaMemoriesMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof clearLuaMemories>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof clearLuaMemories>>, TError,void, TContext> => {
+
+const mutationKey = getClearLuaMemoriesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof clearLuaMemories>>, void> = () => {
+
+
+          return  clearLuaMemories(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ClearLuaMemoriesMutationResult = NonNullable<Awaited<ReturnType<typeof clearLuaMemories>>>
+
+    export type ClearLuaMemoriesMutationError = ErrorType<unknown>
+
+
+    export const useClearLuaMemories = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof clearLuaMemories>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof clearLuaMemories>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getClearLuaMemoriesMutationOptions(options), queryClient);
+    }
+
+export const getDeleteLuaMemoryUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/lua/memories/${id}`
+}
+
+export const deleteLuaMemory = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getDeleteLuaMemoryUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteLuaMemoryMutationKey = () => ['deleteLuaMemory'] as const;
+
+export const getDeleteLuaMemoryMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteLuaMemory>>, TError,DeleteLuaMemoryMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteLuaMemory>>, TError,DeleteLuaMemoryMutationVariables, TContext> => {
+
+const mutationKey = getDeleteLuaMemoryMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteLuaMemory>>, DeleteLuaMemoryMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteLuaMemory(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteLuaMemoryMutationResult = NonNullable<Awaited<ReturnType<typeof deleteLuaMemory>>>
+
+    export type DeleteLuaMemoryMutationError = ErrorType<void>
+    export type DeleteLuaMemoryMutationVariables = {id: string}
+
+    export const useDeleteLuaMemory = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteLuaMemory>>, TError,DeleteLuaMemoryMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteLuaMemory>>,
+        TError,
+        DeleteLuaMemoryMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteLuaMemoryMutationOptions(options), queryClient);
+    }
 
 export const getGetLuaTodayContextUrl = () => {
 

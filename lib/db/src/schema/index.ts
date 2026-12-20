@@ -42,3 +42,4 @@ export * from "./lume-lua-images";
 export * from "./lume-voice";
 export * from "./lume-consents";
 export * from "./lume-lua-actions";
+export * from "./lume-lua-memory";

@@ -1004,3 +1004,15 @@ button.live-orb:focus-visible { outline: 2px solid hsl(var(--amber)); outline-of
 @keyframes lua-line-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @media (hover: none) { .lua-voice-copy { opacity: .7; } }
 @media (prefers-reduced-motion: reduce) { .lua-voice-line { animation: none; } .lua-voice-orb-wrap { transition: none; } }
+
+/* ── O que a Lua lembra ── */
+.lua-memory-backdrop { position: fixed; inset: 0; z-index: 130; display: grid; place-items: center; padding: 20px; background: hsl(24 20% 4% / .62); backdrop-filter: blur(6px); }
+.lua-memory {
+  display: flex; width: min(560px, 100%); max-height: min(720px, calc(100dvh - 40px)); flex-direction: column;
+  border: 1px solid hsl(var(--border)); border-radius: 24px; background: hsl(24 14% 9%); padding: 22px; box-shadow: 0 30px 80px -30px hsl(0 0% 0% / .7);
+}
+.lua-memory-list { margin-top: 16px; display: flex; min-height: 0; flex: 1 1 auto; flex-direction: column; gap: 8px; overflow-y: auto; padding-right: 2px; }
+.lua-memory-item { display: flex; align-items: flex-start; gap: 10px; border: 1px solid hsl(var(--border) / .7); border-radius: 16px; background: hsl(var(--background) / .45); padding: 12px 12px 12px 14px; }
+.lua-memory-delete { display: grid; height: 32px; width: 32px; flex-shrink: 0; place-items: center; border-radius: 999px; color: hsl(var(--muted-foreground)); transition: color .15s, background .15s; }
+.lua-memory-delete:hover, .lua-memory-delete:focus-visible { color: hsl(var(--destructive)); background: hsl(var(--destructive) / .1); }
+.lua-memory-empty { border: 1px dashed hsl(var(--border)); border-radius: 16px; padding: 18px; font-size: 14px; line-height: 1.6; color: hsl(var(--muted-foreground)); }

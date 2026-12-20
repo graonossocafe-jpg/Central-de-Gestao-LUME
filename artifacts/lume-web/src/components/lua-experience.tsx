@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type Reac
 import { createPortal } from 'react-dom';
 import { useAuth } from '@clerk/react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowDownLeft, ArrowUpRight, AudioLines, Camera, Check, ImagePlus, Inbox as InboxIcon, LoaderCircle, MessageCircle, Mic, Phone, RotateCcw, Send, X } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, AudioLines, BookHeart, Camera, Check, ImagePlus, Inbox as InboxIcon, LoaderCircle, MessageCircle, Mic, Phone, RotateCcw, Send, X } from 'lucide-react';
 import {
   getGetDashboardQueryKey,
   getGetParticipantQueryKey,
@@ -40,6 +40,7 @@ import { saoPauloToday, sortActiveDeterminants } from '@/lib/determinant-tasks';
 import { openInbox, setLuaHomeConversation, useLuaBoardContext, useLuaHomeSlot, type LuaMode, type OpenLuaDetail } from '@/lib/lua-bus';
 import { playLuaChime } from '@/lib/lua-sound';
 import { LiveOrb } from '@/components/live-orb';
+import { LuaMemoryDialog } from '@/components/lua-memory';
 import { LuaVoiceCallModal, LuaVoiceConsentModal, useLuaVoiceLauncher, type LuaVoiceCallSummary } from '@/components/lua-voice';
 
 type LuaStep = { id: string; label: string; state: 'running' | 'done' | 'failed' };
@@ -199,8 +200,8 @@ function Orb({ size = 'large' }: { size?: 'large' | 'small' }) {
   );
 }
 
-function DockFrame({ children, onClose, demo = false, hidden = false, style, voiceAction, voiceEnabled = false, subtitle, care = false, onMoveStart, onResizeStart, onResetPlace }: {
-  children: ReactNode; onClose: () => void; demo?: boolean; hidden?: boolean; style?: React.CSSProperties; voiceAction?: () => void; voiceEnabled?: boolean; subtitle?: ReactNode; care?: boolean;
+function DockFrame({ children, onClose, demo = false, hidden = false, style, voiceAction, voiceEnabled = false, subtitle, care = false, onMoveStart, onResizeStart, onResetPlace, onMemory }: {
+  children: ReactNode; onClose: () => void; onMemory?: () => void; demo?: boolean; hidden?: boolean; style?: React.CSSProperties; voiceAction?: () => void; voiceEnabled?: boolean; subtitle?: ReactNode; care?: boolean;
   onMoveStart?: (event: React.PointerEvent<HTMLElement>) => void; onResizeStart?: (event: React.PointerEvent<HTMLElement>) => void; onResetPlace?: () => void;
 }) {
   const dockRef = useRef<HTMLElement>(null);
@@ -228,6 +229,7 @@ function DockFrame({ children, onClose, demo = false, hidden = false, style, voi
           </div>
         </div>
         <div className="flex items-center gap-2">
+          {onMemory && <button type="button" aria-label="O que a Lua lembra" title="O que a Lua lembra" data-testid="button-lua-memory" onClick={onMemory} className="lua-icon-button"><BookHeart className="h-4 w-4" /></button>}
           {voiceAction && <button type="button" aria-label="Ligar para a Lua" data-testid="button-call-lua" onClick={voiceAction} disabled={!voiceEnabled} className="lua-icon-button lua-call-button disabled:opacity-45"><Phone className="h-4 w-4" /></button>}
           <button type="button" aria-label="Fechar Lua" data-testid="button-close-lua" onClick={onClose} className="lua-icon-button"><X className="h-4 w-4" /></button>
         </div>
@@ -578,6 +580,7 @@ function RealLuaDock({ userId, open, setOpen, request, position, onPositionChang
     right: 'auto',
     bottom: 'auto',
   };
+  const [memoryOpen, setMemoryOpen] = useState(false);
   const close = () => {
     abortRef.current?.abort();
     setOpen(false);
@@ -596,9 +599,11 @@ function RealLuaDock({ userId, open, setOpen, request, position, onPositionChang
       onMoveStart={mobile ? undefined : (event) => startGesture('move', event)}
       onResizeStart={mobile ? undefined : (event) => startGesture('resize', event)}
       onResetPlace={resetPlace}
+      onMemory={() => setMemoryOpen(true)}
     >
       <div ref={setDockBody} style={{ display: 'contents' }} />
     </DockFrame>}
+    {memoryOpen && <LuaMemoryDialog onClose={() => setMemoryOpen(false)} />}
     {createPortal(
       <RealLua key={userId} open={open || inline} inline={inline} onReset={() => { setMode('conversa'); setCare(false); }} request={request} mode={mode} screen={screen} boardId={onBoard ? board?.boardId : undefined} onCareChange={setCare} abortRef={abortRef} voiceStatus={voiceStatus} voice={voice} />,
       host,

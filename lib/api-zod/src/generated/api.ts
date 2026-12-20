@@ -2855,6 +2855,31 @@ export const GetLuaStatusResponse = zod.object({
 })
 
 
+export const ListLuaMemoriesResponse = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.string(),
+  "kind": zod.enum(['fato', 'resumo']),
+  "source": zod.enum(['chat', 'voz']),
+  "text": zod.string(),
+  "createdAt": zod.coerce.date()
+}))
+})
+
+
+export const ClearLuaMemoriesResponse = zod.void()
+
+
+export const deleteLuaMemoryPathIdMax = 120;
+
+
+
+export const DeleteLuaMemoryParams = zod.object({
+  "id": zod.coerce.string().min(1).max(deleteLuaMemoryPathIdMax)
+})
+
+export const DeleteLuaMemoryResponse = zod.void()
+
+
 export const getLuaTodayContextResponseContextIdMin = 8;
 export const getLuaTodayContextResponseContextIdMax = 100;
 

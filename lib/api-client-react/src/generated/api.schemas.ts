@@ -2267,6 +2267,34 @@ export interface LuaVoiceCallEnd {
   pendingProposal?: LuaActionProposal | null;
 }
 
+export type LuaMemoryKind = typeof LuaMemoryKind[keyof typeof LuaMemoryKind];
+
+
+export const LuaMemoryKind = {
+  fato: 'fato',
+  resumo: 'resumo',
+} as const;
+
+export type LuaMemorySource = typeof LuaMemorySource[keyof typeof LuaMemorySource];
+
+
+export const LuaMemorySource = {
+  chat: 'chat',
+  voz: 'voz',
+} as const;
+
+export interface LuaMemory {
+  id: string;
+  kind: LuaMemoryKind;
+  source: LuaMemorySource;
+  text: string;
+  createdAt: string;
+}
+
+export interface LuaMemoryList {
+  items: LuaMemory[];
+}
+
 export type LuaChatMessageRole = typeof LuaChatMessageRole[keyof typeof LuaChatMessageRole];
 
 
