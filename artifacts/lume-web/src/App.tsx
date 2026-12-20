@@ -77,7 +77,9 @@ const safeAuthRedirectTarget = () => {
   return undefined;
 };
 
-function stripBase(path: string): string {
+function stripBase(rawPath: string): string {
+  // A sign-in mounted at "/" can produce "//step"; the browser would read that as another site.
+  const path = rawPath.replace(/^\/{2,}/, '/');
   return basePath && path.startsWith(basePath)
     ? path.slice(basePath.length) || '/'
     : path;
@@ -303,7 +305,7 @@ function HomeRedirect() {
     <>
       <Show when="signed-in"><Redirect to="/app" /></Show>
       <Show when="signed-out">
-        <AuthFrame><SignIn routing="path" path={`${basePath}/`} signUpUrl={`${basePath}/cadastro`} forceRedirectUrl={`${basePath}/app`} /></AuthFrame>
+        <AuthFrame><SignIn routing="hash" signUpUrl={`${basePath}/cadastro`} forceRedirectUrl={`${basePath}/app`} /></AuthFrame>
       </Show>
     </>
   );
