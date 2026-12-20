@@ -475,13 +475,17 @@ async function callResponsesAPIStream(
 }
 
 type LuaEvent = {
-  type: "status" | "delta" | "replace" | "action_completed" | "result" | "error";
+  type: "status" | "delta" | "replace" | "action_started" | "action_failed" | "action_completed" | "result" | "error";
   message?: string;
   text?: string;
   proposal?: Proposal | null;
   action?: { id: string; action: string; title: string; createdAt: string; expiresAt: string; undone: boolean } | null;
   actions?: Array<NonNullable<LuaEvent["action"]>>;
   careUrgent?: boolean;
+  tempId?: string;
+  taskId?: string;
+  task?: Awaited<ReturnType<typeof listTasksFor>>[number];
+  actionKind?: "create" | "complete";
 };
 
 type LuaChatInput = {
@@ -737,6 +741,7 @@ async function processLuaChat(
     for (const toolCall of calls) {
       if (!toolCall.name || !toolCall.call_id || typeof toolCall.arguments !== "string") continue;
       let outputValue: unknown;
+      let optimisticAction: { tempId: string; taskId?: string; actionKind: "create" | "complete" } | null = null;
       try {
         if (actionCount >= 5) throw new HttpError(429, "A Lua chegou ao limite de cinco ações nesta mensagem.");
         actionCount += 1;
@@ -765,6 +770,21 @@ async function processLuaChat(
         if (proposal && proposalTools) throw new HttpError(409, "Prepare uma alteração por vez.");
         const args = JSON.parse(toolCall.arguments) as unknown;
         if (!LUA_TOOL_REGISTRY.some((tool) => tool.name === toolCall.name)) throw new HttpError(400, "Ferramenta não disponível.");
+        if ((toolCall.name === "criar_tarefa" && luaActionExplicitlyRequested(message, "create")) ||
+          (toolCall.name === "criar_lembrete" && luaActionExplicitlyRequested(message, "reminder"))) {
+          if (!args || typeof args !== "object") throw new HttpError(400, "Não consegui validar os dados desta ação.");
+          const title = String((args as Record<string, unknown>).titulo ?? "").trim();
+          if (title) {
+            optimisticAction = { tempId: `lua-pending-${toolCall.call_id}`, actionKind: "create" };
+            onEvent?.({ type: "action_started", tempId: optimisticAction.tempId, actionKind: "create", title });
+          }
+        } else if (toolCall.name === "concluir_tarefa" && luaActionExplicitlyRequested(message, "complete") && args && typeof args === "object") {
+          const taskId = String((args as Record<string, unknown>).tarefaId ?? "");
+          if (taskId) {
+            optimisticAction = { tempId: `lua-pending-${toolCall.call_id}`, taskId, actionKind: "complete" };
+            onEvent?.({ type: "action_started", tempId: optimisticAction.tempId, actionKind: "complete", taskId });
+          }
+        }
         const actionStartedAt = performance.now();
         const resultForTool = await dispatchLuaTool(c, toolCall.name as LuaToolName, args, {
           toolCallId: toolCall.call_id,
@@ -778,10 +798,24 @@ async function processLuaChat(
           actions.push(resultForTool.action);
           invalidateLuaTodayContext(c.scope, c.userId);
           void recordLuaLatency(c, "action_completed", performance.now() - actionStartedAt);
-          onEvent?.({ type: "action_completed", action: resultForTool.action });
+          const resultOutput = resultForTool.output && typeof resultForTool.output === "object"
+            ? resultForTool.output as Record<string, unknown>
+            : {};
+          const taskId = typeof resultOutput.taskId === "string" ? resultOutput.taskId : optimisticAction?.taskId;
+          const task = taskId ? (await listTasksFor(c, { taskId, ownerOnly: true }))[0] : undefined;
+          onEvent?.({
+            type: "action_completed",
+            action: resultForTool.action,
+            ...(optimisticAction ? { tempId: optimisticAction.tempId } : {}),
+            ...(taskId ? { taskId } : {}),
+            ...(task ? { task } : {}),
+          });
+        } else if (optimisticAction) {
+          onEvent?.({ type: "action_failed", tempId: optimisticAction.tempId, taskId: optimisticAction.taskId });
         }
         outputValue = resultForTool.output;
       } catch (error) {
+        if (optimisticAction) onEvent?.({ type: "action_failed", tempId: optimisticAction.tempId, taskId: optimisticAction.taskId });
         outputValue = { error: error instanceof HttpError ? error.message : "Não foi possível validar essa ação." };
       }
       functionOutputs.push({
@@ -1079,7 +1113,9 @@ router.get("/lua/actions", async (_req, res): Promise<void> => {
 router.post("/lua/actions/:actionId/undo", async (req, res): Promise<void> => {
   const c = context(res);
   const { actionId } = V.UndoLuaActionParams.parse(req.params);
-  res.json(V.UndoLuaActionResponse.parse(await undoLuaAction(c, actionId)));
+  const result = await undoLuaAction(c, actionId);
+  if (result.undone) invalidateLuaTodayContext(c.scope, c.userId);
+  res.json(V.UndoLuaActionResponse.parse(result));
 });
 
 router.post("/lua/proposals/:proposalId/decision", async (req, res): Promise<void> => {
@@ -1123,6 +1159,7 @@ router.post("/lua/proposals/:proposalId/decision", async (req, res): Promise<voi
       return;
     }
   }
+  if (decision === "confirmed") invalidateLuaTodayContext(c.scope, c.userId);
   res.json(V.DecideLuaProposalResponse.parse({ recorded: true }));
 });
 

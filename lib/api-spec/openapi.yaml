@@ -953,6 +953,15 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/LuaStatus" }
+  /lume/lua/context/today:
+    get:
+      operationId: getLuaTodayContext
+      responses:
+        "200":
+          description: Contexto breve e próprio da pessoa para iniciar a conversa com a Lua
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LuaTodayContextResponse" }
   /lume/lua/chat:
     post:
       operationId: sendLuaMessage
@@ -2347,9 +2356,22 @@ components:
         declined: { type: integer, minimum: 0 }
         acceptancePercent: { type: number, minimum: 0, maximum: 100, nullable: true }
         declinePercent: { type: number, minimum: 0, maximum: 100, nullable: true }
+    LuaLatencySummary:
+      type: object
+      required: [averageMs, p90Ms]
+      properties:
+        averageMs: { type: [integer, "null"], minimum: 0 }
+        p90Ms: { type: [integer, "null"], minimum: 0 }
+    LuaLatencyMetrics:
+      type: object
+      required: [chatFirstText, voiceFirstSpeech, actionCompleted]
+      properties:
+        chatFirstText: { $ref: "#/components/schemas/LuaLatencySummary" }
+        voiceFirstSpeech: { $ref: "#/components/schemas/LuaLatencySummary" }
+        actionCompleted: { $ref: "#/components/schemas/LuaLatencySummary" }
     BetaPeriodMetrics:
       type: object
-      required: [activeParticipants, possibleDays, daysWithCheckin, checkinPercent, daysWithFloorCompleted, floorCompletedPercent, returns, averageReturnDays, friendMessages, friendMessagesResponded, friendMessageResponsePercent, friendResponseDone, friendResponseNotYet, friendResponseWantToTalk, floorSuggestions, floorSuggestionsAccepted, floorSuggestionsDeclined, floorSuggestionAcceptancePercent, floorSuggestionDeclinePercent, lighterSuggestions, nextStepSuggestions, wantToTalkRequests, difficultCheckins, totalSupportRequests, urgentCareAlerts, careClaimMedianMinutes, careClaimMaxMinutes, luaConversationsStarted, luaTaskProposalsConfirmed, luaTaskProposalsCancelled, voiceCalls, voiceMinutes]
+      required: [activeParticipants, possibleDays, daysWithCheckin, checkinPercent, daysWithFloorCompleted, floorCompletedPercent, returns, averageReturnDays, friendMessages, friendMessagesResponded, friendMessageResponsePercent, friendResponseDone, friendResponseNotYet, friendResponseWantToTalk, floorSuggestions, floorSuggestionsAccepted, floorSuggestionsDeclined, floorSuggestionAcceptancePercent, floorSuggestionDeclinePercent, lighterSuggestions, nextStepSuggestions, wantToTalkRequests, difficultCheckins, totalSupportRequests, urgentCareAlerts, careClaimMedianMinutes, careClaimMaxMinutes, luaConversationsStarted, luaTaskProposalsConfirmed, luaTaskProposalsCancelled, luaLatency, voiceCalls, voiceMinutes]
       properties:
         activeParticipants: { type: integer, minimum: 0 }
         possibleDays: { type: integer, minimum: 0 }
@@ -2381,6 +2403,7 @@ components:
         luaConversationsStarted: { type: integer, minimum: 0 }
         luaTaskProposalsConfirmed: { type: integer, minimum: 0 }
         luaTaskProposalsCancelled: { type: integer, minimum: 0 }
+        luaLatency: { $ref: "#/components/schemas/LuaLatencyMetrics" }
         voiceCalls: { type: integer, minimum: 0 }
         voiceMinutes: { type: number, minimum: 0 }
     BetaDashboard:
@@ -2948,6 +2971,7 @@ components:
         message: { type: string, minLength: 1, maxLength: 1200 }
         conversationId: { type: string, minLength: 8, maxLength: 100 }
         contextTaskId: { type: string, maxLength: 120 }
+        todayContextId: { type: string, minLength: 8, maxLength: 100 }
         history:
           type: array
           maxItems: 12
@@ -3009,7 +3033,7 @@ components:
       type: object
       required: [type]
       properties:
-        type: { type: string, enum: [status, delta, result, error] }
+        type: { type: string, enum: [status, delta, replace, action_completed, result, error] }
         message: { type: string, maxLength: 2500 }
         text: { type: string, maxLength: 2500 }
         proposal:
@@ -3017,6 +3041,41 @@ components:
             - { $ref: "#/components/schemas/LuaActionProposal" }
             - { type: "null" }
         careUrgent: { type: boolean }
+    LuaTodayContextResponse:
+      type: object
+      required: [contextId, date, tasks, appointments, nextSession]
+      properties:
+        contextId: { type: string, minLength: 8, maxLength: 100 }
+        date: { type: string, format: date }
+        tasks:
+          type: array
+          maxItems: 10
+          items:
+            type: object
+            required: [title, date, time]
+            properties:
+              title: { type: string, maxLength: 180 }
+              date: { type: string, format: date }
+              time: { type: [string, "null"], pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
+        appointments:
+          type: array
+          maxItems: 3
+          items:
+            type: object
+            required: [title, startsAt, endsAt]
+            properties:
+              title: { type: string, maxLength: 180 }
+              startsAt: { type: string, format: date-time }
+              endsAt: { type: string, format: date-time }
+        nextSession:
+          oneOf:
+            - type: object
+              required: [title, startsAt, mentor]
+              properties:
+                title: { type: string, maxLength: 180 }
+                startsAt: { type: string, format: date-time }
+                mentor: { type: [string, "null"], maxLength: 120 }
+            - { type: "null" }
         action: { oneOf: [{ $ref: "#/components/schemas/LuaAction" }, { type: "null" }] }
         actions:
           type: array

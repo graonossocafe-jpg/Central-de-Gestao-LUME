@@ -162,6 +162,8 @@ router.get("/beta/dashboard", async (req, res): Promise<void> => {
       kind: lumeBetaLuaUsage.kind,
       proposalKind: lumeBetaLuaUsage.proposalKind,
       outcome: lumeBetaLuaUsage.outcome,
+      metricName: lumeBetaLuaUsage.metricName,
+      durationMs: lumeBetaLuaUsage.durationMs,
     }).from(lumeBetaLuaUsage).where(and(
       eq(lumeBetaLuaUsage.scope, c.scope),
       inArray(lumeBetaLuaUsage.participantHash, participantHashes),

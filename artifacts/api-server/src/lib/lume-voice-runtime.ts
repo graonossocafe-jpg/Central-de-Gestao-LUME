@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { callLuaResponsesAPI, LUME_LUA_MODEL } from "./lume-lua-provider";
 import { containsCareRiskSignal } from "./lume-floor-messages";
+import { logger } from "./logger";
 import type { RealtimeEvent, VoiceSideband } from "./lume-voice-provider";
 import type { LuaToolName } from "./lume-lua-tools";
 
@@ -99,6 +100,7 @@ type CallCallbacks = {
   summarize: (turns: LuaVoiceTurn[]) => Promise<{ summary: string; suggestOrganizeDay: boolean }>;
   hangup: () => Promise<void>;
   persist: (callId: string, startedAt: Date, alertTriggered: boolean) => Promise<number>;
+  onLatency?: (metric: "voice_first_speech" | "action_completed", durationMs: number) => void;
   onFinished?: (callId: string) => void;
 };
 
@@ -135,6 +137,10 @@ type RuntimeState = ActiveLuaVoiceCall & {
   turnToolCalls: number;
   processedToolCallIds: Set<string>;
   pendingProposal: unknown | null;
+  turnStartedAt: number | null;
+  firstSpeechRecorded: boolean;
+  careResponsePending: boolean;
+  riskGate: Promise<boolean | null> | null;
 };
 
 const MAX_AUDIO_CHUNK_BASE64 = 16_384;
@@ -172,6 +178,10 @@ export class LuaVoiceRuntime {
       turnToolCalls: 0,
       processedToolCallIds: new Set(),
       pendingProposal: null,
+      turnStartedAt: null,
+      firstSpeechRecorded: false,
+      careResponsePending: false,
+      riskGate: null,
     };
     this.calls.set(state.callId, state);
     state.removeSidebandListener = state.sideband.onMessage((event) => { void this.handleEvent(state, event); });
@@ -211,6 +221,10 @@ export class LuaVoiceRuntime {
     const removeAudio = state.sideband.onMessage((event) => {
       if (event.type !== "response.output_audio.delta" || typeof event.delta !== "string") return;
       if (event.delta.length > 48_000) return;
+      if (!state.firstSpeechRecorded && state.turnStartedAt !== null) {
+        state.firstSpeechRecorded = true;
+        state.callbacks.onLatency?.("voice_first_speech", performance.now() - state.turnStartedAt);
+      }
       try { client.send(JSON.stringify({ type: "audio", audio: event.delta, sampleRate: 24_000 })); } catch { /* closed client */ }
     });
     state.removeClientListeners = () => {
@@ -323,7 +337,10 @@ export class LuaVoiceRuntime {
       const next = `${state.partialInputs.get(itemId) ?? ""}${delta}`.slice(-4000);
       state.partialInputs.set(itemId, next);
       this.emit(state, { type: "input_caption", text: delta });
-      if (containsCareRiskSignal(next)) await this.triggerCare(state, next);
+      if (containsCareRiskSignal(next)) {
+        try { state.sideband.send({ type: "response.cancel" }); } catch { /* no response is currently active */ }
+        await this.triggerCare(state, next);
+      }
       return;
     }
     if (event.type === "conversation.item.input_audio_transcription.completed") {
@@ -332,25 +349,25 @@ export class LuaVoiceRuntime {
       state.partialInputs.delete(itemId);
       if (!transcript || state.ending) return;
       state.turns.push({ role: "user", content: transcript });
+      state.turnStartedAt = performance.now();
       state.turnToolCalls = 0;
       state.processedToolCallIds.clear();
       if (containsCareRiskSignal(transcript)) {
+        try { state.sideband.send({ type: "response.cancel" }); } catch { /* no response is currently active */ }
         await this.triggerCare(state, transcript);
         return;
       }
-      let risk: boolean;
-      try {
-        risk = await state.callbacks.classifyRisk(transcript);
-      } catch {
-        this.emit(state, { type: "error", text: "Não consegui verificar sua fala com cuidado agora. A ligação foi encerrada; você pode continuar pelo chat." });
-        await this.end(state.callId, "error");
-        return;
-      }
-      if (state.ending) return;
-      if (risk) {
+      state.riskGate = state.callbacks.classifyRisk(transcript).then(async (risk) => {
+        if (state.ending || !risk) return false;
+        try { state.sideband.send({ type: "response.cancel" }); } catch { /* response may not have started yet */ }
         await this.triggerCare(state, transcript);
-        return;
-      }
+        return true;
+      }).catch((error) => {
+        logger.warn("Lua voice care classifier failed; write tools are blocked for this turn", {
+          errorName: error instanceof Error ? error.name : "unknown",
+        });
+        return null;
+      });
       try {
         state.sideband.send({ type: "response.create" });
       } catch {
@@ -377,16 +394,31 @@ export class LuaVoiceRuntime {
         if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
           throw new Error("Não consegui validar os dados desta ação.");
         }
-        const result = await state.callbacks.executeTool(
-          name as LuaToolName,
-          parsed as Record<string, unknown>,
-          callId,
-          [...state.turns].reverse().find((turn) => turn.role === "user")?.content ?? "",
-        );
-        output = result.output;
-        action = result.action;
-        proposal = result.proposal;
-        if (proposal) state.pendingProposal = proposal;
+        const nameAsTool = name as LuaToolName;
+        const readOnlyTool = ["buscar_tarefas", "ver_quadro", "ver_agenda", "ver_sessoes", "ver_piso_e_semana"].includes(nameAsTool);
+        let writeBlocked: string | null = null;
+        if (!readOnlyTool && state.riskGate) {
+          const risk = await state.riskGate;
+          if (risk === true || state.alertTriggered || state.ending) return;
+          if (risk === null) writeBlocked = "Não consegui verificar sua fala com cuidado agora. A alteração não foi feita. Tente novamente.";
+        }
+        if (writeBlocked) {
+          output = { error: writeBlocked };
+        } else {
+          const actionStartedAt = performance.now();
+          const result = await state.callbacks.executeTool(
+            nameAsTool,
+            parsed as Record<string, unknown>,
+            callId,
+            [...state.turns].reverse().find((turn) => turn.role === "user")?.content ?? "",
+          );
+          if (state.alertTriggered || state.ending) return;
+          output = result.output;
+          action = result.action;
+          proposal = result.proposal;
+          if (action) state.callbacks.onLatency?.("action_completed", performance.now() - actionStartedAt);
+          if (proposal) state.pendingProposal = proposal;
+        }
       } catch (error) {
         output = { error: error instanceof Error ? error.message : "Não consegui validar esta ação agora." };
       }
@@ -441,6 +473,10 @@ export class LuaVoiceRuntime {
     }
     if (event.type === "response.done" || event.type === "response.cancelled") {
       state.assistantSpeaking = false;
+      if (state.careResponsePending && event.type === "response.done") {
+        state.careResponsePending = false;
+        await this.end(state.callId, "care");
+      }
       return;
     }
     if (event.type === "error") {
@@ -460,7 +496,25 @@ export class LuaVoiceRuntime {
     }
     if (state.ending) return;
     this.emit(state, { type: "care_alert", text: result.reply, careUrgent: true });
-    await this.end(state.callId, "care");
+    state.alertTriggered = true;
+    state.careResponsePending = true;
+    try {
+      state.sideband.send({
+        type: "response.create",
+        response: {
+          instructions: `Fale esta mensagem de acolhimento, sem acrescentar conteúdo operacional: ${result.reply}`,
+          modalities: ["audio", "text"],
+          tools: [],
+          tool_choice: "none",
+        },
+      });
+    } catch {
+      state.careResponsePending = false;
+      await this.end(state.callId, "care");
+    }
+    state.timeoutTimers.push(setTimeout(() => {
+      if (state.careResponsePending) void this.end(state.callId, "care");
+    }, 30_000));
     void transcript;
   }
 
