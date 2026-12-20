@@ -181,6 +181,7 @@ export * from './luaTodayContextResponseNextSession';
 export * from './luaTodayContextResponseTasksItem';
 export * from './luaVoiceCall';
 export * from './luaVoiceCallEnd';
+export * from './luaVoiceCallStart';
 export * from './luaVoiceConsentInput';
 export * from './luaVoiceEligibilityInput';
 export * from './luaVoiceEligibilityItem';

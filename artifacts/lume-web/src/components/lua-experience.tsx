@@ -1429,6 +1429,7 @@ function RealLua({ open, inline = false, request, mode, screen, boardId, onCareC
         voiceStatus={voiceStatus}
         onClose={() => voice.setCallOpen(false)}
         onCallEnded={handleVoiceCallEnded}
+        history={lines.map((line) => ({ role: line.role, content: line.content }))}
         onConfirmProposal={async (current) => {
           const saved = await applyProposal(current);
           if (saved) resolvedVoiceProposalIdsRef.current.add(current.id);

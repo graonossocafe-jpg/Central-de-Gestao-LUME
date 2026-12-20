@@ -385,6 +385,11 @@ paths:
   /lume/lua/voice/calls:
     post:
       operationId: startLuaVoiceCall
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LuaVoiceCallStart" }
       responses:
         "201":
           description: Sessão Realtime iniciada no servidor; o áudio será retransmitido pelo WebSocket autenticado
@@ -2988,6 +2993,15 @@ components:
           oneOf:
             - { $ref: "#/components/schemas/LuaActionProposal" }
             - { type: "null" }
+    LuaVoiceCallStart:
+      type: object
+      additionalProperties: false
+      properties:
+        history:
+          type: array
+          maxItems: 12
+          description: Últimas falas do chat de texto, para a ligação continuar a mesma conversa.
+          items: { $ref: "#/components/schemas/LuaChatMessage" }
     LuaChatMessage:
       type: object
       required: [role, content]

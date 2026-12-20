@@ -108,6 +108,7 @@ import type {
   LuaTodayContextResponse,
   LuaVoiceCall,
   LuaVoiceCallEnd,
+  LuaVoiceCallStart,
   LuaVoiceConsentInput,
   LuaVoiceEligibilityInput,
   LuaVoiceEligibilityItem,
@@ -2586,14 +2587,28 @@ export const getStartLuaVoiceCallUrl = () => {
   return `/api/lume/lua/voice/calls`
 }
 
-export const startLuaVoiceCall = async ( options?: Parameters<typeof customFetch>[1]): Promise<LuaVoiceCall> => {
+export const startLuaVoiceCall = async (luaVoiceCallStart?: LuaVoiceCallStart, options?: Parameters<typeof customFetch>[1]): Promise<LuaVoiceCall> => {
 
-  return customFetch<LuaVoiceCall>(getStartLuaVoiceCallUrl(),
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<LuaVoiceCall>(getStartLuaVoiceCallUrl(),
   {
     ...options,
-    method: 'POST'
-
-
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(luaVoiceCallStart)
   }
 );}
 
@@ -2604,8 +2619,8 @@ export const startLuaVoiceCall = async ( options?: Parameters<typeof customFetch
 export const getStartLuaVoiceCallMutationKey = () => ['startLuaVoiceCall'] as const;
 
 export const getStartLuaVoiceCallMutationOptions = <TError = ErrorType<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startLuaVoiceCall>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof startLuaVoiceCall>>, TError,void, TContext> => {
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startLuaVoiceCall>>, TError,StartLuaVoiceCallMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof startLuaVoiceCall>>, TError,StartLuaVoiceCallMutationVariables, TContext> => {
 
 const mutationKey = getStartLuaVoiceCallMutationKey();
 const {mutation: mutationOptions, request: requestOptions} = options ?
@@ -2617,10 +2632,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof startLuaVoiceCall>>, void> = () => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof startLuaVoiceCall>>, StartLuaVoiceCallMutationVariables> = (props) => {
+          const {data} = props ?? {};
 
-
-          return  startLuaVoiceCall(requestOptions)
+          return  startLuaVoiceCall(data,requestOptions)
         }
 
 
@@ -2631,16 +2646,16 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type StartLuaVoiceCallMutationResult = NonNullable<Awaited<ReturnType<typeof startLuaVoiceCall>>>
-
+    export type StartLuaVoiceCallMutationBody = BodyType<LuaVoiceCallStart> | undefined
     export type StartLuaVoiceCallMutationError = ErrorType<void>
-
+    export type StartLuaVoiceCallMutationVariables = {data?: BodyType<LuaVoiceCallStart>}
 
     export const useStartLuaVoiceCall = <TError = ErrorType<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startLuaVoiceCall>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startLuaVoiceCall>>, TError,StartLuaVoiceCallMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof startLuaVoiceCall>>,
         TError,
-        void,
+        StartLuaVoiceCallMutationVariables,
         TContext
       > => {
       return useMutation(getStartLuaVoiceCallMutationOptions(options), queryClient);

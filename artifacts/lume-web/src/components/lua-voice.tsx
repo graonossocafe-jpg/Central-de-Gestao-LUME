@@ -240,8 +240,11 @@ export function LuaVoiceCallModal({
   onCallEnded,
   onConfirmProposal,
   onCancelProposal,
+  history = [],
 }: {
   voiceStatus: LuaVoiceStatus;
+  /** The text chat so far, so the call picks up the same conversation. */
+  history?: Array<{ role: 'user' | 'assistant'; content: string }>;
   onClose: () => void;
   onCallEnded: (result: LuaVoiceCallSummary) => void;
   onConfirmProposal: (proposal: LuaActionProposal) => Promise<boolean>;
@@ -432,7 +435,11 @@ export function LuaVoiceCallModal({
         if (ctx.state === 'suspended') await ctx.resume().catch(() => undefined);
         playbackCursorRef.current = ctx.currentTime;
 
-        const call = await startCall.mutateAsync();
+        const recent = history
+          .filter((line) => line.content.trim())
+          .slice(-10)
+          .map((line) => ({ role: line.role, content: line.content.trim().slice(0, 1200) }));
+        const call = await startCall.mutateAsync({ data: { history: recent } });
         if (cancelled) return;
         callIdRef.current = call.callId;
         const expiresMs = new Date(call.expiresAt).getTime();

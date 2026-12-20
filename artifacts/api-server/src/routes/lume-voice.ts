@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { LUA_NA_VOZ, luaAlma } from "../lib/lua-alma";
+import { loadLuaPersonContext, type LuaPersonContext } from "../lib/lume-lua-person";
 import { and, desc, eq, isNotNull, lte, sql } from "drizzle-orm";
 import { Router } from "express";
 import {
@@ -39,7 +40,7 @@ import { logger } from "../lib/logger";
 import { luaVoiceSocketGateway } from "../lib/lume-voice-socket";
 import type { VoiceSideband } from "../lib/lume-voice-provider";
 import { hasAcceptedBetaConsent, requireBetaConsent } from "../lib/lume-consent";
-import { executeLuaToolForContext } from "./lume-lua";
+import { executeLuaToolForContext, loadLuaTodayContext } from "./lume-lua";
 
 const router = Router();
 const runtime: LuaVoiceRuntime = luaVoiceSocketGateway.runtime;
@@ -90,18 +91,28 @@ async function remainingVoiceSeconds(scope: string, participantHash: string, day
   return Math.max(0, dailySeconds - await usedSeconds(scope, participantHash, day));
 }
 
-function voiceInstructions(input: {
+export function voiceInstructions(input: {
   floorItems: Array<{ behavior: string; pillar: string }>;
   weeklyCommitment: string | null;
   pointB: string | null;
   currentDate: string;
   currentTime: string;
+  about?: LuaPersonContext | null;
+  firstName?: string | null;
+  history?: Array<{ role: "user" | "assistant"; content: string }>;
+  today?: unknown;
 }) {
-  const minimalContext = {
+  // What the person already shared with the LUME, the same picture the text chat has.
+  const sobreAPessoa = input.about ?? {
     piso: input.floorItems.map(({ behavior, pillar }) => ({ comportamento: behavior.slice(0, 180), pilar: pillar })),
     compromissoDaSemana: input.weeklyCommitment?.slice(0, 300) ?? null,
     pontoB: input.pointB?.slice(0, 500) ?? null,
   };
+  const firstName = input.firstName?.trim().split(/\s+/)[0]?.slice(0, 40) || null;
+  const history = (input.history ?? []).slice(-10).map(({ role, content }) => ({
+    quem: role === "user" ? "pessoa" : "Lua",
+    fala: content.slice(0, 600),
+  }));
   return [
     ...luaAlma(),
     ...LUA_NA_VOZ,
@@ -114,7 +125,19 @@ function voiceInstructions(input: {
     "Use apenas o contexto autorizado abaixo, sem repetir textos sensíveis desnecessários. Não peça nome completo ou contato.",
     "Nunca dê diagnóstico, conteúdo clínico, orientação sobre remédios ou doses, sermão ou promessa de resultado.",
     "Se perceber risco à vida ou autolesão, interrompa a conversa normal e oriente a procurar o CVV pelo 188 ou cvv.org.br; em emergência, SAMU 192.",
-    `Contexto mínimo: ${JSON.stringify(minimalContext)}`,
+    firstName
+      ? `A pessoa se chama ${firstName}. Chame pelo primeiro nome ao cumprimentar e nos momentos que importam (celebrar um retorno, acolher), não em toda frase. Nunca diga ou pergunte sobrenome.`
+      : "Você não sabe o nome da pessoa; não pergunte.",
+    "sobreAPessoa traz o que a própria pessoa já registrou na LUME (ponto A e B, piso, compromisso da semana, retorno). Use para personalizar e reconhecer conquistas reais, com leveza: não recite tudo, não cobre.",
+    `sobreAPessoa: ${JSON.stringify(sobreAPessoa)}`,
+    ...(input.today ? [
+      "hojeEPendencias traz as tarefas de hoje e as que ficaram para trás, os próximos compromissos e a próxima sessão. Use para responder sobre o dia sem precisar buscar; para outras tarefas e quadros, use as ferramentas de leitura.",
+      `hojeEPendencias: ${JSON.stringify(input.today)}`,
+    ] : []),
+    ...(history.length ? [
+      "A ligação continua a conversa do chat de texto abaixo. Retome dela com naturalidade, sem repetir o que já foi dito nem resumir em voz alta.",
+      `conversaRecente: ${JSON.stringify(history)}`,
+    ] : []),
   ].join(" ");
 }
 
@@ -293,7 +316,7 @@ router.patch("/lua/voice/eligibility/:participantId", async (req, res): Promise<
   }));
 });
 
-router.post("/lua/voice/calls", async (_req, res): Promise<void> => {
+router.post("/lua/voice/calls", async (req, res): Promise<void> => {
   const c = context(res);
   const participantId = requireParticipant(c);
   await requireBetaConsent(c);
@@ -348,7 +371,8 @@ router.post("/lua/voice/calls", async (_req, res): Promise<void> => {
   });
 
   try {
-    const [person, floorItems, [commitment]] = await Promise.all([
+    const body = V.StartLuaVoiceCallBody.safeParse(req.body ?? {});
+    const [person, floorItems, [commitment], personContext, todayContext] = await Promise.all([
       db.select({ pointB: lumeParticipants.pointB }).from(lumeParticipants).where(and(
         eq(lumeParticipants.scope, c.scope),
         eq(lumeParticipants.id, participantId),
@@ -363,11 +387,17 @@ router.post("/lua/voice/calls", async (_req, res): Promise<void> => {
         eq(lumeFloorWeeklyCommitments.participantId, participantId),
         eq(lumeFloorWeeklyCommitments.weekStart, weekStartInSaoPaulo(day)),
       )).orderBy(desc(lumeFloorWeeklyCommitments.version)).limit(1),
+      loadLuaPersonContext(c).catch(() => null),
+      loadLuaTodayContext(c).catch(() => null),
     ]);
     const instructions = voiceInstructions({
       floorItems,
       weeklyCommitment: commitment?.text ?? null,
       pointB: person[0]?.pointB ?? null,
+      about: personContext?.about ?? null,
+      firstName: personContext?.privateName ?? c.name,
+      history: body.success ? body.data.history ?? [] : [],
+      today: todayContext,
       currentDate: day,
       currentTime: new Intl.DateTimeFormat("pt-BR", {
         timeZone: "America/Sao_Paulo",

@@ -1157,6 +1157,19 @@ export const SetLuaVoiceEligibilityResponse = zod.object({
 })
 
 
+export const startLuaVoiceCallBodyHistoryItemContentMax = 1200;
+
+export const startLuaVoiceCallBodyHistoryMax = 12;
+
+
+
+export const StartLuaVoiceCallBody = zod.object({
+  "history": zod.array(zod.object({
+  "role": zod.enum(['user', 'assistant']),
+  "content": zod.string().min(1).max(startLuaVoiceCallBodyHistoryItemContentMax)
+})).max(startLuaVoiceCallBodyHistoryMax).optional().describe('Últimas falas do chat de texto, para a ligação continuar a mesma conversa.')
+})
+
 export const startLuaVoiceCallResponseAllowedSecondsMax = 600;
 
 

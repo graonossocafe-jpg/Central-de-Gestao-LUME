@@ -2284,6 +2284,14 @@ export interface LuaChatMessage {
   content: string;
 }
 
+export interface LuaVoiceCallStart {
+  /**
+     * Últimas falas do chat de texto, para a ligação continuar a mesma conversa.
+     * @maxItems 12
+     */
+  history?: LuaChatMessage[];
+}
+
 export type LuaChatInputScreen = typeof LuaChatInputScreen[keyof typeof LuaChatInputScreen];
 
 

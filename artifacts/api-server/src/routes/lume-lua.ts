@@ -523,7 +523,8 @@ type LuaChatInput = {
   todayContextId?: string;
 };
 
-async function loadLuaTodayContext(c: ReturnType<typeof context>) {
+/** Today's own tasks (and what is late), upcoming appointments and the next session: shared by chat and voice. */
+export async function loadLuaTodayContext(c: ReturnType<typeof context>) {
   const today = todayInSaoPaulo();
   const [tasks, agenda] = await Promise.all([
     listTasksFor(c, { ownerOnly: true }),

@@ -324,9 +324,20 @@ test("consentimento único, ticket temporário de uso único, resposta segura e 
   assert.equal(consent.data.consentAccepted, true);
   assert.equal(consent.data.available, true);
 
-  const started = await request("participant", "/lua/voice/calls", "POST");
+  const started = await request("participant", "/lua/voice/calls", "POST", {
+    history: [
+      { role: "user", content: "Hoje quero terminar o relatório da escola." },
+      { role: "assistant", content: "Boa. Qual é o primeiro pedacinho dele?" },
+    ],
+  });
   assert.equal(started.status, 201);
   assert.ok(started.data.callId);
+  const voiceInstructionsSent = String((lastSessionConfig as any)?.instructions ?? "");
+  assert.match(voiceInstructionsSent, /A pessoa se chama Participante\./, "na voz, só o primeiro nome vai para a IA");
+  assert.doesNotMatch(voiceInstructionsSent, /Participante Voz Um/, "o nome completo nunca vai para a IA");
+  assert.match(voiceInstructionsSent, /relatório da escola/, "a ligação continua a conversa do chat");
+  assert.match(voiceInstructionsSent, /sobreAPessoa: \{/);
+  assert.match(voiceInstructionsSent, /hojeEPendencias: \{/);
   assert.equal(started.data.allowedSeconds, 600, "ligação única limitada a 10 minutos mesmo com 15 min diários");
   assert.equal((lastSessionConfig as any)?.audio?.input?.turn_detection, null);
   assert.equal((lastSessionConfig as any)?.tracing, null);
