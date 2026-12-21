@@ -34,6 +34,7 @@ const BoasVindas = lazy(() => import('@/pages/boas-vindas'));
 const BoasVindasAdmin = lazy(() => import('@/pages/boas-vindas-admin'));
 const PublicSignup = lazy(() => import('@/pages/public-signup'));
 const McpOAuthConsentPage = lazy(() => import('@/pages/mcp-oauth-consent'));
+const Privacidade = lazy(() => import('@/pages/privacidade'));
 
 function RouteLoading() {
   return (
@@ -344,6 +345,9 @@ function ClerkProviderWithRoutes() {
           <QueryClientProvider client={appClient}>
             <Suspense fallback={<RouteLoading />}><PublicSignup /></Suspense>
           </QueryClientProvider>
+        </Route>
+        <Route path="/privacidade">
+          <Suspense fallback={<RouteLoading />}><Privacidade /></Suspense>
         </Route>
         <Route path="/sign-in/*?" component={SignInPage} />
         <Route path="/sign-up/*?" component={SignUpPage} />
