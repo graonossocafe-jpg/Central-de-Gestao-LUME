@@ -55,3 +55,19 @@ Em 7 dias: **≥99%** das execuções em até 5 min do horário previsto, **zero
 
 ## Relação com a Reserved VM
 O agendador **não depende** da Reserved VM. A VM continua recomendada por velocidade (sem "acordar"), estabilidade da ligação de voz e custo previsível — decisão separada, em 02/01.
+
+## Como está implementado (21/12)
+- `artifacts/api-server/src/lib/scheduler/`: `client.ts` (Inngest), `functions.ts` (batimento e entrega), `deliveries.ts` (chave única e entrega conferida no banco), `runs.ts` (registro da prova), `proof.ts` (regras puras), `index.ts` (interface `agendar` / `cancelar`, a troca de fornecedor muda só aqui).
+- Endpoint do Inngest: `/api/inngest`, montado só quando `INNGEST_EVENT_KEY` e `INNGEST_SIGNING_KEY` existem.
+- Tabelas: `lume_scheduler_runs` (prova: atraso, execuções por chave, tentativas) e `lume_lua_proactive_deliveries` (abordagens, chave única).
+- Painel: **Beta → Saúde do agendador**, com botões "Testar em 2 min" e "Testar em 10 min" (check-in de teste para a própria conta).
+
+### Teste de ponta a ponta local (21/12, servidor de desenvolvimento do Inngest)
+- Entrega agendada para 13h29: chegou com **0,4 s** de atraso.
+- Batimento das 13h30: **0,1 s** de atraso.
+- Agendar a mesma chave duas vezes: recusado ("já agendado"), um único evento.
+- Cancelar 20 s depois de agendar: a espera foi cancelada pelo Inngest e nunca acordou.
+- Cancelar imediatamente: a espera chegou a acordar, mas a conferência no banco impediu a entrega (é para isso que existe a terceira camada).
+
+### Passo do Vitor depois de publicar
+No Inngest → **Apps → Sync new app**, colar `https://<endereço da Central publicada>/api/inngest`. As duas funções ("Lua · batimento" e "Lua · abordagem no horário combinado") devem aparecer.

@@ -10,6 +10,7 @@ import {
 import { EmptyState, ErrorState, PageHeader, Section } from '@/components/lume-ui';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AiCostsSection } from '@/components/ai-costs';
+import { SchedulerHealthSection } from '@/components/scheduler-health';
 
 type Period = '7d' | '28d' | 'since_beta';
 type MetricKey = keyof BetaPeriodMetrics;
@@ -317,6 +318,8 @@ function DashboardContent({ data, period, onPeriodChange }: { data: BetaDashboar
       </Section>
 
       <AiCostsSection />
+
+      <SchedulerHealthSection />
 
       <p className="px-1 pb-2 text-xs leading-relaxed text-muted-foreground" data-testid="text-beta-privacy-note">
         Esta tela apresenta somente totais agregados. Não exibe nomes, identificadores, textos, compromissos, mensagens, imagens ou conteúdo de conversas.
