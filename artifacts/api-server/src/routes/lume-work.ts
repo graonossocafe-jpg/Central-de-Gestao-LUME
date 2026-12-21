@@ -14,6 +14,7 @@ import { nextAgendaOccurrence, type AgendaFrequency, type AgendaUnit } from "../
 import { syncCircleSessionSchedulingTasks, syncCircleSessionSchedulingTasksFromTaskList } from "../lib/lume-scheduling-tasks";
 import { syncMeetingToGoogle } from "../lib/lume-google-calendar-sync";
 import { getBoardCollaboration, validateBoardPeople } from "../lib/lume-collaboration-access";
+import { syncEpisodesWithTask } from "../lib/ascension/episodes";
 const router = Router();
 export { router as lumeWorkRouter };
 
@@ -608,6 +609,7 @@ router.patch("/tasks/:id", async (req, res) => {
     };
   }
   invalidateLuaTodayContext(c.scope, c.userId);
+  if (updated.completed || updated.status === "done") await syncEpisodesWithTask(c, row.id);
   res.json(V.UpdateTaskResponse.parse(updated));
 });
 router.patch("/board-sections/:id/tasks/order", async (req, res): Promise<void> => {

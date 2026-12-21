@@ -102,6 +102,10 @@ import type {
   LuaActionUndoResponse,
   LuaChatInput,
   LuaChatResponse,
+  LuaEpisode,
+  LuaEpisodeList,
+  LuaEpisodeSettingsInput,
+  LuaEpisodeUpdateInput,
   LuaImage,
   LuaImageInput,
   LuaImageUpload,
@@ -7049,6 +7053,402 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getDeleteLuaMemoryMutationOptions(options), queryClient);
+    }
+
+export const getListLuaEpisodesUrl = () => {
+
+
+
+
+  return `/api/lume/lua/episodes`
+}
+
+export const listLuaEpisodes = async ( options?: Parameters<typeof customFetch>[1]): Promise<LuaEpisodeList> => {
+
+  return customFetch<LuaEpisodeList>(getListLuaEpisodesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListLuaEpisodesQueryKey = () => {
+    return [
+    `/api/lume/lua/episodes`
+    ] as const;
+    }
+
+
+export const getListLuaEpisodesQueryOptions = <TData = Awaited<ReturnType<typeof listLuaEpisodes>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLuaEpisodes>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListLuaEpisodesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listLuaEpisodes>>> = ({ signal }) => listLuaEpisodes({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listLuaEpisodes>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListLuaEpisodesQueryResult = NonNullable<Awaited<ReturnType<typeof listLuaEpisodes>>>
+export type ListLuaEpisodesQueryError = ErrorType<unknown>
+
+
+export function useListLuaEpisodes<TData = Awaited<ReturnType<typeof listLuaEpisodes>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLuaEpisodes>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listLuaEpisodes>>,
+          TError,
+          Awaited<ReturnType<typeof listLuaEpisodes>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListLuaEpisodes<TData = Awaited<ReturnType<typeof listLuaEpisodes>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLuaEpisodes>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listLuaEpisodes>>,
+          TError,
+          Awaited<ReturnType<typeof listLuaEpisodes>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListLuaEpisodes<TData = Awaited<ReturnType<typeof listLuaEpisodes>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLuaEpisodes>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListLuaEpisodes<TData = Awaited<ReturnType<typeof listLuaEpisodes>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLuaEpisodes>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListLuaEpisodesQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getClearLuaEpisodesUrl = () => {
+
+
+
+
+  return `/api/lume/lua/episodes`
+}
+
+export const clearLuaEpisodes = async ( options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getClearLuaEpisodesUrl(),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getClearLuaEpisodesMutationKey = () => ['clearLuaEpisodes'] as const;
+
+export const getClearLuaEpisodesMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof clearLuaEpisodes>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof clearLuaEpisodes>>, TError,void, TContext> => {
+
+const mutationKey = getClearLuaEpisodesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof clearLuaEpisodes>>, void> = () => {
+
+
+          return  clearLuaEpisodes(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ClearLuaEpisodesMutationResult = NonNullable<Awaited<ReturnType<typeof clearLuaEpisodes>>>
+
+    export type ClearLuaEpisodesMutationError = ErrorType<unknown>
+
+
+    export const useClearLuaEpisodes = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof clearLuaEpisodes>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof clearLuaEpisodes>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getClearLuaEpisodesMutationOptions(options), queryClient);
+    }
+
+export const getSetLuaEpisodeSettingsUrl = () => {
+
+
+
+
+  return `/api/lume/lua/episodes/settings`
+}
+
+export const setLuaEpisodeSettings = async (luaEpisodeSettingsInput: LuaEpisodeSettingsInput, options?: Parameters<typeof customFetch>[1]): Promise<LuaEpisodeSettingsInput> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<LuaEpisodeSettingsInput>(getSetLuaEpisodeSettingsUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(luaEpisodeSettingsInput)
+  }
+);}
+
+
+
+
+
+export const getSetLuaEpisodeSettingsMutationKey = () => ['setLuaEpisodeSettings'] as const;
+
+export const getSetLuaEpisodeSettingsMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setLuaEpisodeSettings>>, TError,SetLuaEpisodeSettingsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setLuaEpisodeSettings>>, TError,SetLuaEpisodeSettingsMutationVariables, TContext> => {
+
+const mutationKey = getSetLuaEpisodeSettingsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setLuaEpisodeSettings>>, SetLuaEpisodeSettingsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  setLuaEpisodeSettings(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetLuaEpisodeSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof setLuaEpisodeSettings>>>
+    export type SetLuaEpisodeSettingsMutationBody = BodyType<LuaEpisodeSettingsInput>
+    export type SetLuaEpisodeSettingsMutationError = ErrorType<unknown>
+    export type SetLuaEpisodeSettingsMutationVariables = {data: BodyType<LuaEpisodeSettingsInput>}
+
+    export const useSetLuaEpisodeSettings = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setLuaEpisodeSettings>>, TError,SetLuaEpisodeSettingsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setLuaEpisodeSettings>>,
+        TError,
+        SetLuaEpisodeSettingsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetLuaEpisodeSettingsMutationOptions(options), queryClient);
+    }
+
+export const getUpdateLuaEpisodeUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/lua/episodes/${id}`
+}
+
+export const updateLuaEpisode = async (id: string,
+    luaEpisodeUpdateInput: LuaEpisodeUpdateInput, options?: Parameters<typeof customFetch>[1]): Promise<LuaEpisode> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<LuaEpisode>(getUpdateLuaEpisodeUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(luaEpisodeUpdateInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateLuaEpisodeMutationKey = () => ['updateLuaEpisode'] as const;
+
+export const getUpdateLuaEpisodeMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateLuaEpisode>>, TError,UpdateLuaEpisodeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateLuaEpisode>>, TError,UpdateLuaEpisodeMutationVariables, TContext> => {
+
+const mutationKey = getUpdateLuaEpisodeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateLuaEpisode>>, UpdateLuaEpisodeMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateLuaEpisode(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateLuaEpisodeMutationResult = NonNullable<Awaited<ReturnType<typeof updateLuaEpisode>>>
+    export type UpdateLuaEpisodeMutationBody = BodyType<LuaEpisodeUpdateInput>
+    export type UpdateLuaEpisodeMutationError = ErrorType<void>
+    export type UpdateLuaEpisodeMutationVariables = {id: string;data: BodyType<LuaEpisodeUpdateInput>}
+
+    export const useUpdateLuaEpisode = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateLuaEpisode>>, TError,UpdateLuaEpisodeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateLuaEpisode>>,
+        TError,
+        UpdateLuaEpisodeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateLuaEpisodeMutationOptions(options), queryClient);
+    }
+
+export const getDeleteLuaEpisodeUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/lua/episodes/${id}`
+}
+
+export const deleteLuaEpisode = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getDeleteLuaEpisodeUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteLuaEpisodeMutationKey = () => ['deleteLuaEpisode'] as const;
+
+export const getDeleteLuaEpisodeMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteLuaEpisode>>, TError,DeleteLuaEpisodeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteLuaEpisode>>, TError,DeleteLuaEpisodeMutationVariables, TContext> => {
+
+const mutationKey = getDeleteLuaEpisodeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteLuaEpisode>>, DeleteLuaEpisodeMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteLuaEpisode(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteLuaEpisodeMutationResult = NonNullable<Awaited<ReturnType<typeof deleteLuaEpisode>>>
+
+    export type DeleteLuaEpisodeMutationError = ErrorType<void>
+    export type DeleteLuaEpisodeMutationVariables = {id: string}
+
+    export const useDeleteLuaEpisode = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteLuaEpisode>>, TError,DeleteLuaEpisodeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteLuaEpisode>>,
+        TError,
+        DeleteLuaEpisodeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteLuaEpisodeMutationOptions(options), queryClient);
     }
 
 export const getGetLuaTodayContextUrl = () => {

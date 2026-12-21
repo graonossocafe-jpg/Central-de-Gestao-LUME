@@ -1078,6 +1078,67 @@ paths:
           description: Lembrança apagada
         "404":
           description: A lembrança não está no caderno da própria conta
+  /lume/lua/episodes:
+    get:
+      operationId: listLuaEpisodes
+      responses:
+        "200":
+          description: Os episódios do Motor de Ascensão da própria conta ("Seu jeito que funciona"), do mais recente ao mais antigo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LuaEpisodeList" }
+    delete:
+      operationId: clearLuaEpisodes
+      responses:
+        "204":
+          description: Todos os episódios da própria conta foram apagados
+  /lume/lua/episodes/settings:
+    put:
+      operationId: setLuaEpisodeSettings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LuaEpisodeSettingsInput" }
+      responses:
+        "200":
+          description: Registro automático de episódios ligado ou desligado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LuaEpisodeSettingsInput" }
+  /lume/lua/episodes/{id}:
+    patch:
+      operationId: updateLuaEpisode
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 120 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LuaEpisodeUpdateInput" }
+      responses:
+        "200":
+          description: A própria pessoa corrigiu o estado do episódio
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LuaEpisode" }
+        "404":
+          description: O episódio não está no histórico da própria conta
+    delete:
+      operationId: deleteLuaEpisode
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 120 }
+      responses:
+        "204":
+          description: Episódio apagado
+        "404":
+          description: O episódio não está no histórico da própria conta
   /lume/lua/context/today:
     get:
       operationId: getLuaTodayContext
@@ -3200,6 +3261,59 @@ components:
         source: { type: string, enum: [chat, voz] }
         text: { type: string }
         createdAt: { type: string, format: date-time }
+    LuaEpisode:
+      type: object
+      required: [id, intention, nextStep, obstacle, obstacleLabel, reportedBarrier, strategyNumber, strategyName, state, outcome, confirmedBy, checkinAt, startedAt, finishedAt, createdAt]
+      properties:
+        id: { type: string }
+        intention: { type: string }
+        nextStep: { type: string }
+        obstacle: { type: [string, "null"] }
+        obstacleLabel: { type: [string, "null"] }
+        reportedBarrier: { type: [string, "null"] }
+        strategyNumber: { type: [integer, "null"] }
+        strategyName: { type: [string, "null"] }
+        state: { type: string, enum: [planejada, iniciada, realizada, parcial, nao_realizada, pausada, sem_informacao] }
+        outcome: { type: [string, "null"] }
+        confirmedBy: { type: [string, "null"], enum: [pessoa, central, null] }
+        checkinAt: { type: [string, "null"], format: date-time }
+        startedAt: { type: [string, "null"], format: date-time }
+        finishedAt: { type: [string, "null"], format: date-time }
+        createdAt: { type: string, format: date-time }
+    LuaEpisodeList:
+      type: object
+      required: [enabled, items]
+      properties:
+        enabled: { type: boolean }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/LuaEpisode" }
+    LuaEpisodeSettingsInput:
+      type: object
+      required: [enabled]
+      additionalProperties: false
+      properties:
+        enabled: { type: boolean }
+    LuaEpisodeUpdateInput:
+      type: object
+      required: [state]
+      additionalProperties: false
+      properties:
+        state: { type: string, enum: [planejada, iniciada, realizada, parcial, nao_realizada, pausada, sem_informacao] }
+        outcome: { type: [string, "null"], maxLength: 300 }
+    LuaPlan:
+      type: object
+      required: [id, titulo, passos, episodioId, fazerJunto]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 120 }
+        titulo: { type: string, minLength: 1, maxLength: 120 }
+        passos:
+          type: array
+          minItems: 1
+          maxItems: 8
+          items: { type: string, minLength: 1, maxLength: 160 }
+        episodioId: { type: [string, "null"], maxLength: 120 }
+        fazerJunto: { type: boolean }
     LuaMemoryList:
       type: object
       required: [items]
@@ -3309,6 +3423,14 @@ components:
           type: array
           maxItems: 3
           items: { $ref: "#/components/schemas/LuaDocument" }
+        plans:
+          type: array
+          maxItems: 2
+          items: { $ref: "#/components/schemas/LuaPlan" }
+        choices:
+          type: array
+          maxItems: 4
+          items: { type: string, minLength: 1, maxLength: 60 }
         tempId: { type: string, maxLength: 200 }
         taskId: { type: string, maxLength: 120 }
         title: { type: string, maxLength: 300 }
@@ -3423,6 +3545,14 @@ components:
           type: array
           maxItems: 3
           items: { $ref: "#/components/schemas/LuaDocument" }
+        plans:
+          type: array
+          maxItems: 2
+          items: { $ref: "#/components/schemas/LuaPlan" }
+        choices:
+          type: array
+          maxItems: 4
+          items: { type: string, minLength: 1, maxLength: 60 }
     LuaAction:
       type: object
       required: [id, action, title, createdAt, expiresAt, undone]

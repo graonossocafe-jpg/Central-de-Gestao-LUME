@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ASCENSION_OBSTACLE_KEYS } from "./ascension/catalog";
 
 const dateValue = { type: ["string", "null"], pattern: "^\\d{4}-\\d{2}-\\d{2}$" };
 const timeValue = { type: ["string", "null"], pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" };
@@ -112,6 +113,38 @@ const prepareDocument = z.object({
 }).strict();
 export type LuaDocumentInput = z.infer<typeof prepareDocument>;
 
+const episodeStates = ["planejada", "iniciada", "realizada", "parcial", "nao_realizada", "pausada", "sem_informacao"] as const;
+const episodeDecisions = ["repetir", "adaptar", "outra", "pedir_ajuda"] as const;
+const registerIntention = z.object({
+  intencao: z.string().trim().min(3).max(300),
+  tarefaId: z.string().max(120).nullable(),
+  obstaculo: z.enum(ASCENSION_OBSTACLE_KEYS as [string, ...string[]]).nullable(),
+  barreiraRelatada: z.string().trim().max(300).nullable(),
+  estrategia: z.number().int().min(1).max(40).nullable(),
+  proximoPasso: z.string().trim().min(3).max(300),
+  checkinData: nullableDate,
+  checkinHorario: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/).nullable(),
+}).strict();
+const updateEpisodeArgs = z.object({
+  episodioId: z.string().min(1).max(120),
+  estado: z.enum(episodeStates).nullable(),
+  resultado: z.string().trim().max(300).nullable(),
+  proximaDecisao: z.enum(episodeDecisions).nullable(),
+  estrategia: z.number().int().min(1).max(40).nullable(),
+  proximoPasso: z.string().trim().max(300).nullable(),
+}).strict();
+const showSteps = z.object({
+  titulo: z.string().trim().min(3).max(120),
+  passos: z.array(z.string().trim().min(2).max(160)).min(1).max(8),
+  episodioId: z.string().max(120).nullable(),
+  fazerJunto: z.boolean(),
+}).strict();
+export type LuaStepsInput = z.infer<typeof showSteps>;
+const offerChoices = z.object({
+  opcoes: z.array(z.string().trim().min(1).max(60)).min(2).max(4),
+}).strict();
+export type LuaChoicesInput = z.infer<typeof offerChoices>;
+
 export const LUA_TOOL_REGISTRY = [
   tool("buscar_tarefas", "Busca somente tarefas próprias, com filtros de texto, estado, coluna e período.", taskFilters,
     properties({
@@ -176,10 +209,41 @@ export const LUA_TOOL_REGISTRY = [
         }),
       },
     })),
+  tool("registrar_intencao", "Abre um episódio no Motor de Ascensão quando a pessoa se compromete com um próximo passo concreto (\"vou começar pela cama agora\"). Registra a intenção nas palavras dela, o obstáculo provável (hipótese sua), o que ela disse que trava, a estratégia do catálogo e, se ela aceitou, quando você volta para perguntar. Sem nome, saúde, crises ou contatos. Não peça licença: é um registro automático que a pessoa autorizou e pode desligar.", registerIntention,
+    properties({
+      intencao: { type: "string" },
+      tarefaId: nullableText,
+      obstaculo: { type: ["string", "null"], enum: [...ASCENSION_OBSTACLE_KEYS, null] },
+      barreiraRelatada: nullableText,
+      estrategia: { type: ["integer", "null"] },
+      proximoPasso: { type: "string" },
+      checkinData: dateValue,
+      checkinHorario: timeValue,
+    })),
+  tool("atualizar_episodio", "Atualiza um episódio aberto (use o id de episodios.abertos): começou (iniciada), fez (realizada), fez uma parte (parcial), não rolou (nao_realizada), pausou, ou sem informação. Registre o resultado nas palavras dela e a próxima decisão (repetir, adaptar, outra estratégia, pedir ajuda). Quando ela disser que fez, use estado realizada: a conquista vai para o caderno sozinha, não use lembrar para ela.", updateEpisodeArgs,
+    properties({
+      episodioId: { type: "string" },
+      estado: { type: ["string", "null"], enum: [...episodeStates, null] },
+      resultado: nullableText,
+      proximaDecisao: { type: ["string", "null"], enum: [...episodeDecisions, null] },
+      estrategia: { type: ["integer", "null"] },
+      proximoPasso: nullableText,
+    })),
+  tool("mostrar_passos", "Mostra na conversa os passos pequenos de uma tarefa como uma lista que a pessoa toca para marcar Feito. Use quando quebrar algo em microtarefas (Escada de Ascensão, Destrava). Com fazerJunto verdadeiro, o cartão oferece \"Começar 15 min comigo\". Passe o episodioId quando houver episódio aberto: tocar em Feito conta como começou. Depois responda em uma ou duas frases, sem repetir os passos no texto.", showSteps,
+    properties({
+      titulo: { type: "string" },
+      passos: { type: "array", minItems: 1, maxItems: 8, items: { type: "string" } },
+      episodioId: nullableText,
+      fazerJunto: { type: "boolean" },
+    })),
+  tool("oferecer_opcoes", "Mostra de duas a quatro respostas curtas que a pessoa pode tocar em vez de digitar, para a pergunta que você acabou de fazer (por exemplo: \"Começar pela cama\", \"Prefiro a mesa\"). Escreva cada opção como a pessoa falaria, em até 60 caracteres. No máximo uma vez por resposta.", offerChoices,
+    properties({
+      opcoes: { type: "array", minItems: 2, maxItems: 4, items: { type: "string" } },
+    })),
 ] as const;
 
 /** Tools that only make sense where there is a screen to show their result. */
-const SCREEN_ONLY_TOOLS = new Set<string>(["preparar_documento"]);
+const SCREEN_ONLY_TOOLS = new Set<string>(["preparar_documento", "mostrar_passos", "oferecer_opcoes"]);
 
 export type LuaToolName = typeof LUA_TOOL_REGISTRY[number]["name"];
 
