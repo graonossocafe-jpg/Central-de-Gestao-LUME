@@ -20,14 +20,22 @@ export function getLuaApiKey(): string | null {
   return process.env.LUME_OPENAI_API_KEY?.trim() || null;
 }
 
-export async function callLuaResponsesAPI(apiKey: string, body: Record<string, unknown>, signal?: AbortSignal) {
+/** Default limit for one call to the provider. An experiment can raise it per call (timeoutMs). */
+export const LUA_PROVIDER_TIMEOUT_MS = 20_000;
+
+export async function callLuaResponsesAPI(
+  apiKey: string,
+  body: Record<string, unknown>,
+  signal?: AbortSignal,
+  timeoutMs = LUA_PROVIDER_TIMEOUT_MS,
+) {
   let response: Response;
   try {
     response = await fetch("https://api.openai.com/v1/responses", {
       method: "POST",
       headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
       body: JSON.stringify(body),
-      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(20_000)]) : AbortSignal.timeout(20_000),
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs),
     });
   } catch {
     throw new LuaProviderError("connection");
@@ -45,10 +53,11 @@ export async function callLuaResponsesAPIStream(
   body: Record<string, unknown>,
   callbacks: LuaProviderStreamCallbacks,
   signal?: AbortSignal,
+  timeoutMs = LUA_PROVIDER_TIMEOUT_MS,
 ) {
   let response: Response;
   try {
-    const timeout = AbortSignal.timeout(20_000);
+    const timeout = AbortSignal.timeout(timeoutMs);
     const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
     response = await fetch("https://api.openai.com/v1/responses", {
       method: "POST",

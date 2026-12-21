@@ -8,4 +8,6 @@
 
 export interface LuaStatus {
   enabled: boolean;
+  /** Esta conta pode escolher a versão da Lua no experimento conversacional (só a conta dona da Central). */
+  experiment?: boolean;
 }

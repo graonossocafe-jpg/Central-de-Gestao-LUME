@@ -44,6 +44,10 @@ import {
 import { cacheLuaTodayContext, getCachedLuaTodayContext, invalidateLuaTodayContext } from "../lib/lume-lua-context-cache";
 import { recordLuaLatency } from "../lib/lume-lua-latency";
 import { luaAlma, luaMotor } from "../lib/lua-alma";
+import {
+  canChooseLuaVariant, chosenLuaVariant, luaNaturalInstructions, luaVariantMechanics, luaVariantUsesCurrentPrompt,
+  luaVariantUsesPersonalContext, type LuaVariant,
+} from "../lib/lua-variants";
 import { loadLuaPersonContext } from "../lib/lume-lua-person";
 import { clearLuaMemories, deleteLuaMemory, listLuaMemories, loadLuaMemories, saveLuaMemory } from "../lib/lume-lua-memory";
 import { LUA_DICTATION_MAX_BYTES, LuaTranscribeError, transcribeLuaAudio } from "../lib/lume-lua-transcribe";
@@ -421,26 +425,33 @@ async function destinationFor(c: ReturnType<typeof context>, boardId: string, se
 
 const functionTools = luaToolDefinitions();
 
-const methodInstructionsCache = new Map<string, { text: string; at: number }>();
+const methodInstructionsCache = new Map<string, { text: string; catalog: string; at: number }>();
 
-/** The LUME method the Lua reads (approved strategies and obstacles): same text for everyone, so it caches well. */
+/**
+ * The LUME method the Lua reads (approved strategies and obstacles): same text for everyone, so it caches well.
+ * `text` is what the current Lua reads (the Motor rules + the catalog); `catalog` is the catalog alone (versions B and C).
+ */
 async function luaMethodInstructions(scope: string) {
   const cached = methodInstructionsCache.get(scope);
-  if (cached && Date.now() - cached.at < 10 * 60_000) return cached.text;
+  if (cached && Date.now() - cached.at < 10 * 60_000) return cached;
   const catalog = await luaStrategyCatalog(scope);
   const strategies = catalog.estrategias.map((item) =>
     `${item.n}. ${item.nome}: para ${item.barreira}; espera-se que ${item.resultado}; funcionou quando ${item.funcionou}; mudar: ${item.mudar}.`);
   const obstacles = Object.entries(catalog.obstaculos).map(([key, value]) =>
     `${key} (${value.texto}): ${value.tentar.length ? value.tentar.join(", depois ") : "conversa com o mentor"}`);
-  const text = [
-    ...luaMotor(),
+  const catalogLines = [
     "Catálogo LUME de estratégias aprovadas (use o número em registrar_intencao):",
     ...strategies,
     "Obstáculo provável → estratégias para tentar, em ordem:",
     ...obstacles,
-  ].join("\n");
-  methodInstructionsCache.set(scope, { text, at: Date.now() });
-  return text;
+  ];
+  const entry = {
+    text: [...luaMotor(), ...catalogLines].join("\n"),
+    catalog: catalogLines.join("\n"),
+    at: Date.now(),
+  };
+  methodInstructionsCache.set(scope, entry);
+  return entry;
 }
 
 function toolInstructions() {
@@ -505,9 +516,15 @@ function responseText(payload: { output_text?: unknown; output?: unknown }) {
     .trim();
 }
 
-async function callResponsesAPI(purpose: AiTextPurpose, apiKey: string, body: Record<string, unknown>, signal?: AbortSignal) {
+async function callResponsesAPI(
+  purpose: AiTextPurpose,
+  apiKey: string,
+  body: Record<string, unknown>,
+  signal?: AbortSignal,
+  options: { timeoutMs?: number } = {},
+) {
   try {
-    return await aiGenerate(purpose, apiKey, body, signal);
+    return await aiGenerate(purpose, apiKey, body, signal, options);
   } catch (error) {
     if (error instanceof LuaProviderError && error.kind === "response") {
       throw new HttpError(503, "A Lua não conseguiu responder agora. Tente novamente.");
@@ -525,9 +542,10 @@ async function callResponsesAPIStream(
   body: Record<string, unknown>,
   callbacks: { onText: (text: string) => void; onStatus: (message: string) => void },
   signal: AbortSignal,
+  options: { timeoutMs?: number } = {},
 ) {
   try {
-    return await aiGenerateStream(purpose, apiKey, body, callbacks, signal) as {
+    return await aiGenerateStream(purpose, apiKey, body, callbacks, signal, options) as {
       id?: string;
       output_text?: unknown;
       output?: unknown;
@@ -577,6 +595,16 @@ type LuaChatInput = {
   history?: Array<{ role: "user" | "assistant"; content: string }>;
   imageIds?: string[];
   todayContextId?: string;
+  /** Experiment (decision 006): only honoured for the Central's owner account; see chosenLuaVariant. */
+  variant?: "A" | "B" | "C";
+};
+
+/** Operator-only options (the comparison script). The HTTP routes never pass A+ or a trace. */
+export type LuaChatRunOptions = {
+  variant?: LuaVariant;
+  trace?: { rounds: number; tools: string[]; forcedFinalText: boolean; careTriggered?: boolean };
+  /** false only in the comparison script (fictitious account): the care reply still happens, the team is not alerted. */
+  careAlert?: boolean;
 };
 
 /** Today's own tasks (and what is late), upcoming appointments and the next session: shared by chat and voice. */
@@ -630,12 +658,16 @@ export async function loadLuaTodayContext(c: ReturnType<typeof context>) {
   };
 }
 
-async function processLuaChat(
+export async function processLuaChat(
   c: ReturnType<typeof context>,
   input: LuaChatInput,
   onEvent?: (event: LuaEvent) => void,
   signal?: AbortSignal,
+  runOptions: LuaChatRunOptions = {},
 ) {
+  const variant: LuaVariant = runOptions.variant ?? "A";
+  const mechanics = luaVariantMechanics(variant);
+  const personal = luaVariantUsesPersonalContext(variant);
   const requestStartedAt = performance.now();
   let firstTextRecorded = false;
   const recordFirstText = () => {
@@ -678,8 +710,11 @@ async function processLuaChat(
   let teamNotified = false;
   const careReply = async () => {
     if (c.role !== "participant" || !c.participantId) throw new HttpError(403, "A conta ainda não tem um perfil de participante vinculado.");
+    if (runOptions.trace) runOptions.trace.careTriggered = true;
     try {
-      const alert = await createCareUrgentIncident(c, c.participantId, todayInSaoPaulo());
+      // Only the offline comparison script turns the team alert off, so a fictitious test account never
+      // wakes the real team; every HTTP route keeps it on. The care reply itself is the same.
+      const alert = runOptions.careAlert === false ? null : await createCareUrgentIncident(c, c.participantId, todayInSaoPaulo());
       teamNotified = Boolean(alert?.recipientCount);
     } catch {
       // Preserve the immediate care reply if alert recording is unavailable.
@@ -724,13 +759,14 @@ async function processLuaChat(
       logger.warn("Lua person context could not be loaded; continuing without it");
       return null;
     }),
-    loadLuaMemories(c).catch(() => {
+    // Version B of the experiment reads no notebook; the person context still loads for the name marker.
+    (personal ? loadLuaMemories(c) : Promise.resolve([])).catch(() => {
       logger.warn("Lua memories could not be loaded; continuing without them");
       return [];
     }),
     luaMethodInstructions(c.scope).catch(() => {
       logger.warn("The strategy catalog could not be loaded; continuing without it");
-      return "";
+      return { text: "", catalog: "" };
     }),
   ]);
   const determinant = sortDeterminants(tasks)[0] ?? null;
@@ -786,12 +822,12 @@ async function processLuaChat(
     })),
     telaAtual: input.screen ?? "outra",
     quadroAtual: currentBoard,
-    sobreAPessoa: person?.about ?? null,
-    memorias,
+    sobreAPessoa: personal ? person?.about ?? null : null,
+    ...(personal ? { memorias } : {}),
     episodios: await loadLuaEpisodesContext(c, {
       taskId: task?.id ?? null,
       text: `${message} ${task?.title ?? ""}`,
-    }).catch(() => {
+    }).then((episodes) => episodes && !personal ? { ...episodes, parecidos: [] } : episodes).catch(() => {
       logger.warn("Lua episodes could not be loaded; continuing without them");
       return null;
     }),
@@ -806,11 +842,19 @@ async function processLuaChat(
   const namePattern = firstNames.length
     ? new RegExp(`(?<![\\p{L}\\p{N}])(?:${firstNames.map((value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})(?![\\p{L}\\p{N}])`, "giu")
     : null;
-  const recentHistory = (input.history ?? []).slice(-10).map(({ role, content }) => ({
+  const recentHistory = (input.history ?? []).slice(-mechanics.historyMessages).map(({ role, content }) => ({
     role: role === "assistant" ? "assistant" as const : "user" as const,
-    content: (role === "assistant" && namePattern ? content.replace(namePattern, marker) : content).slice(0, 1200),
+    content: (role === "assistant" && namePattern ? content.replace(namePattern, marker) : content).slice(0, mechanics.historyChars),
   })).filter(({ content }) => content.trim());
-  const instructions = method ? `${toolInstructions()}\n${method}` : toolInstructions();
+  const instructions = luaVariantUsesCurrentPrompt(variant)
+    ? (method.text ? `${toolInstructions()}\n${method.text}` : toolInstructions())
+    : luaNaturalInstructions(variant === "C" ? "C" : "B", method.catalog);
+  // The new mechanics (A+, B, C) give the model room to think; A keeps today's call exactly.
+  const callExtras: Record<string, unknown> = {
+    ...(mechanics.reasoningEffort ? { reasoning: { effort: mechanics.reasoningEffort } } : {}),
+    ...(mechanics.maxOutputTokens ? { max_output_tokens: mechanics.maxOutputTokens } : {}),
+  };
+  const callOptions = { timeoutMs: mechanics.timeoutMs };
   const prompt = JSON.stringify(authorizedContext);
   const userContent = [
     { type: "input_text", text: message },
@@ -846,9 +890,10 @@ async function processLuaChat(
   let careInterruption = false;
   const call = async (body: Record<string, unknown>) => {
     try {
+      const fullBody = { ...body, ...callExtras };
       return onEvent
-        ? await callResponsesAPIStream(purpose, apiKey, body, streamCallbacks, responseSignal)
-        : await callResponsesAPI(purpose, apiKey, body, responseSignal);
+        ? await callResponsesAPIStream(purpose, apiKey, fullBody, streamCallbacks, responseSignal, callOptions)
+        : await callResponsesAPI(purpose, apiKey, fullBody, responseSignal, callOptions);
     } catch (error) {
       if (classifierPromise && await classifierPromise === true) {
         careInterruption = true;
@@ -876,13 +921,14 @@ async function processLuaChat(
   let choices: string[] = [];
   let actionCount = 0;
 
-  for (let round = 0; round < 2; round++) {
+  for (let round = 0; round < mechanics.toolRounds; round++) {
     const output = Array.isArray(result.output) ? result.output as OpenAIOutputItem[] : [];
     const calls = output.filter((item) => item.type === "function_call");
     if (!calls.length) break;
     const functionOutputs = [];
     for (const toolCall of calls) {
       if (!toolCall.name || !toolCall.call_id || typeof toolCall.arguments !== "string") continue;
+      runOptions.trace?.tools.push(toolCall.name);
       let outputValue: unknown;
       let optimisticAction: { tempId: string; taskId?: string; actionKind: "create" | "complete" | "move" } | null = null;
       try {
@@ -994,12 +1040,19 @@ async function processLuaChat(
     }
     if (careInterruption) return careReply();
     if (!functionOutputs.length || !result.id) break;
+    // On the last allowed round the new mechanics ask for the answer in text, so a broad request
+    // ("look at my board and my day and get something ahead") never ends without a reply.
+    const lastRound = mechanics.forceFinalText && round === mechanics.toolRounds - 1;
+    if (runOptions.trace) {
+      runOptions.trace.rounds = round + 1;
+      if (lastRound) runOptions.trace.forcedFinalText = true;
+    }
     result = await call({
         instructions,
       previous_response_id: result.id,
       input: functionOutputs,
       tools: functionTools,
-      tool_choice: "auto",
+      tool_choice: lastRound ? "none" : "auto",
       });
     if (careInterruption) return careReply();
   }
@@ -1362,7 +1415,7 @@ router.delete("/lua/episodes", async (_req, res): Promise<void> => {
 router.get("/lua/status", (_req, res) => {
   const c = context(res);
   requireRole(c, ...roles);
-  res.json(V.GetLuaStatusResponse.parse({ enabled: enabledFor(c) }));
+  res.json(V.GetLuaStatusResponse.parse({ enabled: enabledFor(c), ...(canChooseLuaVariant(c) ? { experiment: true } : {}) }));
 });
 
 router.get("/lua/context/today", async (_req, res): Promise<void> => {
@@ -1381,7 +1434,7 @@ router.get("/lua/context/today", async (_req, res): Promise<void> => {
 router.post("/lua/chat", async (req, res) => {
   const c = context(res);
   const input = V.SendLuaMessageBody.parse(req.body);
-  res.json(await processLuaChat(c, input));
+  res.json(await processLuaChat(c, input, undefined, undefined, { variant: chosenLuaVariant(c, input.variant) }));
 });
 
 router.post("/lua/chat/stream", async (req, res) => {
@@ -1407,7 +1460,7 @@ router.post("/lua/chat/stream", async (req, res) => {
     if (!res.writableEnded) controller.abort();
   });
   try {
-    const result = await processLuaChat(c, input, emit, controller.signal);
+    const result = await processLuaChat(c, input, emit, controller.signal, { variant: chosenLuaVariant(c, input.variant) });
     emit({ type: "result", message: result.message, proposal: result.proposal, careUrgent: result.careUrgent, action: result.action, actions: result.actions, documents: result.documents, plans: result.plans, choices: result.choices });
     if (!res.writableEnded) res.end();
   } catch (error) {
