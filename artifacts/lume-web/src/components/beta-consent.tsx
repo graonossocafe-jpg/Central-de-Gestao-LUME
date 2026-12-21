@@ -31,6 +31,7 @@ export function BetaConsentText({ term }: { term: TermFields }) {
         <ul className="list-disc space-y-2 pl-5 text-foreground/90 marker:text-amber">
           <li>Seu piso, seus check-ins diários e seu compromisso da semana.</li>
           <li>Suas tarefas e as conversas por escrito com a Lua.</li>
+          <li>Lembranças curtas que a Lua anota das conversas, que você vê e apaga quando quiser.</li>
           <li>Quando você volta ao piso depois de alguns dias fora, para mostrar sua evolução.</li>
         </ul>
       </section>
@@ -47,13 +48,14 @@ export function BetaConsentText({ term }: { term: TermFields }) {
       <section aria-labelledby="beta-ai-title" className="space-y-3">
         <h2 id="beta-ai-title" className="font-display text-xl text-foreground">A Lua e a inteligência artificial</h2>
         <p className="text-foreground/90">
-          A Lua usa a tecnologia da OpenAI para conversar com você. Para responder, o que você escreve, as fotos que envia, o que fala nas ligações e as informações do seu espaço que a Lua consulta para te ajudar (suas tarefas, agenda, sessões e piso) passam pelos servidores da OpenAI.
+          A Lua usa a tecnologia da OpenAI para conversar com você. Para responder, o que você escreve, as fotos que envia, o que fala nas ligações e nos ditados e as informações do seu espaço que a Lua consulta para te ajudar (suas tarefas, agenda, sessões, piso e as lembranças que ela guardou) passam pelos servidores da OpenAI.
         </p>
         <ul className="list-disc space-y-2 pl-5 text-foreground/90 marker:text-amber">
-          <li>Seu nome não é enviado nas mensagens automáticas da Lua.</li>
+          <li>Nas mensagens automáticas da Lua, seu nome não é enviado. Nas ligações de voz, ela usa só o seu primeiro nome.</li>
           <li>As fotos são apagadas depois que a Lua as lê.</li>
-          <li>As ligações de voz não são gravadas e a conversa falada não é guardada. Fica registrado só que houve uma ligação e quanto tempo durou.</li>
-          <li>A Lua sugere, mas quem decide é você. Ela nunca muda seu piso ou suas tarefas sem o seu toque de confirmação.</li>
+          <li>As ligações de voz não são gravadas. Ao final, a Lua guarda um resumo curto do que vocês conversaram, que você pode ver e apagar.</li>
+          <li>A Lua guarda lembranças curtas das conversas para te conhecer melhor. Ela não guarda remédios, diagnósticos, crises, senhas, documentos nem contatos. Você vê e apaga tudo na Central, em “O que a Lua lembra”.</li>
+          <li>Quando você pede algo claro, como criar uma tarefa, a Lua faz na hora e você pode desfazer em até 24 horas. Para arquivar, editar ou reorganizar seu dia, e para o que ela mesma sugerir, ela sempre pede o seu toque.</li>
         </ul>
       </section>
 

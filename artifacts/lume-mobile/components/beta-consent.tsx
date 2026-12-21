@@ -80,6 +80,7 @@ export function BetaConsentScreen({
           <Text accessibilityRole="header" style={[styles.sectionTitle, { color: c.foreground }]}>O que a Central guarda</Text>
           <Bullet color={c.foreground} text="Seu piso, seus check-ins diários e seu compromisso da semana." />
           <Bullet color={c.foreground} text="Suas tarefas e as conversas por escrito com a Lua." />
+          <Bullet color={c.foreground} text="Lembranças curtas que a Lua anota das conversas, que você vê e apaga quando quiser." />
           <Bullet color={c.foreground} text="Quando você volta ao piso depois de alguns dias fora, para mostrar sua evolução." />
         </View>
 
@@ -93,12 +94,13 @@ export function BetaConsentScreen({
         <View style={styles.section}>
           <Text accessibilityRole="header" style={[styles.sectionTitle, { color: c.foreground }]}>A Lua e a inteligência artificial</Text>
           <Text style={[styles.body, { color: c.foreground }]}>
-            A Lua usa a tecnologia da OpenAI para conversar com você. Para responder, o que você escreve, as fotos que envia, o que fala nas ligações e as informações do seu espaço que a Lua consulta para te ajudar (suas tarefas, agenda, sessões e piso) passam pelos servidores da OpenAI.
+            A Lua usa a tecnologia da OpenAI para conversar com você. Para responder, o que você escreve, as fotos que envia, o que fala nas ligações e nos ditados e as informações do seu espaço que a Lua consulta para te ajudar (suas tarefas, agenda, sessões, piso e as lembranças que ela guardou) passam pelos servidores da OpenAI.
           </Text>
-          <Bullet color={c.foreground} text="Seu nome não é enviado nas mensagens automáticas da Lua." />
+          <Bullet color={c.foreground} text="Nas mensagens automáticas da Lua, seu nome não é enviado. Nas ligações de voz, ela usa só o seu primeiro nome." />
           <Bullet color={c.foreground} text="As fotos são apagadas depois que a Lua as lê." />
-          <Bullet color={c.foreground} text="As ligações de voz não são gravadas e a conversa falada não é guardada. Fica registrado só que houve uma ligação e quanto tempo durou." />
-          <Bullet color={c.foreground} text="A Lua sugere, mas quem decide é você. Ela nunca muda seu piso ou suas tarefas sem o seu toque de confirmação." />
+          <Bullet color={c.foreground} text="As ligações de voz não são gravadas. Ao final, a Lua guarda um resumo curto do que vocês conversaram, que você pode ver e apagar." />
+          <Bullet color={c.foreground} text="A Lua guarda lembranças curtas das conversas para te conhecer melhor. Ela não guarda remédios, diagnósticos, crises, senhas, documentos nem contatos. Você vê e apaga tudo na Central, em “O que a Lua lembra”." />
+          <Bullet color={c.foreground} text="Quando você pede algo claro, como criar uma tarefa, a Lua faz na hora e você pode desfazer em até 24 horas. Para arquivar, editar ou reorganizar seu dia, e para o que ela mesma sugerir, ela sempre pede o seu toque." />
         </View>
 
         <View style={[styles.careCard, { backgroundColor: c.card, borderColor: c.accent }]}>
