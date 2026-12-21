@@ -49,7 +49,7 @@ import { LuaChoices, LuaPlanCard, LuaText } from '@/components/lua-plan';
 import { LuaVoiceCallModal, LuaVoiceConsentModal, useLuaVoiceLauncher, type LuaVoiceCallSummary } from '@/components/lua-voice';
 
 type LuaStep = { id: string; label: string; state: 'running' | 'done' | 'failed' };
-type ChatLine = { role: 'user' | 'assistant'; content: string; imageUrls?: string[]; suggestOrganizeDay?: boolean; action?: LuaAction; actions?: LuaAction[]; documents?: LuaDocument[]; plans?: LuaPlan[]; choices?: string[]; steps?: LuaStep[]; care?: boolean };
+type ChatLine = { role: 'user' | 'assistant'; content: string; imageUrls?: string[]; suggestOrganizeDay?: boolean; action?: LuaAction; actions?: LuaAction[]; documents?: LuaDocument[]; plans?: LuaPlan[]; choices?: string[]; askReply?: boolean; steps?: LuaStep[]; care?: boolean };
 type LuaRequest = OpenLuaDetail & { id: number };
 type LuaScreen = 'inicio' | 'esvaziar' | 'dia' | 'quadro' | 'agenda' | 'outra';
 
@@ -783,13 +783,13 @@ function LuaUndoAction({ action }: { action: LuaAction }) {
   </div>;
 }
 
-function ChatTranscript({ lines, waiting, statusMessage, card, onOrganizeDay, onChoice, recentActions = [], steps = [], welcome }: { lines: ChatLine[]; waiting?: boolean; statusMessage?: string; card?: ReactNode; onOpenCard?: () => void; onOrganizeDay?: () => void; onChoice?: (value: string) => void; recentActions?: LuaAction[]; steps?: LuaStep[]; welcome?: ReactNode }) {
+function ChatTranscript({ lines, waiting, statusMessage, card, onOrganizeDay, onChoice, onCardReport, replyActions, recentActions = [], steps = [], welcome }: { lines: ChatLine[]; waiting?: boolean; statusMessage?: string; card?: ReactNode; onOpenCard?: () => void; onOrganizeDay?: () => void; onChoice?: (value: string) => void; onCardReport?: (value: string) => void; replyActions?: ReactNode; recentActions?: LuaAction[]; steps?: LuaStep[]; welcome?: ReactNode }) {
   const shownActionIds = new Set(lines.flatMap((line) => [...(line.action ? [line.action.id] : []), ...(line.actions ?? []).map((action) => action.id)]));
   return (
     <div className="lua-transcript" aria-live="polite" data-testid="lua-conversation">
       {!lines.length && (welcome ?? <div className="lua-welcome"><p className="text-sm font-medium">Oi, estou por aqui.</p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">O que você gostaria de organizar hoje?</p></div>)}
       {recentActions.filter((action) => !shownActionIds.has(action.id)).map((action) => <div key={action.id} className="lua-message lua-message-assistant"><span className="lua-message-by">Lua · ação recente</span><p>{action.title}</p><LuaUndoAction action={action} /></div>)}
-      {lines.map((line, index) => <div key={`${index}-${line.role}`} className={`lua-message lua-message-${line.role}`} data-testid={`lua-message-${index}`}><span className="lua-message-by">{line.role === 'user' ? 'Você' : 'Lua'}</span>{line.role === 'assistant' && !line.care ? <LuaText text={line.content} /> : <p>{line.content}</p>}{!!line.imageUrls?.length && <div className="lua-message-images">{line.imageUrls.map((url, imageIndex) => <img key={`${index}-${imageIndex}`} src={url} alt={`Imagem anexada ${imageIndex + 1}`} />)}</div>}{line.steps && <LuaStepList steps={line.steps} />}{line.care && <CareCard />}{line.action && <LuaUndoAction action={line.action} />}{line.actions?.map((action) => <LuaUndoAction key={action.id} action={action} />)}{line.documents?.map((doc) => <LuaDocumentCard key={doc.id} document={doc} />)}{line.plans?.map((plan) => <LuaPlanCard key={plan.id} plan={plan} />)}{onChoice && !waiting && index === lines.length - 1 && line.role === 'assistant' && !!line.choices?.length && <LuaChoices choices={line.choices} onPick={onChoice} />}{line.suggestOrganizeDay && onOrganizeDay && <button type="button" onClick={onOrganizeDay} data-testid="button-lua-voice-organize-day" className="lua-primary-button mt-2.5">Organizar meu dia</button>}</div>)}
+      {lines.map((line, index) => <div key={`${index}-${line.role}`} className={`lua-message lua-message-${line.role}`} data-testid={`lua-message-${index}`}><span className="lua-message-by">{line.role === 'user' ? 'Você' : 'Lua'}</span>{line.role === 'assistant' && !line.care ? <LuaText text={line.content} /> : <p>{line.content}</p>}{!!line.imageUrls?.length && <div className="lua-message-images">{line.imageUrls.map((url, imageIndex) => <img key={`${index}-${imageIndex}`} src={url} alt={`Imagem anexada ${imageIndex + 1}`} />)}</div>}{line.steps && <LuaStepList steps={line.steps} />}{line.care && <CareCard />}{line.action && <LuaUndoAction action={line.action} />}{line.actions?.map((action) => <LuaUndoAction key={action.id} action={action} />)}{line.documents?.map((doc) => <LuaDocumentCard key={doc.id} document={doc} />)}{line.plans?.map((plan) => <LuaPlanCard key={plan.id} plan={plan} onReport={onCardReport ?? onChoice} />)}{onChoice && !waiting && index === lines.length - 1 && line.role === 'assistant' && !!line.choices?.length && <LuaChoices choices={line.choices} onPick={onChoice} />}{replyActions && !waiting && index === lines.length - 1 && line.role === 'assistant' && line.askReply && replyActions}{line.suggestOrganizeDay && onOrganizeDay && <button type="button" onClick={onOrganizeDay} data-testid="button-lua-voice-organize-day" className="lua-primary-button mt-2.5">Organizar meu dia</button>}</div>)}
       {waiting && <div className="lua-message lua-message-assistant" role="status"><span className="lua-message-by">Lua</span><div className="flex items-center gap-2 text-xs text-muted-foreground"><span className="lua-wait-pip" />{statusMessage || 'Estou aqui, acompanhando…'}</div><LuaStepList steps={steps} /></div>}
       {card && <div className="lua-demo-related">{card}</div>}
     </div>
@@ -1289,6 +1289,9 @@ function RealLua({ open, inline = false, request, mode, screen, boardId, onCareC
   };
   const sendText = async (message: string, retry = false) => {
     if (busyRef.current) return false;
+    // A tap on a steps card ("Fiz", "Terminei o bloco"): the reply comes with an easy way to answer by voice.
+    const fromCard = cardReportRef.current;
+    cardReportRef.current = false;
     setCollapsed(false);
     const previous = retry && lines.at(-1)?.role === 'assistant' && !lines.at(-1)?.content
       ? lines.slice(0, -2)
@@ -1380,10 +1383,11 @@ function RealLua({ open, inline = false, request, mode, screen, boardId, onCareC
         const doneSteps = stepsRef.current.map((step) => step.state === 'running' ? { ...step, state: 'done' as const } : step);
         const created = response.actions.filter((action) => /caixa de entrada/i.test(action.title)).length;
         const finalSteps = !care && created > 1 ? [...doneSteps, { id: 'resumo', label: `Pronto · ${created} na caixa de entrada`, state: 'done' as const }] : doneSteps;
-        if (last?.role === 'assistant') next[next.length - 1] = { ...last, content: response.message, actions: care ? [] : response.actions, documents: care ? [] : response.documents, plans: care ? [] : response.plans ?? [], choices: care ? [] : response.choices ?? [], steps: care ? [] : finalSteps, care };
+        if (last?.role === 'assistant') next[next.length - 1] = { ...last, content: response.message, actions: care ? [] : response.actions, documents: care ? [] : response.documents, plans: care ? [] : response.plans ?? [], choices: care ? [] : response.choices ?? [], askReply: fromCard && !care, steps: care ? [] : finalSteps, care };
         return next;
       });
       onCareChange(Boolean(response.careUrgent || careRef.current));
+      if (fromCard && !response.careUrgent && !careRef.current && response.message.trim().endsWith('?')) void listenIfAllowed();
       stepsRef.current = [];
       setSteps([]);
       setProposal(response.proposal);
@@ -1421,8 +1425,21 @@ function RealLua({ open, inline = false, request, mode, screen, boardId, onCareC
     inputRef.current = '';
     void sendText(text);
   };
+  // When the Lua asks something after a card tap, the microphone opens by itself, but only if the person
+  // already allowed it before; otherwise the "Responder falando" button is one tap away.
+  const listenIfAllowed = async () => {
+    try {
+      const permission = await navigator.permissions?.query({ name: 'microphone' as PermissionName });
+      if (permission?.state === 'granted') window.setTimeout(startListening, 350);
+    } catch { /* Some browsers cannot tell; the button stays. */ }
+  };
+  const reportFromCard = (value: string) => {
+    cardReportRef.current = true;
+    void sendText(value);
+  };
   const handledRequestRef = useRef<number | null>(null);
   const contextTaskRef = useRef<string | null>(null);
+  const cardReportRef = useRef(false);
   useEffect(() => {
     if (!request || handledRequestRef.current === request.id) return;
     handledRequestRef.current = request.id;
@@ -1606,6 +1623,11 @@ function RealLua({ open, inline = false, request, mode, screen, boardId, onCareC
           : <LuaPartnerWelcome firstName={me?.name.trim().split(/\s+/)[0] || undefined} suggestions={luaSuggestions(todayContextQuery.data, determinant?.title)} onPick={(value) => { void sendText(value); }} />}
         onOrganizeDay={() => { void sendText('Organizar meu dia com o que combinamos na ligação'); }}
         onChoice={(value) => { void sendText(value); }}
+        onCardReport={reportFromCard}
+        replyActions={<div className="lua-reply-actions">
+          <button type="button" className="lua-choice" onClick={startListening} data-testid="button-lua-reply-voice"><Mic className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />Responder falando</button>
+          {canCall && <button type="button" className="lua-choice" onClick={voice.openVoice} data-testid="button-lua-reply-call"><Phone className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />Me liga</button>}
+        </div>}
       />
       {lastError && !proposal && <div className="lua-error-inline" role="alert"><p>{lastError}</p><button type="button" className="lua-text-button mt-2" onClick={() => void sendText(lastUser, true)}><RotateCcw className="mr-1 inline h-3.5 w-3.5" />Tentar novamente</button></div>}
       {proposal && <ProposalCard proposal={proposal} base={base} savedTaskId={savedTaskId} directConfirm onCancel={() => { void recordProposalDecision(proposal, 'cancelled'); setProposal(null); setLastError(null); }} onConfirm={() => void apply()} pending={mutationPending} success={success} error={lastError ?? undefined} onRetry={() => void apply()} />}
