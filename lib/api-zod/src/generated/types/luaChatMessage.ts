@@ -11,7 +11,7 @@ export interface LuaChatMessage {
   role: LuaChatMessageRole;
   /**
      * @minLength 1
-     * @maxLength 1200
+     * @maxLength 4000
      */
   content: string;
 }

@@ -1371,7 +1371,7 @@ export const SetLuaVoiceEligibilityResponse = zod.object({
 })
 
 
-export const startLuaVoiceCallBodyHistoryItemContentMax = 1200;
+export const startLuaVoiceCallBodyHistoryItemContentMax = 4000;
 
 export const startLuaVoiceCallBodyHistoryMax = 12;
 
@@ -3065,7 +3065,8 @@ export const ListTaskOccurrencesResponse = zod.array(ListTaskOccurrencesResponse
 
 
 export const GetLuaStatusResponse = zod.object({
-  "enabled": zod.boolean()
+  "enabled": zod.boolean(),
+  "experiment": zod.boolean().optional().describe('Esta conta pode escolher a versão da Lua no experimento conversacional (só a conta dona da Central).')
 })
 
 
@@ -3342,9 +3343,9 @@ export const sendLuaMessageBodyBoardIdMax = 120;
 export const sendLuaMessageBodyTodayContextIdMin = 8;
 export const sendLuaMessageBodyTodayContextIdMax = 100;
 
-export const sendLuaMessageBodyHistoryItemContentMax = 1200;
+export const sendLuaMessageBodyHistoryItemContentMax = 4000;
 
-export const sendLuaMessageBodyHistoryMax = 12;
+export const sendLuaMessageBodyHistoryMax = 20;
 
 export const sendLuaMessageBodyImageIdsItemMax = 120;
 
@@ -3359,6 +3360,7 @@ export const SendLuaMessageBody = zod.object({
   "screen": zod.enum(['inicio', 'esvaziar', 'dia', 'quadro', 'agenda', 'outra']).optional(),
   "boardId": zod.string().min(1).max(sendLuaMessageBodyBoardIdMax).optional(),
   "todayContextId": zod.string().min(sendLuaMessageBodyTodayContextIdMin).max(sendLuaMessageBodyTodayContextIdMax).optional(),
+  "variant": zod.enum(['A', 'B', 'C']).optional().describe('Experimento conversacional. Só vale para a conta dona da Central; para qualquer outra conta é ignorado e a Lua responde na versão atual (A).'),
   "history": zod.array(zod.object({
   "role": zod.enum(['user', 'assistant']),
   "content": zod.string().min(1).max(sendLuaMessageBodyHistoryItemContentMax)
@@ -3525,9 +3527,9 @@ export const streamLuaMessageBodyBoardIdMax = 120;
 export const streamLuaMessageBodyTodayContextIdMin = 8;
 export const streamLuaMessageBodyTodayContextIdMax = 100;
 
-export const streamLuaMessageBodyHistoryItemContentMax = 1200;
+export const streamLuaMessageBodyHistoryItemContentMax = 4000;
 
-export const streamLuaMessageBodyHistoryMax = 12;
+export const streamLuaMessageBodyHistoryMax = 20;
 
 export const streamLuaMessageBodyImageIdsItemMax = 120;
 
@@ -3542,6 +3544,7 @@ export const StreamLuaMessageBody = zod.object({
   "screen": zod.enum(['inicio', 'esvaziar', 'dia', 'quadro', 'agenda', 'outra']).optional(),
   "boardId": zod.string().min(1).max(streamLuaMessageBodyBoardIdMax).optional(),
   "todayContextId": zod.string().min(streamLuaMessageBodyTodayContextIdMin).max(streamLuaMessageBodyTodayContextIdMax).optional(),
+  "variant": zod.enum(['A', 'B', 'C']).optional().describe('Experimento conversacional. Só vale para a conta dona da Central; para qualquer outra conta é ignorado e a Lua responde na versão atual (A).'),
   "history": zod.array(zod.object({
   "role": zod.enum(['user', 'assistant']),
   "content": zod.string().min(1).max(streamLuaMessageBodyHistoryItemContentMax)

@@ -179,6 +179,7 @@ export * from './luaApproachSettings';
 export * from './luaApproachSettingsInput';
 export * from './luaChatInput';
 export * from './luaChatInputScreen';
+export * from './luaChatInputVariant';
 export * from './luaChatMessage';
 export * from './luaChatMessageRole';
 export * from './luaChatResponse';

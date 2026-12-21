@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { LuaChatInputScreen } from './luaChatInputScreen';
+import type { LuaChatInputVariant } from './luaChatInputVariant';
 import type { LuaChatMessage } from './luaChatMessage';
 
 export interface LuaChatInput {
@@ -32,7 +33,9 @@ export interface LuaChatInput {
      * @maxLength 100
      */
   todayContextId?: string;
-  /** @maxItems 12 */
+  /** Experimento conversacional. Só vale para a conta dona da Central; para qualquer outra conta é ignorado e a Lua responde na versão atual (A). */
+  variant?: LuaChatInputVariant;
+  /** @maxItems 20 */
   history?: LuaChatMessage[];
   /**
      * @maxItems 3

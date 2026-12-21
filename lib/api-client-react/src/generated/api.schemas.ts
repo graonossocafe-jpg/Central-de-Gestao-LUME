@@ -2192,6 +2192,8 @@ export interface TaskUpdate {
 
 export interface LuaStatus {
   enabled: boolean;
+  /** Esta conta pode escolher a versão da Lua no experimento conversacional (só a conta dona da Central). */
+  experiment?: boolean;
 }
 
 export interface LuaVoiceStatus {
@@ -2753,7 +2755,7 @@ export interface LuaChatMessage {
   role: LuaChatMessageRole;
   /**
      * @minLength 1
-     * @maxLength 1200
+     * @maxLength 4000
      */
   content: string;
 }
@@ -2776,6 +2778,18 @@ export const LuaChatInputScreen = {
   quadro: 'quadro',
   agenda: 'agenda',
   outra: 'outra',
+} as const;
+
+/**
+ * Experimento conversacional. Só vale para a conta dona da Central; para qualquer outra conta é ignorado e a Lua responde na versão atual (A).
+ */
+export type LuaChatInputVariant = typeof LuaChatInputVariant[keyof typeof LuaChatInputVariant];
+
+
+export const LuaChatInputVariant = {
+  A: 'A',
+  B: 'B',
+  C: 'C',
 } as const;
 
 export interface LuaChatInput {
@@ -2802,7 +2816,9 @@ export interface LuaChatInput {
      * @maxLength 100
      */
   todayContextId?: string;
-  /** @maxItems 12 */
+  /** Experimento conversacional. Só vale para a conta dona da Central; para qualquer outra conta é ignorado e a Lua responde na versão atual (A). */
+  variant?: LuaChatInputVariant;
+  /** @maxItems 20 */
   history?: LuaChatMessage[];
   /**
      * @maxItems 3

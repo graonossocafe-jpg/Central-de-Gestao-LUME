@@ -12,6 +12,21 @@ export * from "./usage";
 
 type ResponsesResult = { id?: string; output_text?: unknown; output?: unknown; usage?: unknown };
 type StreamCallbacks = { onText: (text: string) => void; onStatus: (message: string) => void };
+export type AiCallOptions = { timeoutMs?: number };
+
+/**
+ * Optional budget guard. Only an operator script (the conversation experiment) installs one; in the
+ * running Central it stays empty. `before` runs ahead of every call with the exact body and may throw to
+ * stop the call before anything is sent; `after` sees the real usage.
+ */
+export type AiBudgetGuard = {
+  before: (call: { purpose: AiTextPurpose; model: string; body: Record<string, unknown> }) => void;
+  after: (call: { purpose: AiTextPurpose; model: string; usage: ReturnType<typeof usageFromOpenAI>; ok: boolean }) => void;
+};
+let budgetGuard: AiBudgetGuard | null = null;
+export function setAiBudgetGuard(guard: AiBudgetGuard | null) {
+  budgetGuard = guard;
+}
 
 const ZERO = usageFromOpenAI(null);
 
@@ -29,20 +44,24 @@ export async function aiGenerate(
   apiKey: string,
   body: Record<string, unknown>,
   signal?: AbortSignal,
+  options: AiCallOptions = {},
 ): Promise<ResponsesResult> {
   const config = aiConfigFor(purpose);
   const model = typeof body.model === "string" ? body.model : config.model;
+  const fullBody = { max_output_tokens: config.maxOutputTokens, ...body, model };
+  budgetGuard?.before({ purpose, model, body: fullBody });
   const started = performance.now();
   try {
-    const result = await callLuaResponsesAPI(apiKey, {
-      max_output_tokens: config.maxOutputTokens, ...body, model,
-    }, signal) as ResponsesResult;
+    const result = await callLuaResponsesAPI(apiKey, fullBody, signal, options.timeoutMs) as ResponsesResult;
+    const usage = usageFromOpenAI(result.usage);
+    budgetGuard?.after({ purpose, model, usage, ok: true });
     void recordAiUsage({
       purpose, provider: config.provider, model,
-      usage: usageFromOpenAI(result.usage), latencyMs: performance.now() - started, ok: true,
+      usage, latencyMs: performance.now() - started, ok: true,
     });
     return result;
   } catch (error) {
+    budgetGuard?.after({ purpose, model, usage: ZERO, ok: false });
     void recordAiUsage({
       purpose, provider: config.provider, model, usage: ZERO,
       latencyMs: performance.now() - started, ok: false, errorKind: errorKind(error),
@@ -57,20 +76,24 @@ export async function aiGenerateStream(
   body: Record<string, unknown>,
   callbacks: StreamCallbacks,
   signal?: AbortSignal,
+  options: AiCallOptions = {},
 ): Promise<ResponsesResult> {
   const config = aiConfigFor(purpose);
   const model = typeof body.model === "string" ? body.model : config.model;
+  const fullBody = { max_output_tokens: config.maxOutputTokens, ...body, model };
+  budgetGuard?.before({ purpose, model, body: fullBody });
   const started = performance.now();
   try {
-    const result = await callLuaResponsesAPIStream(apiKey, {
-      max_output_tokens: config.maxOutputTokens, ...body, model,
-    }, callbacks, signal) as ResponsesResult;
+    const result = await callLuaResponsesAPIStream(apiKey, fullBody, callbacks, signal, options.timeoutMs) as ResponsesResult;
+    const usage = usageFromOpenAI(result.usage);
+    budgetGuard?.after({ purpose, model, usage, ok: true });
     void recordAiUsage({
       purpose, provider: config.provider, model,
-      usage: usageFromOpenAI(result.usage), latencyMs: performance.now() - started, ok: true,
+      usage, latencyMs: performance.now() - started, ok: true,
     });
     return result;
   } catch (error) {
+    budgetGuard?.after({ purpose, model, usage: ZERO, ok: false });
     void recordAiUsage({
       purpose, provider: config.provider, model, usage: ZERO,
       latencyMs: performance.now() - started, ok: false, errorKind: errorKind(error),
