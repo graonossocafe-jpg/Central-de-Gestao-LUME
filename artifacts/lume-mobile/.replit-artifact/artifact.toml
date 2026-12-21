@@ -18,7 +18,7 @@ run = "pnpm --filter @workspace/lume-mobile run dev"
 [services.production]
 build = [ "pnpm", "--filter", "@workspace/lume-mobile", "run", "build" ]
 [services.production.run]
-args = [ "pnpm", "--filter", "@workspace/lume-mobile", "run", "serve" ]
+args = [ "node", "artifacts/lume-mobile/server/serve.js" ]
 
 [services.production.run.env]
 PORT = "21081"

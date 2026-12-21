@@ -14,7 +14,7 @@ import {
 } from "@workspace/db";
 import type { Context } from "../lib/lume-context";
 import { authenticateMcpOAuthAccessToken } from "../lib/lume-mcp-oauth-auth";
-import { CHATGPT_MCP_REDIRECT_URI, type McpAdminSession } from "../lib/lume-mcp-oauth";
+import { CHATGPT_MCP_REDIRECT_URI, getMcpOrigin, type McpAdminSession } from "../lib/lume-mcp-oauth";
 import { createMcpOAuthProtocolRouter, mcpOauthDiscoveryRouter } from "../routes/lume-mcp-oauth-protocol";
 import mcpOAuthManagementRouter from "../routes/lume-mcp-oauth-management";
 import { createMcpRouter } from "../routes/lume-mcp";
@@ -56,6 +56,18 @@ test("Replit production routes both OAuth discovery prefixes to the JSON API", (
   const paths = config.match(/paths\s*=\s*\[([^\]]+)\]/)?.[1] ?? "";
   assert.match(paths, /"\/\.well-known\/oauth-authorization-server"/);
   assert.match(paths, /"\/\.well-known\/oauth-protected-resource"/);
+});
+
+test("OAuth discovery uses the canonical production origin for internal healthcheck hosts", () => {
+  const previousNodeEnv = process.env.NODE_ENV;
+  process.env.NODE_ENV = "production";
+  try {
+    const origin = getMcpOrigin({ headers: { host: "api-internal:8080" } } as import("express").Request);
+    assert.equal(origin, "https://central-de-gestao-lume.replit.app");
+  } finally {
+    if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousNodeEnv;
+  }
 });
 
 test("OAuth MCP descobre, registra ChatGPT, exige consentimento e aplica escopos/rotação/revogação", async (t) => {
