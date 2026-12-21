@@ -38,6 +38,7 @@ import {
   voiceFailureReason,
 } from "../lib/lume-voice-provider";
 import { logger } from "../lib/logger";
+import { recordLuaLatency } from "../lib/lume-lua-latency";
 import { luaVoiceSocketGateway } from "../lib/lume-voice-socket";
 import type { VoiceSideband } from "../lib/lume-voice-provider";
 import { hasAcceptedBetaConsent, requireBetaConsent } from "../lib/lume-consent";
@@ -442,6 +443,8 @@ router.post("/lua/voice/calls", async (req, res): Promise<void> => {
           }
           return result;
         },
+        // Feeds the beta panel: first spoken reply and finished actions, same table as the chat.
+        onLatency: (metric, durationMs) => { void recordLuaLatency(c, metric, durationMs); },
         hangup: async () => { sideband.close(); },
         persist: (callId, startedAt, alertTriggered) => persistVoiceCall({
           callId, scope: c.scope, participantHash, startedAt, alertTriggered,

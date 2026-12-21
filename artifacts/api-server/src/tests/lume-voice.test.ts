@@ -10,6 +10,7 @@ import {
   db,
   pool,
   lumeAssignments,
+  lumeBetaLuaUsage,
   lumeCareIncidents,
   lumeConsents,
   lumeEnrollments,
@@ -408,6 +409,16 @@ test("consentimento único, ticket temporário de uso único, resposta segura e 
   );
   assert.ok(toolOutput, "Realtime function output is sent by the server");
   assert.match(String((toolOutput!.item as { output: string }).output), /piso/);
+
+  // A primeira fala da Lua vira amostra de latência no painel do beta.
+  lastSideband!.emit({ type: "response.output_audio.delta", delta: Buffer.alloc(32).toString("base64") });
+  await new Promise((r) => setTimeout(r, 60));
+  const latencyRows = await db.select().from(lumeBetaLuaUsage).where(and(
+    eq(lumeBetaLuaUsage.scope, scope),
+    eq(lumeBetaLuaUsage.metricName, "voice_first_speech"),
+  ));
+  assert.equal(latencyRows.length, 1, "latência da primeira fala registrada");
+  assert.ok((latencyRows[0]!.durationMs ?? -1) >= 0);
 
   // End call and verify summary + transcript cleared
   const ended = await request("participant", `/lua/voice/calls/${started.data.callId}/end`, "POST");

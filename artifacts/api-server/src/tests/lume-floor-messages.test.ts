@@ -568,9 +568,16 @@ test("tom proibido usa fallback e a semana limita menções ao compromisso", asy
     text: "Conversar com alguém de confiança", version: 1, authorId: actors.otherParticipant!.userId,
     authorName: "Conta de teste",
   });
-  const yesterday = new Date(`${today}T00:00:00.000Z`);
-  yesterday.setUTCDate(yesterday.getUTCDate() - 1);
-  for (const day of [weekStart, yesterday.toISOString().slice(0, 10)]) {
+  const shiftDays = (date: string, days: number) => {
+    const shifted = new Date(`${date}T00:00:00.000Z`);
+    shifted.setUTCDate(shifted.getUTCDate() + days);
+    return shifted.toISOString().slice(0, 10);
+  };
+  // Two earlier mentions only fit in the same week from Wednesday on. On Monday and
+  // Tuesday the test checks the other side of the rule: last week's mentions do not count.
+  const capReachable = shiftDays(weekStart, 2) <= today;
+  const earlierMentions = capReachable ? [weekStart, shiftDays(today, -1)] : [shiftDays(weekStart, -1), shiftDays(weekStart, -2)];
+  for (const day of earlierMentions) {
     await db.insert(lumeFloorDailyMessages).values({
       id: randomUUID(), scope, participantId: otherParticipantId, messageDate: day,
       message: "Oi, como você está?", source: "fixed", usesCommitment: true,
@@ -584,8 +591,12 @@ test("tom proibido usa fallback e a semana limita menções ao compromisso", asy
   const capped = await request("otherParticipant", cappedPath, "POST");
   assert.equal(capped.status, 200);
   assert.equal(providerCalls, beforeCalls + 1);
-  assert.doesNotMatch(capped.data.message, /combinou|compromisso|passo da semana/i);
-  assert.equal(providerInputs.at(-1)?.includes('"weeklyCommitment":null'), true);
+  if (capReachable) {
+    assert.doesNotMatch(capped.data.message, /combinou|compromisso|passo da semana/i);
+    assert.equal(providerInputs.at(-1)?.includes('"weeklyCommitment":null'), true);
+  } else {
+    assert.equal(providerInputs.at(-1)?.includes('"weeklyCommitment":null'), false, "menções da semana passada não contam");
+  }
   assert.equal(validateFriendMessage({ message: "E aquele passo que combinamos?", usesCommitment: false }, true), null);
 });
 
