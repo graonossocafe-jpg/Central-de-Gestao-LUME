@@ -9,6 +9,7 @@ import {
   lumeBoardSections as sections,
   lumeTaskDeliveries as taskDeliveries,
   lumeParticipants,
+  lumeTaskChecklistItems,
 } from "@workspace/db";
 import * as V from "@workspace/api-zod";
 import { context, HttpError, requireRole } from "../lib/lume-context";
@@ -454,6 +455,7 @@ function toolInstructions() {
     "Quando a pessoa despejar várias coisas de uma vez (esvaziar a cabeça), crie uma tarefa curta por item, com verbo no início, sem juntar itens. No fim, diga quantas criou e ofereça ajuda para escolher a primeira, sem cobrar.",
     "Para mandar uma tarefa para a coluna de feito, prefira mover_tarefa; se o servidor disser que a tarefa se repete, use concluir_tarefa.",
     "Quando telaAtual for dia, resuma o dia em até quatro frases curtas, usando todayContext: um próximo passo pequeno para começar agora, o que tem hoje com horário, e o que ficou de ontem, sem culpa e sem cobrança. Não crie nem altere nada sem pedido.",
+    "selectedTask é o cartão que a pessoa abriu (ou a Determinante ativa): leia título, descrição e checklist antes de sugerir, parta do que já está feito e não repita passos marcados como feitos.",
     "todayContext traz as tarefas de hoje e as que ficaram para trás, as de amanhã (tomorrowTasks), os próximos compromissos e a próxima sessão.",
     "Quando a pessoa pedir ou aceitar algo para levar ou usar (pauta de reunião, checklist do que separar, roteiro, rascunho de mensagem, resumo, plano) ou pedir PDF, use preparar_documento com o conteúdo completo: seções curtas, itens concretos e acionáveis, nada genérico. Depois responda só em uma ou duas frases, sem repetir o documento no texto. Pedido de PDF nunca é recusado: o cartão da conversa baixa o PDF.",
     "Use `{{PRIMEIRO_NOME}}` quando chamar a pessoa pelo nome; o servidor substitui esse marcador depois da resposta. Nunca tente inferir ou perguntar o nome.",
@@ -712,9 +714,9 @@ async function processLuaChat(
     listTasksFor(c, { ownerOnly: true }),
     visibleBoardSections(c),
     input.contextTaskId ? (async () => {
+      // A card the person opened but does not own (a shared board) is simply not read: nothing leaks, nothing breaks.
       const [ownTask] = await listTasksFor(c, { taskId: input.contextTaskId, ownerOnly: true });
-      if (!ownTask) throw new HttpError(404, "Essa tarefa não está disponível no seu espaço.");
-      return mustTask(c, input.contextTaskId!);
+      return ownTask ? mustTask(c, input.contextTaskId!) : null;
     })() : Promise.resolve(null),
     getLuaImageInputs(c, imageIds),
     loadLuaPersonContext(c).catch(() => {
@@ -732,6 +734,14 @@ async function processLuaChat(
   ]);
   const determinant = sortDeterminants(tasks)[0] ?? null;
   const task = selectedTask ?? determinant;
+  // The card's checklist, so the Lua sees what is already done and what is left.
+  const taskChecklist = task ? (await db.select({
+    titulo: lumeTaskChecklistItems.title,
+    feito: lumeTaskChecklistItems.completed,
+  }).from(lumeTaskChecklistItems).where(and(
+    eq(lumeTaskChecklistItems.scope, c.scope), eq(lumeTaskChecklistItems.taskId, task.id),
+  )).orderBy(asc(lumeTaskChecklistItems.position)).limit(15).catch(() => []))
+    .map((item) => ({ titulo: item.titulo.slice(0, 160), feito: item.feito })) : [];
   // The board on screen only counts when it is one of the person's own boards; anything else is ignored.
   const currentBoardSections = input.boardId ? boardSections.filter((entry) => entry.boardId === input.boardId) : [];
   const currentBoard = currentBoardSections.length ? {
@@ -768,6 +778,7 @@ async function processLuaChat(
       dueDate: task.dueDate, priority: task.priority, status: task.status,
       isDeterminant: task.isDeterminant, board: task.boardId ? boardMap.get(task.boardId) ?? null : "Entrada",
       section: task.sectionId ? sectionMap.get(task.sectionId) ?? null : "Entrada",
+      checklist: taskChecklist,
     } : null,
     visibleDestinations: boardSections.slice(0, 30).map(({ boardId, boardName, sectionId, sectionName, status }) => ({
       boardId, boardName, sectionId, sectionName, status,

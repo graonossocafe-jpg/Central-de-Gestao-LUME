@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import type { Board, Task, TaskUpdatePriority, TaskUpdateStatus } from "@workspace/api-client-react";
-import { getGetDashboardQueryKey, getGetTaskDetailsQueryKey, getListTasksQueryKey, useListTaskOccurrences, useUpdateTask } from "@workspace/api-client-react";
+import { getGetDashboardQueryKey, getGetLuaStatusQueryKey, getGetTaskDetailsQueryKey, getListTasksQueryKey, useGetLuaStatus, useListTaskOccurrences, useUpdateTask } from "@workspace/api-client-react";
+import { openLua } from "@/lib/lua-bus";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   CalendarDays, Check, CheckSquare2, Loader2, MessageSquare, Paperclip, Pencil, Plus,
-  SlidersHorizontal, Tag, Users,
+  SlidersHorizontal, Sparkles, Tag, Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -226,6 +227,7 @@ export function TaskDetailsDialog({ task, board, boardName, sectionName, initial
   onClose: () => void;
 }) {
   const [checklistToken, setChecklistToken] = useState(0);
+  const luaStatus = useGetLuaStatus({ query: { queryKey: getGetLuaStatusQueryKey(), retry: false, staleTime: 60_000 } });
   const [quickAction, setQuickAction] = useState<TaskQuickAction | null>(null);
   const isInboxDelivery = task?.deliveryState === "inbox" && !task.boardId;
   useEffect(() => {
@@ -382,6 +384,19 @@ export function TaskDetailsDialog({ task, board, boardName, sectionName, initial
             >
               {isCompleting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Check className="mr-2 h-4 w-4" />}
               {isCompleting ? "Salvando…" : task.completed ? "Reabrir tarefa" : "Concluir tarefa"}
+            </Button>}
+            {luaStatus.data?.enabled && !task.completed && <Button
+              type="button"
+              variant="outline"
+              data-testid="button-task-ask-lua"
+              className="min-h-11 w-full sm:w-auto"
+              onClick={() => {
+                const title = task.title.trim().slice(0, 200);
+                onClose();
+                openLua({ taskId: task.id, prompt: `Me ajuda a começar "${title}"?`, send: true, mode: "conversa" });
+              }}
+            >
+              <Sparkles className="mr-2 h-4 w-4" />Pedir ajuda à Lua
             </Button>}
             <Button data-testid="button-close-task-details" variant="ghost" onClick={onClose}>Fechar cartão</Button>
           </DialogFooter>

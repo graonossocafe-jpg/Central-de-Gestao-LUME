@@ -10,6 +10,8 @@ export type OpenLuaDetail = {
   mode?: LuaMode;
   /** Start listening (speech to text) as soon as the panel opens. */
   listen?: boolean;
+  /** A card the person opened: the Lua reads it (title, description) for this conversation. */
+  taskId?: string;
 };
 
 export function openLua(detail: OpenLuaDetail = {}) {

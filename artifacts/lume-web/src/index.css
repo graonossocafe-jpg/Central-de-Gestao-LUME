@@ -1061,3 +1061,49 @@ button.live-orb:focus-visible { outline: 2px solid hsl(var(--amber)); outline-of
 .lua-document-download:focus-visible, .lua-document-copy:focus-visible { outline: 2px solid hsl(var(--amber)); outline-offset: 2px; }
 .lua-document-error { margin-top: .5rem; color: hsl(var(--muted-foreground)); font-size: .72rem; }
 @media (prefers-reduced-motion: reduce) { .lua-document { animation: none; } .lua-document-download:hover { transform: none; } }
+
+/* Motor de Ascensão: texto com brio, respostas tocáveis, passos e "15 min comigo" */
+.lua-markdown > * + * { margin-top: .45rem; }
+.lua-markdown strong { color: hsl(var(--foreground)); font-weight: 700; }
+.lua-markdown ul, .lua-markdown ol { display: grid; gap: .2rem; padding-left: 1.1rem; font-size: .82rem; line-height: 1.55; }
+.lua-markdown ul { list-style: disc; }
+.lua-markdown ol { list-style: decimal; }
+.lua-markdown li::marker { color: hsl(var(--amber)); }
+.lua-markdown li p { display: inline; }
+.lua-markdown blockquote { border-left: 2px solid hsl(var(--amber) / .5); padding-left: .65rem; color: hsl(var(--foreground) / .85); }
+.lua-content-inline .lua-markdown ul, .lua-content-inline .lua-markdown ol { font-size: .95rem; }
+.lua-choices { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .6rem; }
+.lua-choice { min-height: 34px; border: 1px solid hsl(var(--amber) / .4); border-radius: 999px; background: hsl(var(--amber) / .07); padding: .35rem .8rem; color: hsl(var(--foreground)); font-size: .76rem; font-weight: 600; text-align: left; transition: background .15s, border-color .15s, transform .15s; }
+.lua-choice:hover:not(:disabled) { background: hsl(var(--amber) / .14); border-color: hsl(var(--amber) / .7); transform: translateY(-1px); }
+.lua-choice:focus-visible { outline: 2px solid hsl(var(--amber)); outline-offset: 2px; }
+.lua-choice:disabled { opacity: .5; }
+.lua-plan { margin-top: .65rem; border: 1px solid hsl(var(--amber) / .3); border-radius: 1rem; background: linear-gradient(160deg, hsl(var(--amber) / .09), hsl(24 12% 10% / .7) 60%); padding: .8rem .85rem .75rem; animation: lua-partner-rise .38s ease-out both; }
+.lua-plan-steps { display: grid; gap: .35rem; margin-top: .65rem; }
+.lua-plan-step { display: flex; width: 100%; min-height: 40px; align-items: center; gap: .6rem; border: 1px solid hsl(var(--border) / .8); border-radius: .8rem; background: hsl(24 12% 9% / .6); padding: .45rem .6rem; font-size: .8rem; line-height: 1.35; transition: border-color .15s, background .15s; }
+.lua-plan-step:hover { border-color: hsl(var(--amber) / .5); }
+.lua-plan-step:focus-visible { outline: 2px solid hsl(var(--amber)); outline-offset: 2px; }
+.lua-plan-check { display: grid; width: 1.15rem; height: 1.15rem; flex: none; place-items: center; border: 1.5px solid hsl(var(--amber) / .7); border-radius: 999px; color: hsl(24 30% 8%); }
+.lua-plan-feito { flex: none; color: hsl(var(--amber)); font-size: .7rem; font-weight: 700; }
+.lua-plan-step.is-done { border-color: hsl(var(--amber) / .35); background: hsl(var(--amber) / .08); }
+.lua-plan-step.is-done .lua-plan-check { border-color: hsl(var(--ember)); background: hsl(var(--ember)); }
+.lua-plan-step.is-done > span.flex-1 { color: hsl(var(--foreground) / .6); text-decoration: line-through; text-decoration-color: hsl(var(--amber) / .6); }
+.lua-plan-together { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-top: .75rem; }
+.lua-plan-timer { display: flex; align-items: center; gap: .7rem; margin-top: .75rem; border-radius: .8rem; background: hsl(var(--ember) / .1); padding: .5rem .5rem .5rem .75rem; }
+.lua-plan-clock { color: hsl(var(--ember)); font: 600 1.35rem var(--app-font-mono); font-variant-numeric: tabular-nums; }
+.lua-plan-ask { margin-top: .75rem; }
+.lua-plan-done { margin-top: .7rem; color: hsl(var(--foreground) / .9); font-size: .78rem; line-height: 1.5; }
+@media (prefers-reduced-motion: reduce) { .lua-plan, .lua-choice, .lua-plan-step { animation: none; transition: none; } }
+.lua-memory-tabs { display: flex; gap: .35rem; margin-top: 1rem; border-bottom: 1px solid hsl(var(--border) / .6); }
+.lua-memory-tab { display: inline-flex; align-items: center; gap: .4rem; margin-bottom: -1px; border-bottom: 2px solid transparent; padding: .5rem .55rem; color: hsl(var(--muted-foreground)); font-size: .8rem; font-weight: 600; }
+.lua-memory-tab[aria-selected="true"] { border-color: hsl(var(--amber)); color: hsl(var(--foreground)); }
+.lua-memory-tab:focus-visible { outline: 2px solid hsl(var(--amber)); outline-offset: 2px; border-radius: .4rem; }
+.lua-episode-switch { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-top: 1rem; border: 1px solid hsl(var(--border) / .7); border-radius: 16px; background: hsl(var(--background) / .45); padding: 12px 14px; cursor: pointer; }
+.lua-switch { appearance: none; position: relative; width: 2.6rem; height: 1.5rem; flex: none; border-radius: 999px; background: hsl(var(--muted)); transition: background .15s; cursor: pointer; }
+.lua-switch::after { content: ''; position: absolute; top: .2rem; left: .2rem; width: 1.1rem; height: 1.1rem; border-radius: 999px; background: hsl(var(--foreground)); transition: transform .15s; }
+.lua-switch:checked { background: hsl(var(--ember)); }
+.lua-switch:checked::after { transform: translateX(1.1rem); background: hsl(24 30% 8%); }
+.lua-switch:focus-visible { outline: 2px solid hsl(var(--amber)); outline-offset: 2px; }
+.lua-episode-state { border-radius: 999px; background: hsl(var(--muted) / .7); padding: .1rem .55rem; color: hsl(var(--foreground) / .85); font-size: .68rem; font-weight: 700; }
+.lua-episode-realizada, .lua-episode-parcial { background: hsl(var(--ember) / .18); color: hsl(var(--ember)); }
+.lua-episode-iniciada { background: hsl(var(--amber) / .15); color: hsl(var(--amber)); }
+.lua-episode-correct { border: 1px solid hsl(var(--border) / .8); border-radius: 999px; background: transparent; padding: .1rem .5rem; color: hsl(var(--muted-foreground)); font-size: .68rem; }
