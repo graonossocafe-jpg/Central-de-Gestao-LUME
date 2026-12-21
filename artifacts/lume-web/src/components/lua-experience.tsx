@@ -1127,6 +1127,28 @@ type RealLuaImage = ComposerImage & {
 };
 
 type LuaVoiceLauncher = ReturnType<typeof useLuaVoiceLauncher>;
+/**
+ * At home the conversation lives in the page, with the composer and the menu floating over its bottom.
+ * Bring the newest message into the free space between the header and the composer, moving only when needed
+ * and only downwards: a tall message (a card of steps) shows its start; nothing jumps while it is already in view.
+ */
+function revealInline(element: HTMLElement | null) {
+  if (!element) return;
+  const footer = document.querySelector('.lua-footer-inline');
+  const visibleTop = 72;
+  const visibleBottom = Math.min(window.innerHeight, footer?.getBoundingClientRect().top ?? window.innerHeight) - 12;
+  const rect = element.getBoundingClientRect();
+  if (rect.top >= visibleTop && rect.bottom <= visibleBottom) return;
+  const delta = rect.height <= visibleBottom - visibleTop ? rect.bottom - visibleBottom : rect.top - visibleTop;
+  if (delta <= 0) return;
+  let scroller: HTMLElement | null = element.parentElement;
+  while (scroller && !(/(auto|scroll)/.test(getComputedStyle(scroller).overflowY) && scroller.scrollHeight > scroller.clientHeight)) scroller = scroller.parentElement;
+  const target = scroller ?? document.scrollingElement as HTMLElement | null;
+  const behavior: ScrollBehavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+  if (target === document.scrollingElement || !target) window.scrollBy({ top: delta, behavior });
+  else target.scrollBy({ top: delta, behavior });
+}
+
 function RealLua({ open, inline = false, request, mode, screen, boardId, onCareChange, onReset, abortRef, voiceStatus, voice }: {
   open: boolean; inline?: boolean; request?: LuaRequest; onReset?: () => void; mode: LuaMode; screen: LuaScreen; boardId?: string; onCareChange: (care: boolean) => void;
   abortRef: React.MutableRefObject<AbortController | null>; voiceStatus: LuaVoiceStatus | undefined; voice: LuaVoiceLauncher;
@@ -1200,7 +1222,7 @@ function RealLua({ open, inline = false, request, mode, screen, boardId, onCareC
     const body = bodyRef.current;
     if (!body) return;
     // Inline at home the page itself scrolls; in the panel, the panel body does.
-    if (inline) { if (lines.length) body.lastElementChild?.scrollIntoView({ block: 'end', behavior: 'smooth' }); }
+    if (inline) { if (lines.length) revealInline(body.lastElementChild as HTMLElement | null); }
     else body.scrollTo({ top: body.scrollHeight, behavior: 'auto' });
   }, [lines, proposal, lastError, success, inline]);
   const careNow = lines.some((line) => line.care);
