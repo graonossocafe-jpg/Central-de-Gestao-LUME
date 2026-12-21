@@ -229,7 +229,7 @@ export const LUA_TOOL_REGISTRY = [
       estrategia: { type: ["integer", "null"] },
       proximoPasso: nullableText,
     })),
-  tool("mostrar_passos", "Mostra na conversa os passos pequenos de uma tarefa como uma lista que a pessoa toca para marcar Feito. Use quando quebrar algo em microtarefas (Escada de Ascensão, Destrava). Com fazerJunto verdadeiro, o cartão oferece \"Começar 15 min comigo\". Passe o episodioId quando houver episódio aberto: tocar em Feito conta como começou. Depois responda em uma ou duas frases, sem repetir os passos no texto.", showSteps,
+  tool("mostrar_passos", "Mostra na conversa os passos de uma tarefa como uma lista que a pessoa toca para marcar Feito. Use sempre que quebrar algo em passos (Escada de Ascensão, Destrava): de três a seis passos, cada um uma ação concreta de dois a dez minutos com avanço visível, nunca gestos minúsculos. Com fazerJunto verdadeiro, o cartão oferece \"Começar 15 min comigo\". Passe o episodioId quando houver episódio aberto: tocar em Feito conta como começou. Depois responda em uma ou duas frases, sem repetir os passos no texto.", showSteps,
     properties({
       titulo: { type: "string" },
       passos: { type: "array", minItems: 1, maxItems: 8, items: { type: "string" } },

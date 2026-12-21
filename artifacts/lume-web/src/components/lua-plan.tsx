@@ -38,7 +38,7 @@ const OUTCOME_REPLY: Record<Outcome, string> = {
  * Small steps the person taps as Feito, and "Começar 15 min comigo": a block timed together.
  * Starting counts as starting (that is what "funcionou" means in the method); finishing every step counts as done.
  */
-export function LuaPlanCard({ plan }: { plan: LuaPlan }) {
+export function LuaPlanCard({ plan, onReport }: { plan: LuaPlan; onReport?: (message: string) => void }) {
   const qc = useQueryClient();
   const updateEpisode = useUpdateLuaEpisode();
   const [done, setDone] = useState<boolean[]>(() => plan.passos.map(() => false));
@@ -46,6 +46,9 @@ export function LuaPlanCard({ plan }: { plan: LuaPlan }) {
   const [running, setRunning] = useState(false);
   const [asking, setAsking] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const [minutes, setMinutes] = useState(15);
+  const [cheer, setCheer] = useState<string | null>(null);
+  const toldStart = useRef(false);
   const reported = useRef<Set<LuaEpisodeState>>(new Set());
 
   const report = (state: LuaEpisodeState) => {
@@ -71,17 +74,33 @@ export function LuaPlanCard({ plan }: { plan: LuaPlan }) {
   const toggle = (index: number) => {
     const next = done.map((value, position) => position === index ? !value : value);
     setDone(next);
+    const marked = next[index];
     if (next.some(Boolean)) report('iniciada');
     if (next.every(Boolean) && !outcome) {
       setOutcome('realizada');
       setRunning(false);
       setAsking(false);
+      setCheer(null);
       report('realizada');
+      onReport?.(`Terminei todos os passos de "${plan.titulo}"`);
+      return;
     }
+    if (!marked) { setCheer(null); return; }
+    const following = next.findIndex((value) => !value);
+    // The first "Fiz" is the start the method celebrates: the Lua answers. During a block she stays quiet.
+    if (!toldStart.current && !running) {
+      toldStart.current = true;
+      setCheer(null);
+      onReport?.(`Fiz: ${plan.passos[index]}`);
+      return;
+    }
+    toldStart.current = true;
+    setCheer(following >= 0 ? `Boa. Agora: ${plan.passos[following]}` : null);
   };
 
-  const start = (minutes: number) => {
-    setSecondsLeft(minutes * 60);
+  const start = (value: number) => {
+    setMinutes(value);
+    setSecondsLeft(value * 60);
     setRunning(true);
     setAsking(false);
     report('iniciada');
@@ -91,10 +110,15 @@ export function LuaPlanCard({ plan }: { plan: LuaPlan }) {
     setOutcome(value);
     setAsking(false);
     setRunning(false);
+    setCheer(null);
     report(value);
+    onReport?.(value === 'realizada'
+      ? `Terminei o bloco de ${minutes} min`
+      : value === 'parcial' ? `Avancei uma parte no bloco de ${minutes} min` : `Não rolou o bloco de ${minutes} min`);
   };
 
   const count = done.filter(Boolean).length;
+  const nextIndex = done.findIndex((value) => !value);
   return <div className="lua-plan" data-testid={`lua-plan-${plan.id}`}>
     <div className="lua-document-head">
       <span className="lua-document-icon"><Footprints className="h-4 w-4" aria-hidden="true" /></span>
@@ -108,10 +132,18 @@ export function LuaPlanCard({ plan }: { plan: LuaPlan }) {
         <button type="button" className={`lua-plan-step ${done[index] ? 'is-done' : ''}`} aria-pressed={done[index]} onClick={() => toggle(index)} data-testid="lua-plan-step">
           <span className="lua-plan-check" aria-hidden="true">{done[index] && <Check className="h-3 w-3" />}</span>
           <span className="min-w-0 flex-1 text-left">{step}</span>
-          <span className="lua-plan-feito">{done[index] ? 'Feito' : 'Fiz'}</span>
+          <span className="lua-plan-feito">{done[index] ? 'Feito' : index === nextIndex && count > 0 ? 'Próximo · Fiz' : 'Fiz'}</span>
         </button>
       </li>)}
     </ol>
+
+    {cheer && !outcome && <p className="lua-plan-done" role="status">{cheer}</p>}
+
+    {onReport && count === 0 && secondsLeft === null && !outcome && <div className="lua-plan-adjust">
+      <span>Tamanho dos passos:</span>
+      <button type="button" className="lua-text-button" onClick={() => onReport(`Esses passos ainda estão grandes pra mim. Quebra mais "${plan.titulo}"?`)}>quebrar mais</button>
+      <button type="button" className="lua-text-button" onClick={() => onReport(`Esses passos estão pequenos demais pra mim. Junta em passos maiores?`)}>tá pequeno demais</button>
+    </div>}
 
     {plan.fazerJunto && !outcome && secondsLeft === null && <div className="lua-plan-together">
       <button type="button" className="lua-document-download" onClick={() => start(15)} data-testid="button-lua-together-15"><Timer className="h-3.5 w-3.5" aria-hidden="true" />Começar 15 min comigo</button>

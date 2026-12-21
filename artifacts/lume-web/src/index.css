@@ -1107,3 +1107,5 @@ button.live-orb:focus-visible { outline: 2px solid hsl(var(--amber)); outline-of
 .lua-episode-realizada, .lua-episode-parcial { background: hsl(var(--ember) / .18); color: hsl(var(--ember)); }
 .lua-episode-iniciada { background: hsl(var(--amber) / .15); color: hsl(var(--amber)); }
 .lua-episode-correct { border: 1px solid hsl(var(--border) / .8); border-radius: 999px; background: transparent; padding: .1rem .5rem; color: hsl(var(--muted-foreground)); font-size: .68rem; }
+.lua-plan-adjust { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .7rem; margin-top: .6rem; color: hsl(var(--muted-foreground)); font-size: .7rem; }
+.lua-reply-actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .6rem; }
