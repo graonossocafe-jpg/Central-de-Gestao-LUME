@@ -217,6 +217,9 @@ router.get("/beta/costs", async (req, res): Promise<void> => {
     audioInputTokens: lumeAiUsage.audioInputTokens,
     audioOutputTokens: lumeAiUsage.audioOutputTokens,
     audioSeconds: lumeAiUsage.audioSeconds,
+    cacheWrite30mTokens: lumeAiUsage.cacheWrite30mTokens,
+    cacheWrite12hTokens: lumeAiUsage.cacheWrite12hTokens,
+    toolCalls: lumeAiUsage.toolCalls,
   }).from(lumeAiUsage).where(and(
     eq(lumeAiUsage.scope, c.scope),
     gte(lumeAiUsage.eventDate, range.startDate),

@@ -15,6 +15,7 @@ import {
   aiGenerate,
   estimateAiCostUsd,
   flushAiUsage,
+  nativeToolCallsFrom,
   runWithAiActor,
   usageFromOpenAI,
   type AiUsageRow,
@@ -56,22 +57,46 @@ test("lê contadores de tokens dos formatos de texto, voz e ditado", () => {
   assert.deepEqual(usageFromOpenAI({
     input_tokens: 1200, output_tokens: 300,
     input_tokens_details: { cached_tokens: 1000 }, output_tokens_details: { reasoning_tokens: 50 },
-  }), { inputTokens: 1200, cachedInputTokens: 1000, outputTokens: 300, audioInputTokens: 0, audioOutputTokens: 0, audioSeconds: 0 });
+  }), { inputTokens: 1200, cachedInputTokens: 1000, outputTokens: 300, audioInputTokens: 0, audioOutputTokens: 0, audioSeconds: 0, cacheWrite30mTokens: 0, cacheWrite12hTokens: 0 });
   assert.deepEqual(usageFromOpenAI({
     input_tokens: 900, output_tokens: 700,
     input_token_details: { audio_tokens: 800, cached_tokens: 0 }, output_token_details: { audio_tokens: 650 },
-  }), { inputTokens: 900, cachedInputTokens: 0, outputTokens: 700, audioInputTokens: 800, audioOutputTokens: 650, audioSeconds: 0 });
+  }), { inputTokens: 900, cachedInputTokens: 0, outputTokens: 700, audioInputTokens: 800, audioOutputTokens: 650, audioSeconds: 0, cacheWrite30mTokens: 0, cacheWrite12hTokens: 0 });
+  const writes = usageFromOpenAI({
+    input_tokens: 12000, output_tokens: 10,
+    input_tokens_details: { cached_tokens: 4000, cache_write_tokens: 7000, cache_write_tokens_details: { ttl_30m_tokens: 3000, ttl_12h_tokens: 4000 } },
+  });
+  assert.equal(writes.cacheWrite30mTokens, 3000);
+  assert.equal(writes.cacheWrite12hTokens, 4000);
+  assert.equal(usageFromOpenAI({ input_tokens: 10, input_tokens_details: { cache_write_tokens: 7 } }).cacheWrite30mTokens, 7);
   assert.equal(usageFromOpenAI({ type: "duration", seconds: 12.4 }).audioSeconds, 12);
   assert.deepEqual(usageFromOpenAI("lixo"), usageFromOpenAI(null));
   assert.equal(usageFromOpenAI({ input_tokens: -5 }).inputTokens, 0);
 });
 
-test("estima custo pela tabela de preços e superestima modelo desconhecido", () => {
+test("estima custo pela tabela oficial, com escrita de cache e ferramentas, e superestima modelo desconhecido", () => {
   const usage = { inputTokens: 1_000_000, cachedInputTokens: 0, outputTokens: 1_000_000, audioInputTokens: 0, audioOutputTokens: 0, audioSeconds: 0 };
-  assert.equal(estimateAiCostUsd("gpt-6-luna", usage), 0.4 + 1.6);
-  assert.equal(estimateAiCostUsd("gpt-6.2-astra", { ...usage, cachedInputTokens: 1_000_000 }), 0.25 + 15);
+  assert.equal(estimateAiCostUsd("gpt-6-luna", usage), 0.1 + 0.5);
+  assert.equal(estimateAiCostUsd("gpt-6.2-astra", usage), 8 + 40);
+  assert.equal(estimateAiCostUsd("gpt-6.2-astra", { ...usage, cachedInputTokens: 1_000_000 }), 0.4 + 40);
   assert.equal(estimateAiCostUsd("modelo-novo", usage), estimateAiCostUsd("gpt-6.2-astra", usage));
-  assert.equal(estimateAiCostUsd("gpt-transcribe", { ...usage, inputTokens: 0, outputTokens: 0, audioSeconds: 60 }), 0.006);
+  assert.equal(estimateAiCostUsd("gpt-transcribe", { ...usage, inputTokens: 0, outputTokens: 0, audioSeconds: 60 }), 0.0045);
+  // The documentation's example shape: 1,000 plain + 4,000 cached + 3,000 written for 30 min + 4,000 for 12 h.
+  const docExample = { inputTokens: 12_000, cachedInputTokens: 4_000, outputTokens: 0, audioInputTokens: 0, audioOutputTokens: 0, audioSeconds: 0,
+    cacheWrite30mTokens: 3_000, cacheWrite12hTokens: 4_000 };
+  // At astra prices: 1,000×$8 + 4,000×$0.40 + 3,000×$10 + 4,000×$20 = $0.1196.
+  assert.ok(Math.abs(estimateAiCostUsd("gpt-6.2-astra", docExample) - 0.1196) < 1e-9);
+  // Rows recorded before the new columns still price the same way.
+  const old = { inputTokens: 1000, cachedInputTokens: 0, outputTokens: 0, audioInputTokens: 0, audioOutputTokens: 0, audioSeconds: 0 };
+  assert.equal(estimateAiCostUsd("gpt-6.2-astra", { ...old, cacheWrite30mTokens: 0, cacheWrite12hTokens: 0, toolCalls: null }), estimateAiCostUsd("gpt-6.2-astra", old));
+  assert.ok(Math.abs(estimateAiCostUsd("gpt-6.2-astra", { ...old, toolCalls: { web_search: 2 } }) - (estimateAiCostUsd("gpt-6.2-astra", old) + 0.02)) < 1e-12);
+});
+
+test("conta as ferramentas nativas da resposta, sem contar as nossas", () => {
+  assert.deepEqual(nativeToolCallsFrom([
+    { type: "web_search_call" }, { type: "web_search_call" }, { type: "function_call" }, { type: "message" }, { type: "file_search_call" },
+  ]), { web_search: 2, file_search: 1 });
+  assert.deepEqual(nativeToolCallsFrom(null), {});
 });
 
 test("cada finalidade tem modelo por configuração e aceita troca por variável de ambiente", () => {
@@ -154,10 +179,10 @@ test("o painel soma por finalidade, modelo, dia e pessoa, projeta o mês e dispa
   assert.equal(summary.calls, 4);
   assert.equal(summary.failedCalls, 1);
   assert.equal(summary.people, 2);
-  assert.equal(summary.totalUsd, 1.2);
-  assert.equal(summary.perPersonPerDayUsd, 0.4);
-  assert.equal(summary.maxPersonDayUsd, 0.4);
-  assert.equal(summary.projectedMonthUsd, Math.round((1.2 / 7) * 30 * 10_000) / 10_000);
+  assert.equal(summary.totalUsd, 0.3);
+  assert.equal(summary.perPersonPerDayUsd, 0.1);
+  assert.equal(summary.maxPersonDayUsd, 0.1);
+  assert.equal(summary.projectedMonthUsd, Math.round((0.3 / 7) * 30 * 10_000) / 10_000);
   assert.equal(summary.alertTriggered, true);
   assert.deepEqual(summary.unknownPriceModels, ["x-desconhecido"]);
   assert.equal(summary.byPurpose[0]!.purpose, "conversa");
@@ -167,7 +192,7 @@ test("o painel soma por finalidade, modelo, dia e pessoa, projeta o mês e dispa
   assert.equal(month.startDate, "2026-12-01");
   assert.equal(month.days, 21);
   assert.equal(month.calls, 5);
-  assert.equal(month.projectedMonthUsd, Math.round((1.6 / 21) * 31 * 10_000) / 10_000);
+  assert.equal(month.projectedMonthUsd, Math.round((0.4 / 21) * 31 * 10_000) / 10_000);
   assert.equal(month.alertTriggered, false);
   assert.equal(aiCostAlertUsd({ LUME_AI_COST_ALERT_USD: "30" }), 30);
   assert.equal(aiCostAlertUsd({ LUME_AI_COST_ALERT_USD: "abc" }), null);

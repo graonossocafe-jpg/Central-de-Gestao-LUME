@@ -1,4 +1,4 @@
-import { boolean, date, index, integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, date, index, integer, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
 /**
  * One row per call to an AI provider (text, voice turn or dictation).
@@ -20,6 +20,11 @@ export const lumeAiUsage = pgTable("lume_ai_usage", {
   audioInputTokens: integer("audio_input_tokens").notNull().default(0),
   audioOutputTokens: integer("audio_output_tokens").notNull().default(0),
   audioSeconds: integer("audio_seconds").notNull().default(0),
+  /** Prompt-cache writes, billed above plain input. */
+  cacheWrite30mTokens: integer("cache_write_30m_tokens").notNull().default(0),
+  cacheWrite12hTokens: integer("cache_write_12h_tokens").notNull().default(0),
+  /** Native tool calls inside the response, by tool: { "web_search": 2 }. Counters only. */
+  toolCalls: jsonb("tool_calls").$type<Record<string, number>>(),
   latencyMs: integer("latency_ms"),
   ok: boolean("ok").notNull(),
   errorKind: text("error_kind"),
