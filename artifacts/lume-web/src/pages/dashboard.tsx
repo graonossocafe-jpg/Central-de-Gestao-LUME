@@ -16,6 +16,7 @@ import { FloorToday } from '@/components/floor-today';
 import { WeeklyCommitment } from '@/components/weekly-commitment';
 import { LiveOrb } from '@/components/live-orb';
 import { openInbox, openLua, setLuaHomeSlot, useLuaHomeConversation } from '@/lib/lua-bus';
+import { LuaApproachCards } from '@/components/lua-approaches';
 
 function greeting() { const h = new Date().getHours(); return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'; }
 type MembershipTenure = 'new' | 'one_to_three_months' | 'over_three_months';
@@ -58,6 +59,7 @@ function StaffHome() {
     query: { enabled: isAdmin(me), queryKey: getListWelcomeSubmissionsQueryKey() },
   });
   const [newTask, setNewTask] = useState(false);
+  const staffLua = useGetLuaStatus({ query: { queryKey: getGetLuaStatusQueryKey(), retry: false } });
   if (isLoading) return <DashSkeleton />;
   if (isError || !data) return <ErrorState onRetry={() => refetch()} />;
   const totalProducts = data.productCounts.reduce((a, p) => a + p.count, 0) || 1;
@@ -73,6 +75,8 @@ function StaffHome() {
         lead="O que foi prometido, o que está marcado e quem precisa de você hoje.">
         <Button data-testid="button-new-task" onClick={() => setNewTask(true)}><Plus className="mr-1.5 h-4 w-4" />Nova tarefa</Button>
       </PageHeader>
+
+      <div className="mb-4"><LuaApproachCards enabled={staffLua.data?.enabled === true} /></div>
 
       <div className="rise grid grid-cols-2 gap-3 lg:grid-cols-4" style={{ animationDelay: '60ms' }}>
         <Stat label="Iluminados ativos" value={data.activeParticipants} hint={<>{data.pendingApprovals} pendentes de aprovação</>} />
@@ -483,6 +487,8 @@ function ParticipantHome() {
         {!chatting && <TypedLine text={todayLine(todayContext.data, floorDone, floorTotal)} />}
         {pending && <p className="max-w-lg text-xs text-muted-foreground">Seu acesso está sendo confirmado pela equipe. Enquanto isso, a Central já está aberta para você se organizar.</p>}
       </div>
+
+      {!chatting && <LuaApproachCards enabled={luaOn} />}
 
       <div className={cn('home-live-actions', chatting && 'home-live-actions-compact')}>
         <button type="button" className="home-live-action" onClick={askDay} data-testid="button-home-day">

@@ -22,3 +22,11 @@ No encontro de 04/01, o Vitor guia todos a "Adicionar à Tela de Início" e "Per
 
 ## Riscos e reversão
 Sem permissão ou sem suporte, a abordagem continua dentro do app. O envio por push fica atrás de uma chave (desliga sem afetar o resto).
+
+## Como ficou implementado (Proatividade v1, 21/12)
+- **Três gatilhos:** check-in no horário combinado (6h–23h), compromisso do Google Agenda chegando (reunião com outras pessoas ou link de vídeo, aviso ~2 h antes) e retomada sem culpa (algo parado há 2 a 10 dias, no máximo uma por dia, 8h–21h).
+- **Regras conferidas na hora de entregar** (`lib/proactive/index.ts`): consentimento do beta, chave do tipo ligada, nenhum sinal de cuidado hoje ou ontem, mensagens do piso não pausadas, horário de silêncio, alvo ainda válido e limite do dia (até 4 check-ins combinados e 2 abordagens por iniciativa da Lua).
+- **Dentro do app sempre:** um cartão na tela inicial com respostas de um toque; "Ainda não, me ajuda" e "Preparar comigo" abrem a Lua já com o assunto. Sem o agendador (no workspace), as abordagens são entregues quando a pessoa abre a Central (plano C).
+- **No navegador:** `lib/notify/` com `web-push` e chaves VAPID nos Secrets (`LUME_VAPID_PUBLIC_KEY`, `LUME_VAPID_PRIVATE_KEY`). O texto do aviso é genérico, sem conteúdo na tela bloqueada. Inscrições só de serviços de push conhecidos; inscrições vencidas são apagadas sozinhas.
+- **A pessoa controla:** Configurações → "Avisos" liga e desliga cada tipo e o aviso neste aparelho. "Não me chame para isso" no próprio cartão desliga o tipo.
+- **Medição:** cada abordagem guarda a resposta (aceita, feito, adiada, dispensada, desligada) e o motivo quando não foi entregue, para o painel intenção→ação.

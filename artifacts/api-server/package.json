@@ -29,6 +29,7 @@
     "inngest": "^4.28.1",
     "pino": "^9.14.0",
     "pino-http": "^10.5.0",
+    "web-push": "^3.6.7",
     "ws": "^8.23.0",
     "zod": "catalog:"
   },
@@ -37,6 +38,7 @@
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/node": "catalog:",
+    "@types/web-push": "^3.6.4",
     "@types/ws": "^8.18.2",
     "esbuild": "0.28.2",
     "esbuild-plugin-pino": "^2.3.3",

@@ -1112,3 +1112,16 @@ button.live-orb:focus-visible { outline: 2px solid hsl(var(--amber)); outline-of
 .lua-episode-correct { border: 1px solid hsl(var(--border) / .8); border-radius: 999px; background: transparent; padding: .1rem .5rem; color: hsl(var(--muted-foreground)); font-size: .68rem; }
 .lua-plan-adjust { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .7rem; margin-top: .6rem; color: hsl(var(--muted-foreground)); font-size: .7rem; }
 .lua-reply-actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .6rem; }
+
+/* Proatividade v1: a Lua veio falar com você */
+.lua-approaches { display: flex; width: 100%; max-width: 620px; flex-direction: column; gap: .75rem; margin-inline: auto; }
+.lua-approach { border: 1px solid hsl(var(--amber) / .32); border-radius: 22px; background: linear-gradient(160deg, hsl(32 40% 14% / .92), hsl(24 14% 9% / .96)); padding: 14px 16px 12px; box-shadow: 0 14px 40px -24px hsl(28 80% 40% / .55); animation: lua-approach-in .35s ease-out both; }
+.lua-approach.is-highlighted { border-color: hsl(var(--ember) / .8); box-shadow: 0 0 0 3px hsl(var(--ember) / .18), 0 14px 40px -24px hsl(28 80% 40% / .55); }
+.lua-approach-head { display: flex; align-items: flex-start; gap: .75rem; }
+.lua-approach .lua-choices { margin-top: .75rem; }
+.lua-choice-primary { border-color: transparent; background: hsl(var(--ember)); color: #1A120C; }
+.lua-choice-primary:hover { background: hsl(var(--ember) / .9); }
+.lua-approach-off { margin-top: .55rem; border: 0; background: transparent; padding: 0; color: hsl(var(--muted-foreground)); font-size: .72rem; text-decoration: underline; text-underline-offset: 3px; }
+.lua-notices-device { margin-top: 1rem; border: 1px solid hsl(var(--border) / .7); border-radius: 16px; background: hsl(var(--background) / .45); padding: 12px 14px; }
+@keyframes lua-approach-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .lua-approach { animation: none; } }

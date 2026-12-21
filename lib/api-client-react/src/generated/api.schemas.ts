@@ -2540,6 +2540,129 @@ export interface LuaEpisodeList {
   items: LuaEpisode[];
 }
 
+export interface LuaApproachSettings {
+  checkin: boolean;
+  agenda: boolean;
+  retomada: boolean;
+}
+
+export interface LuaApproachSettingsInput {
+  checkin?: boolean;
+  agenda?: boolean;
+  retomada?: boolean;
+}
+
+export interface LuaApproachAction {
+  id: string;
+  label: string;
+  primary?: boolean;
+}
+
+export type LuaApproachKind = typeof LuaApproachKind[keyof typeof LuaApproachKind];
+
+
+export const LuaApproachKind = {
+  checkin: 'checkin',
+  agenda: 'agenda',
+  retomada: 'retomada',
+} as const;
+
+export interface LuaApproach {
+  id: string;
+  kind: LuaApproachKind;
+  title: string;
+  text: string;
+  actions: LuaApproachAction[];
+  /** @nullable */
+  taskId: string | null;
+  deliveredAt: string;
+}
+
+export type LuaApproachListPush = {
+  configured: boolean;
+  /** @nullable */
+  publicKey: string | null;
+  /** @minimum 0 */
+  devices: number;
+};
+
+export interface LuaApproachList {
+  items: LuaApproach[];
+  settings: LuaApproachSettings;
+  push: LuaApproachListPush;
+}
+
+export interface LuaApproachAnswerInput {
+  /**
+     * @minLength 1
+     * @maxLength 40
+     */
+  action: string;
+}
+
+export type LuaApproachAnswerResultAnswer = typeof LuaApproachAnswerResultAnswer[keyof typeof LuaApproachAnswerResultAnswer];
+
+
+export const LuaApproachAnswerResultAnswer = {
+  aceita: 'aceita',
+  feito: 'feito',
+  adiada: 'adiada',
+  dispensada: 'dispensada',
+  desligada: 'desligada',
+} as const;
+
+/**
+ * @nullable
+ */
+export type LuaApproachAnswerResultOpenLua = {
+  prompt: string;
+  /** @nullable */
+  taskId: string | null;
+} | null;
+
+export interface LuaApproachAnswerResult {
+  answer: LuaApproachAnswerResultAnswer;
+  /** @nullable */
+  message: string | null;
+  /** @nullable */
+  openLua: LuaApproachAnswerResultOpenLua;
+}
+
+export type LuaPushSubscriptionInputKeys = {
+  /**
+     * @minLength 10
+     * @maxLength 200
+     */
+  p256dh: string;
+  /**
+     * @minLength 8
+     * @maxLength 100
+     */
+  auth: string;
+};
+
+export interface LuaPushSubscriptionInput {
+  /**
+     * @minLength 10
+     * @maxLength 1000
+     */
+  endpoint: string;
+  keys: LuaPushSubscriptionInputKeys;
+  /**
+     * @maxLength 80
+     * @nullable
+     */
+  device?: string | null;
+}
+
+export interface LuaPushUnsubscribeInput {
+  /**
+     * @minLength 10
+     * @maxLength 1000
+     */
+  endpoint: string;
+}
+
 export interface LuaEpisodeSettingsInput {
   enabled: boolean;
 }

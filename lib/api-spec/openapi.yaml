@@ -1092,6 +1092,70 @@ paths:
       responses:
         "204":
           description: Todos os episódios da própria conta foram apagados
+  /lume/lua/approaches:
+    get:
+      operationId: listLuaApproaches
+      responses:
+        "200":
+          description: Abordagens da Lua esperando resposta, preferências por tipo e estado dos avisos no navegador
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LuaApproachList" }
+  /lume/lua/approaches/settings:
+    put:
+      operationId: setLuaApproachSettings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LuaApproachSettingsInput" }
+      responses:
+        "200":
+          description: Tipos de abordagem ligados ou desligados
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LuaApproachSettings" }
+  /lume/lua/approaches/{id}/answer:
+    post:
+      operationId: answerLuaApproach
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 120 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LuaApproachAnswerInput" }
+      responses:
+        "200":
+          description: Resposta registrada; pode abrir a conversa com a Lua
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LuaApproachAnswerResult" }
+  /lume/lua/notify/subscriptions:
+    post:
+      operationId: saveLuaPushSubscription
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LuaPushSubscriptionInput" }
+      responses:
+        "204":
+          description: Este navegador passa a receber avisos curtos da Lua
+  /lume/lua/notify/unsubscribe:
+    post:
+      operationId: removeLuaPushSubscription
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LuaPushUnsubscribeInput" }
+      responses:
+        "204":
+          description: Este navegador deixa de receber avisos
   /lume/lua/episodes/settings:
     put:
       operationId: setLuaEpisodeSettings
@@ -3288,6 +3352,92 @@ components:
         items:
           type: array
           items: { $ref: "#/components/schemas/LuaEpisode" }
+    LuaApproachSettings:
+      type: object
+      required: [checkin, agenda, retomada]
+      properties:
+        checkin: { type: boolean }
+        agenda: { type: boolean }
+        retomada: { type: boolean }
+    LuaApproachSettingsInput:
+      type: object
+      additionalProperties: false
+      properties:
+        checkin: { type: boolean }
+        agenda: { type: boolean }
+        retomada: { type: boolean }
+    LuaApproachAction:
+      type: object
+      required: [id, label]
+      properties:
+        id: { type: string }
+        label: { type: string }
+        primary: { type: boolean }
+    LuaApproach:
+      type: object
+      required: [id, kind, title, text, actions, taskId, deliveredAt]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [checkin, agenda, retomada] }
+        title: { type: string }
+        text: { type: string }
+        actions:
+          type: array
+          items: { $ref: "#/components/schemas/LuaApproachAction" }
+        taskId: { type: [string, "null"] }
+        deliveredAt: { type: string, format: date-time }
+    LuaApproachList:
+      type: object
+      required: [items, settings, push]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/LuaApproach" }
+        settings: { $ref: "#/components/schemas/LuaApproachSettings" }
+        push:
+          type: object
+          required: [configured, publicKey, devices]
+          properties:
+            configured: { type: boolean }
+            publicKey: { type: [string, "null"] }
+            devices: { type: integer, minimum: 0 }
+    LuaApproachAnswerInput:
+      type: object
+      required: [action]
+      additionalProperties: false
+      properties:
+        action: { type: string, minLength: 1, maxLength: 40 }
+    LuaApproachAnswerResult:
+      type: object
+      required: [answer, message, openLua]
+      properties:
+        answer: { type: string, enum: [aceita, feito, adiada, dispensada, desligada] }
+        message: { type: [string, "null"] }
+        openLua:
+          type: [object, "null"]
+          required: [prompt, taskId]
+          properties:
+            prompt: { type: string }
+            taskId: { type: [string, "null"] }
+    LuaPushSubscriptionInput:
+      type: object
+      required: [endpoint, keys]
+      additionalProperties: false
+      properties:
+        endpoint: { type: string, minLength: 10, maxLength: 1000 }
+        keys:
+          type: object
+          required: [p256dh, auth]
+          properties:
+            p256dh: { type: string, minLength: 10, maxLength: 200 }
+            auth: { type: string, minLength: 8, maxLength: 100 }
+        device: { type: [string, "null"], maxLength: 80 }
+    LuaPushUnsubscribeInput:
+      type: object
+      required: [endpoint]
+      additionalProperties: false
+      properties:
+        endpoint: { type: string, minLength: 10, maxLength: 1000 }
     LuaEpisodeSettingsInput:
       type: object
       required: [enabled]

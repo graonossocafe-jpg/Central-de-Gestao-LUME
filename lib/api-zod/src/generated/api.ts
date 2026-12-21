@@ -3119,6 +3119,113 @@ export const ListLuaEpisodesResponse = zod.object({
 export const ClearLuaEpisodesResponse = zod.void()
 
 
+export const listLuaApproachesResponsePushDevicesMin = 0;
+
+
+
+export const ListLuaApproachesResponse = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.string(),
+  "kind": zod.enum(['checkin', 'agenda', 'retomada']),
+  "title": zod.string(),
+  "text": zod.string(),
+  "actions": zod.array(zod.object({
+  "id": zod.string(),
+  "label": zod.string(),
+  "primary": zod.boolean().optional()
+})),
+  "taskId": zod.string().nullable(),
+  "deliveredAt": zod.coerce.date()
+})),
+  "settings": zod.object({
+  "checkin": zod.boolean(),
+  "agenda": zod.boolean(),
+  "retomada": zod.boolean()
+}),
+  "push": zod.object({
+  "configured": zod.boolean(),
+  "publicKey": zod.string().nullable(),
+  "devices": zod.int().min(listLuaApproachesResponsePushDevicesMin)
+})
+})
+
+
+export const SetLuaApproachSettingsBody = zod.object({
+  "checkin": zod.boolean().optional(),
+  "agenda": zod.boolean().optional(),
+  "retomada": zod.boolean().optional()
+})
+
+export const SetLuaApproachSettingsResponse = zod.object({
+  "checkin": zod.boolean(),
+  "agenda": zod.boolean(),
+  "retomada": zod.boolean()
+})
+
+
+export const answerLuaApproachPathIdMax = 120;
+
+
+
+export const AnswerLuaApproachParams = zod.object({
+  "id": zod.coerce.string().min(1).max(answerLuaApproachPathIdMax)
+})
+
+export const answerLuaApproachBodyActionMax = 40;
+
+
+
+export const AnswerLuaApproachBody = zod.object({
+  "action": zod.string().min(1).max(answerLuaApproachBodyActionMax)
+})
+
+export const AnswerLuaApproachResponse = zod.object({
+  "answer": zod.enum(['aceita', 'feito', 'adiada', 'dispensada', 'desligada']),
+  "message": zod.string().nullable(),
+  "openLua": zod.object({
+  "prompt": zod.string(),
+  "taskId": zod.string().nullable()
+}).nullable()
+})
+
+
+export const saveLuaPushSubscriptionBodyEndpointMin = 10;
+export const saveLuaPushSubscriptionBodyEndpointMax = 1000;
+
+export const saveLuaPushSubscriptionBodyKeysP256dhMin = 10;
+export const saveLuaPushSubscriptionBodyKeysP256dhMax = 200;
+
+export const saveLuaPushSubscriptionBodyKeysAuthMin = 8;
+export const saveLuaPushSubscriptionBodyKeysAuthMax = 100;
+
+export const saveLuaPushSubscriptionBodyDeviceMax = 80;
+
+
+
+export const SaveLuaPushSubscriptionBody = zod.object({
+  "endpoint": zod.string().min(saveLuaPushSubscriptionBodyEndpointMin).max(saveLuaPushSubscriptionBodyEndpointMax),
+  "keys": zod.object({
+  "p256dh": zod.string().min(saveLuaPushSubscriptionBodyKeysP256dhMin).max(saveLuaPushSubscriptionBodyKeysP256dhMax),
+  "auth": zod.string().min(saveLuaPushSubscriptionBodyKeysAuthMin).max(saveLuaPushSubscriptionBodyKeysAuthMax)
+}),
+  "device": zod.string().max(saveLuaPushSubscriptionBodyDeviceMax).nullish()
+})
+
+export const SaveLuaPushSubscriptionResponse = zod.void()
+
+
+export const removeLuaPushSubscriptionBodyEndpointMin = 10;
+export const removeLuaPushSubscriptionBodyEndpointMax = 1000;
+
+
+
+export const RemoveLuaPushSubscriptionBody = zod.object({
+  "endpoint": zod.string().min(removeLuaPushSubscriptionBodyEndpointMin).max(removeLuaPushSubscriptionBodyEndpointMax)
+})
+
+export const RemoveLuaPushSubscriptionResponse = zod.void()
+
+
 export const SetLuaEpisodeSettingsBody = zod.object({
   "enabled": zod.boolean()
 })
