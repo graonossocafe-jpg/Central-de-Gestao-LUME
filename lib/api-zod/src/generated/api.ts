@@ -3319,6 +3319,10 @@ export const sendLuaMessageResponsePlansItemPassosMax = 8;
 
 export const sendLuaMessageResponsePlansItemEpisodioIdMax = 120;
 
+export const sendLuaMessageResponsePlansItemTarefaIdMax = 120;
+
+export const sendLuaMessageResponsePlansItemTarefaTituloMax = 500;
+
 export const sendLuaMessageResponsePlansMax = 2;
 
 export const sendLuaMessageResponseChoicesItemMax = 60;
@@ -3392,7 +3396,11 @@ export const SendLuaMessageResponse = zod.object({
   "titulo": zod.string().min(1).max(sendLuaMessageResponsePlansItemTituloMax),
   "passos": zod.array(zod.string().min(1).max(sendLuaMessageResponsePlansItemPassosItemMax)).min(1).max(sendLuaMessageResponsePlansItemPassosMax),
   "episodioId": zod.string().max(sendLuaMessageResponsePlansItemEpisodioIdMax).nullable(),
-  "fazerJunto": zod.boolean()
+  "fazerJunto": zod.boolean(),
+  "tarefa": zod.object({
+  "id": zod.string().min(1).max(sendLuaMessageResponsePlansItemTarefaIdMax),
+  "titulo": zod.string().min(1).max(sendLuaMessageResponsePlansItemTarefaTituloMax)
+}).nullish().describe('Open task of the person\'s these steps belong to; the card offers to finish it when every step is done.')
 })).max(sendLuaMessageResponsePlansMax).optional(),
   "choices": zod.array(zod.string().min(1).max(sendLuaMessageResponseChoicesItemMax)).max(sendLuaMessageResponseChoicesMax).optional()
 })

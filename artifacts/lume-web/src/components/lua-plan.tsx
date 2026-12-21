@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import Markdown from 'react-markdown';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, Footprints, Pause, Play, Timer } from 'lucide-react';
-import { getListLuaEpisodesQueryKey, useUpdateLuaEpisode, type LuaEpisodeState, type LuaPlan } from '@workspace/api-client-react';
+import { Check, CheckCircle2, Footprints, Pause, Play, Timer } from 'lucide-react';
+import {
+  getGetDashboardQueryKey, getGetTaskDetailsQueryKey, getListLuaEpisodesQueryKey, getListTasksQueryKey, listTasks, updateTask,
+  useUpdateLuaEpisode, type LuaEpisodeState, type LuaPlan,
+} from '@workspace/api-client-react';
 import { playLuaChime } from '@/lib/lua-sound';
 
 /** The Lua's words with light formatting (bold, lists, line breaks). No raw HTML, no images, no links. */
@@ -48,6 +51,8 @@ export function LuaPlanCard({ plan, onReport }: { plan: LuaPlan; onReport?: (mes
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [minutes, setMinutes] = useState(15);
   const [cheer, setCheer] = useState<string | null>(null);
+  // Finishing the steps may or may not finish the task (they can be just the start), so the card asks; it never completes it alone.
+  const [taskState, setTaskState] = useState<'offer' | 'saving' | 'done' | 'skipped' | 'error'>('offer');
   const toldStart = useRef(false);
   const reported = useRef<Set<LuaEpisodeState>>(new Set());
 
@@ -117,7 +122,27 @@ export function LuaPlanCard({ plan, onReport }: { plan: LuaPlan; onReport?: (mes
       : value === 'parcial' ? `Avancei uma parte no bloco de ${minutes} min` : `Não rolou o bloco de ${minutes} min`);
   };
 
+  const completeTask = async () => {
+    if (!plan.tarefa) return;
+    setTaskState('saving');
+    try {
+      const [task] = await listTasks({ taskId: plan.tarefa.id });
+      if (task && !task.completed) await updateTask(task.id, { version: task.version, completed: true });
+      setTaskState('done');
+      playLuaChime('open');
+      void Promise.all([
+        qc.invalidateQueries({ queryKey: getListTasksQueryKey() }),
+        qc.invalidateQueries({ queryKey: getGetTaskDetailsQueryKey(plan.tarefa.id) }),
+        qc.invalidateQueries({ queryKey: getGetDashboardQueryKey() }),
+        qc.invalidateQueries({ queryKey: getListLuaEpisodesQueryKey() }),
+      ]);
+    } catch {
+      setTaskState('error');
+    }
+  };
+
   const count = done.filter(Boolean).length;
+  const allDone = count === plan.passos.length;
   const nextIndex = done.findIndex((value) => !value);
   return <div className="lua-plan" data-testid={`lua-plan-${plan.id}`}>
     <div className="lua-document-head">
@@ -167,5 +192,18 @@ export function LuaPlanCard({ plan, onReport }: { plan: LuaPlan; onReport?: (mes
     </div>}
 
     {outcome && <p className="lua-plan-done" role="status">{OUTCOME_REPLY[outcome]}</p>}
+
+    {allDone && plan.tarefa && taskState !== 'skipped' && <div className="lua-plan-task" data-testid="lua-plan-task">
+      {taskState === 'done'
+        ? <p className="lua-plan-task-done" role="status"><CheckCircle2 className="h-4 w-4" aria-hidden="true" />Tarefa concluída no quadro.</p>
+        : <>
+          <p className="text-sm">Isso fecha a tarefa <strong>{plan.tarefa.titulo}</strong>?</p>
+          <div className="lua-plan-together">
+            <button type="button" className="lua-document-download" disabled={taskState === 'saving'} onClick={() => void completeTask()} data-testid="button-lua-plan-complete-task"><Check className="h-3.5 w-3.5" aria-hidden="true" />{taskState === 'saving' ? 'Concluindo…' : 'Concluir no quadro'}</button>
+            <button type="button" className="lua-text-button" disabled={taskState === 'saving'} onClick={() => setTaskState('skipped')}>Ainda tem mais</button>
+          </div>
+          {taskState === 'error' && <p className="text-xs text-muted-foreground" role="alert">Não consegui concluir agora. Tenta de novo ou conclua pelo cartão.</p>}
+        </>}
+    </div>}
   </div>;
 }

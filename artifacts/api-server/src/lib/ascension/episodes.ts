@@ -431,3 +431,26 @@ export async function syncEpisodesWithTask(c: Context, taskId: string) {
     return 0;
   }
 }
+
+/**
+ * The open task a plan of steps belongs to: the episode's task, else the card the person opened.
+ * Only the person's own, not archived and not done yet; otherwise null (the card then offers nothing).
+ */
+export async function planTaskFor(c: Context, hint: { episodeId?: string | null; contextTaskId?: string | null }) {
+  if (c.demo) return null;
+  let taskId: string | null = null;
+  if (hint.episodeId) {
+    const [episode] = await db.select({ taskId: lumeLuaEpisodes.taskId }).from(lumeLuaEpisodes).where(and(
+      eq(lumeLuaEpisodes.scope, c.scope), eq(lumeLuaEpisodes.ownerId, c.userId), eq(lumeLuaEpisodes.id, hint.episodeId),
+    )).limit(1);
+    taskId = episode?.taskId ?? null;
+  }
+  taskId ??= hint.contextTaskId ?? null;
+  if (!taskId) return null;
+  const [task] = await db.select({ id: lumeTasks.id, title: lumeTasks.title, completed: lumeTasks.completed, status: lumeTasks.status })
+    .from(lumeTasks).where(and(
+      eq(lumeTasks.scope, c.scope), eq(lumeTasks.id, taskId), eq(lumeTasks.ownerId, c.userId), eq(lumeTasks.archived, false),
+    )).limit(1);
+  if (!task || task.completed || task.status === "done") return null;
+  return { id: task.id, titulo: task.title };
+}

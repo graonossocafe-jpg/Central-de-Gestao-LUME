@@ -193,6 +193,7 @@ export * from './luaMemoryKind';
 export * from './luaMemoryList';
 export * from './luaMemorySource';
 export * from './luaPlan';
+export * from './luaPlanTarefa';
 export * from './luaProposalDecisionInput';
 export * from './luaProposalDecisionInputDecision';
 export * from './luaProposalDecisionResponse';

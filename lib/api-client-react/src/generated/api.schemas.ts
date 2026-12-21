@@ -2566,6 +2566,23 @@ export interface LuaEpisodeUpdateInput {
   outcome?: string | null;
 }
 
+/**
+ * Open task of the person's these steps belong to; the card offers to finish it when every step is done.
+ * @nullable
+ */
+export type LuaPlanTarefa = {
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  id: string;
+  /**
+     * @minLength 1
+     * @maxLength 500
+     */
+  titulo: string;
+} | null;
+
 export interface LuaPlan {
   /**
      * @minLength 1
@@ -2590,6 +2607,11 @@ export interface LuaPlan {
      */
   episodioId: string | null;
   fazerJunto: boolean;
+  /**
+     * Open task of the person's these steps belong to; the card offers to finish it when every step is done.
+     * @nullable
+     */
+  tarefa?: LuaPlanTarefa;
 }
 
 export interface LuaMemoryList {

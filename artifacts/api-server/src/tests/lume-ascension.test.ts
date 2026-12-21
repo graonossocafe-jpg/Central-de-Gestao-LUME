@@ -20,6 +20,7 @@ import {
   listEpisodes,
   loadLuaEpisodesContext,
   luaStrategyCatalog,
+  planTaskFor,
   registerEpisode,
   resetAscensionCatalogCacheForTests,
   setEpisodesEnabled,
@@ -154,6 +155,21 @@ test("a Central viu a tarefa concluída: o episódio ligado vira realizado, conf
   const notebook = await db.select().from(lumeLuaMemories).where(and(eq(lumeLuaMemories.scope, scope), eq(lumeLuaMemories.ownerId, person.userId)));
   assert.equal(notebook.length, 1);
   assert.equal(notebook[0]!.source, "voz");
+});
+
+test("o cartão de passos só oferece concluir uma tarefa própria e ainda aberta", async () => {
+  const person: Context = { ...me, userId: `user:${randomUUID()}` };
+  const taskId = randomUUID();
+  await db.insert(lumeTasks).values({ id: taskId, scope, ownerId: person.userId, title: "Lavar a roupa", visibility: "private" });
+  const result = await registerEpisode(person, intention({ intencao: "Lavar a roupa", tarefaId: taskId, proximoPasso: "Juntar a roupa num cesto" }), "chat", now);
+  assert.ok(result.registered);
+  assert.deepEqual(await planTaskFor(person, { episodeId: result.id }), { id: taskId, titulo: "Lavar a roupa" }, "pela tarefa do episódio");
+  assert.deepEqual(await planTaskFor(person, { contextTaskId: taskId }), { id: taskId, titulo: "Lavar a roupa" }, "pelo cartão aberto");
+  assert.equal(await planTaskFor(someoneElse, { contextTaskId: taskId }), null, "tarefa de outra pessoa não aparece");
+  assert.equal(await planTaskFor(someoneElse, { episodeId: result.id }), null, "episódio de outra pessoa não aparece");
+  assert.equal(await planTaskFor(person, {}), null);
+  await db.update(lumeTasks).set({ completed: true, status: "done" }).where(eq(lumeTasks.id, taskId));
+  assert.equal(await planTaskFor(person, { contextTaskId: taskId }), null, "já concluída: nada a oferecer");
 });
 
 test("a Biblioteca traz abertos, parecidos e recentes, só da própria pessoa", async () => {
