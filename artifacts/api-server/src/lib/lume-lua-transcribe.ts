@@ -2,6 +2,8 @@
  * Dictation for the Lua: the browser records what the person said and the server asks OpenAI for a
  * punctuated transcript. The audio is sent once and never stored.
  */
+import { recordAiUsage, usageFromOpenAI } from "./ai";
+
 export const LUME_TRANSCRIBE_MODEL = process.env.LUME_TRANSCRIBE_MODEL?.trim() || "gpt-transcribe";
 // Older name kept as a fallback while the new model rolls out to every key (shuts down Feb 2027).
 const FALLBACK_MODEL = "gpt-4o-transcribe";
@@ -49,19 +51,27 @@ export async function transcribeLuaAudio(apiKey: string, audio: Buffer, contentT
   const extension = dictationExtension(contentType);
   if (!extension) throw new LuaTranscribeError("format");
   let response: Response;
+  let model = LUME_TRANSCRIBE_MODEL;
+  const started = performance.now();
   try {
-    response = await requestTranscript(apiKey, audio, contentType, extension, LUME_TRANSCRIBE_MODEL, fetchImpl);
+    response = await requestTranscript(apiKey, audio, contentType, extension, model, fetchImpl);
     if (!response.ok && LUME_TRANSCRIBE_MODEL !== FALLBACK_MODEL && [400, 403, 404].includes(response.status)) {
       const detail = await response.text().catch(() => "");
       if (/model/i.test(detail)) {
-        response = await requestTranscript(apiKey, audio, contentType, extension, FALLBACK_MODEL, fetchImpl);
+        model = FALLBACK_MODEL;
+        response = await requestTranscript(apiKey, audio, contentType, extension, model, fetchImpl);
       }
     }
   } catch {
+    void recordAiUsage({ purpose: "ditado", provider: "openai", model, usage: usageFromOpenAI(null), latencyMs: performance.now() - started, ok: false, errorKind: "connection" });
     throw new LuaTranscribeError("provider");
   }
-  if (!response.ok) throw new LuaTranscribeError("provider");
-  const body = await response.json().catch(() => null) as { text?: unknown } | null;
+  if (!response.ok) {
+    void recordAiUsage({ purpose: "ditado", provider: "openai", model, usage: usageFromOpenAI(null), latencyMs: performance.now() - started, ok: false, errorKind: "response" });
+    throw new LuaTranscribeError("provider");
+  }
+  const body = await response.json().catch(() => null) as { text?: unknown; usage?: unknown } | null;
+  void recordAiUsage({ purpose: "ditado", provider: "openai", model, usage: usageFromOpenAI(body?.usage), latencyMs: performance.now() - started, ok: true });
   const text = typeof body?.text === "string" ? body.text.replace(/\s+/g, " ").trim() : "";
   if (!text) throw new LuaTranscribeError("empty");
   return text.slice(0, 3000);

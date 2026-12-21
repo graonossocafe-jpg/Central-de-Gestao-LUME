@@ -772,6 +772,84 @@ export interface BetaPeriodMetrics {
   voiceMinutes: number;
 }
 
+export type AiCostSummaryPeriod = typeof AiCostSummaryPeriod[keyof typeof AiCostSummaryPeriod];
+
+
+export const AiCostSummaryPeriod = {
+  '7d': '7d',
+  '28d': '28d',
+  month: 'month',
+} as const;
+
+export type AiCostSummaryByPurposeItem = {
+  purpose: string;
+  /** @minimum 0 */
+  calls: number;
+  /** @minimum 0 */
+  inputTokens: number;
+  /** @minimum 0 */
+  outputTokens: number;
+  /** @minimum 0 */
+  costUsd: number;
+};
+
+export type AiCostSummaryByModelItem = {
+  provider: string;
+  model: string;
+  /** @minimum 0 */
+  calls: number;
+  /** @minimum 0 */
+  costUsd: number;
+};
+
+export type AiCostSummaryByDayItem = {
+  date: string;
+  /** @minimum 0 */
+  calls: number;
+  /** @minimum 0 */
+  costUsd: number;
+};
+
+export interface AiCostSummary {
+  period: AiCostSummaryPeriod;
+  startDate: string;
+  endDate: string;
+  /** @minimum 0 */
+  days: number;
+  priceVersion: string;
+  pricesAreEstimates: boolean;
+  /** @minimum 0 */
+  totalUsd: number;
+  /** @minimum 0 */
+  calls: number;
+  /** @minimum 0 */
+  failedCalls: number;
+  /** @minimum 0 */
+  people: number;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  perPersonPerDayUsd: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  maxPersonDayUsd: number | null;
+  /** @minimum 0 */
+  projectedMonthUsd: number;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  alertUsd: number | null;
+  alertTriggered: boolean;
+  unknownPriceModels: string[];
+  byPurpose: AiCostSummaryByPurposeItem[];
+  byModel: AiCostSummaryByModelItem[];
+  byDay: AiCostSummaryByDayItem[];
+}
+
 export type BetaDashboardPeriod = typeof BetaDashboardPeriod[keyof typeof BetaDashboardPeriod];
 
 
@@ -3977,6 +4055,19 @@ export const GetBetaDashboardPeriod = {
   '7d': '7d',
   '28d': '28d',
   since_beta: 'since_beta',
+} as const;
+
+export type GetAiCostSummaryParams = {
+period?: GetAiCostSummaryPeriod;
+};
+
+export type GetAiCostSummaryPeriod = typeof GetAiCostSummaryPeriod[keyof typeof GetAiCostSummaryPeriod];
+
+
+export const GetAiCostSummaryPeriod = {
+  '7d': '7d',
+  '28d': '28d',
+  month: 'month',
 } as const;
 
 export type ReadLumeNotification200 = {

@@ -27,6 +27,7 @@ import type {
 import type {
   Activity,
   AdminAccessCodeCreate,
+  AiCostSummary,
   ApprovalResult,
   BetaConsentStatus,
   BetaDashboard,
@@ -77,6 +78,7 @@ import type {
   GameImportPreview,
   GameImportPreviewInput,
   GameImportPreviewUpdate,
+  GetAiCostSummaryParams,
   GetBetaDashboardParams,
   GetGameParams,
   GoogleCalendarOAuthCallbackParams,
@@ -2213,6 +2215,108 @@ export function useGetBetaDashboard<TData = Awaited<ReturnType<typeof getBetaDas
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetBetaDashboardQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetAiCostSummaryUrl = (params?: GetAiCostSummaryParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/lume/beta/costs?${stringifiedParams}` : `/api/lume/beta/costs`
+}
+
+export const getAiCostSummary = async (params?: GetAiCostSummaryParams, options?: Parameters<typeof customFetch>[1]): Promise<AiCostSummary> => {
+
+  return customFetch<AiCostSummary>(getGetAiCostSummaryUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAiCostSummaryQueryKey = (params?: GetAiCostSummaryParams,) => {
+    return [
+    `/api/lume/beta/costs`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetAiCostSummaryQueryOptions = <TData = Awaited<ReturnType<typeof getAiCostSummary>>, TError = ErrorType<void>>(params?: GetAiCostSummaryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAiCostSummary>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAiCostSummaryQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAiCostSummary>>> = ({ signal }) => getAiCostSummary(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAiCostSummary>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAiCostSummaryQueryResult = NonNullable<Awaited<ReturnType<typeof getAiCostSummary>>>
+export type GetAiCostSummaryQueryError = ErrorType<void>
+
+
+export function useGetAiCostSummary<TData = Awaited<ReturnType<typeof getAiCostSummary>>, TError = ErrorType<void>>(
+ params: undefined |  GetAiCostSummaryParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAiCostSummary>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAiCostSummary>>,
+          TError,
+          Awaited<ReturnType<typeof getAiCostSummary>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAiCostSummary<TData = Awaited<ReturnType<typeof getAiCostSummary>>, TError = ErrorType<void>>(
+ params?: GetAiCostSummaryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAiCostSummary>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAiCostSummary>>,
+          TError,
+          Awaited<ReturnType<typeof getAiCostSummary>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAiCostSummary<TData = Awaited<ReturnType<typeof getAiCostSummary>>, TError = ErrorType<void>>(
+ params?: GetAiCostSummaryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAiCostSummary>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetAiCostSummary<TData = Awaited<ReturnType<typeof getAiCostSummary>>, TError = ErrorType<void>>(
+ params?: GetAiCostSummaryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAiCostSummary>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAiCostSummaryQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

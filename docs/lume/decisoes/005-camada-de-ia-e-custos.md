@@ -44,3 +44,13 @@ Hoje todas as chamadas de texto já passam por `lib/lume-lua-provider.ts` (OpenA
 
 ## Como reverter
 A camada só envolve a chamada existente; remover o registro é apagar uma linha por chamada. Nenhum dado de conversa é gravado.
+
+## Como está implementado (22/12)
+- `artifacts/api-server/src/lib/ai/`:
+  - `purposes.ts`: finalidades `conversa`, `rapido`, `cuidado`, `mensagem_amigo`, `sugestao_piso`, `resumo_voz` (+ `voz` e `ditado` medidos). Troca de modelo por finalidade: Secret `LUME_AI_MODEL_<FINALIDADE>` (ex.: `LUME_AI_MODEL_CUIDADO`).
+  - `pricing.ts`: tabela de preços estimados (versão `2026-12-21-hipotese`). Modelo sem preço é estimado pelo mais caro.
+  - `usage.ts`: grava `lume_ai_usage` sem esperar (a Lua nunca fica mais lenta nem falha por causa do registro). Pessoa em hash; demonstração não grava.
+  - `costs.ts`: agregação do painel.
+- Todas as chamadas de texto da Lua passam por `aiGenerate` / `aiGenerateStream`. Voz registra os tokens de cada fala (`response.done`); ditado registra os tokens da transcrição.
+- Painel: **Beta → Custo da IA** (admin e operação), períodos 7 dias, 28 dias e este mês.
+- Limite de alerta: Secret `LUME_AI_COST_ALERT_USD` (projeção do mês em US$). Sem ele, o painel mostra "Não definido".

@@ -1085,6 +1085,86 @@ export const GetBetaDashboardResponse = zod.object({
 })
 
 
+export const getAiCostSummaryQueryPeriodDefault = `7d`;
+
+export const GetAiCostSummaryQueryParams = zod.object({
+  "period": zod.enum(['7d', '28d', 'month']).default(getAiCostSummaryQueryPeriodDefault)
+})
+
+export const getAiCostSummaryResponseDaysMin = 0;
+
+export const getAiCostSummaryResponseTotalUsdMin = 0;
+
+export const getAiCostSummaryResponseCallsMin = 0;
+
+export const getAiCostSummaryResponseFailedCallsMin = 0;
+
+export const getAiCostSummaryResponsePeopleMin = 0;
+
+export const getAiCostSummaryResponsePerPersonPerDayUsdMin = 0;
+
+export const getAiCostSummaryResponseMaxPersonDayUsdMin = 0;
+
+export const getAiCostSummaryResponseProjectedMonthUsdMin = 0;
+
+export const getAiCostSummaryResponseAlertUsdMin = 0;
+
+export const getAiCostSummaryResponseByPurposeItemCallsMin = 0;
+
+export const getAiCostSummaryResponseByPurposeItemInputTokensMin = 0;
+
+export const getAiCostSummaryResponseByPurposeItemOutputTokensMin = 0;
+
+export const getAiCostSummaryResponseByPurposeItemCostUsdMin = 0;
+
+export const getAiCostSummaryResponseByModelItemCallsMin = 0;
+
+export const getAiCostSummaryResponseByModelItemCostUsdMin = 0;
+
+export const getAiCostSummaryResponseByDayItemCallsMin = 0;
+
+export const getAiCostSummaryResponseByDayItemCostUsdMin = 0;
+
+
+
+export const GetAiCostSummaryResponse = zod.object({
+  "period": zod.enum(['7d', '28d', 'month']),
+  "startDate": zod.coerce.date(),
+  "endDate": zod.coerce.date(),
+  "days": zod.int().min(getAiCostSummaryResponseDaysMin),
+  "priceVersion": zod.string(),
+  "pricesAreEstimates": zod.boolean(),
+  "totalUsd": zod.number().min(getAiCostSummaryResponseTotalUsdMin),
+  "calls": zod.int().min(getAiCostSummaryResponseCallsMin),
+  "failedCalls": zod.int().min(getAiCostSummaryResponseFailedCallsMin),
+  "people": zod.int().min(getAiCostSummaryResponsePeopleMin),
+  "perPersonPerDayUsd": zod.number().min(getAiCostSummaryResponsePerPersonPerDayUsdMin).nullable(),
+  "maxPersonDayUsd": zod.number().min(getAiCostSummaryResponseMaxPersonDayUsdMin).nullable(),
+  "projectedMonthUsd": zod.number().min(getAiCostSummaryResponseProjectedMonthUsdMin),
+  "alertUsd": zod.number().min(getAiCostSummaryResponseAlertUsdMin).nullable(),
+  "alertTriggered": zod.boolean(),
+  "unknownPriceModels": zod.array(zod.string()),
+  "byPurpose": zod.array(zod.object({
+  "purpose": zod.string(),
+  "calls": zod.int().min(getAiCostSummaryResponseByPurposeItemCallsMin),
+  "inputTokens": zod.int().min(getAiCostSummaryResponseByPurposeItemInputTokensMin),
+  "outputTokens": zod.int().min(getAiCostSummaryResponseByPurposeItemOutputTokensMin),
+  "costUsd": zod.number().min(getAiCostSummaryResponseByPurposeItemCostUsdMin)
+})),
+  "byModel": zod.array(zod.object({
+  "provider": zod.string(),
+  "model": zod.string(),
+  "calls": zod.int().min(getAiCostSummaryResponseByModelItemCallsMin),
+  "costUsd": zod.number().min(getAiCostSummaryResponseByModelItemCostUsdMin)
+})),
+  "byDay": zod.array(zod.object({
+  "date": zod.coerce.date(),
+  "calls": zod.int().min(getAiCostSummaryResponseByDayItemCallsMin),
+  "costUsd": zod.number().min(getAiCostSummaryResponseByDayItemCostUsdMin)
+}))
+})
+
+
 export const getLuaVoiceStatusResponseDailyLimitMinutesMax = 60;
 
 export const getLuaVoiceStatusResponseRemainingSecondsMin = 0;

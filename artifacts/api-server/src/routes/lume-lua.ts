@@ -16,7 +16,8 @@ import { id, listTasksFor, mustTask } from "../lib/lume-data";
 import { canViewBoard } from "../lib/lume-board-access";
 import { getBoardCollaboration } from "../lib/lume-collaboration-access";
 import { resolveTaskPlacement } from "./lume-boards";
-import { callLuaResponsesAPI, callLuaResponsesAPIStream, getLuaApiKey, LUME_LUA_MODEL, LuaProviderError } from "../lib/lume-lua-provider";
+import { getLuaApiKey, LuaProviderError } from "../lib/lume-lua-provider";
+import { aiGenerate, aiGenerateStream, type AiTextPurpose } from "../lib/ai";
 import { careUrgentReply, careUrgentReplyWithoutTeam, classifyCareRisk, containsCareRiskSignal } from "../lib/lume-floor-messages";
 import { createCareUrgentIncident } from "../lib/lume-care-alerts";
 import { cleanupExpiredLuaImages, deleteLuaImageUploads, getLuaImageInputs } from "../lib/lume-lua-images";
@@ -27,7 +28,6 @@ import { executeLuaImmediateTool, executeLuaReadTool, listLuaUndoActions, luaAct
 import { LUA_TOOL_REGISTRY, luaToolDefinitions, parseLuaToolArguments, type LuaDocumentInput, type LuaToolName } from "../lib/lume-lua-tools";
 import { cacheLuaTodayContext, getCachedLuaTodayContext, invalidateLuaTodayContext } from "../lib/lume-lua-context-cache";
 import { recordLuaLatency } from "../lib/lume-lua-latency";
-import { LUME_LUA_FAST_MODEL } from "../lib/lume-lua-provider";
 import { luaAlma } from "../lib/lua-alma";
 import { loadLuaPersonContext } from "../lib/lume-lua-person";
 import { clearLuaMemories, deleteLuaMemory, listLuaMemories, loadLuaMemories, saveLuaMemory } from "../lib/lume-lua-memory";
@@ -39,7 +39,6 @@ export function setLuaTranscribeFetchForTests(value: typeof fetch | null) {
 }
 
 const router = Router();
-const model = LUME_LUA_MODEL;
 const toolArgs = z.object({
   kind: z.enum(["create", "update", "move", "archive"]),
   taskId: z.string().max(120).nullable(),
@@ -468,9 +467,9 @@ function responseText(payload: { output_text?: unknown; output?: unknown }) {
     .trim();
 }
 
-async function callResponsesAPI(apiKey: string, body: Record<string, unknown>, signal?: AbortSignal) {
+async function callResponsesAPI(purpose: AiTextPurpose, apiKey: string, body: Record<string, unknown>, signal?: AbortSignal) {
   try {
-    return await callLuaResponsesAPI(apiKey, body, signal);
+    return await aiGenerate(purpose, apiKey, body, signal);
   } catch (error) {
     if (error instanceof LuaProviderError && error.kind === "response") {
       throw new HttpError(503, "A Lua não conseguiu responder agora. Tente novamente.");
@@ -483,13 +482,14 @@ async function callResponsesAPI(apiKey: string, body: Record<string, unknown>, s
 }
 
 async function callResponsesAPIStream(
+  purpose: AiTextPurpose,
   apiKey: string,
   body: Record<string, unknown>,
   callbacks: { onText: (text: string) => void; onStatus: (message: string) => void },
   signal: AbortSignal,
 ) {
   try {
-    return await callLuaResponsesAPIStream(apiKey, body, callbacks, signal) as {
+    return await aiGenerateStream(purpose, apiKey, body, callbacks, signal) as {
       id?: string;
       output_text?: unknown;
       output?: unknown;
@@ -656,7 +656,7 @@ async function processLuaChat(
     )).limit(1);
     if (!participant) throw new HttpError(403, "A conta não tem um perfil participante disponível.");
     if (containsCareRiskSignal(message)) return careReply();
-    classifierPromise = classifyCareRisk(apiKey, message, "", LUME_LUA_FAST_MODEL).then((risk) => {
+    classifierPromise = classifyCareRisk(apiKey, message, "").then((risk) => {
       if (risk) responseAbort.abort();
       return risk;
     }).catch((error) => {
@@ -780,13 +780,13 @@ async function processLuaChat(
     },
     onStatus: (status: string) => onEvent?.({ type: "status", message: status }),
   };
-  const chosenModel = isSimpleLuaRequest(message) ? LUME_LUA_FAST_MODEL : model;
+  const purpose: AiTextPurpose = isSimpleLuaRequest(message) ? "rapido" : "conversa";
   let careInterruption = false;
   const call = async (body: Record<string, unknown>) => {
     try {
       return onEvent
-        ? await callResponsesAPIStream(apiKey, body, streamCallbacks, responseSignal)
-        : await callResponsesAPI(apiKey, body, responseSignal);
+        ? await callResponsesAPIStream(purpose, apiKey, body, streamCallbacks, responseSignal)
+        : await callResponsesAPI(purpose, apiKey, body, responseSignal);
     } catch (error) {
       if (classifierPromise && await classifierPromise === true) {
         careInterruption = true;
@@ -801,12 +801,10 @@ async function processLuaChat(
     { role: "user", content: userContent },
   ];
   let result = await call({
-    model: chosenModel,
     instructions,
     input: baseInput,
     tools: functionTools,
     tool_choice: "auto",
-    max_output_tokens: chosenModel === LUME_LUA_FAST_MODEL ? 400 : 1800,
   });
   if (careInterruption) return careReply();
   let proposal: Proposal | null = null;
@@ -925,14 +923,12 @@ async function processLuaChat(
     if (careInterruption) return careReply();
     if (!functionOutputs.length || !result.id) break;
     result = await call({
-      model: chosenModel,
-      instructions,
+        instructions,
       previous_response_id: result.id,
       input: functionOutputs,
       tools: functionTools,
       tool_choice: "auto",
-      max_output_tokens: chosenModel === LUME_LUA_FAST_MODEL ? 400 : 1800,
-    });
+      });
     if (careInterruption) return careReply();
   }
 

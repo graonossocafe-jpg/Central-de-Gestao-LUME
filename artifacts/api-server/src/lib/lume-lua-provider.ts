@@ -1,5 +1,8 @@
-export const LUME_LUA_MODEL = "gpt-6.2-astra";
-export const LUME_LUA_FAST_MODEL = process.env.LUME_LUA_FAST_MODEL?.trim() || "gpt-6-luna";
+import { aiConfigFor } from "./ai/purposes";
+
+// Compatibilidade: o modelo de cada uso agora vem de lib/ai/purposes.ts.
+export const LUME_LUA_MODEL = aiConfigFor("conversa").model;
+export const LUME_LUA_FAST_MODEL = aiConfigFor("rapido").model;
 
 export class LuaProviderError extends Error {
   constructor(public readonly kind: "connection" | "response" | "invalid_json" | "stream_incomplete") {
@@ -31,7 +34,7 @@ export async function callLuaResponsesAPI(apiKey: string, body: Record<string, u
   }
   if (!response.ok) throw new LuaProviderError("response");
   try {
-    return await response.json() as { id?: string; output_text?: unknown; output?: unknown };
+    return await response.json() as { id?: string; output_text?: unknown; output?: unknown; usage?: unknown };
   } catch {
     throw new LuaProviderError("invalid_json");
   }

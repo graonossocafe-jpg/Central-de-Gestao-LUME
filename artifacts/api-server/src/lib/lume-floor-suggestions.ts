@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { callLuaResponsesAPI, LUME_LUA_MODEL } from "./lume-lua-provider";
+import { aiGenerate } from "./ai";
 
 export const floorPillars = ["morning_ritual", "agenda", "body", "other"] as const;
 const suggestionItemSchema = z.object({
@@ -59,8 +59,7 @@ export async function requestFloorSuggestion(apiKey: string, input: FloorSuggest
     checkins: input.checkins,
     weeklyCommitment: input.weeklyCommitment ? minimizePromptText(input.weeklyCommitment) : null,
   };
-  const response = await callLuaResponsesAPI(apiKey, {
-    model: LUME_LUA_MODEL,
+  const response = await aiGenerate("sugestao_piso", apiKey, {
     instructions: [
       "Você apoia uma pessoa adulta com TDAH no ciclo Piso e Retorno da LUME.",
       "Receberá somente comportamentos do piso, check-ins recentes e o compromisso da semana, sem identidade pessoal.",

@@ -14,7 +14,6 @@ import {
   lumeVoiceEligibility,
 } from "@workspace/db";
 import * as V from "@workspace/api-zod";
-import { LUME_LUA_FAST_MODEL } from "../lib/lume-lua-provider";
 import { careUrgentReply, careUrgentReplyWithoutTeam, classifyCareRisk } from "../lib/lume-floor-messages";
 import { createCareUrgentIncident } from "../lib/lume-care-alerts";
 import { context, HttpError, requireRole } from "../lib/lume-context";
@@ -22,6 +21,7 @@ import { businessDate } from "../lib/lume-catalog";
 import { saoPauloDateFromInstant, weekStartInSaoPaulo } from "../lib/lume-floor-logic";
 import { betaParticipantHash } from "../lib/lume-beta-metrics";
 import { getLuaApiKey } from "../lib/lume-lua-provider";
+import { recordAiUsage, runWithAiActor, usageFromOpenAI } from "../lib/ai";
 import {
   LUA_VOICE_MAX_BETA_PARTICIPANTS,
   LUA_VOICE_MAX_CALL_SECONDS,
@@ -417,6 +417,7 @@ router.post("/lua/voice/calls", async (req, res): Promise<void> => {
       safetyIdentifier: participantHash,
       session: luaVoiceSessionConfig({ model, instructions }),
     });
+    const aiActor = { scope: c.scope, userId: c.userId };
     runtime.addCall({
       callId: reservation.callId,
       scope: c.scope,
@@ -426,7 +427,8 @@ router.post("/lua/voice/calls", async (req, res): Promise<void> => {
       sideband,
       privateName: c.name,
       callbacks: {
-        classifyRisk: (transcript) => classifyCareRisk(apiKey, transcript, "", LUME_LUA_FAST_MODEL),
+        // Voice events arrive outside the HTTP request, so AI usage names the caller explicitly.
+        classifyRisk: (transcript) => runWithAiActor(aiActor, () => classifyCareRisk(apiKey, transcript, "")),
         executeTool: (name, args, toolCallId, message) =>
           executeLuaToolForContext(c, name, args, toolCallId, message),
         onRisk: async () => {
@@ -435,7 +437,7 @@ router.post("/lua/voice/calls", async (req, res): Promise<void> => {
           return { reply: notified ? careUrgentReply : careUrgentReplyWithoutTeam, notified };
         },
         summarize: async (turns) => {
-          const result = await summarizeLuaVoiceCall(apiKey, turns);
+          const result = await runWithAiActor(aiActor, () => summarizeLuaVoiceCall(apiKey, turns));
           // The call's summary goes into the Lua's notebook (never for care calls: those are not summarized).
           if (turns.some((turn) => turn.role === "user")) {
             await saveLuaMemory(c, { kind: "resumo", source: "voz", text: `Ligação: ${result.summary}` })
@@ -445,6 +447,9 @@ router.post("/lua/voice/calls", async (req, res): Promise<void> => {
         },
         // Feeds the beta panel: first spoken reply and finished actions, same table as the chat.
         onLatency: (metric, durationMs) => { void recordLuaLatency(c, metric, durationMs); },
+        onUsage: (usage) => {
+          void recordAiUsage({ purpose: "voz", provider: "openai", model, usage: usageFromOpenAI(usage), latencyMs: null, ok: true, actor: aiActor });
+        },
         hangup: async () => { sideband.close(); },
         persist: (callId, startedAt, alertTriggered) => persistVoiceCall({
           callId, scope: c.scope, participantHash, startedAt, alertTriggered,

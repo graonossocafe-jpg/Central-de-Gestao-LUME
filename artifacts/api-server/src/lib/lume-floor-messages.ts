@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { callLuaResponsesAPI, LUME_LUA_FAST_MODEL, LUME_LUA_MODEL } from "./lume-lua-provider";
+import { aiGenerate } from "./ai";
 import { LuaProviderError } from "./lume-lua-provider";
 
 const responseSchema = z.enum(["done", "not_yet", "want_to_talk"]);
@@ -138,8 +138,7 @@ export async function requestFriendMessage(apiKey: string, input: FriendMessageC
       : null,
     previousResponse: input.previousResponse,
   };
-  const result = await callLuaResponsesAPI(apiKey, {
-    model: LUME_LUA_MODEL,
+  const result = await aiGenerate("mensagem_amigo", apiKey, {
     instructions: [
       "Escreva uma mensagem curta em português do Brasil, como um amigo que passa para saber como uma pessoa adulta está.",
       "Use somente o piso, os check-ins, o compromisso opcional da semana e a resposta anterior recebidos.",
@@ -200,11 +199,11 @@ export async function classifyCareRisk(
   apiKey: string,
   message: string,
   privateName: string,
-  model = LUME_LUA_FAST_MODEL,
+  model?: string,
 ): Promise<boolean> {
   const redacted = redactPrivateText(message.slice(0, 1200), privateName);
-  const result = await callLuaResponsesAPI(apiKey, {
-    model,
+  const result = await aiGenerate("cuidado", apiKey, {
+    ...(model ? { model } : {}),
     instructions: "Classifique somente se a mensagem indica risco de suicídio ou autolesão. Não responda à pessoa nem gere aconselhamento. Marque risk true apenas quando houver sinal plausível de risco.",
     input: JSON.stringify({ message: redacted }),
     tools: [{

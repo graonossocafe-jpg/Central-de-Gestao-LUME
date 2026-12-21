@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { callLuaResponsesAPI, LUME_LUA_MODEL } from "./lume-lua-provider";
+import { aiGenerate } from "./ai";
 import { containsCareRiskSignal } from "./lume-floor-messages";
 import { logger } from "./logger";
 import type { RealtimeEvent, VoiceSideband } from "./lume-voice-provider";
@@ -75,8 +75,7 @@ export async function summarizeLuaVoiceCall(apiKey: string, turns: LuaVoiceTurn[
   if (!safeTurns.length) {
     return { summary: "A ligação terminou. Você pode continuar pelo chat quando fizer sentido.", suggestOrganizeDay: false };
   }
-  const result = await callLuaResponsesAPI(apiKey, {
-    model: LUME_LUA_MODEL,
+  const result = await aiGenerate("resumo_voz", apiKey, {
     instructions: [
       "Resuma em português do Brasil, em uma ou duas frases, o que a própria pessoa combinou e o próximo passo.",
       "Use somente a conversa recebida. Não inclua nomes, e-mails, telefones, diagnósticos, conteúdo clínico, remédios, doses ou promessas.",
@@ -122,6 +121,8 @@ type CallCallbacks = {
   hangup: () => Promise<void>;
   persist: (callId: string, startedAt: Date, alertTriggered: boolean) => Promise<number>;
   onLatency?: (metric: "voice_first_speech" | "action_completed", durationMs: number) => void;
+  /** Token counters of each finished spoken reply (no content). */
+  onUsage?: (usage: unknown) => void;
   onFinished?: (callId: string) => void;
 };
 
@@ -497,6 +498,12 @@ export class LuaVoiceRuntime {
       const responseStatus = event.response && typeof event.response === "object"
         ? (event.response as { status?: unknown }).status
         : undefined;
+      if (event.type === "response.done" && event.response && typeof event.response === "object") {
+        const usage = (event.response as { usage?: unknown }).usage;
+        if (usage) {
+          try { state.callbacks.onUsage?.(usage); } catch { /* usage is telemetry only */ }
+        }
+      }
       // A canceled normal reply also arrives as response.done; only the spoken care reply may end the call.
       if (state.careResponsePending && event.type === "response.done" && responseStatus !== "cancelled") {
         state.careResponsePending = false;

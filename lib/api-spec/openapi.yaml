@@ -325,6 +325,22 @@ paths:
               schema: { $ref: "#/components/schemas/BetaDashboard" }
         "403":
           description: Somente administração e operação.
+  /lume/beta/costs:
+    get:
+      operationId: getAiCostSummary
+      parameters:
+        - name: period
+          in: query
+          required: false
+          schema: { type: string, enum: [7d, 28d, month], default: 7d }
+      responses:
+        "200":
+          description: Custo estimado da IA por finalidade, modelo e dia, sem conteúdo e com pessoas em hash.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AiCostSummary" }
+        "403":
+          description: Somente administração e operação.
   /lume/lua/voice/status:
     get:
       operationId: getLuaVoiceStatus
@@ -2460,6 +2476,56 @@ components:
         luaLatency: { $ref: "#/components/schemas/LuaLatencyMetrics" }
         voiceCalls: { type: integer, minimum: 0 }
         voiceMinutes: { type: number, minimum: 0 }
+    AiCostSummary:
+      type: object
+      required: [period, startDate, endDate, days, priceVersion, pricesAreEstimates, totalUsd, calls, failedCalls, people, perPersonPerDayUsd, maxPersonDayUsd, projectedMonthUsd, alertUsd, alertTriggered, unknownPriceModels, byPurpose, byModel, byDay]
+      properties:
+        period: { type: string, enum: [7d, 28d, month] }
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date }
+        days: { type: integer, minimum: 0 }
+        priceVersion: { type: string }
+        pricesAreEstimates: { type: boolean }
+        totalUsd: { type: number, minimum: 0 }
+        calls: { type: integer, minimum: 0 }
+        failedCalls: { type: integer, minimum: 0 }
+        people: { type: integer, minimum: 0 }
+        perPersonPerDayUsd: { type: [number, "null"], minimum: 0 }
+        maxPersonDayUsd: { type: [number, "null"], minimum: 0 }
+        projectedMonthUsd: { type: number, minimum: 0 }
+        alertUsd: { type: [number, "null"], minimum: 0 }
+        alertTriggered: { type: boolean }
+        unknownPriceModels: { type: array, items: { type: string } }
+        byPurpose:
+          type: array
+          items:
+            type: object
+            required: [purpose, calls, inputTokens, outputTokens, costUsd]
+            properties:
+              purpose: { type: string }
+              calls: { type: integer, minimum: 0 }
+              inputTokens: { type: integer, minimum: 0 }
+              outputTokens: { type: integer, minimum: 0 }
+              costUsd: { type: number, minimum: 0 }
+        byModel:
+          type: array
+          items:
+            type: object
+            required: [provider, model, calls, costUsd]
+            properties:
+              provider: { type: string }
+              model: { type: string }
+              calls: { type: integer, minimum: 0 }
+              costUsd: { type: number, minimum: 0 }
+        byDay:
+          type: array
+          items:
+            type: object
+            required: [date, calls, costUsd]
+            properties:
+              date: { type: string, format: date }
+              calls: { type: integer, minimum: 0 }
+              costUsd: { type: number, minimum: 0 }
     BetaDashboard:
       type: object
       required: [period, betaStartDate, startDate, endDate, previousStartDate, previousEndDate, comparisonAvailable, current, previous]

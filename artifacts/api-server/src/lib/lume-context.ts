@@ -4,6 +4,7 @@ import type { Request, Response, NextFunction } from "express";
 import { db, lumeAccessCodes, lumeBoardGuestUsers, lumeBoardInvitations, lumeBoardMemberships, lumeParticipants, lumeUsers, lumeAssignments, lumeWorkspaceAuthorities, lumeWelcomeProfiles, lumeTrialAccounts } from "@workspace/db";
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { ensureWorkspace } from "./lume-seed";
+import { runWithAiActor } from "./ai/usage";
 import { ensureParticipantStarterBoard } from "./lume-board-data";
 import { grantInitialAdmin } from "./initial-admin";
 import { INITIAL_ADMIN_MARKER, LUME_ROLES, type LumeRole, type RoleClient } from "./lume-role-writes";
@@ -203,6 +204,8 @@ export async function lumeContext(req: Request, res: Response, next: NextFunctio
           (boardGuest || memberships.length ? "member" : null),
       } satisfies Context;
     }
-    next();
+    const actor = res.locals.lume as Context;
+    // AI calls made while serving this request are counted for this account (hashed).
+    runWithAiActor({ scope: actor.scope, userId: actor.userId }, () => next());
   } catch (error) { next(error); }
 }

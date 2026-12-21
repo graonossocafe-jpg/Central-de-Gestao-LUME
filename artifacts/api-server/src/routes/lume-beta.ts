@@ -13,6 +13,7 @@ import {
   lumeParticipants,
   lumeBetaLuaUsage,
   lumeVoiceCallMetrics,
+  lumeAiUsage,
 } from "@workspace/db";
 import * as V from "@workspace/api-zod";
 import { businessDate } from "../lib/lume-catalog";
@@ -25,6 +26,7 @@ import {
   type BetaInput,
   type BetaParticipantWindow,
 } from "../lib/lume-beta-metrics";
+import { aggregateAiCosts, aiCostAlertUsd, aiCostRange } from "../lib/ai";
 
 const router = Router();
 
@@ -193,6 +195,34 @@ router.get("/beta/dashboard", async (req, res): Promise<void> => {
     voiceCalls: voiceCallRows,
   }, period, today);
   res.json(V.GetBetaDashboardResponse.parse(dashboard));
+});
+
+// Custo estimado da IA (decisão 005): só contadores, pessoa em hash, nunca conteúdo.
+router.get("/beta/costs", async (req, res): Promise<void> => {
+  const c = context(res);
+  requireRole(c, "admin", "operational");
+  const { period = "7d" } = V.GetAiCostSummaryQueryParams.parse(req.query);
+  const today = businessDate();
+  const range = aiCostRange(period, today);
+  const rows = await db.select({
+    eventDate: lumeAiUsage.eventDate,
+    purpose: lumeAiUsage.purpose,
+    provider: lumeAiUsage.provider,
+    model: lumeAiUsage.model,
+    actorHash: lumeAiUsage.actorHash,
+    ok: lumeAiUsage.ok,
+    inputTokens: lumeAiUsage.inputTokens,
+    cachedInputTokens: lumeAiUsage.cachedInputTokens,
+    outputTokens: lumeAiUsage.outputTokens,
+    audioInputTokens: lumeAiUsage.audioInputTokens,
+    audioOutputTokens: lumeAiUsage.audioOutputTokens,
+    audioSeconds: lumeAiUsage.audioSeconds,
+  }).from(lumeAiUsage).where(and(
+    eq(lumeAiUsage.scope, c.scope),
+    gte(lumeAiUsage.eventDate, range.startDate),
+    lte(lumeAiUsage.eventDate, range.endDate),
+  ));
+  res.json(V.GetAiCostSummaryResponse.parse(aggregateAiCosts(rows, period, today, aiCostAlertUsd())));
 });
 
 export default router;
