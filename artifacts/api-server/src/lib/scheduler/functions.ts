@@ -1,5 +1,5 @@
 import { inngest, EVENT_DELIVERY_CANCELLED, EVENT_DELIVERY_SCHEDULED, type DeliveryEventData } from "./client";
-import { runDelivery } from "./deliveries";
+import { deliverApproach, scanAgenda, scanRetomada } from "../proactive";
 import { HEARTBEAT_CRON, heartbeatKey, heartbeatSlot, isHeartbeatSlot } from "./proof";
 import { recordSchedulerRun } from "./runs";
 
@@ -40,8 +40,24 @@ const proactiveDelivery = inngest.createFunction(
   async ({ event, step, attempt }) => {
     const data = event.data as DeliveryEventData;
     await step.sleepUntil("esperar-horario", new Date(data.scheduledFor));
-    return step.run("entregar", () => runDelivery(data.scope, data.key, attempt));
+    // At the time the rules are checked again (still open? quiet hours? daily limit? turned off?) before speaking.
+    return step.run("entregar", () => deliverApproach(data.scope, data.key, attempt));
   },
 );
 
-export const schedulerFunctions = [heartbeat, proactiveDelivery];
+/** Gatilho 2: reuniões no Google Agenda começando em cerca de 2 horas. A cada 15 min, das 6h às 20h. */
+export const AGENDA_SCAN_CRON = "TZ=America/Sao_Paulo 7,22,37,52 6-20 * * *";
+/** Gatilho 3: retomada sem culpa, uma vez por dia no meio da manhã. */
+export const RETOMADA_SCAN_CRON = "TZ=America/Sao_Paulo 13 10 * * *";
+
+const agendaScan = inngest.createFunction(
+  { id: "lua-varredura-agenda", name: "Lua · reuniões chegando", triggers: [{ cron: AGENDA_SCAN_CRON }], retries: 1 },
+  async ({ step }) => step.run("varrer-agenda", () => scanAgenda(HEARTBEAT_SCOPE, new Date())),
+);
+
+const retomadaScan = inngest.createFunction(
+  { id: "lua-varredura-retomada", name: "Lua · retomada sem culpa", triggers: [{ cron: RETOMADA_SCAN_CRON }], retries: 1 },
+  async ({ step }) => step.run("varrer-retomada", () => scanRetomada(HEARTBEAT_SCOPE, new Date())),
+);
+
+export const schedulerFunctions = [heartbeat, proactiveDelivery, agendaScan, retomadaScan];

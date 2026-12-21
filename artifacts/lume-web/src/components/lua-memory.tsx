@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { BookHeart, Footprints, LoaderCircle, MessageCircle, Phone, Trash2, X } from 'lucide-react';
+import { Bell, BookHeart, Footprints, LoaderCircle, MessageCircle, Phone, Trash2, X } from 'lucide-react';
 import {
   getListLuaMemoriesQueryKey,
   useClearLuaMemories,
@@ -9,6 +9,7 @@ import {
   useListLuaMemories,
 } from '@workspace/api-client-react';
 import { LuaEpisodesPanel } from '@/components/lua-episodes';
+import { LuaNoticesPanel } from '@/components/lua-approaches';
 
 const dayLabel = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short', timeZone: 'America/Sao_Paulo' });
 
@@ -19,7 +20,7 @@ export function LuaMemoryDialog({ onClose }: { onClose: () => void }) {
   const removeOne = useDeleteLuaMemory();
   const removeAll = useClearLuaMemories();
   const [confirmAll, setConfirmAll] = useState(false);
-  const [tab, setTab] = useState<'lembrancas' | 'jeito'>('lembrancas');
+  const [tab, setTab] = useState<'lembrancas' | 'jeito' | 'avisos'>('lembrancas');
   const [error, setError] = useState<string | null>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const items = memories.data?.items ?? [];
@@ -39,11 +40,13 @@ export function LuaMemoryDialog({ onClose }: { onClose: () => void }) {
         <header className="flex items-start justify-between gap-3">
           <div>
             <p className="lua-kicker flex items-center gap-1.5"><BookHeart className="h-3.5 w-3.5" aria-hidden="true" />Caderno da Lua</p>
-            <h2 id="lua-memory-title" className="font-display mt-1 text-2xl leading-tight">{tab === 'lembrancas' ? 'O que a Lua lembra' : 'Seu jeito que funciona'}</h2>
+            <h2 id="lua-memory-title" className="font-display mt-1 text-2xl leading-tight">{tab === 'lembrancas' ? 'O que a Lua lembra' : tab === 'jeito' ? 'Seu jeito que funciona' : 'Quando a Lua vem até você'}</h2>
             <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
               {tab === 'lembrancas'
                 ? 'O que ela guarda das suas conversas para continuar de onde vocês pararam. Só você vê. Apague o que quiser, quando quiser.'
-                : 'O que você combinou de fazer, o jeito que tentou e como foi. A Lua usa isso para lembrar o que dá certo pra você. Só você vê, corrige e apaga.'}
+                : tab === 'jeito'
+                  ? 'O que você combinou de fazer, o jeito que tentou e como foi. A Lua usa isso para lembrar o que dá certo pra você. Só você vê, corrige e apaga.'
+                  : 'Escolha em que momentos a Lua pode puxar conversa. Desligar vale na hora.'}
             </p>
           </div>
           <button ref={closeRef} type="button" aria-label="Fechar" onClick={onClose} className="lua-icon-button"><X className="h-4 w-4" /></button>
@@ -52,9 +55,10 @@ export function LuaMemoryDialog({ onClose }: { onClose: () => void }) {
         <div className="lua-memory-tabs" role="tablist" aria-label="Caderno da Lua">
           <button type="button" role="tab" aria-selected={tab === 'lembrancas'} className="lua-memory-tab" onClick={() => setTab('lembrancas')} data-testid="tab-lua-memories"><BookHeart className="h-3.5 w-3.5" aria-hidden="true" />Lembranças</button>
           <button type="button" role="tab" aria-selected={tab === 'jeito'} className="lua-memory-tab" onClick={() => setTab('jeito')} data-testid="tab-lua-episodes"><Footprints className="h-3.5 w-3.5" aria-hidden="true" />Seu jeito que funciona</button>
+          <button type="button" role="tab" aria-selected={tab === 'avisos'} className="lua-memory-tab" onClick={() => setTab('avisos')} data-testid="tab-lua-notices"><Bell className="h-3.5 w-3.5" aria-hidden="true" />Avisos</button>
         </div>
 
-        {tab === 'jeito' ? <LuaEpisodesPanel /> : <>
+        {tab === 'avisos' ? <LuaNoticesPanel /> : tab === 'jeito' ? <LuaEpisodesPanel /> : <>
         <div className="lua-memory-list">
           {memories.isLoading && <p className="flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="h-4 w-4 animate-spin" />Abrindo o caderno…</p>}
           {memories.isError && <p role="alert" className="text-sm text-destructive">Não consegui abrir o caderno agora. Tente de novo em instantes.</p>}

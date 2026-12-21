@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client';
 
 import App from './App';
 import { ErrorBoundary } from '@/components/error-boundary';
+import { registerServiceWorker } from '@/lib/lua-push';
 
 import './index.css';
 
@@ -15,3 +16,6 @@ createRoot(document.getElementById('root')!, {
     <App />
   </ErrorBoundary>,
 );
+
+// Only for the Lua's notices: the service worker shows them and opens the Central; it caches nothing.
+registerServiceWorker();

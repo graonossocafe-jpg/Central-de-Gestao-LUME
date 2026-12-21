@@ -100,6 +100,11 @@ import type {
   ListTasksParams,
   LuaAction,
   LuaActionUndoResponse,
+  LuaApproachAnswerInput,
+  LuaApproachAnswerResult,
+  LuaApproachList,
+  LuaApproachSettings,
+  LuaApproachSettingsInput,
   LuaChatInput,
   LuaChatResponse,
   LuaEpisode,
@@ -112,6 +117,8 @@ import type {
   LuaMemoryList,
   LuaProposalDecisionInput,
   LuaProposalDecisionResponse,
+  LuaPushSubscriptionInput,
+  LuaPushUnsubscribeInput,
   LuaStatus,
   LuaStreamEvent,
   LuaTodayContextResponse,
@@ -7216,6 +7223,430 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getClearLuaEpisodesMutationOptions(options), queryClient);
+    }
+
+export const getListLuaApproachesUrl = () => {
+
+
+
+
+  return `/api/lume/lua/approaches`
+}
+
+export const listLuaApproaches = async ( options?: Parameters<typeof customFetch>[1]): Promise<LuaApproachList> => {
+
+  return customFetch<LuaApproachList>(getListLuaApproachesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListLuaApproachesQueryKey = () => {
+    return [
+    `/api/lume/lua/approaches`
+    ] as const;
+    }
+
+
+export const getListLuaApproachesQueryOptions = <TData = Awaited<ReturnType<typeof listLuaApproaches>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLuaApproaches>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListLuaApproachesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listLuaApproaches>>> = ({ signal }) => listLuaApproaches({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listLuaApproaches>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListLuaApproachesQueryResult = NonNullable<Awaited<ReturnType<typeof listLuaApproaches>>>
+export type ListLuaApproachesQueryError = ErrorType<unknown>
+
+
+export function useListLuaApproaches<TData = Awaited<ReturnType<typeof listLuaApproaches>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLuaApproaches>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listLuaApproaches>>,
+          TError,
+          Awaited<ReturnType<typeof listLuaApproaches>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListLuaApproaches<TData = Awaited<ReturnType<typeof listLuaApproaches>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLuaApproaches>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listLuaApproaches>>,
+          TError,
+          Awaited<ReturnType<typeof listLuaApproaches>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListLuaApproaches<TData = Awaited<ReturnType<typeof listLuaApproaches>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLuaApproaches>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListLuaApproaches<TData = Awaited<ReturnType<typeof listLuaApproaches>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLuaApproaches>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListLuaApproachesQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSetLuaApproachSettingsUrl = () => {
+
+
+
+
+  return `/api/lume/lua/approaches/settings`
+}
+
+export const setLuaApproachSettings = async (luaApproachSettingsInput: LuaApproachSettingsInput, options?: Parameters<typeof customFetch>[1]): Promise<LuaApproachSettings> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<LuaApproachSettings>(getSetLuaApproachSettingsUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(luaApproachSettingsInput)
+  }
+);}
+
+
+
+
+
+export const getSetLuaApproachSettingsMutationKey = () => ['setLuaApproachSettings'] as const;
+
+export const getSetLuaApproachSettingsMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setLuaApproachSettings>>, TError,SetLuaApproachSettingsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setLuaApproachSettings>>, TError,SetLuaApproachSettingsMutationVariables, TContext> => {
+
+const mutationKey = getSetLuaApproachSettingsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setLuaApproachSettings>>, SetLuaApproachSettingsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  setLuaApproachSettings(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetLuaApproachSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof setLuaApproachSettings>>>
+    export type SetLuaApproachSettingsMutationBody = BodyType<LuaApproachSettingsInput>
+    export type SetLuaApproachSettingsMutationError = ErrorType<unknown>
+    export type SetLuaApproachSettingsMutationVariables = {data: BodyType<LuaApproachSettingsInput>}
+
+    export const useSetLuaApproachSettings = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setLuaApproachSettings>>, TError,SetLuaApproachSettingsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setLuaApproachSettings>>,
+        TError,
+        SetLuaApproachSettingsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetLuaApproachSettingsMutationOptions(options), queryClient);
+    }
+
+export const getAnswerLuaApproachUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/lua/approaches/${id}/answer`
+}
+
+export const answerLuaApproach = async (id: string,
+    luaApproachAnswerInput: LuaApproachAnswerInput, options?: Parameters<typeof customFetch>[1]): Promise<LuaApproachAnswerResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<LuaApproachAnswerResult>(getAnswerLuaApproachUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(luaApproachAnswerInput)
+  }
+);}
+
+
+
+
+
+export const getAnswerLuaApproachMutationKey = () => ['answerLuaApproach'] as const;
+
+export const getAnswerLuaApproachMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof answerLuaApproach>>, TError,AnswerLuaApproachMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof answerLuaApproach>>, TError,AnswerLuaApproachMutationVariables, TContext> => {
+
+const mutationKey = getAnswerLuaApproachMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof answerLuaApproach>>, AnswerLuaApproachMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  answerLuaApproach(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AnswerLuaApproachMutationResult = NonNullable<Awaited<ReturnType<typeof answerLuaApproach>>>
+    export type AnswerLuaApproachMutationBody = BodyType<LuaApproachAnswerInput>
+    export type AnswerLuaApproachMutationError = ErrorType<unknown>
+    export type AnswerLuaApproachMutationVariables = {id: string;data: BodyType<LuaApproachAnswerInput>}
+
+    export const useAnswerLuaApproach = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof answerLuaApproach>>, TError,AnswerLuaApproachMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof answerLuaApproach>>,
+        TError,
+        AnswerLuaApproachMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAnswerLuaApproachMutationOptions(options), queryClient);
+    }
+
+export const getSaveLuaPushSubscriptionUrl = () => {
+
+
+
+
+  return `/api/lume/lua/notify/subscriptions`
+}
+
+export const saveLuaPushSubscription = async (luaPushSubscriptionInput: LuaPushSubscriptionInput, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<void>(getSaveLuaPushSubscriptionUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(luaPushSubscriptionInput)
+  }
+);}
+
+
+
+
+
+export const getSaveLuaPushSubscriptionMutationKey = () => ['saveLuaPushSubscription'] as const;
+
+export const getSaveLuaPushSubscriptionMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveLuaPushSubscription>>, TError,SaveLuaPushSubscriptionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof saveLuaPushSubscription>>, TError,SaveLuaPushSubscriptionMutationVariables, TContext> => {
+
+const mutationKey = getSaveLuaPushSubscriptionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof saveLuaPushSubscription>>, SaveLuaPushSubscriptionMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  saveLuaPushSubscription(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SaveLuaPushSubscriptionMutationResult = NonNullable<Awaited<ReturnType<typeof saveLuaPushSubscription>>>
+    export type SaveLuaPushSubscriptionMutationBody = BodyType<LuaPushSubscriptionInput>
+    export type SaveLuaPushSubscriptionMutationError = ErrorType<unknown>
+    export type SaveLuaPushSubscriptionMutationVariables = {data: BodyType<LuaPushSubscriptionInput>}
+
+    export const useSaveLuaPushSubscription = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveLuaPushSubscription>>, TError,SaveLuaPushSubscriptionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof saveLuaPushSubscription>>,
+        TError,
+        SaveLuaPushSubscriptionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSaveLuaPushSubscriptionMutationOptions(options), queryClient);
+    }
+
+export const getRemoveLuaPushSubscriptionUrl = () => {
+
+
+
+
+  return `/api/lume/lua/notify/unsubscribe`
+}
+
+export const removeLuaPushSubscription = async (luaPushUnsubscribeInput: LuaPushUnsubscribeInput, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<void>(getRemoveLuaPushSubscriptionUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(luaPushUnsubscribeInput)
+  }
+);}
+
+
+
+
+
+export const getRemoveLuaPushSubscriptionMutationKey = () => ['removeLuaPushSubscription'] as const;
+
+export const getRemoveLuaPushSubscriptionMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeLuaPushSubscription>>, TError,RemoveLuaPushSubscriptionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof removeLuaPushSubscription>>, TError,RemoveLuaPushSubscriptionMutationVariables, TContext> => {
+
+const mutationKey = getRemoveLuaPushSubscriptionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof removeLuaPushSubscription>>, RemoveLuaPushSubscriptionMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  removeLuaPushSubscription(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RemoveLuaPushSubscriptionMutationResult = NonNullable<Awaited<ReturnType<typeof removeLuaPushSubscription>>>
+    export type RemoveLuaPushSubscriptionMutationBody = BodyType<LuaPushUnsubscribeInput>
+    export type RemoveLuaPushSubscriptionMutationError = ErrorType<unknown>
+    export type RemoveLuaPushSubscriptionMutationVariables = {data: BodyType<LuaPushUnsubscribeInput>}
+
+    export const useRemoveLuaPushSubscription = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeLuaPushSubscription>>, TError,RemoveLuaPushSubscriptionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof removeLuaPushSubscription>>,
+        TError,
+        RemoveLuaPushSubscriptionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRemoveLuaPushSubscriptionMutationOptions(options), queryClient);
     }
 
 export const getSetLuaEpisodeSettingsUrl = () => {

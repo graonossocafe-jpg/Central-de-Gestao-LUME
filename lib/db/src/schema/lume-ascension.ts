@@ -80,6 +80,10 @@ export const lumeLuaSettings = pgTable("lume_lua_settings", {
   scope: text("scope").notNull(),
   userId: text("user_id").notNull(),
   episodesEnabled: boolean("episodes_enabled").notNull().default(true),
+  // Proactive approaches by type (decision 2b): agreed check-ins, meetings coming up, coming back without guilt.
+  checkinEnabled: boolean("checkin_enabled").notNull().default(true),
+  agendaEnabled: boolean("agenda_enabled").notNull().default(true),
+  retomadaEnabled: boolean("retomada_enabled").notNull().default(true),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   uniqueIndex("lume_lua_settings_user").on(t.scope, t.userId),

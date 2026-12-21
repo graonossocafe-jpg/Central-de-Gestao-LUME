@@ -33,7 +33,29 @@ export async function createDelivery(input: {
  * que ainda está agendado para aquele mesmo horário. Uma segunda execução da
  * mesma chave não entrega de novo; só é contada como duplicado na prova.
  */
-export async function runDelivery(scope: string, key: string, attempt: number, now = new Date()) {
+export type DeliveryRow = typeof lumeLuaProactiveDeliveries.$inferSelect;
+/** Rules checked at the delivery time (decision 2): `null` means go ahead, a string is why it was skipped. */
+export type DeliveryGate = (row: DeliveryRow, now: Date) => Promise<string | null>;
+
+export async function runDelivery(scope: string, key: string, attempt: number, now = new Date(), gate?: DeliveryGate, options: { record?: boolean } = {}) {
+  const record = options.record ?? true;
+  if (gate) {
+    const [pending] = await db.select().from(lumeLuaProactiveDeliveries).where(and(
+      eq(lumeLuaProactiveDeliveries.scope, scope),
+      eq(lumeLuaProactiveDeliveries.dedupeKey, key),
+      eq(lumeLuaProactiveDeliveries.status, "agendado"),
+    ));
+    const reason = pending ? await gate(pending, now) : null;
+    if (pending && reason) {
+      const [skipped] = await db.update(lumeLuaProactiveDeliveries).set({ status: "ignorado", reason }).where(and(
+        eq(lumeLuaProactiveDeliveries.id, pending.id), eq(lumeLuaProactiveDeliveries.status, "agendado"),
+      )).returning();
+      if (skipped) {
+        if (record) await recordSchedulerRun({ scope, kind: "entrega", runKey: key, scheduledFor: skipped.scheduledFor, executedAt: now, attempt, outcome: "ignorado" });
+        return "ignorado" as const;
+      }
+    }
+  }
   const [delivered] = await db.update(lumeLuaProactiveDeliveries)
     .set({ status: "entregue", deliveredAt: now })
     .where(and(
@@ -43,7 +65,7 @@ export async function runDelivery(scope: string, key: string, attempt: number, n
     ))
     .returning();
   if (delivered) {
-    await recordSchedulerRun({ scope, kind: "entrega", runKey: key, scheduledFor: delivered.scheduledFor, executedAt: now, attempt, outcome: "ok" });
+    if (record) await recordSchedulerRun({ scope, kind: "entrega", runKey: key, scheduledFor: delivered.scheduledFor, executedAt: now, attempt, outcome: "ok" });
     return "entregue" as const;
   }
   const [existing] = await db.select().from(lumeLuaProactiveDeliveries).where(and(
@@ -53,10 +75,10 @@ export async function runDelivery(scope: string, key: string, attempt: number, n
   if (!existing) return "inexistente" as const;
   if (existing.status === "entregue") {
     // Mesma chave rodando outra vez: nada é reenviado, a prova registra o duplicado.
-    await recordSchedulerRun({ scope, kind: "entrega", runKey: key, scheduledFor: existing.scheduledFor, executedAt: now, attempt, outcome: "ok" });
+    if (record) await recordSchedulerRun({ scope, kind: "entrega", runKey: key, scheduledFor: existing.scheduledFor, executedAt: now, attempt, outcome: "ok" });
     return "ja_entregue" as const;
   }
-  await recordSchedulerRun({ scope, kind: "entrega", runKey: key, scheduledFor: existing.scheduledFor, executedAt: now, attempt, outcome: existing.status === "cancelado" ? "cancelado" : "ignorado" });
+  if (record) await recordSchedulerRun({ scope, kind: "entrega", runKey: key, scheduledFor: existing.scheduledFor, executedAt: now, attempt, outcome: existing.status === "cancelado" ? "cancelado" : "ignorado" });
   return existing.status;
 }
 
@@ -68,6 +90,20 @@ export async function cancelDeliveriesForTarget(scope: string, targetId: string)
       eq(lumeLuaProactiveDeliveries.scope, scope),
       eq(lumeLuaProactiveDeliveries.targetId, targetId),
       eq(lumeLuaProactiveDeliveries.status, "agendado"),
+    ))
+    .returning({ key: lumeLuaProactiveDeliveries.dedupeKey });
+  return rows.map((row) => row.key);
+}
+
+/** Cancels what is still scheduled for a person (optionally one kind); returns the cancelled keys. */
+export async function cancelDeliveriesForUser(scope: string, userId: string, kind?: LumeProactiveKind) {
+  const rows = await db.update(lumeLuaProactiveDeliveries)
+    .set({ status: "cancelado" })
+    .where(and(
+      eq(lumeLuaProactiveDeliveries.scope, scope),
+      eq(lumeLuaProactiveDeliveries.userId, userId),
+      eq(lumeLuaProactiveDeliveries.status, "agendado"),
+      kind ? eq(lumeLuaProactiveDeliveries.kind, kind) : undefined,
     ))
     .returning({ key: lumeLuaProactiveDeliveries.dedupeKey });
   return rows.map((row) => row.key);

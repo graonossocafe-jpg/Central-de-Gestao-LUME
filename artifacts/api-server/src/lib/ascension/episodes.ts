@@ -13,6 +13,7 @@ import {
 import { type Context, HttpError } from "../lume-context";
 import { cleanLuaMemoryText, saveLuaMemory } from "../lume-lua-memory";
 import { saoPauloInstant } from "../lume-lua-executor";
+import { cancelApproachesFor, cancelPersonApproaches, scheduleCheckin } from "../proactive/schedule";
 import { logger } from "../logger";
 import {
   ASCENSION_CATALOG,
@@ -27,6 +28,8 @@ export const EPISODE_STATES = ["planejada", "iniciada", "realizada", "parcial", 
 export const EPISODE_DECISIONS = ["repetir", "adaptar", "outra", "pedir_ajuda"] as const;
 /** States in which the episode is still waiting for something to happen. */
 const OPEN_STATES: LumeEpisodeState[] = ["planejada", "iniciada", "parcial", "pausada", "sem_informacao"];
+/** States in which an agreed check-in still has something to ask. */
+export const CHECKIN_STATES: LumeEpisodeState[] = ["planejada", "iniciada"];
 const EPISODES_KEPT = 500;
 const CHECKIN_MAX_DAYS = 14;
 
@@ -122,6 +125,8 @@ export async function setEpisodesEnabled(c: Context, enabled: boolean) {
     target: [lumeLuaSettings.scope, lumeLuaSettings.userId],
     set: { episodesEnabled: enabled, updatedAt: new Date() },
   });
+  // Turning the record off also stops the agreed check-ins: they are part of it.
+  if (!enabled) await cancelPersonApproaches(c.scope, c.userId, "checkin");
   return enabled;
 }
 
@@ -217,6 +222,7 @@ export async function registerEpisode(c: Context, input: RegisterEpisodeInput, s
     await db.update(lumeLuaEpisodes).set(values).where(and(
       eq(lumeLuaEpisodes.scope, c.scope), eq(lumeLuaEpisodes.ownerId, c.userId), eq(lumeLuaEpisodes.id, same.id),
     ));
+    await scheduleCheckin(c.scope, c.userId, same.id, checkinAt);
     return { registered: true as const, id: same.id, refreshed: true, checkinAt };
   }
   const episodeId = randomUUID();
@@ -230,6 +236,7 @@ export async function registerEpisode(c: Context, input: RegisterEpisodeInput, s
     createdAt: now,
   });
   await trimEpisodes(c);
+  if (checkinAt) await scheduleCheckin(c.scope, c.userId, episodeId, checkinAt);
   return { registered: true as const, id: episodeId, refreshed: false, checkinAt };
 }
 
@@ -310,6 +317,8 @@ export async function updateEpisode(
   )).returning();
   if (!updated) throw new HttpError(404, "Esse episódio não está no seu histórico.");
   if (updated.state === "realizada") await saveEpisodeAchievement(c, updated, source);
+  // Once it is no longer open, the check-in has nothing to ask.
+  if (state && !CHECKIN_STATES.includes(state)) await cancelApproachesFor(c.scope, [episodeId]);
   return updated;
 }
 
@@ -327,6 +336,7 @@ export async function completeEpisodesForTask(c: Context, taskId: string, now = 
       inArray(lumeLuaEpisodes.state, OPEN_STATES),
     )).returning();
     for (const episode of done) await saveEpisodeAchievement(c, episode, episode.source === "voz" ? "voz" : "chat");
+    await cancelApproachesFor(c.scope, done.map((episode) => episode.id));
     return done.length;
   } catch {
     logger.warn("Os episódios da tarefa concluída não puderam ser atualizados");
@@ -411,10 +421,12 @@ export async function deleteEpisode(c: Context, episodeId: string) {
     eq(lumeLuaEpisodes.scope, c.scope), eq(lumeLuaEpisodes.ownerId, c.userId), eq(lumeLuaEpisodes.id, episodeId),
   )).returning({ id: lumeLuaEpisodes.id });
   if (!removed.length) throw new HttpError(404, "Esse episódio não está no seu histórico.");
+  await cancelApproachesFor(c.scope, [episodeId]);
 }
 
 export async function clearEpisodes(c: Context) {
   await db.delete(lumeLuaEpisodes).where(and(eq(lumeLuaEpisodes.scope, c.scope), eq(lumeLuaEpisodes.ownerId, c.userId)));
+  await cancelPersonApproaches(c.scope, c.userId, "checkin");
 }
 
 /** After any change to a task: if it is now done, its open episodes count as done (confirmed by the Central). */
