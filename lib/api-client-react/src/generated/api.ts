@@ -53,6 +53,7 @@ import type {
   BoardStructureDeletePreview,
   BoardStructureKind,
   BoardUpdate,
+  CancelSchedulerTest200,
   Contact,
   ContactInput,
   CreatedInvitationCode,
@@ -81,6 +82,7 @@ import type {
   GetAiCostSummaryParams,
   GetBetaDashboardParams,
   GetGameParams,
+  GetSchedulerHealthParams,
   GoogleCalendarOAuthCallbackParams,
   GoogleCalendarStatus,
   GoogleCalendarSyncResult,
@@ -155,9 +157,12 @@ import type {
   PublicTrialSignupResult,
   ReadLumeNotification200,
   RequestParticipantUpload201,
+  SchedulerHealth,
+  SchedulerTestInput,
   Settings,
   SettingsInput,
   StartGoogleCalendarOAuth200,
+  StartSchedulerTest201,
   Task,
   TaskAttachment,
   TaskAttachmentInput,
@@ -2328,6 +2333,258 @@ export function useGetAiCostSummary<TData = Awaited<ReturnType<typeof getAiCostS
 
 
 
+
+export const getGetSchedulerHealthUrl = (params?: GetSchedulerHealthParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/lume/scheduler/health?${stringifiedParams}` : `/api/lume/scheduler/health`
+}
+
+export const getSchedulerHealth = async (params?: GetSchedulerHealthParams, options?: Parameters<typeof customFetch>[1]): Promise<SchedulerHealth> => {
+
+  return customFetch<SchedulerHealth>(getGetSchedulerHealthUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetSchedulerHealthQueryKey = (params?: GetSchedulerHealthParams,) => {
+    return [
+    `/api/lume/scheduler/health`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetSchedulerHealthQueryOptions = <TData = Awaited<ReturnType<typeof getSchedulerHealth>>, TError = ErrorType<void>>(params?: GetSchedulerHealthParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSchedulerHealth>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetSchedulerHealthQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSchedulerHealth>>> = ({ signal }) => getSchedulerHealth(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getSchedulerHealth>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetSchedulerHealthQueryResult = NonNullable<Awaited<ReturnType<typeof getSchedulerHealth>>>
+export type GetSchedulerHealthQueryError = ErrorType<void>
+
+
+export function useGetSchedulerHealth<TData = Awaited<ReturnType<typeof getSchedulerHealth>>, TError = ErrorType<void>>(
+ params: undefined |  GetSchedulerHealthParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSchedulerHealth>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSchedulerHealth>>,
+          TError,
+          Awaited<ReturnType<typeof getSchedulerHealth>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetSchedulerHealth<TData = Awaited<ReturnType<typeof getSchedulerHealth>>, TError = ErrorType<void>>(
+ params?: GetSchedulerHealthParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSchedulerHealth>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSchedulerHealth>>,
+          TError,
+          Awaited<ReturnType<typeof getSchedulerHealth>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetSchedulerHealth<TData = Awaited<ReturnType<typeof getSchedulerHealth>>, TError = ErrorType<void>>(
+ params?: GetSchedulerHealthParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSchedulerHealth>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetSchedulerHealth<TData = Awaited<ReturnType<typeof getSchedulerHealth>>, TError = ErrorType<void>>(
+ params?: GetSchedulerHealthParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSchedulerHealth>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetSchedulerHealthQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getStartSchedulerTestUrl = () => {
+
+
+
+
+  return `/api/lume/scheduler/tests`
+}
+
+export const startSchedulerTest = async (schedulerTestInput: SchedulerTestInput, options?: Parameters<typeof customFetch>[1]): Promise<StartSchedulerTest201> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<StartSchedulerTest201>(getStartSchedulerTestUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(schedulerTestInput)
+  }
+);}
+
+
+
+
+
+export const getStartSchedulerTestMutationKey = () => ['startSchedulerTest'] as const;
+
+export const getStartSchedulerTestMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startSchedulerTest>>, TError,StartSchedulerTestMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof startSchedulerTest>>, TError,StartSchedulerTestMutationVariables, TContext> => {
+
+const mutationKey = getStartSchedulerTestMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof startSchedulerTest>>, StartSchedulerTestMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  startSchedulerTest(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type StartSchedulerTestMutationResult = NonNullable<Awaited<ReturnType<typeof startSchedulerTest>>>
+    export type StartSchedulerTestMutationBody = BodyType<SchedulerTestInput>
+    export type StartSchedulerTestMutationError = ErrorType<void>
+    export type StartSchedulerTestMutationVariables = {data: BodyType<SchedulerTestInput>}
+
+    export const useStartSchedulerTest = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startSchedulerTest>>, TError,StartSchedulerTestMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof startSchedulerTest>>,
+        TError,
+        StartSchedulerTestMutationVariables,
+        TContext
+      > => {
+      return useMutation(getStartSchedulerTestMutationOptions(options), queryClient);
+    }
+
+export const getCancelSchedulerTestUrl = (targetId: string,) => {
+
+
+
+
+  return `/api/lume/scheduler/tests/${targetId}/cancel`
+}
+
+export const cancelSchedulerTest = async (targetId: string, options?: Parameters<typeof customFetch>[1]): Promise<CancelSchedulerTest200> => {
+
+  return customFetch<CancelSchedulerTest200>(getCancelSchedulerTestUrl(targetId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getCancelSchedulerTestMutationKey = () => ['cancelSchedulerTest'] as const;
+
+export const getCancelSchedulerTestMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelSchedulerTest>>, TError,CancelSchedulerTestMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof cancelSchedulerTest>>, TError,CancelSchedulerTestMutationVariables, TContext> => {
+
+const mutationKey = getCancelSchedulerTestMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof cancelSchedulerTest>>, CancelSchedulerTestMutationVariables> = (props) => {
+          const {targetId} = props ?? {};
+
+          return  cancelSchedulerTest(targetId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CancelSchedulerTestMutationResult = NonNullable<Awaited<ReturnType<typeof cancelSchedulerTest>>>
+
+    export type CancelSchedulerTestMutationError = ErrorType<unknown>
+    export type CancelSchedulerTestMutationVariables = {targetId: string}
+
+    export const useCancelSchedulerTest = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelSchedulerTest>>, TError,CancelSchedulerTestMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof cancelSchedulerTest>>,
+        TError,
+        CancelSchedulerTestMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCancelSchedulerTestMutationOptions(options), queryClient);
+    }
 
 export const getGetLuaVoiceStatusUrl = () => {
 

@@ -772,6 +772,106 @@ export interface BetaPeriodMetrics {
   voiceMinutes: number;
 }
 
+export interface SchedulerRunSummary {
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  expected: number | null;
+  /** @minimum 0 */
+  executed: number;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  missing: number | null;
+  /** @minimum 0 */
+  onTime: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     * @nullable
+     */
+  onTimePercent: number | null;
+  /** @minimum 0 */
+  duplicates: number;
+  /** @minimum 0 */
+  retried: number;
+  /** @minimum 0 */
+  failed: number;
+  /** @minimum 0 */
+  cancelled: number;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  medianDelayMs: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  maxDelayMs: number | null;
+}
+
+export interface SchedulerTestInput {
+  /**
+     * @minimum 1
+     * @maximum 120
+     */
+  minutes: number;
+}
+
+export type SchedulerHealthPeriod = typeof SchedulerHealthPeriod[keyof typeof SchedulerHealthPeriod];
+
+
+export const SchedulerHealthPeriod = {
+  proof: 'proof',
+  '24h': '24h',
+  '7d': '7d',
+} as const;
+
+export type SchedulerHealthTestsItemStatus = typeof SchedulerHealthTestsItemStatus[keyof typeof SchedulerHealthTestsItemStatus];
+
+
+export const SchedulerHealthTestsItemStatus = {
+  agendado: 'agendado',
+  entregue: 'entregue',
+  cancelado: 'cancelado',
+  ignorado: 'ignorado',
+} as const;
+
+export type SchedulerHealthTestsItem = {
+  targetId: string;
+  scheduledFor: string;
+  status: SchedulerHealthTestsItemStatus;
+  /** @nullable */
+  deliveredAt: string | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  delayMs: number | null;
+};
+
+export interface SchedulerHealth {
+  period: SchedulerHealthPeriod;
+  from: string;
+  to: string;
+  proofStart: string;
+  proofEnd: string;
+  configured: boolean;
+  eventKeyPresent: boolean;
+  signingKeyPresent: boolean;
+  /** @nullable */
+  lastHeartbeatAt: string | null;
+  /** @minimum 0 */
+  executionsThisMonth: number;
+  heartbeat: SchedulerRunSummary;
+  deliveries: SchedulerRunSummary;
+  passing: boolean;
+  tests: SchedulerHealthTestsItem[];
+}
+
 export type AiCostSummaryPeriod = typeof AiCostSummaryPeriod[keyof typeof AiCostSummaryPeriod];
 
 
@@ -4069,6 +4169,29 @@ export const GetAiCostSummaryPeriod = {
   '28d': '28d',
   month: 'month',
 } as const;
+
+export type GetSchedulerHealthParams = {
+period?: GetSchedulerHealthPeriod;
+};
+
+export type GetSchedulerHealthPeriod = typeof GetSchedulerHealthPeriod[keyof typeof GetSchedulerHealthPeriod];
+
+
+export const GetSchedulerHealthPeriod = {
+  proof: 'proof',
+  '24h': '24h',
+  '7d': '7d',
+} as const;
+
+export type StartSchedulerTest201 = {
+  targetId: string;
+  scheduledFor: string;
+};
+
+export type CancelSchedulerTest200 = {
+  /** @minimum 0 */
+  cancelled: number;
+};
 
 export type ReadLumeNotification200 = {
   ok: boolean;

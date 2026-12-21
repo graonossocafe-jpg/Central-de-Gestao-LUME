@@ -11,6 +11,9 @@ import router from "./routes";
 import mcpRouter from "./routes/lume-mcp";
 import mcpOauthProtocolRouter, { mcpOauthDiscoveryRouter } from "./routes/lume-mcp-oauth-protocol";
 import { logger } from "./lib/logger";
+import { serve as serveInngest } from "inngest/express";
+import { inngest, schedulerConfigured } from "./lib/scheduler";
+import { schedulerFunctions } from "./lib/scheduler/functions";
 
 const app: Express = express();
 app.set("trust proxy", 1);
@@ -72,6 +75,10 @@ app.use((req, res, next) => {
 app.use(mcpOauthDiscoveryRouter);
 app.use("/api/mcp/oauth", mcpOauthProtocolRouter);
 app.use("/api/mcp", mcpRouter);
+// Agendador da Lua (decisão 001): o Inngest chama este endereço, assinado pela INNGEST_SIGNING_KEY.
+if (schedulerConfigured().enabled) {
+  app.use("/api/inngest", serveInngest({ client: inngest, functions: schedulerFunctions }));
+}
 app.use("/api", router);
 app.use((error: unknown, req: express.Request, res: express.Response, _next: express.NextFunction) => {
   if (error instanceof HttpError) { res.status(error.status).json(error.code ? { error: error.message, code: error.code } : { error: error.message }); return; }
