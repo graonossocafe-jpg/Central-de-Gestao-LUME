@@ -12,7 +12,17 @@ type TokenResponse = {
   refresh_token?: string;
   expires_in?: number;
   token_type?: string;
+  /** Space-separated scopes Google actually granted. */
+  scope?: string;
 };
+
+export const GOOGLE_CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.events";
+/** Read-only access to Meet records and transcripts (sensitive, not restricted). Asked only of mentors who turn it on. */
+export const GOOGLE_MEET_SCOPE = "https://www.googleapis.com/auth/meetings.space.readonly";
+
+export function hasGoogleMeetScope(grantedScopes: string | null | undefined) {
+  return (grantedScopes ?? "").split(/\s+/).includes(GOOGLE_MEET_SCOPE);
+}
 
 export type GoogleCalendarEvent = {
   id?: string;
@@ -57,14 +67,14 @@ export function googleCalendarRedirectUri() {
   throw new HttpError(503, "Configure o endereço de retorno seguro do Google para este ambiente.");
 }
 
-export function createGoogleAuthorizationUrl(state: string, redirectUri: string) {
+export function createGoogleAuthorizationUrl(state: string, redirectUri: string, options: { includeMeet?: boolean } = {}) {
   const { clientId } = clientCredentials();
   const url = new URL(GOOGLE_AUTH_URL);
   url.search = new URLSearchParams({
     client_id: clientId,
     redirect_uri: redirectUri,
     response_type: "code",
-    scope: "openid email https://www.googleapis.com/auth/calendar.events",
+    scope: ["openid", "email", GOOGLE_CALENDAR_SCOPE, ...(options.includeMeet ? [GOOGLE_MEET_SCOPE] : [])].join(" "),
     access_type: "offline",
     include_granted_scopes: "true",
     prompt: "consent select_account",
@@ -168,8 +178,21 @@ export async function googleCalendarRequest<T>(
   path: string,
   options: { method?: string; body?: unknown } = {},
 ): Promise<T> {
-  const accessToken = await refreshGoogleAccessToken(encryptedRefreshToken);
-  const response = await fetch(`https://www.googleapis.com${path}`, {
+  return googleApiRequest<T>(encryptedRefreshToken, `https://www.googleapis.com${path}`, options);
+}
+
+const GOOGLE_API_HOSTS = new Set(["www.googleapis.com", "meet.googleapis.com"]);
+
+/** Calls a Google API on behalf of a connected account. Only Google's own API hosts are allowed. */
+export async function googleApiRequest<T>(
+  encryptedRefreshToken: string,
+  url: string,
+  options: { method?: string; body?: unknown; accessToken?: string } = {},
+): Promise<T> {
+  const target = new URL(url);
+  if (target.protocol !== "https:" || !GOOGLE_API_HOSTS.has(target.hostname)) throw new Error("Google API host not allowed.");
+  const accessToken = options.accessToken ?? await refreshGoogleAccessToken(encryptedRefreshToken);
+  const response = await fetch(target, {
     method: options.method ?? "GET",
     headers: {
       Authorization: `Bearer ${accessToken}`,

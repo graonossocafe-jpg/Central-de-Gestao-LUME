@@ -4,7 +4,7 @@ import {
   LuaProviderError,
 } from "../lume-lua-provider";
 import { aiConfigFor, type AiTextPurpose } from "./purposes";
-import { recordAiUsage, usageFromOpenAI } from "./usage";
+import { nativeToolCallsFrom, recordAiUsage, usageFromOpenAI } from "./usage";
 
 export * from "./purposes";
 export * from "./pricing";
@@ -53,7 +53,7 @@ export async function aiGenerate(
   const started = performance.now();
   try {
     const result = await callLuaResponsesAPI(apiKey, fullBody, signal, options.timeoutMs) as ResponsesResult;
-    const usage = usageFromOpenAI(result.usage);
+    const usage = { ...usageFromOpenAI(result.usage), toolCalls: nativeToolCallsFrom(result.output) };
     budgetGuard?.after({ purpose, model, usage, ok: true });
     void recordAiUsage({
       purpose, provider: config.provider, model,
@@ -85,7 +85,7 @@ export async function aiGenerateStream(
   const started = performance.now();
   try {
     const result = await callLuaResponsesAPIStream(apiKey, fullBody, callbacks, signal, options.timeoutMs) as ResponsesResult;
-    const usage = usageFromOpenAI(result.usage);
+    const usage = { ...usageFromOpenAI(result.usage), toolCalls: nativeToolCallsFrom(result.output) };
     budgetGuard?.after({ purpose, model, usage, ok: true });
     void recordAiUsage({
       purpose, provider: config.provider, model,

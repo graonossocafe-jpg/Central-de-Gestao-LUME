@@ -5,6 +5,97 @@
  * Serviços compartilhados da Central LUME para web e mobile.
  * OpenAPI spec version: 0.1.0
  */
+export interface MentoriaProcessInput {
+  participantId?: string;
+}
+
+export type MentoriaApprovalInputItemsItemOwner = typeof MentoriaApprovalInputItemsItemOwner[keyof typeof MentoriaApprovalInputItemsItemOwner];
+
+
+export const MentoriaApprovalInputItemsItemOwner = {
+  iluminado: 'iluminado',
+  mentor: 'mentor',
+} as const;
+
+export type MentoriaApprovalInputItemsItem = {
+  id: string;
+  /**
+     * @minLength 1
+     * @maxLength 140
+     */
+  title: string;
+  owner: MentoriaApprovalInputItemsItemOwner;
+  /**
+     * @nullable
+     * @pattern ^\d{4}-\d{2}-\d{2}$
+     */
+  dueDate?: string | null;
+};
+
+export interface MentoriaApprovalInput {
+  /** @maxItems 15 */
+  items: MentoriaApprovalInputItemsItem[];
+}
+
+export interface MentoriaStatus {
+  configured: boolean;
+  connected: boolean;
+  meetEnabled: boolean;
+  /** @nullable */
+  email: string | null;
+  aiEnabled: boolean;
+  automatic: boolean;
+}
+
+export type MentoriaProposalOwner = typeof MentoriaProposalOwner[keyof typeof MentoriaProposalOwner];
+
+
+export const MentoriaProposalOwner = {
+  iluminado: 'iluminado',
+  mentor: 'mentor',
+} as const;
+
+export interface MentoriaProposal {
+  id: string;
+  owner: MentoriaProposalOwner;
+  title: string;
+  /** @nullable */
+  dueDate: string | null;
+  note: string;
+  likelyDuplicate: boolean;
+}
+
+export type MentoriaTranscriptStatus = typeof MentoriaTranscriptStatus[keyof typeof MentoriaTranscriptStatus];
+
+
+export const MentoriaTranscriptStatus = {
+  awaiting_participant: 'awaiting_participant',
+  processing: 'processing',
+  ready: 'ready',
+  no_items: 'no_items',
+  error: 'error',
+} as const;
+
+export type MentoriaTranscriptCandidatesItem = {
+  id: string;
+  name: string;
+};
+
+export interface MentoriaTranscript {
+  id: string;
+  meetingStartedAt: string;
+  meetingTitle: string;
+  status: MentoriaTranscriptStatus;
+  /** @nullable */
+  errorKind: string | null;
+  /** @nullable */
+  participantId: string | null;
+  /** @nullable */
+  participantName: string | null;
+  candidates: MentoriaTranscriptCandidatesItem[];
+  proposals: MentoriaProposal[];
+}
+
 export type ParticipantUploadInputChannel = typeof ParticipantUploadInputChannel[keyof typeof ParticipantUploadInputChannel];
 
 
@@ -4521,6 +4612,27 @@ export type GoogleCalendarOAuthCallbackParams = {
 code?: string;
 state: string;
 error?: string;
+};
+
+export type StartMentoriaMeetOAuth200 = {
+  authorizationUrl: string;
+};
+
+export type RunMentoriaNow200 = {
+  connected: boolean;
+  found: number;
+  processed: number;
+  awaiting: number;
+};
+
+export type ListMentoriaTranscriptsParams = {
+participantId?: string;
+};
+
+export type ApproveMentoriaProposals200 = {
+  tasks: number;
+  notes: number;
+  repeated: boolean;
 };
 
 export type GetGameParams = {

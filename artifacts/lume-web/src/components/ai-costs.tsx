@@ -19,6 +19,7 @@ const PURPOSE_LABEL: Record<string, string> = {
   mensagem_amigo: 'Mensagem de acompanhamento',
   sugestao_piso: 'Sugestão de piso',
   resumo_voz: 'Resumo da ligação',
+  mentoria: 'Combinados da mentoria',
   voz: 'Ligação de voz',
   ditado: 'Ditado',
 };

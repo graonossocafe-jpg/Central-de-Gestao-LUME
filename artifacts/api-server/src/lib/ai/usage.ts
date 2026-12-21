@@ -41,6 +41,11 @@ export function usageFromOpenAI(raw: unknown): AiUsageCounters {
   const usage = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
   const inputDetails = (usage.input_tokens_details ?? usage.input_token_details) as Record<string, unknown> | undefined;
   const outputDetails = (usage.output_tokens_details ?? usage.output_token_details) as Record<string, unknown> | undefined;
+  const writeDetails = inputDetails?.cache_write_tokens_details as Record<string, unknown> | undefined;
+  const write30m = counter(writeDetails?.ttl_30m_tokens);
+  const write12h = counter(writeDetails?.ttl_12h_tokens);
+  // Without the breakdown, a bare total is priced as the cheaper 30-minute write.
+  const writeTotal = counter(inputDetails?.cache_write_tokens);
   return {
     inputTokens: counter(usage.input_tokens),
     cachedInputTokens: counter(inputDetails?.cached_tokens),
@@ -48,7 +53,23 @@ export function usageFromOpenAI(raw: unknown): AiUsageCounters {
     audioInputTokens: counter(inputDetails?.audio_tokens),
     audioOutputTokens: counter(outputDetails?.audio_tokens),
     audioSeconds: usage.type === "duration" ? counter(usage.seconds) : 0,
+    cacheWrite30mTokens: write30m || write12h ? write30m : writeTotal,
+    cacheWrite12hTokens: write12h,
   };
+}
+
+/** Native tools are billed per call: count their items in a Responses output (web_search_call, ...). */
+export function nativeToolCallsFrom(output: unknown): Record<string, number> {
+  const counts: Record<string, number> = {};
+  if (!Array.isArray(output)) return counts;
+  for (const item of output) {
+    const type = item && typeof item === "object" ? (item as { type?: unknown }).type : null;
+    if (typeof type !== "string" || !type.endsWith("_call") || type === "function_call") continue;
+    const tool = type.slice(0, -"_call".length);
+    if (!/^[a-z_]{2,40}$/.test(tool)) continue;
+    counts[tool] = (counts[tool] ?? 0) + 1;
+  }
+  return counts;
 }
 
 export type AiUsageRecord = {
@@ -76,7 +97,15 @@ export function recordAiUsage(record: AiUsageRecord): Promise<void> {
     provider: record.provider,
     model: record.model.slice(0, 80),
     actorHash: actor ? aiActorHash(actor.scope, actor.userId) : null,
-    ...record.usage,
+    inputTokens: record.usage.inputTokens,
+    cachedInputTokens: record.usage.cachedInputTokens,
+    outputTokens: record.usage.outputTokens,
+    audioInputTokens: record.usage.audioInputTokens,
+    audioOutputTokens: record.usage.audioOutputTokens,
+    audioSeconds: record.usage.audioSeconds,
+    cacheWrite30mTokens: record.usage.cacheWrite30mTokens ?? 0,
+    cacheWrite12hTokens: record.usage.cacheWrite12hTokens ?? 0,
+    toolCalls: record.usage.toolCalls && Object.keys(record.usage.toolCalls).length ? record.usage.toolCalls : null,
     latencyMs: record.latencyMs == null ? null : Math.max(0, Math.round(record.latencyMs)),
     ok: record.ok,
     errorKind: record.errorKind ?? null,

@@ -9,9 +9,10 @@ import { ParticipantCreateDialog, Sel } from '@/components/dialogs';
 import { useMode, isStaff, PARTICIPANT_STATUS, PRODUCT_LABEL, fAgo } from '@/lib/lume';
 import { NoAccess } from '@/pages/states';
 import { CandleMark } from '@/components/follow-up/attention-candle';
+import { MentoriaCombinados } from '@/components/mentoria-combinados';
 
 export default function Participants() {
-  const { base } = useMode();
+  const { base, demo } = useMode();
   const [, setLocation] = useLocation();
   const { data: me } = useGetMe();
   const [search, setSearch] = useState('');
@@ -29,6 +30,7 @@ export default function Participants() {
       <PageHeader eyebrow="Pessoas acompanhadas" title="Iluminados" lead="Cada nome aqui é uma promessa em andamento.">
         {canCreate && <Button data-testid="button-new-participant" onClick={() => setCreating(true)}><Plus className="mr-1.5 h-4 w-4" />Novo iluminado</Button>}
       </PageHeader>
+      {!demo && (me?.role === 'admin' || me?.role === 'mentor') && <MentoriaCombinados />}
       <div className="rise mb-4 grid gap-2 sm:grid-cols-[1fr_180px_180px]">
         <div className="relative"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input data-testid="input-search-participants" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar por nome ou e-mail" className="bg-card pl-9" /></div>

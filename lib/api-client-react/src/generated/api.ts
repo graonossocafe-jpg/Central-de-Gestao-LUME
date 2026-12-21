@@ -29,6 +29,7 @@ import type {
   AdminAccessCodeCreate,
   AiCostSummary,
   ApprovalResult,
+  ApproveMentoriaProposals200,
   BetaConsentStatus,
   BetaDashboard,
   Board,
@@ -95,6 +96,7 @@ import type {
   InvitationCodePrepare,
   InvitationCodeRedemption,
   InvitationCodes,
+  ListMentoriaTranscriptsParams,
   ListParticipantMessages200,
   ListParticipantsParams,
   ListTasksParams,
@@ -144,6 +146,10 @@ import type {
   Meeting,
   MeetingInput,
   MeetingUpdate,
+  MentoriaApprovalInput,
+  MentoriaProcessInput,
+  MentoriaStatus,
+  MentoriaTranscript,
   MentoringInput,
   Participant,
   ParticipantAttention,
@@ -168,11 +174,13 @@ import type {
   PublicTrialSignupResult,
   ReadLumeNotification200,
   RequestParticipantUpload201,
+  RunMentoriaNow200,
   SchedulerHealth,
   SchedulerTestInput,
   Settings,
   SettingsInput,
   StartGoogleCalendarOAuth200,
+  StartMentoriaMeetOAuth200,
   StartSchedulerTest201,
   Task,
   TaskAttachment,
@@ -13179,6 +13187,573 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getDisconnectGoogleCalendarMutationOptions(options), queryClient);
+    }
+
+export const getGetMentoriaStatusUrl = () => {
+
+
+
+
+  return `/api/lume/mentoria/status`
+}
+
+export const getMentoriaStatus = async ( options?: Parameters<typeof customFetch>[1]): Promise<MentoriaStatus> => {
+
+  return customFetch<MentoriaStatus>(getGetMentoriaStatusUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetMentoriaStatusQueryKey = () => {
+    return [
+    `/api/lume/mentoria/status`
+    ] as const;
+    }
+
+
+export const getGetMentoriaStatusQueryOptions = <TData = Awaited<ReturnType<typeof getMentoriaStatus>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMentoriaStatus>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetMentoriaStatusQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMentoriaStatus>>> = ({ signal }) => getMentoriaStatus({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getMentoriaStatus>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetMentoriaStatusQueryResult = NonNullable<Awaited<ReturnType<typeof getMentoriaStatus>>>
+export type GetMentoriaStatusQueryError = ErrorType<unknown>
+
+
+export function useGetMentoriaStatus<TData = Awaited<ReturnType<typeof getMentoriaStatus>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMentoriaStatus>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMentoriaStatus>>,
+          TError,
+          Awaited<ReturnType<typeof getMentoriaStatus>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetMentoriaStatus<TData = Awaited<ReturnType<typeof getMentoriaStatus>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMentoriaStatus>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMentoriaStatus>>,
+          TError,
+          Awaited<ReturnType<typeof getMentoriaStatus>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetMentoriaStatus<TData = Awaited<ReturnType<typeof getMentoriaStatus>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMentoriaStatus>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetMentoriaStatus<TData = Awaited<ReturnType<typeof getMentoriaStatus>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMentoriaStatus>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetMentoriaStatusQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getStartMentoriaMeetOAuthUrl = () => {
+
+
+
+
+  return `/api/lume/mentoria/meet/connect`
+}
+
+export const startMentoriaMeetOAuth = async ( options?: Parameters<typeof customFetch>[1]): Promise<StartMentoriaMeetOAuth200> => {
+
+  return customFetch<StartMentoriaMeetOAuth200>(getStartMentoriaMeetOAuthUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getStartMentoriaMeetOAuthMutationKey = () => ['startMentoriaMeetOAuth'] as const;
+
+export const getStartMentoriaMeetOAuthMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startMentoriaMeetOAuth>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof startMentoriaMeetOAuth>>, TError,void, TContext> => {
+
+const mutationKey = getStartMentoriaMeetOAuthMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof startMentoriaMeetOAuth>>, void> = () => {
+
+
+          return  startMentoriaMeetOAuth(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type StartMentoriaMeetOAuthMutationResult = NonNullable<Awaited<ReturnType<typeof startMentoriaMeetOAuth>>>
+
+    export type StartMentoriaMeetOAuthMutationError = ErrorType<unknown>
+
+
+    export const useStartMentoriaMeetOAuth = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startMentoriaMeetOAuth>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof startMentoriaMeetOAuth>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getStartMentoriaMeetOAuthMutationOptions(options), queryClient);
+    }
+
+export const getRunMentoriaNowUrl = () => {
+
+
+
+
+  return `/api/lume/mentoria/buscar`
+}
+
+export const runMentoriaNow = async ( options?: Parameters<typeof customFetch>[1]): Promise<RunMentoriaNow200> => {
+
+  return customFetch<RunMentoriaNow200>(getRunMentoriaNowUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRunMentoriaNowMutationKey = () => ['runMentoriaNow'] as const;
+
+export const getRunMentoriaNowMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof runMentoriaNow>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof runMentoriaNow>>, TError,void, TContext> => {
+
+const mutationKey = getRunMentoriaNowMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof runMentoriaNow>>, void> = () => {
+
+
+          return  runMentoriaNow(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RunMentoriaNowMutationResult = NonNullable<Awaited<ReturnType<typeof runMentoriaNow>>>
+
+    export type RunMentoriaNowMutationError = ErrorType<unknown>
+
+
+    export const useRunMentoriaNow = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof runMentoriaNow>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof runMentoriaNow>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getRunMentoriaNowMutationOptions(options), queryClient);
+    }
+
+export const getListMentoriaTranscriptsUrl = (params?: ListMentoriaTranscriptsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/lume/mentoria/transcricoes?${stringifiedParams}` : `/api/lume/mentoria/transcricoes`
+}
+
+export const listMentoriaTranscripts = async (params?: ListMentoriaTranscriptsParams, options?: Parameters<typeof customFetch>[1]): Promise<MentoriaTranscript[]> => {
+
+  return customFetch<MentoriaTranscript[]>(getListMentoriaTranscriptsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListMentoriaTranscriptsQueryKey = (params?: ListMentoriaTranscriptsParams,) => {
+    return [
+    `/api/lume/mentoria/transcricoes`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListMentoriaTranscriptsQueryOptions = <TData = Awaited<ReturnType<typeof listMentoriaTranscripts>>, TError = ErrorType<unknown>>(params?: ListMentoriaTranscriptsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMentoriaTranscripts>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListMentoriaTranscriptsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listMentoriaTranscripts>>> = ({ signal }) => listMentoriaTranscripts(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listMentoriaTranscripts>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListMentoriaTranscriptsQueryResult = NonNullable<Awaited<ReturnType<typeof listMentoriaTranscripts>>>
+export type ListMentoriaTranscriptsQueryError = ErrorType<unknown>
+
+
+export function useListMentoriaTranscripts<TData = Awaited<ReturnType<typeof listMentoriaTranscripts>>, TError = ErrorType<unknown>>(
+ params: undefined |  ListMentoriaTranscriptsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMentoriaTranscripts>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listMentoriaTranscripts>>,
+          TError,
+          Awaited<ReturnType<typeof listMentoriaTranscripts>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListMentoriaTranscripts<TData = Awaited<ReturnType<typeof listMentoriaTranscripts>>, TError = ErrorType<unknown>>(
+ params?: ListMentoriaTranscriptsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMentoriaTranscripts>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listMentoriaTranscripts>>,
+          TError,
+          Awaited<ReturnType<typeof listMentoriaTranscripts>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListMentoriaTranscripts<TData = Awaited<ReturnType<typeof listMentoriaTranscripts>>, TError = ErrorType<unknown>>(
+ params?: ListMentoriaTranscriptsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMentoriaTranscripts>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListMentoriaTranscripts<TData = Awaited<ReturnType<typeof listMentoriaTranscripts>>, TError = ErrorType<unknown>>(
+ params?: ListMentoriaTranscriptsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMentoriaTranscripts>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListMentoriaTranscriptsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getProcessMentoriaTranscriptUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/mentoria/transcricoes/${id}/processar`
+}
+
+export const processMentoriaTranscript = async (id: string,
+    mentoriaProcessInput: MentoriaProcessInput, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<void>(getProcessMentoriaTranscriptUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(mentoriaProcessInput)
+  }
+);}
+
+
+
+
+
+export const getProcessMentoriaTranscriptMutationKey = () => ['processMentoriaTranscript'] as const;
+
+export const getProcessMentoriaTranscriptMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof processMentoriaTranscript>>, TError,ProcessMentoriaTranscriptMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof processMentoriaTranscript>>, TError,ProcessMentoriaTranscriptMutationVariables, TContext> => {
+
+const mutationKey = getProcessMentoriaTranscriptMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof processMentoriaTranscript>>, ProcessMentoriaTranscriptMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  processMentoriaTranscript(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ProcessMentoriaTranscriptMutationResult = NonNullable<Awaited<ReturnType<typeof processMentoriaTranscript>>>
+    export type ProcessMentoriaTranscriptMutationBody = BodyType<MentoriaProcessInput>
+    export type ProcessMentoriaTranscriptMutationError = ErrorType<unknown>
+    export type ProcessMentoriaTranscriptMutationVariables = {id: string;data: BodyType<MentoriaProcessInput>}
+
+    export const useProcessMentoriaTranscript = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof processMentoriaTranscript>>, TError,ProcessMentoriaTranscriptMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof processMentoriaTranscript>>,
+        TError,
+        ProcessMentoriaTranscriptMutationVariables,
+        TContext
+      > => {
+      return useMutation(getProcessMentoriaTranscriptMutationOptions(options), queryClient);
+    }
+
+export const getApproveMentoriaProposalsUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/mentoria/transcricoes/${id}/aprovar`
+}
+
+export const approveMentoriaProposals = async (id: string,
+    mentoriaApprovalInput: MentoriaApprovalInput, options?: Parameters<typeof customFetch>[1]): Promise<ApproveMentoriaProposals200> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<ApproveMentoriaProposals200>(getApproveMentoriaProposalsUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(mentoriaApprovalInput)
+  }
+);}
+
+
+
+
+
+export const getApproveMentoriaProposalsMutationKey = () => ['approveMentoriaProposals'] as const;
+
+export const getApproveMentoriaProposalsMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof approveMentoriaProposals>>, TError,ApproveMentoriaProposalsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof approveMentoriaProposals>>, TError,ApproveMentoriaProposalsMutationVariables, TContext> => {
+
+const mutationKey = getApproveMentoriaProposalsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof approveMentoriaProposals>>, ApproveMentoriaProposalsMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  approveMentoriaProposals(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ApproveMentoriaProposalsMutationResult = NonNullable<Awaited<ReturnType<typeof approveMentoriaProposals>>>
+    export type ApproveMentoriaProposalsMutationBody = BodyType<MentoriaApprovalInput>
+    export type ApproveMentoriaProposalsMutationError = ErrorType<unknown>
+    export type ApproveMentoriaProposalsMutationVariables = {id: string;data: BodyType<MentoriaApprovalInput>}
+
+    export const useApproveMentoriaProposals = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof approveMentoriaProposals>>, TError,ApproveMentoriaProposalsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof approveMentoriaProposals>>,
+        TError,
+        ApproveMentoriaProposalsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getApproveMentoriaProposalsMutationOptions(options), queryClient);
+    }
+
+export const getDismissMentoriaTranscriptUrl = (id: string,) => {
+
+
+
+
+  return `/api/lume/mentoria/transcricoes/${id}/descartar`
+}
+
+export const dismissMentoriaTranscript = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getDismissMentoriaTranscriptUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getDismissMentoriaTranscriptMutationKey = () => ['dismissMentoriaTranscript'] as const;
+
+export const getDismissMentoriaTranscriptMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof dismissMentoriaTranscript>>, TError,DismissMentoriaTranscriptMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof dismissMentoriaTranscript>>, TError,DismissMentoriaTranscriptMutationVariables, TContext> => {
+
+const mutationKey = getDismissMentoriaTranscriptMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof dismissMentoriaTranscript>>, DismissMentoriaTranscriptMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  dismissMentoriaTranscript(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DismissMentoriaTranscriptMutationResult = NonNullable<Awaited<ReturnType<typeof dismissMentoriaTranscript>>>
+
+    export type DismissMentoriaTranscriptMutationError = ErrorType<unknown>
+    export type DismissMentoriaTranscriptMutationVariables = {id: string}
+
+    export const useDismissMentoriaTranscript = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof dismissMentoriaTranscript>>, TError,DismissMentoriaTranscriptMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof dismissMentoriaTranscript>>,
+        TError,
+        DismissMentoriaTranscriptMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDismissMentoriaTranscriptMutationOptions(options), queryClient);
     }
 
 export const getListActivityUrl = () => {

@@ -1,9 +1,10 @@
 /**
- * Tabela de preços estimados, em US$ por 1 milhão de tokens (ou por minuto de
- * áudio). É HIPÓTESE: conferir com a fatura real da OpenAI e ajustar aqui.
- * O custo é calculado na leitura, então corrigir um preço corrige o histórico.
+ * Tabela de preços em US$ por 1 milhão de tokens (ou por minuto de áudio),
+ * conferida na documentação oficial da OpenAI em 21/12/2026 (preço Standard,
+ * contexto curto). O custo é calculado na leitura, então corrigir um preço
+ * corrige o histórico. Ainda é estimativa: a fatura da OpenAI é a referência.
  */
-export const AI_PRICE_VERSION = "2026-12-21-hipotese";
+export const AI_PRICE_VERSION = "2026-12-21-oficial";
 
 export type AiModelPrice = {
   input: number;
@@ -15,12 +16,23 @@ export type AiModelPrice = {
 };
 
 const PRICES: Record<string, AiModelPrice> = {
-  "gpt-6.2-astra": { input: 2.5, cachedInput: 0.25, output: 15 },
-  "gpt-6-luna": { input: 0.4, cachedInput: 0.04, output: 1.6 },
-  "gpt-realtime-2.1": { input: 4, cachedInput: 0.4, output: 16, audioInput: 32, audioOutput: 64 },
+  "gpt-6.2-astra": { input: 8, cachedInput: 0.4, output: 40 },
+  "gpt-6.2-sol": { input: 2, cachedInput: 0.1, output: 10 },
+  "gpt-6-luna": { input: 0.1, cachedInput: 0.01, output: 0.5 },
+  "gpt-realtime-2.1": { input: 4, cachedInput: 0.4, output: 24, audioInput: 32, audioOutput: 64 },
   "gpt-realtime-2.1-mini": { input: 0.6, cachedInput: 0.06, output: 2.4, audioInput: 10, audioOutput: 20 },
-  "gpt-transcribe": { input: 2.5, cachedInput: 2.5, output: 10, audioInput: 6, perAudioMinute: 0.006 },
+  // Priced by audio minute only.
+  "gpt-transcribe": { input: 0, cachedInput: 0, output: 0, audioInput: 0, perAudioMinute: 0.0045 },
   "gpt-4o-transcribe": { input: 2.5, cachedInput: 2.5, output: 10, audioInput: 6, perAudioMinute: 0.006 },
+};
+
+/** Cache writes cost more than plain input: 30 minutes 1.25×, 12 hours 2.5× the input price. */
+export const CACHE_WRITE_MULTIPLIER = { ttl30m: 1.25, ttl12h: 2.5 } as const;
+
+/** Native OpenAI tools are billed per call, on top of the tokens they read. */
+export const AI_TOOL_CALL_PRICES: Record<string, number> = {
+  web_search: 0.01,
+  file_search: 0.0025,
 };
 
 /** Modelo sem preço conhecido usa o mais caro de texto: melhor superestimar. */
@@ -38,19 +50,31 @@ export type AiUsageCounters = {
   audioInputTokens: number;
   audioOutputTokens: number;
   audioSeconds: number;
+  /** Tokens written to the prompt cache, by retention. Old rows have none. */
+  cacheWrite30mTokens?: number;
+  cacheWrite12hTokens?: number;
+  /** Calls of native tools (web_search, file_search...) made inside the response. */
+  toolCalls?: Record<string, number> | null;
 };
 
 export function estimateAiCostUsd(model: string, usage: AiUsageCounters): number {
   const { price } = aiPriceFor(model);
-  const textInput = Math.max(0, usage.inputTokens - usage.cachedInputTokens - usage.audioInputTokens);
+  const write30m = usage.cacheWrite30mTokens ?? 0;
+  const write12h = usage.cacheWrite12hTokens ?? 0;
+  const textInput = Math.max(0, usage.inputTokens - usage.cachedInputTokens - usage.audioInputTokens - write30m - write12h);
   const textOutput = Math.max(0, usage.outputTokens - usage.audioOutputTokens);
   let cost = (textInput * price.input
     + usage.cachedInputTokens * price.cachedInput
+    + write30m * price.input * CACHE_WRITE_MULTIPLIER.ttl30m
+    + write12h * price.input * CACHE_WRITE_MULTIPLIER.ttl12h
     + textOutput * price.output
     + usage.audioInputTokens * (price.audioInput ?? price.input)
     + usage.audioOutputTokens * (price.audioOutput ?? price.output)) / 1_000_000;
-  if (usage.audioSeconds > 0 && price.perAudioMinute && usage.inputTokens === 0) {
+  if (usage.audioSeconds > 0 && price.perAudioMinute && (usage.inputTokens === 0 || price.input === 0)) {
     cost += (usage.audioSeconds / 60) * price.perAudioMinute;
+  }
+  for (const [tool, calls] of Object.entries(usage.toolCalls ?? {})) {
+    if (typeof calls === "number" && calls > 0) cost += calls * (AI_TOOL_CALL_PRICES[tool] ?? 0);
   }
   return cost;
 }
