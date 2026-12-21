@@ -40,6 +40,8 @@ export async function readLuaMessageStream(
         action: event.action ?? null,
         actions: event.actions ?? (event.action ? [event.action] : []),
         documents: event.documents ?? [],
+        plans: event.plans ?? [],
+        choices: event.choices ?? [],
       };
     }
   };

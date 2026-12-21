@@ -3094,6 +3094,87 @@ export const DeleteLuaMemoryParams = zod.object({
 export const DeleteLuaMemoryResponse = zod.void()
 
 
+export const ListLuaEpisodesResponse = zod.object({
+  "enabled": zod.boolean(),
+  "items": zod.array(zod.object({
+  "id": zod.string(),
+  "intention": zod.string(),
+  "nextStep": zod.string(),
+  "obstacle": zod.string().nullable(),
+  "obstacleLabel": zod.string().nullable(),
+  "reportedBarrier": zod.string().nullable(),
+  "strategyNumber": zod.int().nullable(),
+  "strategyName": zod.string().nullable(),
+  "state": zod.enum(['planejada', 'iniciada', 'realizada', 'parcial', 'nao_realizada', 'pausada', 'sem_informacao']),
+  "outcome": zod.string().nullable(),
+  "confirmedBy": zod.union([zod.literal('pessoa'),zod.literal('central'),zod.literal(null)]).nullable(),
+  "checkinAt": zod.coerce.date().nullable(),
+  "startedAt": zod.coerce.date().nullable(),
+  "finishedAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date()
+}))
+})
+
+
+export const ClearLuaEpisodesResponse = zod.void()
+
+
+export const SetLuaEpisodeSettingsBody = zod.object({
+  "enabled": zod.boolean()
+})
+
+export const SetLuaEpisodeSettingsResponse = zod.object({
+  "enabled": zod.boolean()
+})
+
+
+export const updateLuaEpisodePathIdMax = 120;
+
+
+
+export const UpdateLuaEpisodeParams = zod.object({
+  "id": zod.coerce.string().min(1).max(updateLuaEpisodePathIdMax)
+})
+
+export const updateLuaEpisodeBodyOutcomeMax = 300;
+
+
+
+export const UpdateLuaEpisodeBody = zod.object({
+  "state": zod.enum(['planejada', 'iniciada', 'realizada', 'parcial', 'nao_realizada', 'pausada', 'sem_informacao']),
+  "outcome": zod.string().max(updateLuaEpisodeBodyOutcomeMax).nullish()
+})
+
+export const UpdateLuaEpisodeResponse = zod.object({
+  "id": zod.string(),
+  "intention": zod.string(),
+  "nextStep": zod.string(),
+  "obstacle": zod.string().nullable(),
+  "obstacleLabel": zod.string().nullable(),
+  "reportedBarrier": zod.string().nullable(),
+  "strategyNumber": zod.int().nullable(),
+  "strategyName": zod.string().nullable(),
+  "state": zod.enum(['planejada', 'iniciada', 'realizada', 'parcial', 'nao_realizada', 'pausada', 'sem_informacao']),
+  "outcome": zod.string().nullable(),
+  "confirmedBy": zod.union([zod.literal('pessoa'),zod.literal('central'),zod.literal(null)]).nullable(),
+  "checkinAt": zod.coerce.date().nullable(),
+  "startedAt": zod.coerce.date().nullable(),
+  "finishedAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date()
+})
+
+
+export const deleteLuaEpisodePathIdMax = 120;
+
+
+
+export const DeleteLuaEpisodeParams = zod.object({
+  "id": zod.coerce.string().min(1).max(deleteLuaEpisodePathIdMax)
+})
+
+export const DeleteLuaEpisodeResponse = zod.void()
+
+
 export const getLuaTodayContextResponseContextIdMin = 8;
 export const getLuaTodayContextResponseContextIdMax = 100;
 
@@ -3228,6 +3309,22 @@ export const sendLuaMessageResponseDocumentsItemSecoesMax = 10;
 
 export const sendLuaMessageResponseDocumentsMax = 3;
 
+export const sendLuaMessageResponsePlansItemIdMax = 120;
+
+export const sendLuaMessageResponsePlansItemTituloMax = 120;
+
+export const sendLuaMessageResponsePlansItemPassosItemMax = 160;
+
+export const sendLuaMessageResponsePlansItemPassosMax = 8;
+
+export const sendLuaMessageResponsePlansItemEpisodioIdMax = 120;
+
+export const sendLuaMessageResponsePlansMax = 2;
+
+export const sendLuaMessageResponseChoicesItemMax = 60;
+
+export const sendLuaMessageResponseChoicesMax = 4;
+
 
 
 export const SendLuaMessageResponse = zod.object({
@@ -3289,7 +3386,15 @@ export const SendLuaMessageResponse = zod.object({
   "itens": zod.array(zod.string().min(1).max(sendLuaMessageResponseDocumentsItemSecoesItemItensItemMax)).max(sendLuaMessageResponseDocumentsItemSecoesItemItensMax)
 })).min(1).max(sendLuaMessageResponseDocumentsItemSecoesMax),
   "createdAt": zod.coerce.date()
-})).max(sendLuaMessageResponseDocumentsMax)
+})).max(sendLuaMessageResponseDocumentsMax),
+  "plans": zod.array(zod.object({
+  "id": zod.string().min(1).max(sendLuaMessageResponsePlansItemIdMax),
+  "titulo": zod.string().min(1).max(sendLuaMessageResponsePlansItemTituloMax),
+  "passos": zod.array(zod.string().min(1).max(sendLuaMessageResponsePlansItemPassosItemMax)).min(1).max(sendLuaMessageResponsePlansItemPassosMax),
+  "episodioId": zod.string().max(sendLuaMessageResponsePlansItemEpisodioIdMax).nullable(),
+  "fazerJunto": zod.boolean()
+})).max(sendLuaMessageResponsePlansMax).optional(),
+  "choices": zod.array(zod.string().min(1).max(sendLuaMessageResponseChoicesItemMax)).max(sendLuaMessageResponseChoicesMax).optional()
 })
 
 

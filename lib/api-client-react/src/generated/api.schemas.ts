@@ -2483,6 +2483,115 @@ export interface LuaMemory {
   createdAt: string;
 }
 
+export type LuaEpisodeState = typeof LuaEpisodeState[keyof typeof LuaEpisodeState];
+
+
+export const LuaEpisodeState = {
+  planejada: 'planejada',
+  iniciada: 'iniciada',
+  realizada: 'realizada',
+  parcial: 'parcial',
+  nao_realizada: 'nao_realizada',
+  pausada: 'pausada',
+  sem_informacao: 'sem_informacao',
+} as const;
+
+/**
+ * @nullable
+ */
+export type LuaEpisodeConfirmedBy = typeof LuaEpisodeConfirmedBy[keyof typeof LuaEpisodeConfirmedBy] | null;
+
+
+export const LuaEpisodeConfirmedBy = {
+  pessoa: 'pessoa',
+  central: 'central',
+} as const;
+
+export interface LuaEpisode {
+  id: string;
+  intention: string;
+  nextStep: string;
+  /** @nullable */
+  obstacle: string | null;
+  /** @nullable */
+  obstacleLabel: string | null;
+  /** @nullable */
+  reportedBarrier: string | null;
+  /** @nullable */
+  strategyNumber: number | null;
+  /** @nullable */
+  strategyName: string | null;
+  state: LuaEpisodeState;
+  /** @nullable */
+  outcome: string | null;
+  /** @nullable */
+  confirmedBy: LuaEpisodeConfirmedBy;
+  /** @nullable */
+  checkinAt: string | null;
+  /** @nullable */
+  startedAt: string | null;
+  /** @nullable */
+  finishedAt: string | null;
+  createdAt: string;
+}
+
+export interface LuaEpisodeList {
+  enabled: boolean;
+  items: LuaEpisode[];
+}
+
+export interface LuaEpisodeSettingsInput {
+  enabled: boolean;
+}
+
+export type LuaEpisodeUpdateInputState = typeof LuaEpisodeUpdateInputState[keyof typeof LuaEpisodeUpdateInputState];
+
+
+export const LuaEpisodeUpdateInputState = {
+  planejada: 'planejada',
+  iniciada: 'iniciada',
+  realizada: 'realizada',
+  parcial: 'parcial',
+  nao_realizada: 'nao_realizada',
+  pausada: 'pausada',
+  sem_informacao: 'sem_informacao',
+} as const;
+
+export interface LuaEpisodeUpdateInput {
+  state: LuaEpisodeUpdateInputState;
+  /**
+     * @maxLength 300
+     * @nullable
+     */
+  outcome?: string | null;
+}
+
+export interface LuaPlan {
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  id: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  titulo: string;
+  /**
+     * @minItems 1
+     * @maxItems 8
+     * @items.minLength 1
+     * @items.maxLength 160
+     */
+  passos: string[];
+  /**
+     * @maxLength 120
+     * @nullable
+     */
+  episodioId: string | null;
+  fazerJunto: boolean;
+}
+
 export interface LuaMemoryList {
   items: LuaMemory[];
 }
@@ -2661,6 +2770,14 @@ export interface LuaStreamEvent {
   actions?: LuaAction[];
   /** @maxItems 3 */
   documents?: LuaDocument[];
+  /** @maxItems 2 */
+  plans?: LuaPlan[];
+  /**
+     * @maxItems 4
+     * @items.minLength 1
+     * @items.maxLength 60
+     */
+  choices?: string[];
   /** @maxLength 200 */
   tempId?: string;
   /** @maxLength 120 */
@@ -2782,6 +2899,14 @@ export interface LuaChatResponse {
   actions: LuaAction[];
   /** @maxItems 3 */
   documents: LuaDocument[];
+  /** @maxItems 2 */
+  plans?: LuaPlan[];
+  /**
+     * @maxItems 4
+     * @items.minLength 1
+     * @items.maxLength 60
+     */
+  choices?: string[];
 }
 
 export interface LuaActionUndoResponse {

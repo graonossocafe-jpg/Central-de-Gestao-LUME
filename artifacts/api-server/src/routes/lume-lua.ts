@@ -9,6 +9,7 @@ import {
   lumeBoardSections as sections,
   lumeTaskDeliveries as taskDeliveries,
   lumeParticipants,
+  lumeTaskChecklistItems,
 } from "@workspace/db";
 import * as V from "@workspace/api-zod";
 import { context, HttpError, requireRole } from "../lib/lume-context";
@@ -25,10 +26,23 @@ import { betaActorHash, betaParticipantHash } from "../lib/lume-beta-metrics";
 import { requireBetaConsent } from "../lib/lume-consent";
 import { logger } from "../lib/logger";
 import { executeLuaImmediateTool, executeLuaReadTool, listLuaUndoActions, luaActionExplicitlyRequested, undoLuaAction } from "../lib/lume-lua-executor";
-import { LUA_TOOL_REGISTRY, luaToolDefinitions, parseLuaToolArguments, type LuaDocumentInput, type LuaToolName } from "../lib/lume-lua-tools";
+import { LUA_TOOL_REGISTRY, luaToolDefinitions, parseLuaToolArguments, type LuaChoicesInput, type LuaDocumentInput, type LuaStepsInput, type LuaToolName } from "../lib/lume-lua-tools";
+import {
+  clearEpisodes,
+  deleteEpisode,
+  episodesEnabledFor,
+  listEpisodes,
+  loadLuaEpisodesContext,
+  luaStrategyCatalog,
+  registerEpisode,
+  setEpisodesEnabled,
+  updateEpisode,
+  type RegisterEpisodeInput,
+  type UpdateEpisodeInput,
+} from "../lib/ascension/episodes";
 import { cacheLuaTodayContext, getCachedLuaTodayContext, invalidateLuaTodayContext } from "../lib/lume-lua-context-cache";
 import { recordLuaLatency } from "../lib/lume-lua-latency";
-import { luaAlma } from "../lib/lua-alma";
+import { luaAlma, luaMotor } from "../lib/lua-alma";
 import { loadLuaPersonContext } from "../lib/lume-lua-person";
 import { clearLuaMemories, deleteLuaMemory, listLuaMemories, loadLuaMemories, saveLuaMemory } from "../lib/lume-lua-memory";
 import { LUA_DICTATION_MAX_BYTES, LuaTranscribeError, transcribeLuaAudio } from "../lib/lume-lua-transcribe";
@@ -406,6 +420,28 @@ async function destinationFor(c: ReturnType<typeof context>, boardId: string, se
 
 const functionTools = luaToolDefinitions();
 
+const methodInstructionsCache = new Map<string, { text: string; at: number }>();
+
+/** The LUME method the Lua reads (approved strategies and obstacles): same text for everyone, so it caches well. */
+async function luaMethodInstructions(scope: string) {
+  const cached = methodInstructionsCache.get(scope);
+  if (cached && Date.now() - cached.at < 10 * 60_000) return cached.text;
+  const catalog = await luaStrategyCatalog(scope);
+  const strategies = catalog.estrategias.map((item) =>
+    `${item.n}. ${item.nome}: para ${item.barreira}; espera-se que ${item.resultado}; funcionou quando ${item.funcionou}; mudar: ${item.mudar}.`);
+  const obstacles = Object.entries(catalog.obstaculos).map(([key, value]) =>
+    `${key} (${value.texto}): ${value.tentar.length ? value.tentar.join(", depois ") : "conversa com o mentor"}`);
+  const text = [
+    ...luaMotor(),
+    "Catálogo LUME de estratégias aprovadas (use o número em registrar_intencao):",
+    ...strategies,
+    "Obstáculo provável → estratégias para tentar, em ordem:",
+    ...obstacles,
+  ].join("\n");
+  methodInstructionsCache.set(scope, { text, at: Date.now() });
+  return text;
+}
+
 function toolInstructions() {
   return [
     ...luaAlma(),
@@ -419,6 +455,7 @@ function toolInstructions() {
     "Quando a pessoa despejar várias coisas de uma vez (esvaziar a cabeça), crie uma tarefa curta por item, com verbo no início, sem juntar itens. No fim, diga quantas criou e ofereça ajuda para escolher a primeira, sem cobrar.",
     "Para mandar uma tarefa para a coluna de feito, prefira mover_tarefa; se o servidor disser que a tarefa se repete, use concluir_tarefa.",
     "Quando telaAtual for dia, resuma o dia em até quatro frases curtas, usando todayContext: um próximo passo pequeno para começar agora, o que tem hoje com horário, e o que ficou de ontem, sem culpa e sem cobrança. Não crie nem altere nada sem pedido.",
+    "selectedTask é o cartão que a pessoa abriu (ou a Determinante ativa): leia título, descrição e checklist antes de sugerir, parta do que já está feito e não repita passos marcados como feitos.",
     "todayContext traz as tarefas de hoje e as que ficaram para trás, as de amanhã (tomorrowTasks), os próximos compromissos e a próxima sessão.",
     "Quando a pessoa pedir ou aceitar algo para levar ou usar (pauta de reunião, checklist do que separar, roteiro, rascunho de mensagem, resumo, plano) ou pedir PDF, use preparar_documento com o conteúdo completo: seções curtas, itens concretos e acionáveis, nada genérico. Depois responda só em uma ou duas frases, sem repetir o documento no texto. Pedido de PDF nunca é recusado: o cartão da conversa baixa o PDF.",
     "Use `{{PRIMEIRO_NOME}}` quando chamar a pessoa pelo nome; o servidor substitui esse marcador depois da resposta. Nunca tente inferir ou perguntar o nome.",
@@ -506,7 +543,9 @@ async function callResponsesAPIStream(
 }
 
 type LuaDocument = LuaDocumentInput & { id: string; createdAt: string };
+type LuaPlan = LuaStepsInput & { id: string };
 const LUA_DOCUMENTS_PER_MESSAGE = 3;
+const LUA_PLANS_PER_MESSAGE = 2;
 
 type LuaEvent = {
   type: "status" | "delta" | "replace" | "action_started" | "action_failed" | "action_completed" | "result" | "error";
@@ -516,6 +555,8 @@ type LuaEvent = {
   action?: { id: string; action: string; title: string; createdAt: string; expiresAt: string; undone: boolean } | null;
   actions?: Array<NonNullable<LuaEvent["action"]>>;
   documents?: LuaDocument[];
+  plans?: LuaPlan[];
+  choices?: string[];
   careUrgent?: boolean;
   tempId?: string;
   taskId?: string;
@@ -646,7 +687,7 @@ async function processLuaChat(
     await deleteLuaImageUploads(c, imageIds);
     recordFirstText();
     onEvent?.({ type: "replace", text: reply, careUrgent: true });
-    return { message: reply, proposal: null, careUrgent: true, action: null, actions: [], documents: [] as LuaDocument[] };
+    return { message: reply, proposal: null, careUrgent: true, action: null, actions: [], documents: [] as LuaDocument[], plans: [] as LuaPlan[], choices: [] as string[] };
   };
 
   if (c.role === "participant") {
@@ -669,13 +710,13 @@ async function processLuaChat(
 
   onEvent?.({ type: "status", message: "Estou pensando com cuidado…" });
   if (imageIds.length) await cleanupExpiredLuaImages(c.scope);
-  const [tasks, boardSections, selectedTask, images, person, memorias] = await Promise.all([
+  const [tasks, boardSections, selectedTask, images, person, memorias, method] = await Promise.all([
     listTasksFor(c, { ownerOnly: true }),
     visibleBoardSections(c),
     input.contextTaskId ? (async () => {
+      // A card the person opened but does not own (a shared board) is simply not read: nothing leaks, nothing breaks.
       const [ownTask] = await listTasksFor(c, { taskId: input.contextTaskId, ownerOnly: true });
-      if (!ownTask) throw new HttpError(404, "Essa tarefa não está disponível no seu espaço.");
-      return mustTask(c, input.contextTaskId!);
+      return ownTask ? mustTask(c, input.contextTaskId!) : null;
     })() : Promise.resolve(null),
     getLuaImageInputs(c, imageIds),
     loadLuaPersonContext(c).catch(() => {
@@ -686,9 +727,21 @@ async function processLuaChat(
       logger.warn("Lua memories could not be loaded; continuing without them");
       return [];
     }),
+    luaMethodInstructions(c.scope).catch(() => {
+      logger.warn("The strategy catalog could not be loaded; continuing without it");
+      return "";
+    }),
   ]);
   const determinant = sortDeterminants(tasks)[0] ?? null;
   const task = selectedTask ?? determinant;
+  // The card's checklist, so the Lua sees what is already done and what is left.
+  const taskChecklist = task ? (await db.select({
+    titulo: lumeTaskChecklistItems.title,
+    feito: lumeTaskChecklistItems.completed,
+  }).from(lumeTaskChecklistItems).where(and(
+    eq(lumeTaskChecklistItems.scope, c.scope), eq(lumeTaskChecklistItems.taskId, task.id),
+  )).orderBy(asc(lumeTaskChecklistItems.position)).limit(15).catch(() => []))
+    .map((item) => ({ titulo: item.titulo.slice(0, 160), feito: item.feito })) : [];
   // The board on screen only counts when it is one of the person's own boards; anything else is ignored.
   const currentBoardSections = input.boardId ? boardSections.filter((entry) => entry.boardId === input.boardId) : [];
   const currentBoard = currentBoardSections.length ? {
@@ -725,6 +778,7 @@ async function processLuaChat(
       dueDate: task.dueDate, priority: task.priority, status: task.status,
       isDeterminant: task.isDeterminant, board: task.boardId ? boardMap.get(task.boardId) ?? null : "Entrada",
       section: task.sectionId ? sectionMap.get(task.sectionId) ?? null : "Entrada",
+      checklist: taskChecklist,
     } : null,
     visibleDestinations: boardSections.slice(0, 30).map(({ boardId, boardName, sectionId, sectionName, status }) => ({
       boardId, boardName, sectionId, sectionName, status,
@@ -733,6 +787,13 @@ async function processLuaChat(
     quadroAtual: currentBoard,
     sobreAPessoa: person?.about ?? null,
     memorias,
+    episodios: await loadLuaEpisodesContext(c, {
+      taskId: task?.id ?? null,
+      text: `${message} ${task?.title ?? ""}`,
+    }).catch(() => {
+      logger.warn("Lua episodes could not be loaded; continuing without them");
+      return null;
+    }),
   };
   const marker = "{{PRIMEIRO_NOME}}";
   const serverName = c.name.trim().split(/\s+/)[0] || "você";
@@ -748,7 +809,7 @@ async function processLuaChat(
     role: role === "assistant" ? "assistant" as const : "user" as const,
     content: (role === "assistant" && namePattern ? content.replace(namePattern, marker) : content).slice(0, 1200),
   })).filter(({ content }) => content.trim());
-  const instructions = toolInstructions();
+  const instructions = method ? `${toolInstructions()}\n${method}` : toolInstructions();
   const prompt = JSON.stringify(authorizedContext);
   const userContent = [
     { type: "input_text", text: message },
@@ -810,6 +871,8 @@ async function processLuaChat(
   let proposal: Proposal | null = null;
   const actions: Array<NonNullable<LuaEvent["action"]>> = [];
   const documents: LuaDocument[] = [];
+  const plans: LuaPlan[] = [];
+  let choices: string[] = [];
   let actionCount = 0;
 
   for (let round = 0; round < 2; round++) {
@@ -825,7 +888,10 @@ async function processLuaChat(
         if (actionCount >= 8) throw new HttpError(429, "A Lua chegou ao limite de oito ações nesta mensagem.");
         actionCount += 1;
         // Reading and preparing a document change nothing in the Central; the care check still runs before the reply.
-        const isRead = ["buscar_tarefas", "ver_quadro", "ver_agenda", "ver_sessoes", "ver_piso_e_semana", "preparar_documento"].includes(toolCall.name);
+        const isRead = ["buscar_tarefas", "ver_quadro", "ver_agenda", "ver_sessoes", "ver_piso_e_semana", "preparar_documento", "mostrar_passos", "oferecer_opcoes"].includes(toolCall.name);
+        if (toolCall.name === "mostrar_passos" && plans.length >= LUA_PLANS_PER_MESSAGE) {
+          throw new HttpError(429, "Já mostrei passos suficientes nesta mensagem.");
+        }
         if (toolCall.name === "preparar_documento" && documents.length >= LUA_DOCUMENTS_PER_MESSAGE) {
           throw new HttpError(429, "Já preparei documentos suficientes nesta mensagem.");
         }
@@ -886,6 +952,10 @@ async function processLuaChat(
           // The name never goes to the AI: the marker it wrote is filled in here, on the server.
           documents.push(JSON.parse(JSON.stringify(resultForTool.document).replaceAll(marker, serverName)) as LuaDocument);
         }
+        if (resultForTool.plan) {
+          plans.push(JSON.parse(JSON.stringify(resultForTool.plan).replaceAll(marker, serverName)) as LuaPlan);
+        }
+        if (resultForTool.choices) choices = resultForTool.choices.map((choice) => choice.replaceAll(marker, serverName));
         if (resultForTool.proposal) {
           if (proposal) throw new HttpError(409, "Prepare uma alteração por vez.");
           proposal = resultForTool.proposal;
@@ -944,6 +1014,8 @@ async function processLuaChat(
     ? "Preparei a proposta para você confirmar quando fizer sentido."
     : documents.length
     ? "Preparei pra você. Tá aqui embaixo, é só baixar."
+    : plans.length
+    ? "Deixei os passos aqui embaixo. Toque em cada um quando fizer."
     : "Não consegui identificar um próximo passo. Você pode perguntar sobre uma tarefa visível ou escolher um dos atalhos."))
     .replaceAll(marker, serverName);
   if (onEvent && !streamedText) {
@@ -951,8 +1023,8 @@ async function processLuaChat(
     onEvent({ type: "delta", text: reply });
   }
   await deleteLuaImageUploads(c, imageIds);
-  V.SendLuaMessageResponse.parse({ message: reply, proposal, careUrgent: false, action, actions, documents });
-  return { message: reply, proposal, careUrgent: false, action, actions, documents };
+  V.SendLuaMessageResponse.parse({ message: reply, proposal, careUrgent: false, action, actions, documents, plans, choices });
+  return { message: reply, proposal, careUrgent: false, action, actions, documents, plans, choices };
 }
 
 async function recordLuaProposal(c: ReturnType<typeof context>, proposal: Proposal) {
@@ -983,7 +1055,7 @@ async function dispatchLuaTool(
   name: LuaToolName,
   raw: unknown,
   input: { toolCallId: string; message: string; contextBoardId?: string | null; explicitCreate?: boolean; source?: "chat" | "voz" },
-): Promise<{ output: unknown; proposal?: Proposal; action?: LuaEvent["action"]; document?: LuaDocument }> {
+): Promise<{ output: unknown; proposal?: Proposal; action?: LuaEvent["action"]; document?: LuaDocument; plan?: LuaPlan; choices?: string[] }> {
   requireRole(c, "admin", "mentor", "participant");
   await requireBetaConsent(c);
   const args = normalizeToolDates(name, raw, input.message);
@@ -999,6 +1071,35 @@ async function dispatchLuaTool(
       output: { pronto: true, titulo: parsed.titulo, aviso: "O cartão com o PDF já aparece na conversa. Responda em uma ou duas frases, sem repetir o conteúdo." },
       document,
     };
+  }
+  if (name === "mostrar_passos" || name === "oferecer_opcoes") {
+    if (input.source === "voz") throw new HttpError(400, "Essa ferramenta não está disponível.");
+    if (name === "oferecer_opcoes") {
+      const parsed = parseLuaToolArguments("oferecer_opcoes", args) as LuaChoicesInput;
+      return { output: { mostrado: true }, choices: [...new Set(parsed.opcoes)] };
+    }
+    const parsed = parseLuaToolArguments("mostrar_passos", args) as LuaStepsInput;
+    const plan: LuaPlan = { ...parsed, id: id() };
+    return {
+      output: { mostrado: true, aviso: "Os passos já aparecem na conversa como lista tocável. Responda em uma ou duas frases, sem repetir os passos." },
+      plan,
+    };
+  }
+  if (name === "registrar_intencao") {
+    const parsed = parseLuaToolArguments("registrar_intencao", args) as RegisterEpisodeInput;
+    const result = await registerEpisode(c, parsed, input.source ?? "chat");
+    if (!result.registered) {
+      return { output: result.reason === "desligado"
+        ? { registrado: false, motivo: "A pessoa desligou o registro do jeito que funciona. Siga a conversa normalmente, sem registrar." }
+        : { registrado: false, motivo: "Isso não fica registrado (saúde, crise, contato ou documento). Siga a conversa." } };
+    }
+    return { output: { registrado: true, episodioId: result.id, checkin: result.checkinAt?.toISOString() ?? null } };
+  }
+  if (name === "atualizar_episodio") {
+    const parsed = parseLuaToolArguments("atualizar_episodio", args) as UpdateEpisodeInput & { episodioId: string };
+    const { episodioId, ...changes } = parsed;
+    const updated = await updateEpisode(c, episodioId, changes, "pessoa", input.source ?? "chat");
+    return { output: { atualizado: true, estado: updated.state, conquistaGuardada: updated.achievementSaved } };
   }
   if (name === "lembrar") {
     const parsed = parseLuaToolArguments("lembrar", args) as { texto: string; tipo: "fato" | "resumo" | "conquista" };
@@ -1213,6 +1314,47 @@ router.delete("/lua/memories", async (_req, res): Promise<void> => {
   res.status(204).end();
 });
 
+/** "Seu jeito que funciona": each account sees, corrects and erases only its own episodes. */
+router.get("/lua/episodes", async (_req, res): Promise<void> => {
+  const c = context(res);
+  requireRole(c, ...roles);
+  const [enabled, items] = await Promise.all([episodesEnabledFor(c), listEpisodes(c)]);
+  res.json(V.ListLuaEpisodesResponse.parse({ enabled, items }));
+});
+
+router.put("/lua/episodes/settings", async (req, res): Promise<void> => {
+  const c = context(res);
+  requireRole(c, ...roles);
+  const { enabled } = V.SetLuaEpisodeSettingsBody.parse(req.body);
+  res.json(V.SetLuaEpisodeSettingsResponse.parse({ enabled: await setEpisodesEnabled(c, enabled) }));
+});
+
+router.patch("/lua/episodes/:id", async (req, res): Promise<void> => {
+  const c = context(res);
+  requireRole(c, ...roles);
+  if (c.demo) throw new HttpError(403, "Não disponível na demonstração.");
+  const episodeId = String(req.params.id).slice(0, 120);
+  const body = V.UpdateLuaEpisodeBody.parse(req.body);
+  await updateEpisode(c, episodeId, { estado: body.state, ...(body.outcome !== undefined ? { resultado: body.outcome } : {}) }, "pessoa", "chat");
+  const item = (await listEpisodes(c)).find((entry) => entry.id === episodeId);
+  if (!item) throw new HttpError(404, "Esse episódio não está no seu histórico.");
+  res.json(V.UpdateLuaEpisodeResponse.parse(item));
+});
+
+router.delete("/lua/episodes/:id", async (req, res): Promise<void> => {
+  const c = context(res);
+  requireRole(c, ...roles);
+  await deleteEpisode(c, String(req.params.id).slice(0, 120));
+  res.status(204).end();
+});
+
+router.delete("/lua/episodes", async (_req, res): Promise<void> => {
+  const c = context(res);
+  requireRole(c, ...roles);
+  await clearEpisodes(c);
+  res.status(204).end();
+});
+
 router.get("/lua/status", (_req, res) => {
   const c = context(res);
   requireRole(c, ...roles);
@@ -1262,7 +1404,7 @@ router.post("/lua/chat/stream", async (req, res) => {
   });
   try {
     const result = await processLuaChat(c, input, emit, controller.signal);
-    emit({ type: "result", message: result.message, proposal: result.proposal, careUrgent: result.careUrgent, action: result.action, actions: result.actions, documents: result.documents });
+    emit({ type: "result", message: result.message, proposal: result.proposal, careUrgent: result.careUrgent, action: result.action, actions: result.actions, documents: result.documents, plans: result.plans, choices: result.choices });
     if (!res.writableEnded) res.end();
   } catch (error) {
     if (!started) throw error;

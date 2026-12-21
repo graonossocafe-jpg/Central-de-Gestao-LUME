@@ -8,6 +8,7 @@
 import type { LuaAction } from './luaAction';
 import type { LuaActionProposal } from './luaActionProposal';
 import type { LuaDocument } from './luaDocument';
+import type { LuaPlan } from './luaPlan';
 import type { LuaStreamEventActionKind } from './luaStreamEventActionKind';
 import type { LuaStreamEventType } from './luaStreamEventType';
 import type { Task } from './task';
@@ -24,6 +25,14 @@ export interface LuaStreamEvent {
   actions?: LuaAction[];
   /** @maxItems 3 */
   documents?: LuaDocument[];
+  /** @maxItems 2 */
+  plans?: LuaPlan[];
+  /**
+     * @maxItems 4
+     * @items.minLength 1
+     * @items.maxLength 60
+     */
+  choices?: string[];
   /** @maxLength 200 */
   tempId?: string;
   /** @maxLength 120 */

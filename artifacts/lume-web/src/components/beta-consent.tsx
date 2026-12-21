@@ -55,6 +55,7 @@ export function BetaConsentText({ term }: { term: TermFields }) {
           <li>As fotos são apagadas depois que a Lua as lê.</li>
           <li>As ligações de voz não são gravadas. Ao final, a Lua guarda um resumo curto do que vocês conversaram, que você pode ver e apagar.</li>
           <li>A Lua guarda lembranças curtas das conversas para te conhecer melhor. Ela não guarda remédios, diagnósticos, crises, senhas, documentos nem contatos. Você vê e apaga tudo na Central, em “O que a Lua lembra”.</li>
+          <li>Quando você combina um próximo passo com a Lua, ela anota a intenção, o jeito que você tentou e como foi, para aprender o que funciona para você. Isso é só seu: você vê, corrige, apaga e pode desligar em “Seu jeito que funciona”, ao lado de “O que a Lua lembra”.</li>
           <li>Quando você pede algo claro, como criar uma tarefa, a Lua faz na hora e você pode desfazer em até 24 horas. Para arquivar, editar ou reorganizar seu dia, e para o que ela mesma sugerir, ela sempre pede o seu toque.</li>
         </ul>
       </section>

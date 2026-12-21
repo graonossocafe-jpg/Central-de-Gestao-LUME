@@ -11,7 +11,7 @@ Custos e critérios comportamentais são **hipóteses a validar no beta** (aprov
 | [001](001-agendador.md) | Agendador da proatividade: Inngest | Decidida (21/12) — em validação de 7 dias |
 | [002](002-busca-por-significado.md) | Busca por significado (pgvector): depois do beta | Decidida (21/12) |
 | [003](003-notificacoes.md) | Avisos fora do app: Web Push padrão + dentro do app | Decidida (21/12) |
-| [004](004-catalogo-de-estrategias.md) | Catálogo vivo de estratégias LUME | Decidida (21/12) — catálogo v1 revisado pelo Vitor |
+| [004](004-catalogo-de-estrategias.md) | Catálogo vivo de estratégias LUME | Decidida (21/12) — catálogo v1 revisado pelo Vitor; **Motor v1 implementado** (episódios, catálogo semente, passos tocáveis) |
 | [005](005-camada-de-ia-e-custos.md) | Camada de IA modular + custo medido desde o início | Decidida (21/12, Revisão 2) |
 
 **Beta:** 10 participantes (Revisão 2, 21/12). Toda funcionalidade nova responde: que esforço elimina, se existe tecnologia pronta melhor, e como contribui para o diferencial da Lua.

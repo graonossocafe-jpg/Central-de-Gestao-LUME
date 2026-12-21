@@ -8,6 +8,7 @@
 import type { LuaAction } from './luaAction';
 import type { LuaActionProposal } from './luaActionProposal';
 import type { LuaDocument } from './luaDocument';
+import type { LuaPlan } from './luaPlan';
 
 export interface LuaChatResponse {
   /**
@@ -21,4 +22,12 @@ export interface LuaChatResponse {
   actions: LuaAction[];
   /** @maxItems 3 */
   documents: LuaDocument[];
+  /** @maxItems 2 */
+  plans?: LuaPlan[];
+  /**
+     * @maxItems 4
+     * @items.minLength 1
+     * @items.maxLength 60
+     */
+  choices?: string[];
 }

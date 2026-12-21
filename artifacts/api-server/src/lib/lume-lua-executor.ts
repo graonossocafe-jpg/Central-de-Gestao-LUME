@@ -30,6 +30,7 @@ import {
   listGoogleCalendarEventsForUser,
 } from "./lume-google-calendar-sync";
 import type { LuaToolName } from "./lume-lua-tools";
+import { syncEpisodesWithTask } from "./ascension/episodes";
 
 const roles = ["admin", "mentor", "participant"] as const;
 const dayMs = 24 * 60 * 60 * 1000;
@@ -55,7 +56,7 @@ export function luaActionExplicitlyRequested(message: string, action: "create" |
   return expressions[action].test(text);
 }
 
-function saoPauloInstant(date: string, time: string) {
+export function saoPauloInstant(date: string, time: string) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
   if (!match) throw new HttpError(400, "Confira a data do compromisso.");
   const desired = `${match[1]}-${match[2]}-${match[3]}T${time}:00`;
@@ -853,6 +854,7 @@ export async function executeLuaImmediateTool(
     if (!luaActionExplicitlyRequested(input.message, "complete")) return { confirmationRequired: true, message: "A pessoa ainda não pediu explicitamente para concluir essa tarefa. Pergunte antes de alterar." };
     const taskId = String(args.tarefaId);
     const result = await completeOwnTask(c, taskId, input.toolCallId);
+    await syncEpisodesWithTask(c, taskId);
     return { done: true, actionId: result.actionId || null, undoExpiresInHours: result.actionId ? 24 : 0, taskId, titulo: result.title, alreadyCompleted: Boolean(result.noChange) };
   }
   if (name === "mover_tarefa") {
@@ -862,6 +864,7 @@ export async function executeLuaImmediateTool(
     const sectionId = typeof args.colunaId === "string" && args.colunaId ? args.colunaId : null;
     const destination = await resolveLuaDestination(c, boardId, sectionId);
     const result = await moveOwnTask(c, taskId, destination, input.toolCallId);
+    if (destination?.status === "done") await syncEpisodesWithTask(c, taskId);
     return {
       done: true,
       actionId: result.actionId || null,

@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { LUA_NA_VOZ, luaAlma } from "../lib/lua-alma";
+import { LUA_NA_VOZ, luaAlma, luaMotor } from "../lib/lua-alma";
 import { loadLuaPersonContext, type LuaPersonContext } from "../lib/lume-lua-person";
 import { loadLuaMemories, saveLuaMemory } from "../lib/lume-lua-memory";
+import { loadLuaEpisodesContext } from "../lib/ascension/episodes";
 import { and, desc, eq, isNotNull, lte, sql } from "drizzle-orm";
 import { Router } from "express";
 import {
@@ -104,6 +105,7 @@ export function voiceInstructions(input: {
   history?: Array<{ role: "user" | "assistant"; content: string }>;
   today?: unknown;
   memories?: unknown[];
+  episodes?: unknown;
 }) {
   // What the person already shared with the LUME, the same picture the text chat has.
   const sobreAPessoa = input.about ?? {
@@ -138,6 +140,9 @@ export function voiceInstructions(input: {
       `hojeEPendencias: ${JSON.stringify(input.today)}`,
     ] : []),
     `memorias: ${JSON.stringify(input.memories ?? [])}`,
+    // The Motor works on the call too; the tappable cards only exist on screen.
+    ...luaMotor().filter((line) => !line.includes("mostrar_passos")),
+    `episodios: ${JSON.stringify(input.episodes ?? null)}`,
     ...(history.length ? [
       "A ligação continua a conversa do chat de texto abaixo. Retome dela com naturalidade, sem repetir o que já foi dito nem resumir em voz alta.",
       `conversaRecente: ${JSON.stringify(history)}`,
@@ -376,7 +381,7 @@ router.post("/lua/voice/calls", async (req, res): Promise<void> => {
 
   try {
     const body = V.StartLuaVoiceCallBody.safeParse(req.body ?? {});
-    const [person, floorItems, [commitment], personContext, todayContext, memories] = await Promise.all([
+    const [person, floorItems, [commitment], personContext, todayContext, memories, episodes] = await Promise.all([
       db.select({ pointB: lumeParticipants.pointB }).from(lumeParticipants).where(and(
         eq(lumeParticipants.scope, c.scope),
         eq(lumeParticipants.id, participantId),
@@ -394,6 +399,7 @@ router.post("/lua/voice/calls", async (req, res): Promise<void> => {
       loadLuaPersonContext(c).catch(() => null),
       loadLuaTodayContext(c).catch(() => null),
       loadLuaMemories(c).catch(() => []),
+      loadLuaEpisodesContext(c).catch(() => null),
     ]);
     const instructions = voiceInstructions({
       floorItems,
@@ -404,6 +410,7 @@ router.post("/lua/voice/calls", async (req, res): Promise<void> => {
       history: body.success ? body.data.history ?? [] : [],
       today: todayContext,
       memories,
+      episodes,
       currentDate: day,
       currentTime: new Intl.DateTimeFormat("pt-BR", {
         timeZone: "America/Sao_Paulo",
