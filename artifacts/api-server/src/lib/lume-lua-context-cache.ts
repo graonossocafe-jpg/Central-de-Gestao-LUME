@@ -5,6 +5,7 @@ type LuaTodayContextCacheEntry = {
   value: {
     date: string;
     tasks: Array<{ title: string; date: string; time: string | null }>;
+    tomorrowTasks: Array<{ title: string; time: string | null }>;
     appointments: Array<{ title: string; startsAt: string; endsAt: string }>;
     nextSession: { title: string; startsAt: string; mentor: string | null } | null;
   };

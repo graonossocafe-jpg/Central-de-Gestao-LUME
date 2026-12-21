@@ -183,6 +183,7 @@ export * from './luaTodayContextResponse';
 export * from './luaTodayContextResponseAppointmentsItem';
 export * from './luaTodayContextResponseNextSession';
 export * from './luaTodayContextResponseTasksItem';
+export * from './luaTodayContextResponseTomorrowTasksItem';
 export * from './luaVoiceCall';
 export * from './luaVoiceCallEnd';
 export * from './luaVoiceCallStart';

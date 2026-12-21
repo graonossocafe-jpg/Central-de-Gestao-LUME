@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type Reac
 import { createPortal } from 'react-dom';
 import { useAuth } from '@clerk/react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowDownLeft, ArrowUpRight, AudioLines, BookHeart, Camera, Check, ImagePlus, Inbox as InboxIcon, LoaderCircle, MessageCircle, Mic, Phone, RotateCcw, Send, X } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, AudioLines, BookHeart, CalendarClock, Camera, Check, Footprints, HeartHandshake, ImagePlus, Inbox as InboxIcon, ListChecks, LoaderCircle, MessageCircle, Mic, Phone, RotateCcw, Send, Sunrise, X } from 'lucide-react';
 import {
   customFetchStream,
   getGetDashboardQueryKey,
@@ -791,15 +791,93 @@ function ChatTranscript({ lines, waiting, statusMessage, card, onOrganizeDay, re
   );
 }
 
-function Shortcuts({ onPrompt }: { onPrompt: (value: string) => void }) {
-  return <div className="lua-shortcuts">
-    <button type="button" onClick={() => onPrompt('Organizar meu dia')} data-testid="button-lua-organize-day">Organizar meu dia</button>
-    <button type="button" onClick={() => onPrompt('Travei')} data-testid="button-lua-stuck">Tô travado</button>
-    <button type="button" onClick={() => onPrompt('Me lembra de algo')} data-testid="button-lua-reminder">Me lembra de algo</button>
+type LuaTodayGlance = {
+  date: string;
+  tasks: Array<{ title: string; date: string; time: string | null }>;
+  tomorrowTasks: Array<{ title: string; time: string | null }>;
+  appointments: Array<{ title: string; startsAt: string; endsAt: string }>;
+  nextSession: { title: string; startsAt: string; mentor: string | null } | null;
+};
+type LuaSuggestion = { key: string; icon: ReactNode; title: string; text: string; prompt: string };
+
+const saoPauloClock = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' });
+const saoPauloDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' });
+const saoPauloHour = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hourCycle: 'h23' });
+
+/**
+ * What the Lua offers when the conversation opens: built only from the person's own day, no AI call,
+ * so it shows up instantly. Two offers at most, plus a soft door for when they are stuck.
+ */
+export function luaSuggestions(today: LuaTodayGlance | undefined, determinantTitle: string | undefined, now = new Date()): LuaSuggestion[] {
+  const offers: LuaSuggestion[] = [];
+  if (today) {
+    const upcoming = [
+      ...(today.nextSession ? [{ title: today.nextSession.title, startsAt: today.nextSession.startsAt }] : []),
+      ...today.appointments.map(({ title, startsAt }) => ({ title, startsAt })),
+    ].filter((item) => {
+      const at = new Date(item.startsAt);
+      return at.getTime() > now.getTime() && saoPauloDay.format(at) === today.date;
+    }).sort((a, b) => a.startsAt.localeCompare(b.startsAt))[0];
+    if (upcoming) {
+      const time = saoPauloClock.format(new Date(upcoming.startsAt));
+      offers.push({
+        key: 'preparar', icon: <CalendarClock className="h-4 w-4" aria-hidden="true" />,
+        title: `${upcoming.title} às ${time}`,
+        text: 'Quer que eu prepare uma pauta curta com você?',
+        prompt: `Tenho ${upcoming.title} às ${time}. Me ajuda a me preparar? Uma pauta curta e o que eu preciso levar.`,
+      });
+    }
+    const hour = Number(saoPauloHour.format(now));
+    const earlyTomorrow = today.tomorrowTasks.find((task) => task.time && task.time < '10:00');
+    if (earlyTomorrow && hour >= 15) {
+      offers.push({
+        key: 'amanha', icon: <Sunrise className="h-4 w-4" aria-hidden="true" />,
+        title: `Amanhã cedo: ${earlyTomorrow.title}`,
+        text: 'Que tal deixar tudo separado hoje?',
+        prompt: `Amanhã às ${earlyTomorrow.time} tenho ${earlyTomorrow.title}. Me ajuda a deixar separado hoje o que eu vou precisar?`,
+      });
+    }
+    const startHere = determinantTitle ?? today.tasks.find((task) => task.date === today.date)?.title;
+    if (startHere && offers.length < 2) {
+      offers.push({
+        key: 'comecar', icon: <Footprints className="h-4 w-4" aria-hidden="true" />,
+        title: startHere,
+        text: 'Quer começar comigo? A gente quebra em passos pequenos.',
+        prompt: `Quero começar ${startHere}. Me ajuda a quebrar em passos pequenos?`,
+      });
+    }
+    if (offers.length < 2 && today.tasks.length >= 3) {
+      offers.push({
+        key: 'organizar', icon: <ListChecks className="h-4 w-4" aria-hidden="true" />,
+        title: `Seu dia tem ${today.tasks.length} coisas`,
+        text: 'Quer organizar comigo?',
+        prompt: 'Organizar meu dia',
+      });
+    }
+  }
+  return [...offers.slice(0, 2), {
+    key: 'travei', icon: <HeartHandshake className="h-4 w-4" aria-hidden="true" />,
+    title: 'Travou em alguma coisa?',
+    text: 'A gente destrava junto, no seu ritmo.',
+    prompt: 'Travei',
+  }];
+}
+
+function LuaPartnerWelcome({ firstName, suggestions, onPick }: { firstName?: string; suggestions: LuaSuggestion[]; onPick: (prompt: string) => void }) {
+  return <div className="lua-partner" data-testid="lua-partner-welcome">
+    <p className="lua-partner-hello">Oi{firstName ? `, ${firstName}` : ''}.</p>
+    <p className="lua-partner-ask">E aí, como você tá?</p>
+    <p className="lua-partner-offer">Se ajudar, eu posso…</p>
+    <div className="lua-suggestions">
+      {suggestions.map((item) => <button key={item.key} type="button" className="lua-suggestion" onClick={() => onPick(item.prompt)} data-testid={`button-lua-suggestion-${item.key}`}>
+        <span className="lua-suggestion-icon">{item.icon}</span>
+        <span className="min-w-0"><span className="lua-suggestion-title">{item.title}</span><span className="lua-suggestion-text">{item.text}</span></span>
+      </button>)}
+    </div>
   </div>;
 }
 
-function RealShortcuts({ onPrompt }: { onPrompt: (value: string) => void }) {
+function Shortcuts({ onPrompt }: { onPrompt: (value: string) => void }) {
   return <div className="lua-shortcuts">
     <button type="button" onClick={() => onPrompt('Organizar meu dia')} data-testid="button-lua-organize-day">Organizar meu dia</button>
     <button type="button" onClick={() => onPrompt('Travei')} data-testid="button-lua-stuck">Tô travado</button>
@@ -1503,7 +1581,6 @@ function RealLua({ open, inline = false, request, mode, screen, boardId, onCareC
           <span className="sr-only">{voiceStatus.remainingSeconds <= 0 ? 'Limite diário atingido hoje' : 'Ligação disponível'}</span>
         </div>
       )}
-      {mode === 'conversa' && !inline && <RealShortcuts onPrompt={(value) => { void sendText(value); }} />}
       {tasksQuery.isError && <p className="lua-error-inline" role="alert">Não foi possível carregar o contexto agora. A conversa continua disponível.</p>}
       <ChatTranscript
         lines={lines}
@@ -1513,7 +1590,8 @@ function RealLua({ open, inline = false, request, mode, screen, boardId, onCareC
         steps={steps}
         welcome={mode === 'esvaziar'
           ? <div className="lua-welcome"><p className="text-sm font-medium">Respira. Fala tudo, do jeito que vier.</p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">Cada coisa vira uma tarefa na sua caixa de entrada. Depois a gente escolhe juntos por onde começar. Tudo pode ser desfeito.</p></div>
-          : mode === 'dia' ? <div className="lua-welcome"><p className="text-sm font-medium">Olhando seu dia…</p></div> : inline ? false : undefined}
+          : mode === 'dia' ? <div className="lua-welcome"><p className="text-sm font-medium">Olhando seu dia…</p></div> : inline ? false
+          : <LuaPartnerWelcome firstName={me?.name.trim().split(/\s+/)[0] || undefined} suggestions={luaSuggestions(todayContextQuery.data, determinant?.title)} onPick={(value) => { void sendText(value); }} />}
         onOrganizeDay={() => { void sendText('Organizar meu dia com o que combinamos na ligação'); }}
       />
       {lastError && !proposal && <div className="lua-error-inline" role="alert"><p>{lastError}</p><button type="button" className="lua-text-button mt-2" onClick={() => void sendText(lastUser, true)}><RotateCcw className="mr-1 inline h-3.5 w-3.5" />Tentar novamente</button></div>}

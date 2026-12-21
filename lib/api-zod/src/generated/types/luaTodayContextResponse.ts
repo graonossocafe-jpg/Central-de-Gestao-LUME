@@ -8,6 +8,7 @@
 import type { LuaTodayContextResponseAppointmentsItem } from './luaTodayContextResponseAppointmentsItem';
 import type { LuaTodayContextResponseNextSession } from './luaTodayContextResponseNextSession';
 import type { LuaTodayContextResponseTasksItem } from './luaTodayContextResponseTasksItem';
+import type { LuaTodayContextResponseTomorrowTasksItem } from './luaTodayContextResponseTomorrowTasksItem';
 
 export interface LuaTodayContextResponse {
   /**
@@ -18,6 +19,8 @@ export interface LuaTodayContextResponse {
   date: Date;
   /** @maxItems 10 */
   tasks: LuaTodayContextResponseTasksItem[];
+  /** @maxItems 5 */
+  tomorrowTasks: LuaTodayContextResponseTomorrowTasksItem[];
   /** @maxItems 3 */
   appointments: LuaTodayContextResponseAppointmentsItem[];
   nextSession: LuaTodayContextResponseNextSession;

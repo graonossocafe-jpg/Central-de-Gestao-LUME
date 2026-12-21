@@ -420,6 +420,7 @@ function toolInstructions() {
     "Quando a pessoa despejar várias coisas de uma vez (esvaziar a cabeça), crie uma tarefa curta por item, com verbo no início, sem juntar itens. No fim, diga quantas criou e ofereça ajuda para escolher a primeira, sem cobrar.",
     "Para mandar uma tarefa para a coluna de feito, prefira mover_tarefa; se o servidor disser que a tarefa se repete, use concluir_tarefa.",
     "Quando telaAtual for dia, resuma o dia em até quatro frases curtas, usando todayContext: um próximo passo pequeno para começar agora, o que tem hoje com horário, e o que ficou de ontem, sem culpa e sem cobrança. Não crie nem altere nada sem pedido.",
+    "todayContext traz as tarefas de hoje e as que ficaram para trás, as de amanhã (tomorrowTasks), os próximos compromissos e a próxima sessão.",
     "Use `{{PRIMEIRO_NOME}}` quando chamar a pessoa pelo nome; o servidor substitui esse marcador depois da resposta. Nunca tente inferir ou perguntar o nome.",
     "Interprete datas e horários em America/Sao_Paulo usando a data e o horário atuais fornecidos no contexto. Se a pessoa disser hoje, amanhã, um dia da semana ou próxima semana, deixe o servidor resolver a data.",
     "Não invente tarefas, quadros, colunas, prazos, links nem resultados. Preserve campos existentes que não foram solicitados para alteração.",
@@ -539,14 +540,22 @@ export async function loadLuaTodayContext(c: ReturnType<typeof context>) {
       compromissos?: Array<Record<string, unknown>>;
     }>,
   ]);
-  const ownTasks = tasks.flatMap((task) => {
-    if (task.completed || task.status === "done" || task.status === "not_done") return [];
-    const date = task.agendaConfigured ? task.agendaDate : task.plannedDate ?? task.dueDate;
+  const tomorrow = shiftDate(today, 1);
+  const openTasks = tasks.filter((task) => !(task.completed || task.status === "done" || task.status === "not_done"));
+  const taskDate = (task: (typeof tasks)[number]) => task.agendaConfigured ? task.agendaDate : task.plannedDate ?? task.dueDate;
+  const taskTime = (task: (typeof tasks)[number]) =>
+    (task.agendaConfigured ? task.agendaTime : task.plannedTime ?? task.dueTime) ?? null;
+  // What is coming tomorrow lets the Lua offer to prepare it today (the gym bag, the material).
+  const tomorrowTasks = openTasks.filter((task) => taskDate(task) === tomorrow)
+    .map((task) => ({ title: task.title.slice(0, 180), time: taskTime(task) }))
+    .sort((a, b) => (a.time ?? "99").localeCompare(b.time ?? "99")).slice(0, 5);
+  const ownTasks = openTasks.flatMap((task) => {
+    const date = taskDate(task);
     if (!date || date > today) return [];
     return [{
       title: task.title.slice(0, 180),
       date,
-      time: (task.agendaConfigured ? task.agendaTime : task.plannedTime ?? task.dueTime) ?? null,
+      time: taskTime(task),
     }];
   }).sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? "").localeCompare(b.time ?? "")).slice(0, 10);
   const agendaItems = (agenda.compromissos ?? []).filter((item) => item.tipo !== "tarefa");
@@ -563,6 +572,7 @@ export async function loadLuaTodayContext(c: ReturnType<typeof context>) {
   return {
     date: today,
     tasks: ownTasks,
+    tomorrowTasks,
     appointments,
     nextSession: session ? {
       title: String(session.titulo ?? "Sessão").slice(0, 180),
@@ -968,7 +978,7 @@ async function dispatchLuaTool(
     return { output: await executeLuaReadTool(c, name, args) };
   }
   if (name === "lembrar") {
-    const parsed = parseLuaToolArguments("lembrar", args) as { texto: string; tipo: "fato" | "resumo" };
+    const parsed = parseLuaToolArguments("lembrar", args) as { texto: string; tipo: "fato" | "resumo" | "conquista" };
     const kept = await saveLuaMemory(c, { kind: parsed.tipo, source: input.source ?? "chat", text: parsed.texto });
     return { output: kept ? { guardado: true } : { guardado: false, motivo: "Isso não fica no caderno (saúde, crise, contato ou documento)." } };
   }

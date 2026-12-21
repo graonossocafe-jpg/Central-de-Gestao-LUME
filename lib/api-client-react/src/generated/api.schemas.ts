@@ -2273,6 +2273,7 @@ export type LuaMemoryKind = typeof LuaMemoryKind[keyof typeof LuaMemoryKind];
 export const LuaMemoryKind = {
   fato: 'fato',
   resumo: 'resumo',
+  conquista: 'conquista',
 } as const;
 
 export type LuaMemorySource = typeof LuaMemorySource[keyof typeof LuaMemorySource];
@@ -2436,6 +2437,16 @@ export type LuaTodayContextResponseTasksItem = {
   time: string | null;
 };
 
+export type LuaTodayContextResponseTomorrowTasksItem = {
+  /** @maxLength 180 */
+  title: string;
+  /**
+     * @nullable
+     * @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$
+     */
+  time: string | null;
+};
+
 export type LuaTodayContextResponseAppointmentsItem = {
   /** @maxLength 180 */
   title: string;
@@ -2463,6 +2474,8 @@ export interface LuaTodayContextResponse {
   date: string;
   /** @maxItems 10 */
   tasks: LuaTodayContextResponseTasksItem[];
+  /** @maxItems 5 */
+  tomorrowTasks: LuaTodayContextResponseTomorrowTasksItem[];
   /** @maxItems 3 */
   appointments: LuaTodayContextResponseAppointmentsItem[];
   nextSession: LuaTodayContextResponseNextSession;

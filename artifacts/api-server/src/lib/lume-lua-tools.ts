@@ -96,7 +96,7 @@ const dayPlanTask = z.object({
 const organizeDay = z.object({ tarefas: z.array(dayPlanTask).min(1).max(5) }).strict();
 const remember = z.object({
   texto: z.string().trim().min(3).max(300),
-  tipo: z.enum(["fato", "resumo"]),
+  tipo: z.enum(["fato", "resumo", "conquista"]),
 }).strict();
 
 export const LUA_TOOL_REGISTRY = [
@@ -146,8 +146,8 @@ export const LUA_TOOL_REGISTRY = [
         }),
       },
     })),
-  tool("lembrar", "Guarda no caderno da Lua uma lembrança curta desta pessoa: um fato duradouro ou o resumo de uma conversa. Sem o nome dela, remédios, diagnósticos, crises ou contatos. A pessoa vê e apaga tudo em \"O que a Lua lembra\".", remember,
-    properties({ texto: { type: "string" }, tipo: { type: "string", enum: ["fato", "resumo"] } })),
+  tool("lembrar", "Guarda no caderno da Lua uma lembrança curta desta pessoa: um fato duradouro, o resumo de uma conversa ou uma conquista (algo que ela fez e deu certo, com o que ajudou). Sem o nome dela, remédios, diagnósticos, crises ou contatos. A pessoa vê e apaga tudo em \"O que a Lua lembra\".", remember,
+    properties({ texto: { type: "string" }, tipo: { type: "string", enum: ["fato", "resumo", "conquista"] } })),
 ] as const;
 
 export type LuaToolName = typeof LUA_TOOL_REGISTRY[number]["name"];

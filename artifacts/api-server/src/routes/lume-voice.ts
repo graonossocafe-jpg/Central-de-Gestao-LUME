@@ -134,7 +134,7 @@ export function voiceInstructions(input: {
     "sobreAPessoa traz o que a própria pessoa já registrou na LUME (ponto A e B, piso, compromisso da semana, retorno). Use para personalizar e reconhecer conquistas reais, com leveza: não recite tudo, não cobre.",
     `sobreAPessoa: ${JSON.stringify(sobreAPessoa)}`,
     ...(input.today ? [
-      "hojeEPendencias traz as tarefas de hoje e as que ficaram para trás, os próximos compromissos e a próxima sessão. Use para responder sobre o dia sem precisar buscar; para outras tarefas e quadros, use as ferramentas de leitura.",
+      "hojeEPendencias traz as tarefas de hoje e as que ficaram para trás, as tarefas de amanhã (tomorrowTasks), os próximos compromissos e a próxima sessão. Use para responder sobre o dia sem precisar buscar; para outras tarefas e quadros, use as ferramentas de leitura.",
       `hojeEPendencias: ${JSON.stringify(input.today)}`,
     ] : []),
     `memorias: ${JSON.stringify(input.memories ?? [])}`,

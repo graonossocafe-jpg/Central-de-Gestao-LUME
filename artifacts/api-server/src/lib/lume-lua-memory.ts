@@ -7,12 +7,14 @@ import { containsCareRiskSignal, redactPrivateText } from "./lume-floor-messages
 
 /** How many memories the Lua reads before each conversation, and how many an account keeps. */
 const MEMORIES_READ = 30;
+/** Older achievements the Lua still reads, so an old "deu certo" can come back when the person doubts herself. */
+const ACHIEVEMENTS_READ = 10;
 const MEMORIES_KEPT = 300;
 const NAME_MARKER = /\{\{PRIMEIRO_NOME\}\}/g;
 // Health details and crises never go into the notebook; the care protocol handles those moments.
 const NEVER_KEEP = /\b(rem[eé]dios?|medica(?:ç|c)[aãoõ]\w*|\d+\s*mg|miligramas?|dose|doses|ritalina|venvanse|concerta|metilfenidato|lisdexanfetamina|antidepressivo\w*|diagn[oó]stic\w*|crise\w*|surto\w*|senha\w*|cpf|rg)\b/i;
 
-export type LuaMemoryKind = "fato" | "resumo";
+export type LuaMemoryKind = "fato" | "resumo" | "conquista";
 export type LuaMemorySource = "chat" | "voz";
 
 async function ownerNames(c: Context): Promise<string[]> {
@@ -65,18 +67,27 @@ export async function saveLuaMemory(c: Context, input: { kind: LuaMemoryKind; so
   return true;
 }
 
-/** The most recent memories, oldest first, as the Lua reads them. */
+/** The most recent memories plus the latest older achievements, oldest first, as the Lua reads them. */
 export async function loadLuaMemories(c: Context) {
   if (c.demo) return [];
-  const rows = await db.select({
+  const columns = {
+    id: lumeLuaMemories.id,
     kind: lumeLuaMemories.kind,
     source: lumeLuaMemories.source,
     text: lumeLuaMemories.text,
     createdAt: lumeLuaMemories.createdAt,
-  }).from(lumeLuaMemories)
-    .where(and(eq(lumeLuaMemories.scope, c.scope), eq(lumeLuaMemories.ownerId, c.userId)))
-    .orderBy(desc(lumeLuaMemories.createdAt)).limit(MEMORIES_READ);
-  return rows.reverse().map((row) => ({
+  };
+  const own = and(eq(lumeLuaMemories.scope, c.scope), eq(lumeLuaMemories.ownerId, c.userId));
+  const [recent, achievements] = await Promise.all([
+    db.select(columns).from(lumeLuaMemories).where(own)
+      .orderBy(desc(lumeLuaMemories.createdAt)).limit(MEMORIES_READ),
+    db.select(columns).from(lumeLuaMemories).where(and(own, eq(lumeLuaMemories.kind, "conquista")))
+      .orderBy(desc(lumeLuaMemories.createdAt)).limit(MEMORIES_READ + ACHIEVEMENTS_READ),
+  ]);
+  const seen = new Set(recent.map((row) => row.id));
+  const older = achievements.filter((row) => !seen.has(row.id)).slice(0, ACHIEVEMENTS_READ);
+  const rows = [...recent, ...older].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+  return rows.map((row) => ({
     quando: row.createdAt.toISOString().slice(0, 10),
     tipo: row.kind,
     onde: row.source,

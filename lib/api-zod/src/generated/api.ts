@@ -2858,7 +2858,7 @@ export const GetLuaStatusResponse = zod.object({
 export const ListLuaMemoriesResponse = zod.object({
   "items": zod.array(zod.object({
   "id": zod.string(),
-  "kind": zod.enum(['fato', 'resumo']),
+  "kind": zod.enum(['fato', 'resumo', 'conquista']),
   "source": zod.enum(['chat', 'voz']),
   "text": zod.string(),
   "createdAt": zod.coerce.date()
@@ -2888,6 +2888,11 @@ export const getLuaTodayContextResponseTasksItemTitleMax = 180;
 export const getLuaTodayContextResponseTasksItemTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const getLuaTodayContextResponseTasksMax = 10;
 
+export const getLuaTodayContextResponseTomorrowTasksItemTitleMax = 180;
+
+export const getLuaTodayContextResponseTomorrowTasksItemTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const getLuaTodayContextResponseTomorrowTasksMax = 5;
+
 export const getLuaTodayContextResponseAppointmentsItemTitleMax = 180;
 
 export const getLuaTodayContextResponseAppointmentsMax = 3;
@@ -2906,6 +2911,10 @@ export const GetLuaTodayContextResponse = zod.object({
   "date": zod.coerce.date(),
   "time": zod.string().regex(getLuaTodayContextResponseTasksItemTimeRegExp).nullable()
 })).max(getLuaTodayContextResponseTasksMax),
+  "tomorrowTasks": zod.array(zod.object({
+  "title": zod.string().max(getLuaTodayContextResponseTomorrowTasksItemTitleMax),
+  "time": zod.string().regex(getLuaTodayContextResponseTomorrowTasksItemTimeRegExp).nullable()
+})).max(getLuaTodayContextResponseTomorrowTasksMax),
   "appointments": zod.array(zod.object({
   "title": zod.string().max(getLuaTodayContextResponseAppointmentsItemTitleMax),
   "startsAt": zod.coerce.date(),

@@ -12,4 +12,5 @@ export type LuaMemoryKind = typeof LuaMemoryKind[keyof typeof LuaMemoryKind];
 export const LuaMemoryKind = {
   fato: 'fato',
   resumo: 'resumo',
+  conquista: 'conquista',
 } as const;

@@ -58,3 +58,22 @@ test("a ferramenta lembrar valida o texto e o tipo no servidor", () => {
   assert.throws(() => parseLuaToolArguments("lembrar", { texto: "Prefere tarefas curtas", tipo: "segredo" }));
   assert.throws(() => parseLuaToolArguments("lembrar", { texto: "Prefere tarefas curtas", tipo: "fato", dono: "outra" }));
 });
+
+test("conquistas antigas continuam ao alcance da Lua, mesmo depois de muitas lembranças novas", async () => {
+  const person: Context = { ...me, userId: `user:${randomUUID()}` };
+  const base = Date.now() - 60 * 86_400_000;
+  await db.insert(lumeLuaMemories).values({
+    id: randomUUID(), scope, ownerId: person.userId, kind: "conquista", source: "chat",
+    text: "Travou para arrumar o quarto, começou pela cama e conseguiu.", createdAt: new Date(base),
+  });
+  await db.insert(lumeLuaMemories).values(Array.from({ length: 35 }, (_, index) => ({
+    id: randomUUID(), scope, ownerId: person.userId, kind: "resumo", source: "chat",
+    text: `Conversa número ${index + 1} sobre a semana.`, createdAt: new Date(base + (index + 1) * 3_600_000),
+  })));
+  const read = await loadLuaMemories(person);
+  assert.equal(read.length, 31, "30 recentes mais a conquista antiga");
+  assert.equal(read[0]!.tipo, "conquista", "em ordem cronológica, a conquista vem primeiro");
+  assert.ok(read.some((item) => item.texto.startsWith("Travou para arrumar o quarto")));
+  assert.equal(await saveLuaMemory(person, { kind: "conquista", source: "voz", text: "Mandou o e-mail difícil depois de escrever só a primeira frase." }), true);
+  assert.deepEqual(parseLuaToolArguments("lembrar", { texto: "Começou pela cama e deu certo", tipo: "conquista" }), { texto: "Começou pela cama e deu certo", tipo: "conquista" });
+});

@@ -57,7 +57,7 @@ export function LuaMemoryDialog({ onClose }: { onClose: () => void }) {
                 <p className="text-sm leading-relaxed text-foreground">{item.text}</p>
                 <p className="mt-1 flex items-center gap-1.5 text-[11px] text-muted-foreground">
                   {item.source === 'voz' ? <Phone className="h-3 w-3" aria-hidden="true" /> : <MessageCircle className="h-3 w-3" aria-hidden="true" />}
-                  {item.kind === 'resumo' ? 'Conversa' : 'Sobre você'} · {dayLabel.format(new Date(item.createdAt))}
+                  {item.kind === 'resumo' ? 'Conversa' : item.kind === 'conquista' ? 'Conquista' : 'Sobre você'} · {dayLabel.format(new Date(item.createdAt))}
                 </p>
               </div>
               <button

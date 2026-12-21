@@ -1,3 +1,4 @@
+import { luaAlma } from "../lib/lua-alma";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
@@ -894,6 +895,11 @@ test("a Lua conhece a caminhada da pessoa e lembra da própria fala, sem nunca e
   assert.match(chatInput, /\[nome removido\] vive adiando/);
   assert.match(chatInput, /"role":"assistant"/);
   assert.match(chatInput, /Oi \{\{PRIMEIRO_NOME\}\}, que bom/);
+  const alma = luaAlma().join("\n");
+  assert.match(alma, /Destrava/, "o método do Vitor faz parte da Lua");
+  assert.match(alma, /Deixe ela falar primeiro/, "abre como amiga, sem menu");
+  assert.match(alma, /tipo conquista, sem perguntar/, "a evidência é guardada na hora");
+  assert.match(chatInput, /tomorrowTasks/, "a Lua vê o que vem amanhã para poder antecipar");
   assert.equal(chatInput.includes("Pessoa Fictícia"), false);
   assert.equal(chatInput.includes("Oi Pessoa"), false);
   assert.equal(chatInput.includes(`${participantId}@example.invalid`), false);
