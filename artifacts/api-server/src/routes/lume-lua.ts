@@ -34,6 +34,7 @@ import {
   listEpisodes,
   loadLuaEpisodesContext,
   luaStrategyCatalog,
+  planTaskFor,
   registerEpisode,
   setEpisodesEnabled,
   updateEpisode,
@@ -543,7 +544,7 @@ async function callResponsesAPIStream(
 }
 
 type LuaDocument = LuaDocumentInput & { id: string; createdAt: string };
-type LuaPlan = LuaStepsInput & { id: string };
+type LuaPlan = LuaStepsInput & { id: string; tarefa?: { id: string; titulo: string } | null };
 const LUA_DOCUMENTS_PER_MESSAGE = 3;
 const LUA_PLANS_PER_MESSAGE = 2;
 
@@ -946,6 +947,7 @@ async function processLuaChat(
           toolCallId: toolCall.call_id,
           message,
           contextBoardId,
+          contextTaskId: input.contextTaskId ?? null,
           explicitCreate,
         });
         if (resultForTool.document) {
@@ -1054,7 +1056,7 @@ async function dispatchLuaTool(
   c: ReturnType<typeof context>,
   name: LuaToolName,
   raw: unknown,
-  input: { toolCallId: string; message: string; contextBoardId?: string | null; explicitCreate?: boolean; source?: "chat" | "voz" },
+  input: { toolCallId: string; message: string; contextBoardId?: string | null; contextTaskId?: string | null; explicitCreate?: boolean; source?: "chat" | "voz" },
 ): Promise<{ output: unknown; proposal?: Proposal; action?: LuaEvent["action"]; document?: LuaDocument; plan?: LuaPlan; choices?: string[] }> {
   requireRole(c, "admin", "mentor", "participant");
   await requireBetaConsent(c);
@@ -1079,7 +1081,9 @@ async function dispatchLuaTool(
       return { output: { mostrado: true }, choices: [...new Set(parsed.opcoes)] };
     }
     const parsed = parseLuaToolArguments("mostrar_passos", args) as LuaStepsInput;
-    const plan: LuaPlan = { ...parsed, id: id() };
+    // When the steps belong to an open task of the person's, the card can offer to finish it too (one tap, never automatic).
+    const tarefa = await planTaskFor(c, { episodeId: parsed.episodioId, contextTaskId: input.contextTaskId });
+    const plan: LuaPlan = { ...parsed, id: id(), tarefa };
     return {
       output: { mostrado: true, aviso: "Os passos já aparecem na conversa como lista tocável. Responda em uma ou duas frases, sem repetir os passos." },
       plan,

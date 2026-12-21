@@ -1387,7 +1387,6 @@ function RealLua({ open, inline = false, request, mode, screen, boardId, onCareC
         return next;
       });
       onCareChange(Boolean(response.careUrgent || careRef.current));
-      if (fromCard && !response.careUrgent && !careRef.current && response.message.trim().endsWith('?')) void listenIfAllowed();
       stepsRef.current = [];
       setSteps([]);
       setProposal(response.proposal);
@@ -1424,14 +1423,6 @@ function RealLua({ open, inline = false, request, mode, screen, boardId, onCareC
     setInput('');
     inputRef.current = '';
     void sendText(text);
-  };
-  // When the Lua asks something after a card tap, the microphone opens by itself, but only if the person
-  // already allowed it before; otherwise the "Responder falando" button is one tap away.
-  const listenIfAllowed = async () => {
-    try {
-      const permission = await navigator.permissions?.query({ name: 'microphone' as PermissionName });
-      if (permission?.state === 'granted') window.setTimeout(startListening, 350);
-    } catch { /* Some browsers cannot tell; the button stays. */ }
   };
   const reportFromCard = (value: string) => {
     cardReportRef.current = true;

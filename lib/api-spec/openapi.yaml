@@ -3314,6 +3314,13 @@ components:
           items: { type: string, minLength: 1, maxLength: 160 }
         episodioId: { type: [string, "null"], maxLength: 120 }
         fazerJunto: { type: boolean }
+        tarefa:
+          description: Open task of the person's these steps belong to; the card offers to finish it when every step is done.
+          type: [object, "null"]
+          required: [id, titulo]
+          properties:
+            id: { type: string, minLength: 1, maxLength: 120 }
+            titulo: { type: string, minLength: 1, maxLength: 500 }
     LuaMemoryList:
       type: object
       required: [items]

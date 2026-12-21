@@ -1092,6 +1092,9 @@ button.live-orb:focus-visible { outline: 2px solid hsl(var(--amber)); outline-of
 .lua-plan-clock { color: hsl(var(--ember)); font: 600 1.35rem var(--app-font-mono); font-variant-numeric: tabular-nums; }
 .lua-plan-ask { margin-top: .75rem; }
 .lua-plan-done { margin-top: .7rem; color: hsl(var(--foreground) / .9); font-size: .78rem; line-height: 1.5; }
+.lua-plan-task { margin-top: .8rem; padding-top: .75rem; border-top: 1px solid hsl(var(--primary) / .18); }
+.lua-plan-task .lua-plan-together { margin-top: .55rem; }
+.lua-plan-task-done { display: flex; align-items: center; gap: .45rem; color: hsl(var(--primary)); font-size: .82rem; font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .lua-plan, .lua-choice, .lua-plan-step { animation: none; transition: none; } }
 .lua-memory-tabs { display: flex; gap: .35rem; margin-top: 1rem; border-bottom: 1px solid hsl(var(--border) / .6); }
 .lua-memory-tab { display: inline-flex; align-items: center; gap: .4rem; margin-bottom: -1px; border-bottom: 2px solid transparent; padding: .5rem .55rem; color: hsl(var(--muted-foreground)); font-size: .8rem; font-weight: 600; }
