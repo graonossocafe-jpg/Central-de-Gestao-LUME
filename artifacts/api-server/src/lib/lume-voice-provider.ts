@@ -55,7 +55,7 @@ export function luaVoiceSessionConfig(input: {
     tool_choice: "auto",
     // The Realtime API refuses `strict` (a Responses-only field). Arguments are
     // still validated by each tool's strict schema on this server before running.
-    tools: luaToolDefinitions().map(({ strict: _strict, ...tool }) => tool),
+    tools: luaToolDefinitions("voice").map(({ strict: _strict, ...tool }) => tool),
     tracing: null,
     audio: {
       input: {

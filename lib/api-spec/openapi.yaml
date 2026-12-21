@@ -3134,6 +3134,10 @@ components:
         actions:
           type: array
           items: { $ref: "#/components/schemas/LuaAction" }
+        documents:
+          type: array
+          maxItems: 3
+          items: { $ref: "#/components/schemas/LuaDocument" }
         tempId: { type: string, maxLength: 200 }
         taskId: { type: string, maxLength: 120 }
         title: { type: string, maxLength: 300 }
@@ -3204,9 +3208,32 @@ components:
         name: { type: string }
         size: { type: integer }
         contentType: { type: string, enum: [image/jpeg, image/png, image/webp] }
+    LuaDocumentSection:
+      type: object
+      required: [titulo, texto, itens]
+      properties:
+        titulo: { type: [string, "null"], maxLength: 120 }
+        texto: { type: [string, "null"], maxLength: 2000 }
+        itens:
+          type: array
+          maxItems: 20
+          items: { type: string, minLength: 1, maxLength: 300 }
+    LuaDocument:
+      type: object
+      required: [id, titulo, tipo, secoes, createdAt]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 120 }
+        titulo: { type: string, minLength: 1, maxLength: 120 }
+        tipo: { type: string, enum: [pauta, lista, roteiro, mensagem, resumo, plano, outro] }
+        secoes:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items: { $ref: "#/components/schemas/LuaDocumentSection" }
+        createdAt: { type: string, format: date-time }
     LuaChatResponse:
       type: object
-      required: [message, proposal, careUrgent, action, actions]
+      required: [message, proposal, careUrgent, action, actions, documents]
       properties:
         message: { type: string, minLength: 1, maxLength: 2500 }
         careUrgent: { type: boolean }
@@ -3221,6 +3248,10 @@ components:
         actions:
           type: array
           items: { $ref: "#/components/schemas/LuaAction" }
+        documents:
+          type: array
+          maxItems: 3
+          items: { $ref: "#/components/schemas/LuaDocument" }
     LuaAction:
       type: object
       required: [id, action, title, createdAt, expiresAt, undone]

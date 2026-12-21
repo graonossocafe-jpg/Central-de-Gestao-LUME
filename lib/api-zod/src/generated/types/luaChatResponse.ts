@@ -7,6 +7,7 @@
  */
 import type { LuaAction } from './luaAction';
 import type { LuaActionProposal } from './luaActionProposal';
+import type { LuaDocument } from './luaDocument';
 
 export interface LuaChatResponse {
   /**
@@ -18,4 +19,6 @@ export interface LuaChatResponse {
   proposal: LuaActionProposal | null;
   action: LuaAction | null;
   actions: LuaAction[];
+  /** @maxItems 3 */
+  documents: LuaDocument[];
 }

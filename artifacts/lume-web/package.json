@@ -79,6 +79,7 @@
     "zod": "catalog:"
   },
   "dependencies": {
-    "@workspace/task-description": "workspace:*"
+    "@workspace/task-description": "workspace:*",
+    "pdf-lib": "^1.17.1"
   }
 }

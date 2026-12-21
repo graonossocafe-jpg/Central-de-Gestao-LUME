@@ -22,6 +22,7 @@ import { weekStartInSaoPaulo } from "../lib/lume-floor-logic";
 import floorMessageRoutes from "../routes/lume-floor-messages";
 import attentionRoutes from "../routes/lume-attention";
 import luaRoutes, { isSimpleLuaRequest } from "../routes/lume-lua";
+import { luaToolDefinitions, parseLuaToolArguments } from "../lib/lume-lua-tools";
 import luaImageRoutes from "../routes/lume-lua-images";
 
 const scope = `test-floor-message:${randomUUID()}`;
@@ -906,6 +907,33 @@ test("a Lua conhece a caminhada da pessoa e lembra da própria fala, sem nunca e
   await db.update(lumeParticipants).set({ pointA: "", pointB: "", membershipTenure: null })
     .where(and(eq(lumeParticipants.scope, scope), eq(lumeParticipants.id, participantId)));
   classifierRisk = true;
+});
+
+test("a Lua prepara um documento pronto: volta na resposta para virar PDF, com o nome trocado no servidor e nada gravado", async () => {
+  classifierRisk = false;
+  nextLuaToolCall = {
+    name: "preparar_documento",
+    arguments: { titulo: "Pauta de {{PRIMEIRO_NOME}} para a reunião", tipo: "pauta", secoes: [{ titulo: "O que levar", texto: null, itens: ["Notebook carregado", "Lista do beta"] }] },
+  };
+  const reply = await request("participant", "/lua/chat", "POST", { message: "Tenho reunião às 9. Prepara uma pauta em PDF pra mim?", screen: "inicio" });
+  assert.equal(reply.status, 200, JSON.stringify(reply.data));
+  const data = reply.data as { documents: Array<{ id: string; titulo: string; tipo: string; secoes: Array<{ itens: string[] }> }>; actions: unknown[]; proposal: unknown };
+  assert.equal(data.documents.length, 1);
+  assert.match(data.documents[0].titulo, /^Pauta de [^{\s]+ para a reunião$/, "o marcador vira o primeiro nome no servidor");
+  assert.equal(data.documents[0].tipo, "pauta");
+  assert.deepEqual(data.documents[0].secoes[0].itens, ["Notebook carregado", "Lista do beta"]);
+  assert.equal(data.actions.length, 0, "preparar um documento não grava nada na Central");
+  assert.equal(data.proposal, null);
+  assert.equal(isSimpleLuaRequest("anota a pauta da reunião"), false, "documento vai para a Lua inteira");
+  classifierRisk = true;
+});
+
+test("o documento só existe onde há tela: fica fora da ligação de voz e é validado no servidor", () => {
+  assert.ok(luaToolDefinitions("chat").some(({ name }) => name === "preparar_documento"));
+  assert.equal(luaToolDefinitions("voice").some(({ name }) => name === "preparar_documento"), false);
+  assert.throws(() => parseLuaToolArguments("preparar_documento", { titulo: "Pauta", tipo: "pauta", secoes: [] }));
+  assert.throws(() => parseLuaToolArguments("preparar_documento", { titulo: "Pauta", tipo: "contrato", secoes: [{ titulo: null, texto: "x", itens: [] }] }));
+  assert.throws(() => parseLuaToolArguments("preparar_documento", { titulo: "Pauta", tipo: "pauta", secoes: [{ titulo: "Vazia", texto: null, itens: [] }] }));
 });
 
 test("só comando curto e direto vai para o modelo rápido; conversa usa a Lua inteira", () => {

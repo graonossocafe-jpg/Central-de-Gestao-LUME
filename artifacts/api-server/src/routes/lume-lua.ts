@@ -24,7 +24,7 @@ import { betaActorHash, betaParticipantHash } from "../lib/lume-beta-metrics";
 import { requireBetaConsent } from "../lib/lume-consent";
 import { logger } from "../lib/logger";
 import { executeLuaImmediateTool, executeLuaReadTool, listLuaUndoActions, luaActionExplicitlyRequested, undoLuaAction } from "../lib/lume-lua-executor";
-import { LUA_TOOL_REGISTRY, luaToolDefinitions, parseLuaToolArguments, type LuaToolName } from "../lib/lume-lua-tools";
+import { LUA_TOOL_REGISTRY, luaToolDefinitions, parseLuaToolArguments, type LuaDocumentInput, type LuaToolName } from "../lib/lume-lua-tools";
 import { cacheLuaTodayContext, getCachedLuaTodayContext, invalidateLuaTodayContext } from "../lib/lume-lua-context-cache";
 import { recordLuaLatency } from "../lib/lume-lua-latency";
 import { LUME_LUA_FAST_MODEL } from "../lib/lume-lua-provider";
@@ -421,6 +421,7 @@ function toolInstructions() {
     "Para mandar uma tarefa para a coluna de feito, prefira mover_tarefa; se o servidor disser que a tarefa se repete, use concluir_tarefa.",
     "Quando telaAtual for dia, resuma o dia em até quatro frases curtas, usando todayContext: um próximo passo pequeno para começar agora, o que tem hoje com horário, e o que ficou de ontem, sem culpa e sem cobrança. Não crie nem altere nada sem pedido.",
     "todayContext traz as tarefas de hoje e as que ficaram para trás, as de amanhã (tomorrowTasks), os próximos compromissos e a próxima sessão.",
+    "Quando a pessoa pedir ou aceitar algo para levar ou usar (pauta de reunião, checklist do que separar, roteiro, rascunho de mensagem, resumo, plano) ou pedir PDF, use preparar_documento com o conteúdo completo: seções curtas, itens concretos e acionáveis, nada genérico. Depois responda só em uma ou duas frases, sem repetir o documento no texto. Pedido de PDF nunca é recusado: o cartão da conversa baixa o PDF.",
     "Use `{{PRIMEIRO_NOME}}` quando chamar a pessoa pelo nome; o servidor substitui esse marcador depois da resposta. Nunca tente inferir ou perguntar o nome.",
     "Interprete datas e horários em America/Sao_Paulo usando a data e o horário atuais fornecidos no contexto. Se a pessoa disser hoje, amanhã, um dia da semana ou próxima semana, deixe o servidor resolver a data.",
     "Não invente tarefas, quadros, colunas, prazos, links nem resultados. Preserve campos existentes que não foram solicitados para alteração.",
@@ -443,6 +444,7 @@ function explicitMove(message: string, raw: unknown) {
 export function isSimpleLuaRequest(message: string) {
   const text = message.trim().toLocaleLowerCase("pt-BR").replace(/^(lua|oi lua|ei lua)[,!.\s]+/u, "");
   if (text.length > 120 || text.includes("?")) return false;
+  if (/\b(pdf|pauta|roteiro|documento|checklist)\b/u.test(text)) return false;
   if (/\b(n[ãa]o consigo|n[ãa]o consegui|travei|travado|travada|cansad[oa]|ansios[oa]|triste|desanimad[oa]|sobrecarregad[oa]|me ajuda|ajuda|como|por que|porque|acho|sinto)\b/u.test(text)) return false;
   return /^(cria|crie|coloca|coloque|adiciona|adicione|anota|anote|marca|marque|conclui|conclua|finaliza|finalize|move|mova|manda|passa|leva|joga|p[õo]e|bota|lembra|lembre|agenda)\b/u.test(text);
 }
@@ -503,6 +505,9 @@ async function callResponsesAPIStream(
   }
 }
 
+type LuaDocument = LuaDocumentInput & { id: string; createdAt: string };
+const LUA_DOCUMENTS_PER_MESSAGE = 3;
+
 type LuaEvent = {
   type: "status" | "delta" | "replace" | "action_started" | "action_failed" | "action_completed" | "result" | "error";
   message?: string;
@@ -510,6 +515,7 @@ type LuaEvent = {
   proposal?: Proposal | null;
   action?: { id: string; action: string; title: string; createdAt: string; expiresAt: string; undone: boolean } | null;
   actions?: Array<NonNullable<LuaEvent["action"]>>;
+  documents?: LuaDocument[];
   careUrgent?: boolean;
   tempId?: string;
   taskId?: string;
@@ -640,7 +646,7 @@ async function processLuaChat(
     await deleteLuaImageUploads(c, imageIds);
     recordFirstText();
     onEvent?.({ type: "replace", text: reply, careUrgent: true });
-    return { message: reply, proposal: null, careUrgent: true, action: null, actions: [] };
+    return { message: reply, proposal: null, careUrgent: true, action: null, actions: [], documents: [] as LuaDocument[] };
   };
 
   if (c.role === "participant") {
@@ -800,11 +806,12 @@ async function processLuaChat(
     input: baseInput,
     tools: functionTools,
     tool_choice: "auto",
-    max_output_tokens: chosenModel === LUME_LUA_FAST_MODEL ? 400 : 900,
+    max_output_tokens: chosenModel === LUME_LUA_FAST_MODEL ? 400 : 1800,
   });
   if (careInterruption) return careReply();
   let proposal: Proposal | null = null;
   const actions: Array<NonNullable<LuaEvent["action"]>> = [];
+  const documents: LuaDocument[] = [];
   let actionCount = 0;
 
   for (let round = 0; round < 2; round++) {
@@ -819,7 +826,11 @@ async function processLuaChat(
       try {
         if (actionCount >= 8) throw new HttpError(429, "A Lua chegou ao limite de oito ações nesta mensagem.");
         actionCount += 1;
-        const isRead = ["buscar_tarefas", "ver_quadro", "ver_agenda", "ver_sessoes", "ver_piso_e_semana"].includes(toolCall.name);
+        // Reading and preparing a document change nothing in the Central; the care check still runs before the reply.
+        const isRead = ["buscar_tarefas", "ver_quadro", "ver_agenda", "ver_sessoes", "ver_piso_e_semana", "preparar_documento"].includes(toolCall.name);
+        if (toolCall.name === "preparar_documento" && documents.length >= LUA_DOCUMENTS_PER_MESSAGE) {
+          throw new HttpError(429, "Já preparei documentos suficientes nesta mensagem.");
+        }
         if (!isRead && classifierPromise) {
           const careCheck = await classifierPromise;
           if (careCheck === true) {
@@ -873,6 +884,10 @@ async function processLuaChat(
           contextBoardId,
           explicitCreate,
         });
+        if (resultForTool.document) {
+          // The name never goes to the AI: the marker it wrote is filled in here, on the server.
+          documents.push(JSON.parse(JSON.stringify(resultForTool.document).replaceAll(marker, serverName)) as LuaDocument);
+        }
         if (resultForTool.proposal) {
           if (proposal) throw new HttpError(409, "Prepare uma alteração por vez.");
           proposal = resultForTool.proposal;
@@ -916,7 +931,7 @@ async function processLuaChat(
       input: functionOutputs,
       tools: functionTools,
       tool_choice: "auto",
-      max_output_tokens: chosenModel === LUME_LUA_FAST_MODEL ? 400 : 900,
+      max_output_tokens: chosenModel === LUME_LUA_FAST_MODEL ? 400 : 1800,
     });
     if (careInterruption) return careReply();
   }
@@ -931,6 +946,8 @@ async function processLuaChat(
   const action = actions.at(-1) ?? null;
   const reply = (finalText || (proposal
     ? "Preparei a proposta para você confirmar quando fizer sentido."
+    : documents.length
+    ? "Preparei pra você. Tá aqui embaixo, é só baixar."
     : "Não consegui identificar um próximo passo. Você pode perguntar sobre uma tarefa visível ou escolher um dos atalhos."))
     .replaceAll(marker, serverName);
   if (onEvent && !streamedText) {
@@ -938,8 +955,8 @@ async function processLuaChat(
     onEvent({ type: "delta", text: reply });
   }
   await deleteLuaImageUploads(c, imageIds);
-  V.SendLuaMessageResponse.parse({ message: reply, proposal, careUrgent: false, action, actions });
-  return { message: reply, proposal, careUrgent: false, action, actions };
+  V.SendLuaMessageResponse.parse({ message: reply, proposal, careUrgent: false, action, actions, documents });
+  return { message: reply, proposal, careUrgent: false, action, actions, documents };
 }
 
 async function recordLuaProposal(c: ReturnType<typeof context>, proposal: Proposal) {
@@ -970,12 +987,22 @@ async function dispatchLuaTool(
   name: LuaToolName,
   raw: unknown,
   input: { toolCallId: string; message: string; contextBoardId?: string | null; explicitCreate?: boolean; source?: "chat" | "voz" },
-): Promise<{ output: unknown; proposal?: Proposal; action?: LuaEvent["action"] }> {
+): Promise<{ output: unknown; proposal?: Proposal; action?: LuaEvent["action"]; document?: LuaDocument }> {
   requireRole(c, "admin", "mentor", "participant");
   await requireBetaConsent(c);
   const args = normalizeToolDates(name, raw, input.message);
   if (["buscar_tarefas", "ver_quadro", "ver_agenda", "ver_sessoes", "ver_piso_e_semana"].includes(name)) {
     return { output: await executeLuaReadTool(c, name, args) };
+  }
+  if (name === "preparar_documento") {
+    // Only the chat has a screen to show the document on.
+    if (input.source === "voz") throw new HttpError(400, "Essa ferramenta não está disponível.");
+    const parsed = parseLuaToolArguments("preparar_documento", args) as LuaDocumentInput;
+    const document: LuaDocument = { ...parsed, id: id(), createdAt: new Date().toISOString() };
+    return {
+      output: { pronto: true, titulo: parsed.titulo, aviso: "O cartão com o PDF já aparece na conversa. Responda em uma ou duas frases, sem repetir o conteúdo." },
+      document,
+    };
   }
   if (name === "lembrar") {
     const parsed = parseLuaToolArguments("lembrar", args) as { texto: string; tipo: "fato" | "resumo" | "conquista" };
@@ -1239,7 +1266,7 @@ router.post("/lua/chat/stream", async (req, res) => {
   });
   try {
     const result = await processLuaChat(c, input, emit, controller.signal);
-    emit({ type: "result", message: result.message, proposal: result.proposal, careUrgent: result.careUrgent, action: result.action, actions: result.actions });
+    emit({ type: "result", message: result.message, proposal: result.proposal, careUrgent: result.careUrgent, action: result.action, actions: result.actions, documents: result.documents });
     if (!res.writableEnded) res.end();
   } catch (error) {
     if (!started) throw error;

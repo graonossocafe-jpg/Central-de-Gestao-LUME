@@ -1032,3 +1032,32 @@ button.live-orb:focus-visible { outline: 2px solid hsl(var(--amber)); outline-of
 .lua-suggestion-text { display: block; margin-top: .12rem; color: hsl(var(--muted-foreground)); font-size: .7rem; line-height: 1.45; }
 @keyframes lua-partner-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .lua-partner { animation: none; } .lua-suggestion { transition: none; } .lua-suggestion:hover { transform: none; } }
+
+/* Sugestões da Lua na tela inicial: o que ela pode adiantar, pelo dia da pessoa */
+.home-suggestions { width: 100%; animation: lua-partner-rise .45s ease-out both; }
+.home-suggestions-label { margin-bottom: .55rem; color: hsl(var(--muted-foreground)); font: 10px var(--app-font-mono); letter-spacing: .12em; text-transform: uppercase; text-align: center; }
+.home-suggestions .lua-suggestions { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .7rem; margin-top: 0; }
+.home-suggestions .lua-suggestion { border-radius: 16px; background: hsl(24 16% 8.5%); padding: .9rem 1rem; }
+.home-suggestions .lua-suggestion-title { font-size: .9rem; white-space: normal; }
+.home-suggestions .lua-suggestion-text { font-size: .8rem; }
+@media (prefers-reduced-motion: reduce) { .home-suggestions { animation: none; } }
+
+/* Documento que a Lua preparou: cartão com prévia, PDF e cópia */
+.lua-document { margin-top: .65rem; border: 1px solid hsl(var(--amber) / .3); border-radius: 1rem; background: linear-gradient(160deg, hsl(var(--amber) / .09), hsl(24 12% 10% / .7) 60%); padding: .8rem .85rem .75rem; animation: lua-partner-rise .38s ease-out both; }
+.lua-document-head { display: flex; align-items: flex-start; gap: .65rem; }
+.lua-document-icon { display: grid; width: 2rem; height: 2rem; flex: none; place-items: center; border-radius: .65rem; background: hsl(var(--ember) / .16); color: hsl(var(--ember)); }
+.lua-document-kind { display: block; color: hsl(var(--amber)); font: 9px var(--app-font-mono); letter-spacing: .1em; text-transform: uppercase; }
+.lua-document-title { display: block; margin-top: .15rem; color: hsl(var(--foreground)); font-family: var(--app-font-serif); font-size: 1rem; line-height: 1.25; }
+.lua-document-preview { display: grid; gap: .2rem; margin: .6rem 0 0 2.65rem; color: hsl(var(--foreground) / .78); font-size: .74rem; line-height: 1.4; }
+.lua-document-preview li { position: relative; overflow: hidden; padding-left: .8rem; text-overflow: ellipsis; white-space: nowrap; }
+.lua-document-preview li::before { content: ''; position: absolute; left: 0; top: .5em; width: .32rem; height: .32rem; border-radius: 999px; background: hsl(var(--ember) / .8); }
+.lua-document-actions { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .75rem; }
+.lua-document-download, .lua-document-copy { display: inline-flex; min-height: 34px; align-items: center; gap: .4rem; border-radius: 999px; padding: 0 .85rem; font-size: .74rem; font-weight: 700; transition: transform .16s, background .16s, border-color .16s; }
+.lua-document-download { background: hsl(var(--ember)); color: hsl(24 30% 8%); }
+.lua-document-download:hover { transform: translateY(-1px); background: hsl(24 92% 63%); }
+.lua-document-download:disabled { opacity: .7; transform: none; }
+.lua-document-copy { border: 1px solid hsl(var(--border)); color: hsl(var(--foreground) / .85); }
+.lua-document-copy:hover { border-color: hsl(var(--amber) / .45); }
+.lua-document-download:focus-visible, .lua-document-copy:focus-visible { outline: 2px solid hsl(var(--amber)); outline-offset: 2px; }
+.lua-document-error { margin-top: .5rem; color: hsl(var(--muted-foreground)); font-size: .72rem; }
+@media (prefers-reduced-motion: reduce) { .lua-document { animation: none; } .lua-document-download:hover { transform: none; } }

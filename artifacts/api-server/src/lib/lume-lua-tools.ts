@@ -99,6 +99,19 @@ const remember = z.object({
   tipo: z.enum(["fato", "resumo", "conquista"]),
 }).strict();
 
+const documentSection = z.object({
+  titulo: z.string().trim().min(1).max(120).nullable(),
+  texto: z.string().trim().min(1).max(2000).nullable(),
+  itens: z.array(z.string().trim().min(1).max(300)).max(20),
+}).strict().refine((section) => section.texto !== null || section.itens.length > 0, "Seção vazia.");
+export const LUA_DOCUMENT_TYPES = ["pauta", "lista", "roteiro", "mensagem", "resumo", "plano", "outro"] as const;
+const prepareDocument = z.object({
+  titulo: z.string().trim().min(3).max(120),
+  tipo: z.enum(LUA_DOCUMENT_TYPES),
+  secoes: z.array(documentSection).min(1).max(10),
+}).strict();
+export type LuaDocumentInput = z.infer<typeof prepareDocument>;
+
 export const LUA_TOOL_REGISTRY = [
   tool("buscar_tarefas", "Busca somente tarefas próprias, com filtros de texto, estado, coluna e período.", taskFilters,
     properties({
@@ -148,12 +161,36 @@ export const LUA_TOOL_REGISTRY = [
     })),
   tool("lembrar", "Guarda no caderno da Lua uma lembrança curta desta pessoa: um fato duradouro, o resumo de uma conversa ou uma conquista (algo que ela fez e deu certo, com o que ajudou). Sem o nome dela, remédios, diagnósticos, crises ou contatos. A pessoa vê e apaga tudo em \"O que a Lua lembra\".", remember,
     properties({ texto: { type: "string" }, tipo: { type: "string", enum: ["fato", "resumo", "conquista"] } })),
+  tool("preparar_documento", "Prepara um documento pronto para a pessoa usar: pauta de reunião, checklist, roteiro, mensagem, resumo ou plano. Aparece na conversa como um cartão com botão para baixar em PDF. Não grava nada na Central e não envia para ninguém. Escreva o conteúdo completo e útil, nas palavras dela, sem dados de saúde, senhas ou contatos.", prepareDocument,
+    properties({
+      titulo: { type: "string" },
+      tipo: { type: "string", enum: [...LUA_DOCUMENT_TYPES] },
+      secoes: {
+        type: "array",
+        minItems: 1,
+        maxItems: 10,
+        items: properties({
+          titulo: nullableText,
+          texto: nullableText,
+          itens: { type: "array", maxItems: 20, items: { type: "string" } },
+        }),
+      },
+    })),
 ] as const;
+
+/** Tools that only make sense where there is a screen to show their result. */
+const SCREEN_ONLY_TOOLS = new Set<string>(["preparar_documento"]);
 
 export type LuaToolName = typeof LUA_TOOL_REGISTRY[number]["name"];
 
-export function luaToolDefinitions() {
-  return LUA_TOOL_REGISTRY.map(({ definition }) => definition);
+export function luaToolDefinitions(channel: "chat" | "voice" = "chat") {
+  return LUA_TOOL_REGISTRY
+    .filter(({ name }) => channel === "chat" || !SCREEN_ONLY_TOOLS.has(name))
+    .map(({ definition }) => definition);
+}
+
+export function isLuaScreenOnlyTool(name: string) {
+  return SCREEN_ONLY_TOOLS.has(name);
 }
 
 export function parseLuaToolArguments(name: string, value: unknown) {

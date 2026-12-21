@@ -7,6 +7,7 @@
  */
 import type { LuaAction } from './luaAction';
 import type { LuaActionProposal } from './luaActionProposal';
+import type { LuaDocument } from './luaDocument';
 import type { LuaStreamEventActionKind } from './luaStreamEventActionKind';
 import type { LuaStreamEventType } from './luaStreamEventType';
 import type { Task } from './task';
@@ -21,6 +22,8 @@ export interface LuaStreamEvent {
   careUrgent?: boolean;
   action?: LuaAction | null;
   actions?: LuaAction[];
+  /** @maxItems 3 */
+  documents?: LuaDocument[];
   /** @maxLength 200 */
   tempId?: string;
   /** @maxLength 120 */

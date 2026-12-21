@@ -2998,6 +2998,22 @@ export const sendLuaMessageResponseActionsItemActionMax = 80;
 
 export const sendLuaMessageResponseActionsItemTitleMax = 300;
 
+export const sendLuaMessageResponseDocumentsItemIdMax = 120;
+
+export const sendLuaMessageResponseDocumentsItemTituloMax = 120;
+
+export const sendLuaMessageResponseDocumentsItemSecoesItemTituloMax = 120;
+
+export const sendLuaMessageResponseDocumentsItemSecoesItemTextoMax = 2000;
+
+export const sendLuaMessageResponseDocumentsItemSecoesItemItensItemMax = 300;
+
+export const sendLuaMessageResponseDocumentsItemSecoesItemItensMax = 20;
+
+export const sendLuaMessageResponseDocumentsItemSecoesMax = 10;
+
+export const sendLuaMessageResponseDocumentsMax = 3;
+
 
 
 export const SendLuaMessageResponse = zod.object({
@@ -3048,7 +3064,18 @@ export const SendLuaMessageResponse = zod.object({
   "createdAt": zod.coerce.date(),
   "expiresAt": zod.coerce.date(),
   "undone": zod.boolean()
-}))
+})),
+  "documents": zod.array(zod.object({
+  "id": zod.string().min(1).max(sendLuaMessageResponseDocumentsItemIdMax),
+  "titulo": zod.string().min(1).max(sendLuaMessageResponseDocumentsItemTituloMax),
+  "tipo": zod.enum(['pauta', 'lista', 'roteiro', 'mensagem', 'resumo', 'plano', 'outro']),
+  "secoes": zod.array(zod.object({
+  "titulo": zod.string().max(sendLuaMessageResponseDocumentsItemSecoesItemTituloMax).nullable(),
+  "texto": zod.string().max(sendLuaMessageResponseDocumentsItemSecoesItemTextoMax).nullable(),
+  "itens": zod.array(zod.string().min(1).max(sendLuaMessageResponseDocumentsItemSecoesItemItensItemMax)).max(sendLuaMessageResponseDocumentsItemSecoesItemItensMax)
+})).min(1).max(sendLuaMessageResponseDocumentsItemSecoesMax),
+  "createdAt": zod.coerce.date()
+})).max(sendLuaMessageResponseDocumentsMax)
 })
 
 

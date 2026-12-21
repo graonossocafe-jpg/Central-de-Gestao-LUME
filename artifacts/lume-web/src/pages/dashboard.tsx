@@ -10,7 +10,7 @@ import { TaskDialog } from '@/components/dialogs';
 import { useMode, isAdmin, isStaff, fAgo, fDateTime, fDate, isOverdue, PRIORITY, TASK_STATUS, MEETING_TYPE, PRODUCT_LABEL, useMutationFeedback } from '@/lib/lume';
 import { cn } from '@/lib/utils';
 import { saoPauloToday, sortActiveDeterminants } from '@/lib/determinant-tasks';
-import { LuaDemoHome } from '@/components/lua-experience';
+import { LuaDemoHome, LuaSuggestionCards, luaSuggestions } from '@/components/lua-experience';
 import { taskAgendaLabel, taskAgendaValue } from '@/lib/task-agenda';
 import { FloorToday } from '@/components/floor-today';
 import { WeeklyCommitment } from '@/components/weekly-commitment';
@@ -447,6 +447,12 @@ function ParticipantHome() {
   const [tenureChoice, setTenureChoice] = useState<MembershipTenure | ''>('');
   const conversation = useLuaHomeConversation();
   const chatting = luaOn && conversation.active;
+  const myTasks = useListTasks(undefined, { query: { queryKey: getListTasksQueryKey(), enabled: luaOn, staleTime: 60_000 } });
+  const suggestions = useMemo(() => {
+    if (!luaOn || !todayContext.data) return [];
+    const determinant = sortActiveDeterminants(myTasks.data ?? [], saoPauloToday())[0];
+    return luaSuggestions(todayContext.data, determinant?.title);
+  }, [luaOn, todayContext.data, myTasks.data]);
 
   if (!pid) return (
     <div>
@@ -495,6 +501,13 @@ function ParticipantHome() {
           <span className="text-sm text-muted-foreground">Tudo no lugar, num clique</span>
         </Link>
       </div>
+
+      {luaOn && !chatting && suggestions.length > 0 && (
+        <section className="home-suggestions" aria-label="O que a Lua pode adiantar" data-testid="home-lua-suggestions">
+          <p className="home-suggestions-label">A Lua pode adiantar pra você</p>
+          <LuaSuggestionCards suggestions={suggestions} onPick={(prompt) => openLua({ prompt, send: true, mode: 'conversa' })} />
+        </section>
+      )}
 
       {/* The Lua talks right here on the home screen: the conversation and the composer are placed in this slot. */}
       {luaOn && <div ref={setLuaHomeSlot} className="lua-inline" data-testid="lua-home-slot" />}

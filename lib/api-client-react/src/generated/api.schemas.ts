@@ -2406,6 +2406,58 @@ export const LuaStreamEventActionKind = {
   move: 'move',
 } as const;
 
+export type LuaDocumentTipo = typeof LuaDocumentTipo[keyof typeof LuaDocumentTipo];
+
+
+export const LuaDocumentTipo = {
+  pauta: 'pauta',
+  lista: 'lista',
+  roteiro: 'roteiro',
+  mensagem: 'mensagem',
+  resumo: 'resumo',
+  plano: 'plano',
+  outro: 'outro',
+} as const;
+
+export interface LuaDocumentSection {
+  /**
+     * @maxLength 120
+     * @nullable
+     */
+  titulo: string | null;
+  /**
+     * @maxLength 2000
+     * @nullable
+     */
+  texto: string | null;
+  /**
+     * @maxItems 20
+     * @items.minLength 1
+     * @items.maxLength 300
+     */
+  itens: string[];
+}
+
+export interface LuaDocument {
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  id: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  titulo: string;
+  tipo: LuaDocumentTipo;
+  /**
+     * @minItems 1
+     * @maxItems 10
+     */
+  secoes: LuaDocumentSection[];
+  createdAt: string;
+}
+
 export interface LuaStreamEvent {
   type: LuaStreamEventType;
   /** @maxLength 2500 */
@@ -2416,6 +2468,8 @@ export interface LuaStreamEvent {
   careUrgent?: boolean;
   action?: LuaAction | null;
   actions?: LuaAction[];
+  /** @maxItems 3 */
+  documents?: LuaDocument[];
   /** @maxLength 200 */
   tempId?: string;
   /** @maxLength 120 */
@@ -2535,6 +2589,8 @@ export interface LuaChatResponse {
   proposal: LuaActionProposal | null;
   action: LuaAction | null;
   actions: LuaAction[];
+  /** @maxItems 3 */
+  documents: LuaDocument[];
 }
 
 export interface LuaActionUndoResponse {
