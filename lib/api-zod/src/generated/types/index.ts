@@ -283,6 +283,7 @@ export * from './rankEntry';
 export * from './readLumeNotification200';
 export * from './requestParticipantUpload201';
 export * from './schedulerHealth';
+export * from './schedulerHealthDisabledReason';
 export * from './schedulerHealthPeriod';
 export * from './schedulerHealthTestsItem';
 export * from './schedulerHealthTestsItemStatus';

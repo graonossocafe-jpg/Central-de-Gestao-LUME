@@ -5,6 +5,7 @@
  * Serviços compartilhados da Central LUME para web e mobile.
  * OpenAPI spec version: 0.1.0
  */
+import type { SchedulerHealthDisabledReason } from './schedulerHealthDisabledReason';
 import type { SchedulerHealthPeriod } from './schedulerHealthPeriod';
 import type { SchedulerHealthTestsItem } from './schedulerHealthTestsItem';
 import type { SchedulerRunSummary } from './schedulerRunSummary';
@@ -16,6 +17,8 @@ export interface SchedulerHealth {
   proofStart: Date;
   proofEnd: Date;
   configured: boolean;
+  /** @nullable */
+  disabledReason: SchedulerHealthDisabledReason;
   eventKeyPresent: boolean;
   signingKeyPresent: boolean;
   /** @nullable */

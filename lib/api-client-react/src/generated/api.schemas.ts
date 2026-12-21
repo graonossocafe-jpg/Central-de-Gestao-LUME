@@ -830,6 +830,17 @@ export const SchedulerHealthPeriod = {
   '7d': '7d',
 } as const;
 
+/**
+ * @nullable
+ */
+export type SchedulerHealthDisabledReason = typeof SchedulerHealthDisabledReason[keyof typeof SchedulerHealthDisabledReason] | null;
+
+
+export const SchedulerHealthDisabledReason = {
+  ambiente_de_trabalho: 'ambiente_de_trabalho',
+  sem_chaves: 'sem_chaves',
+} as const;
+
 export type SchedulerHealthTestsItemStatus = typeof SchedulerHealthTestsItemStatus[keyof typeof SchedulerHealthTestsItemStatus];
 
 
@@ -860,6 +871,8 @@ export interface SchedulerHealth {
   proofStart: string;
   proofEnd: string;
   configured: boolean;
+  /** @nullable */
+  disabledReason: SchedulerHealthDisabledReason;
   eventKeyPresent: boolean;
   signingKeyPresent: boolean;
   /** @nullable */

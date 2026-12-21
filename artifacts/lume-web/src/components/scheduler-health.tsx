@@ -76,7 +76,7 @@ function HealthContent({ data, period }: { data: SchedulerHealth; period: Health
               : <Clock className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
           <div>
             <p className="font-semibold" data-testid="text-scheduler-status">
-              {!data.configured ? 'Agendador não configurado'
+              {!data.configured ? (data.disabledReason === 'ambiente_de_trabalho' ? 'Agendador desligado no ambiente de trabalho' : 'Agendador não configurado')
                 : !proofStarted ? 'A prova começa em 25/12'
                   : data.passing ? 'Dentro do critério: ≥99% no horário e zero duplicados'
                     : 'Ainda fora do critério (≥99% no horário e zero duplicados)'}
@@ -84,7 +84,9 @@ function HealthContent({ data, period }: { data: SchedulerHealth; period: Health
             <p className="mt-0.5 text-xs text-muted-foreground">
               {data.configured
                 ? `Último batimento: ${data.lastHeartbeatAt ? timeFormat.format(new Date(data.lastHeartbeatAt)) : 'nenhum ainda'} · ${data.executionsThisMonth} execuções no mês (plano grátis: 50 mil)`
-                : `Chave de eventos: ${data.eventKeyPresent ? 'ok' : 'faltando'} · Chave de assinatura: ${data.signingKeyPresent ? 'ok' : 'faltando'}`}
+                : data.disabledReason === 'ambiente_de_trabalho'
+                  ? 'Ele funciona só na versão publicada (central-de-gestao-lume.replit.app). Teste por lá.'
+                  : `Chave de eventos: ${data.eventKeyPresent ? 'ok' : 'faltando'} · Chave de assinatura: ${data.signingKeyPresent ? 'ok' : 'faltando'}`}
             </p>
           </div>
         </div>
