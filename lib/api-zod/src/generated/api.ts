@@ -1165,6 +1165,139 @@ export const GetAiCostSummaryResponse = zod.object({
 })
 
 
+export const getSchedulerHealthQueryPeriodDefault = `proof`;
+
+export const GetSchedulerHealthQueryParams = zod.object({
+  "period": zod.enum(['proof', '24h', '7d']).default(getSchedulerHealthQueryPeriodDefault)
+})
+
+export const getSchedulerHealthResponseExecutionsThisMonthMin = 0;
+
+export const getSchedulerHealthResponseHeartbeatExpectedMin = 0;
+
+export const getSchedulerHealthResponseHeartbeatExecutedMin = 0;
+
+export const getSchedulerHealthResponseHeartbeatMissingMin = 0;
+
+export const getSchedulerHealthResponseHeartbeatOnTimeMin = 0;
+
+export const getSchedulerHealthResponseHeartbeatOnTimePercentMin = 0;
+export const getSchedulerHealthResponseHeartbeatOnTimePercentMax = 100;
+
+export const getSchedulerHealthResponseHeartbeatDuplicatesMin = 0;
+
+export const getSchedulerHealthResponseHeartbeatRetriedMin = 0;
+
+export const getSchedulerHealthResponseHeartbeatFailedMin = 0;
+
+export const getSchedulerHealthResponseHeartbeatCancelledMin = 0;
+
+export const getSchedulerHealthResponseHeartbeatMedianDelayMsMin = 0;
+
+export const getSchedulerHealthResponseHeartbeatMaxDelayMsMin = 0;
+
+export const getSchedulerHealthResponseDeliveriesExpectedMin = 0;
+
+export const getSchedulerHealthResponseDeliveriesExecutedMin = 0;
+
+export const getSchedulerHealthResponseDeliveriesMissingMin = 0;
+
+export const getSchedulerHealthResponseDeliveriesOnTimeMin = 0;
+
+export const getSchedulerHealthResponseDeliveriesOnTimePercentMin = 0;
+export const getSchedulerHealthResponseDeliveriesOnTimePercentMax = 100;
+
+export const getSchedulerHealthResponseDeliveriesDuplicatesMin = 0;
+
+export const getSchedulerHealthResponseDeliveriesRetriedMin = 0;
+
+export const getSchedulerHealthResponseDeliveriesFailedMin = 0;
+
+export const getSchedulerHealthResponseDeliveriesCancelledMin = 0;
+
+export const getSchedulerHealthResponseDeliveriesMedianDelayMsMin = 0;
+
+export const getSchedulerHealthResponseDeliveriesMaxDelayMsMin = 0;
+
+export const getSchedulerHealthResponseTestsItemDelayMsMin = 0;
+
+
+
+export const GetSchedulerHealthResponse = zod.object({
+  "period": zod.enum(['proof', '24h', '7d']),
+  "from": zod.coerce.date(),
+  "to": zod.coerce.date(),
+  "proofStart": zod.coerce.date(),
+  "proofEnd": zod.coerce.date(),
+  "configured": zod.boolean(),
+  "eventKeyPresent": zod.boolean(),
+  "signingKeyPresent": zod.boolean(),
+  "lastHeartbeatAt": zod.coerce.date().nullable(),
+  "executionsThisMonth": zod.int().min(getSchedulerHealthResponseExecutionsThisMonthMin),
+  "heartbeat": zod.object({
+  "expected": zod.int().min(getSchedulerHealthResponseHeartbeatExpectedMin).nullable(),
+  "executed": zod.int().min(getSchedulerHealthResponseHeartbeatExecutedMin),
+  "missing": zod.int().min(getSchedulerHealthResponseHeartbeatMissingMin).nullable(),
+  "onTime": zod.int().min(getSchedulerHealthResponseHeartbeatOnTimeMin),
+  "onTimePercent": zod.number().min(getSchedulerHealthResponseHeartbeatOnTimePercentMin).max(getSchedulerHealthResponseHeartbeatOnTimePercentMax).nullable(),
+  "duplicates": zod.int().min(getSchedulerHealthResponseHeartbeatDuplicatesMin),
+  "retried": zod.int().min(getSchedulerHealthResponseHeartbeatRetriedMin),
+  "failed": zod.int().min(getSchedulerHealthResponseHeartbeatFailedMin),
+  "cancelled": zod.int().min(getSchedulerHealthResponseHeartbeatCancelledMin),
+  "medianDelayMs": zod.int().min(getSchedulerHealthResponseHeartbeatMedianDelayMsMin).nullable(),
+  "maxDelayMs": zod.int().min(getSchedulerHealthResponseHeartbeatMaxDelayMsMin).nullable()
+}),
+  "deliveries": zod.object({
+  "expected": zod.int().min(getSchedulerHealthResponseDeliveriesExpectedMin).nullable(),
+  "executed": zod.int().min(getSchedulerHealthResponseDeliveriesExecutedMin),
+  "missing": zod.int().min(getSchedulerHealthResponseDeliveriesMissingMin).nullable(),
+  "onTime": zod.int().min(getSchedulerHealthResponseDeliveriesOnTimeMin),
+  "onTimePercent": zod.number().min(getSchedulerHealthResponseDeliveriesOnTimePercentMin).max(getSchedulerHealthResponseDeliveriesOnTimePercentMax).nullable(),
+  "duplicates": zod.int().min(getSchedulerHealthResponseDeliveriesDuplicatesMin),
+  "retried": zod.int().min(getSchedulerHealthResponseDeliveriesRetriedMin),
+  "failed": zod.int().min(getSchedulerHealthResponseDeliveriesFailedMin),
+  "cancelled": zod.int().min(getSchedulerHealthResponseDeliveriesCancelledMin),
+  "medianDelayMs": zod.int().min(getSchedulerHealthResponseDeliveriesMedianDelayMsMin).nullable(),
+  "maxDelayMs": zod.int().min(getSchedulerHealthResponseDeliveriesMaxDelayMsMin).nullable()
+}),
+  "passing": zod.boolean(),
+  "tests": zod.array(zod.object({
+  "targetId": zod.string(),
+  "scheduledFor": zod.coerce.date(),
+  "status": zod.enum(['agendado', 'entregue', 'cancelado', 'ignorado']),
+  "deliveredAt": zod.coerce.date().nullable(),
+  "delayMs": zod.int().min(getSchedulerHealthResponseTestsItemDelayMsMin).nullable()
+}))
+})
+
+
+export const startSchedulerTestBodyMinutesMax = 120;
+
+
+
+export const StartSchedulerTestBody = zod.object({
+  "minutes": zod.int().min(1).max(startSchedulerTestBodyMinutesMax)
+})
+
+export const StartSchedulerTestResponse = zod.object({
+  "targetId": zod.string(),
+  "scheduledFor": zod.coerce.date()
+})
+
+
+export const CancelSchedulerTestParams = zod.object({
+  "targetId": zod.coerce.string()
+})
+
+export const cancelSchedulerTestResponseCancelledMin = 0;
+
+
+
+export const CancelSchedulerTestResponse = zod.object({
+  "cancelled": zod.int().min(cancelSchedulerTestResponseCancelledMin)
+})
+
+
 export const getLuaVoiceStatusResponseDailyLimitMinutesMax = 60;
 
 export const getLuaVoiceStatusResponseRemainingSecondsMin = 0;
