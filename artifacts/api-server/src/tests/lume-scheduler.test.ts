@@ -69,11 +69,12 @@ after(async () => {
 });
 
 const withSchedulerEnv = async (fn: () => Promise<void>) => {
-  const previous = { dev: process.env.INNGEST_DEV, event: process.env.INNGEST_EVENT_KEY, signing: process.env.INNGEST_SIGNING_KEY };
+  const previous = { dev: process.env.INNGEST_DEV, event: process.env.INNGEST_EVENT_KEY, signing: process.env.INNGEST_SIGNING_KEY, devDomain: process.env.REPLIT_DEV_DOMAIN };
   process.env.INNGEST_EVENT_KEY = "test-event-key";
   process.env.INNGEST_SIGNING_KEY = "test-signing-key";
+  delete process.env.REPLIT_DEV_DOMAIN; // os testes também rodam dentro do ambiente de trabalho do Replit
   try { await fn(); } finally {
-    for (const [name, value] of [["INNGEST_DEV", previous.dev], ["INNGEST_EVENT_KEY", previous.event], ["INNGEST_SIGNING_KEY", previous.signing]] as const) {
+    for (const [name, value] of [["INNGEST_DEV", previous.dev], ["INNGEST_EVENT_KEY", previous.event], ["INNGEST_SIGNING_KEY", previous.signing], ["REPLIT_DEV_DOMAIN", previous.devDomain]] as const) {
       if (value === undefined) delete process.env[name]; else process.env[name] = value;
     }
   }
@@ -217,6 +218,15 @@ test("saúde do agendador: só equipe; teste agendado para a própria conta e ca
     const cancel = await fetch(`${base}/scheduler/tests/${targetId}/cancel`, { method: "POST", headers: { "x-test-actor": "admin" } });
     assert.deepEqual(await cancel.json(), { cancelled: 1 });
   });
+});
+
+test("no ambiente de trabalho do Replit o agendador fica desligado; na publicação e no servidor local, ligado", () => {
+  const keys = { INNGEST_EVENT_KEY: "e", INNGEST_SIGNING_KEY: "s" };
+  assert.deepEqual(schedulerConfigured({ ...keys, NODE_ENV: "development", REPLIT_DEV_DOMAIN: "x.replit.dev" }).disabledReason, "ambiente_de_trabalho");
+  assert.equal(schedulerConfigured({ ...keys, NODE_ENV: "production", REPLIT_DEV_DOMAIN: "x.replit.dev" }).enabled, true);
+  assert.equal(schedulerConfigured({ ...keys, NODE_ENV: "production" }).enabled, true);
+  assert.equal(schedulerConfigured({ NODE_ENV: "production" }).disabledReason, "sem_chaves");
+  assert.equal(schedulerConfigured({ INNGEST_DEV: "http://127.0.0.1:8288", REPLIT_DEV_DOMAIN: "x.replit.dev" }).enabled, true);
 });
 
 test("janela da prova vai de 25/12 a 01/01 no horário de São Paulo", () => {

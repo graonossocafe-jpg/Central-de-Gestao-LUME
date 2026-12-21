@@ -73,6 +73,7 @@ router.get("/scheduler/health", async (req, res): Promise<void> => {
     proofStart: PROOF_START,
     proofEnd: PROOF_END,
     configured: config.enabled,
+    disabledReason: config.disabledReason,
     eventKeyPresent: config.eventKey,
     signingKeyPresent: config.signingKey,
     lastHeartbeatAt: lastHeartbeat[0]?.at.toISOString() ?? null,
@@ -98,9 +99,12 @@ router.post("/scheduler/tests", async (req, res): Promise<void> => {
   const targetId = `teste-${randomUUID()}`;
   const result = await agendar({ scope: c.scope, kind: "teste", userId: c.userId, targetId, when });
   if (!result.scheduled) {
-    throw new HttpError(503, result.reason === "nao_configurado"
-      ? "O agendador ainda não está configurado. Confira as chaves do Inngest nos Secrets."
-      : "Este teste já estava agendado.");
+    const reason = schedulerConfigured().disabledReason;
+    throw new HttpError(503, result.reason !== "nao_configurado"
+      ? "Este teste já estava agendado."
+      : reason === "ambiente_de_trabalho"
+        ? "O agendador funciona só na versão publicada da Central."
+        : "O agendador ainda não está configurado. Confira as chaves do Inngest nos Secrets.");
   }
   res.status(201).json(V.StartSchedulerTestResponse.parse({ targetId, scheduledFor: when.toISOString() }));
 });

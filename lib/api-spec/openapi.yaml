@@ -2554,7 +2554,7 @@ components:
         minutes: { type: integer, minimum: 1, maximum: 120 }
     SchedulerHealth:
       type: object
-      required: [period, from, to, proofStart, proofEnd, configured, eventKeyPresent, signingKeyPresent, lastHeartbeatAt, executionsThisMonth, heartbeat, deliveries, passing, tests]
+      required: [period, from, to, proofStart, proofEnd, configured, disabledReason, eventKeyPresent, signingKeyPresent, lastHeartbeatAt, executionsThisMonth, heartbeat, deliveries, passing, tests]
       properties:
         period: { type: string, enum: [proof, 24h, 7d] }
         from: { type: string, format: date-time }
@@ -2562,6 +2562,7 @@ components:
         proofStart: { type: string, format: date }
         proofEnd: { type: string, format: date }
         configured: { type: boolean }
+        disabledReason: { type: [string, "null"], enum: [ambiente_de_trabalho, sem_chaves, null] }
         eventKeyPresent: { type: boolean }
         signingKeyPresent: { type: boolean }
         lastHeartbeatAt: { type: [string, "null"], format: date-time }

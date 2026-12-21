@@ -1230,6 +1230,7 @@ export const GetSchedulerHealthResponse = zod.object({
   "proofStart": zod.coerce.date(),
   "proofEnd": zod.coerce.date(),
   "configured": zod.boolean(),
+  "disabledReason": zod.union([zod.literal('ambiente_de_trabalho'),zod.literal('sem_chaves'),zod.literal(null)]).nullable(),
   "eventKeyPresent": zod.boolean(),
   "signingKeyPresent": zod.boolean(),
   "lastHeartbeatAt": zod.coerce.date().nullable(),

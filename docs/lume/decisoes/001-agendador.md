@@ -71,3 +71,8 @@ O agendador **não depende** da Reserved VM. A VM continua recomendada por veloc
 
 ### Passo do Vitor depois de publicar
 No Inngest → **Apps → Sync new app**, colar `https://<endereço da Central publicada>/api/inngest`. As duas funções ("Lua · batimento" e "Lua · abordagem no horário combinado") devem aparecer.
+
+### Validação no ambiente publicado (21/12)
+- Sync no Inngest feito às 13:54 com as 2 funções. Batimentos rodando a cada 5 min.
+- Teste "em 2 min" na Central publicada: **chegou com 0,1 s de atraso** (14:17).
+- Lição: um teste feito no ambiente de trabalho (`.replit.dev`) gravou no banco de desenvolvimento, mas o Inngest chamou a Central publicada, que não achou o teste e não entregou nada (a conferência no banco funcionou). Correção: **no ambiente de trabalho do Replit o agendador fica desligado**, com aviso no painel. Testes do agendador são sempre na versão publicada.
