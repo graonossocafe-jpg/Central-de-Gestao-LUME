@@ -1,4 +1,4 @@
-import { index, integer, pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import { boolean, index, integer, pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import { lumeMeetings } from "./lume-work";
 
 export const lumeGoogleCalendarConnections = pgTable("lume_google_calendar_connections", {
@@ -9,6 +9,8 @@ export const lumeGoogleCalendarConnections = pgTable("lume_google_calendar_conne
   email: text("email").notNull(),
   refreshTokenCiphertext: text("refresh_token_ciphertext").notNull(),
   calendarId: text("calendar_id").notNull().default("primary"),
+  /** Scopes Google granted, space-separated. Tells whether Meet transcripts may be read. */
+  grantedScopes: text("granted_scopes").notNull().default(""),
   connectedAt: timestamp("connected_at", { withTimezone: true }).notNull().defaultNow(),
   lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -22,6 +24,8 @@ export const lumeGoogleCalendarOAuthStates = pgTable("lume_google_calendar_oauth
   scope: text("scope").notNull(),
   userId: text("user_id").notNull(),
   redirectUri: text("redirect_uri").notNull(),
+  /** The mentor asked to also read Meet transcripts. */
+  includeMeet: boolean("include_meet").notNull().default(false),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("lume_google_calendar_oauth_state_expiry_idx").on(t.expiresAt)]);

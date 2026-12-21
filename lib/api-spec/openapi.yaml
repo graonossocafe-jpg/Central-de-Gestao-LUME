@@ -2031,6 +2031,100 @@ paths:
       responses:
         "204":
           description: Conta Google desconectada sem apagar os encontros
+  /lume/mentoria/status:
+    get:
+      operationId: getMentoriaStatus
+      responses:
+        "200":
+          description: Situação da leitura de transcrições do Meet para este mentor
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MentoriaStatus" }
+  /lume/mentoria/meet/connect:
+    post:
+      operationId: startMentoriaMeetOAuth
+      responses:
+        "200":
+          description: Endereço seguro para autorizar a leitura das transcrições do Meet
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [authorizationUrl]
+                properties:
+                  authorizationUrl: { type: string, format: uri }
+  /lume/mentoria/buscar:
+    post:
+      operationId: runMentoriaNow
+      responses:
+        "200":
+          description: Resultado da busca de mentorias encerradas com transcrição pronta
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [connected, found, processed, awaiting]
+                properties:
+                  connected: { type: boolean }
+                  found: { type: integer }
+                  processed: { type: integer }
+                  awaiting: { type: integer }
+  /lume/mentoria/transcricoes:
+    get:
+      operationId: listMentoriaTranscripts
+      parameters:
+        - { name: participantId, in: query, required: false, schema: { type: string } }
+      responses:
+        "200":
+          description: Mentorias lidas ou aguardando decisão do mentor
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/MentoriaTranscript" }
+  /lume/mentoria/transcricoes/{id}/processar:
+    post:
+      operationId: processMentoriaTranscript
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MentoriaProcessInput" }
+      responses:
+        "204":
+          description: Transcrição lida; os combinados aparecem na lista
+  /lume/mentoria/transcricoes/{id}/aprovar:
+    post:
+      operationId: approveMentoriaProposals
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MentoriaApprovalInput" }
+      responses:
+        "200":
+          description: Combinados aprovados
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tasks, notes, repeated]
+                properties:
+                  tasks: { type: integer }
+                  notes: { type: integer }
+                  repeated: { type: boolean }
+  /lume/mentoria/transcricoes/{id}/descartar:
+    post:
+      operationId: dismissMentoriaTranscript
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "204":
+          description: Combinados desta mentoria descartados
   /lume/activity:
     get:
       operationId: listActivity
@@ -2272,6 +2366,67 @@ components:
       required: true
       schema: { type: string }
   schemas:
+    MentoriaProcessInput:
+      type: object
+      properties:
+        participantId: { type: string }
+    MentoriaApprovalInput:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 15
+          items:
+            type: object
+            required: [id, title, owner]
+            properties:
+              id: { type: string }
+              title: { type: string, minLength: 1, maxLength: 140 }
+              owner: { type: string, enum: [iluminado, mentor] }
+              dueDate: { type: [string, "null"], pattern: '^\d{4}-\d{2}-\d{2}$' }
+    MentoriaStatus:
+      type: object
+      required: [configured, connected, meetEnabled, email, aiEnabled, automatic]
+      properties:
+        configured: { type: boolean }
+        connected: { type: boolean }
+        meetEnabled: { type: boolean }
+        email: { type: [string, "null"] }
+        aiEnabled: { type: boolean }
+        automatic: { type: boolean }
+    MentoriaProposal:
+      type: object
+      required: [id, owner, title, dueDate, note, likelyDuplicate]
+      properties:
+        id: { type: string }
+        owner: { type: string, enum: [iluminado, mentor] }
+        title: { type: string }
+        dueDate: { type: [string, "null"] }
+        note: { type: string }
+        likelyDuplicate: { type: boolean }
+    MentoriaTranscript:
+      type: object
+      required: [id, meetingStartedAt, meetingTitle, status, errorKind, participantId, participantName, candidates, proposals]
+      properties:
+        id: { type: string }
+        meetingStartedAt: { type: string, format: date-time }
+        meetingTitle: { type: string }
+        status: { type: string, enum: [awaiting_participant, processing, ready, no_items, error] }
+        errorKind: { type: [string, "null"] }
+        participantId: { type: [string, "null"] }
+        participantName: { type: [string, "null"] }
+        candidates:
+          type: array
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id: { type: string }
+              name: { type: string }
+        proposals:
+          type: array
+          items: { $ref: "#/components/schemas/MentoriaProposal" }
     ParticipantUploadInput:
       type: object
       required: [channel, name, size, contentType]

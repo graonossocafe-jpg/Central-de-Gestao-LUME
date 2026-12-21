@@ -13,6 +13,7 @@ export const AI_TEXT_PURPOSES = [
   "mensagem_amigo",
   "sugestao_piso",
   "resumo_voz",
+  "mentoria",
 ] as const;
 export const AI_PURPOSES = [...AI_TEXT_PURPOSES, "voz", "ditado"] as const;
 
@@ -36,6 +37,7 @@ const DEFAULTS: Record<AiTextPurpose, () => PurposeConfig> = {
   mensagem_amigo: () => ({ provider: "openai", model: LUME_AI_MAIN_MODEL, maxOutputTokens: 180 }),
   sugestao_piso: () => ({ provider: "openai", model: LUME_AI_MAIN_MODEL, maxOutputTokens: 300 }),
   resumo_voz: () => ({ provider: "openai", model: LUME_AI_MAIN_MODEL, maxOutputTokens: 150 }),
+  mentoria: () => ({ provider: "openai", model: LUME_AI_MAIN_MODEL, maxOutputTokens: 2000 }),
 };
 
 const MODEL_NAME = /^[A-Za-z0-9._:-]{2,80}$/;

@@ -12,6 +12,7 @@ import {
   getGoogleAccount,
   googleCalendarRedirectUri,
   hashOAuthState,
+  hasGoogleMeetScope,
 } from "../lib/google-calendar-provider";
 import { disconnectGoogleCalendar, googleCalendarStatus, syncGoogleCalendarForUser, syncMeetingToGoogle } from "../lib/lume-google-calendar-sync";
 
@@ -31,6 +32,18 @@ router.post("/google-calendar/connect", async (_req, res): Promise<void> => {
   const c = context(res);
   requireRole(c, ...staffRoles);
   requireRealAccount(c);
+  res.json(V.StartGoogleCalendarOAuthResponse.parse({ authorizationUrl: await startGoogleOAuth(c, false) }));
+});
+
+/** Same Google connection, plus read-only access to Meet transcripts. Mentors and admins only. */
+router.post("/mentoria/meet/connect", async (_req, res): Promise<void> => {
+  const c = context(res);
+  requireRole(c, "admin", "mentor");
+  requireRealAccount(c);
+  res.json(V.StartMentoriaMeetOAuthResponse.parse({ authorizationUrl: await startGoogleOAuth(c, true) }));
+});
+
+async function startGoogleOAuth(c: ReturnType<typeof context>, includeMeet: boolean) {
   const redirectUri = googleCalendarRedirectUri();
   const state = randomBytes(32).toString("base64url");
   await db.delete(oauthStates).where(lt(oauthStates.expiresAt, new Date()));
@@ -39,10 +52,11 @@ router.post("/google-calendar/connect", async (_req, res): Promise<void> => {
     scope: c.scope,
     userId: c.userId,
     redirectUri,
+    includeMeet,
     expiresAt: new Date(Date.now() + 10 * 60_000),
   });
-  res.json(V.StartGoogleCalendarOAuthResponse.parse({ authorizationUrl: createGoogleAuthorizationUrl(state, redirectUri) }));
-});
+  return createGoogleAuthorizationUrl(state, redirectUri, { includeMeet });
+}
 
 router.get("/google-calendar/oauth/callback", async (req, res): Promise<void> => {
   const c = context(res);
@@ -62,8 +76,9 @@ router.get("/google-calendar/oauth/callback", async (req, res): Promise<void> =>
     throw new HttpError(400, "A autorização expirou. Inicie a conexão novamente.");
   }
   await db.delete(oauthStates).where(eq(oauthStates.stateHash, stateHash));
+  const back = savedState.includeMeet ? "/app/iluminados?googleMeet=" : "/app/agenda?googleCalendar=";
   if (providerError || !code) {
-    res.redirect("/app/agenda?googleCalendar=cancelled");
+    res.redirect(`${back}cancelled`);
     return;
   }
 
@@ -87,6 +102,7 @@ router.get("/google-calendar/oauth/callback", async (req, res): Promise<void> =>
       email: account.email,
       refreshTokenCiphertext: refreshToken,
       calendarId: existing?.calendarId ?? "primary",
+      grantedScopes: token.scope ?? existing?.grantedScopes ?? "",
       connectedAt: existing?.connectedAt ?? new Date(),
       updatedAt: new Date(),
     }).onConflictDoUpdate({
@@ -95,13 +111,19 @@ router.get("/google-calendar/oauth/callback", async (req, res): Promise<void> =>
         googleSubject: account.subject,
         email: account.email,
         refreshTokenCiphertext: refreshToken,
+        // Google answers with every scope granted so far (include_granted_scopes), so this is the full picture.
+        grantedScopes: token.scope ?? existing?.grantedScopes ?? "",
         updatedAt: new Date(),
       },
     });
-    res.redirect("/app/agenda?googleCalendar=connected");
+    if (savedState.includeMeet && !hasGoogleMeetScope(token.scope)) {
+      res.redirect(`${back}missing_scope`);
+      return;
+    }
+    res.redirect(`${back}connected`);
   } catch (error) {
     req.log.warn({ errorName: error instanceof Error ? error.name : "UnknownError" }, "Google Calendar OAuth callback failed");
-    res.redirect("/app/agenda?googleCalendar=error");
+    res.redirect(`${back}error`);
   }
 });
 

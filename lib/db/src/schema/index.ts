@@ -46,3 +46,4 @@ export * from "./lume-lua-memory";
 export * from "./lume-ai-usage";
 export * from "./lume-scheduler";
 export * from "./lume-ascension";
+export * from "./lume-mentoria";

@@ -2,6 +2,7 @@ import { inngest, EVENT_DELIVERY_CANCELLED, EVENT_DELIVERY_SCHEDULED, type Deliv
 import { deliverApproach, scanAgenda, scanRetomada } from "../proactive";
 import { HEARTBEAT_CRON, heartbeatKey, heartbeatSlot, isHeartbeatSlot } from "./proof";
 import { recordSchedulerRun } from "./runs";
+import { mentoriaAutomaticEnabled, scanMentoria } from "../lume-mentoria";
 
 export const HEARTBEAT_SCOPE = "live";
 
@@ -60,4 +61,20 @@ const retomadaScan = inngest.createFunction(
   async ({ step }) => step.run("varrer-retomada", () => scanRetomada(HEARTBEAT_SCOPE, new Date())),
 );
 
-export const schedulerFunctions = [heartbeat, proactiveDelivery, agendaScan, retomadaScan];
+/** Combinados da mentoria: transcrições prontas, a cada 30 min das 7h às 23h. */
+export const MENTORIA_SCAN_CRON = "TZ=America/Sao_Paulo 4,34 7-23 * * *";
+
+const mentoriaScan = inngest.createFunction(
+  { id: "lua-mentoria-transcricoes", name: "Lua · combinados da mentoria", triggers: [{ cron: MENTORIA_SCAN_CRON }], retries: 1 },
+  async ({ step }) => step.run("ler-transcricoes", () => scanMentoria(HEARTBEAT_SCOPE, new Date())),
+);
+
+/**
+ * The mentoring scan is registered only with LUME_MENTORIA_TRANSCRICOES=on, so the scheduler proof
+ * (25/12–01/01) runs with exactly the functions it started with. Until then the "buscar agora" button works.
+ */
+export function buildSchedulerFunctions(env: NodeJS.ProcessEnv = process.env) {
+  return [heartbeat, proactiveDelivery, agendaScan, retomadaScan, ...(mentoriaAutomaticEnabled(env) ? [mentoriaScan] : [])];
+}
+
+export const schedulerFunctions = buildSchedulerFunctions();
