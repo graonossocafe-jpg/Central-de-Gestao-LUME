@@ -1054,6 +1054,117 @@ export interface AiCostSummary {
   byDay: AiCostSummaryByDayItem[];
 }
 
+export interface ExecutionTotals {
+  /** @minimum 0 */
+  intentions: number;
+  /** @minimum 0 */
+  started: number;
+  /** @minimum 0 */
+  finished: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     * @nullable
+     */
+  startedPercent: number | null;
+  /**
+     * @minimum 0
+     * @maximum 100
+     * @nullable
+     */
+  finishedPercent: number | null;
+  /** @minimum 0 */
+  partial: number;
+  /** @minimum 0 */
+  inProgress: number;
+  /** @minimum 0 */
+  notDone: number;
+  /** @minimum 0 */
+  noNews: number;
+  /** @minimum 0 */
+  confirmedByCentral: number;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  medianMinutesToStart: number | null;
+}
+
+export type ExecutionSummaryPeriod = typeof ExecutionSummaryPeriod[keyof typeof ExecutionSummaryPeriod];
+
+
+export const ExecutionSummaryPeriod = {
+  '7d': '7d',
+  '28d': '28d',
+  since_beta: 'since_beta',
+} as const;
+
+export type ExecutionSummaryWho = typeof ExecutionSummaryWho[keyof typeof ExecutionSummaryWho];
+
+
+export const ExecutionSummaryWho = {
+  grupo: 'grupo',
+  eu: 'eu',
+} as const;
+
+export type ExecutionSummaryStrategiesItem = {
+  /** @nullable */
+  number: number | null;
+  name: string;
+  /** @minimum 0 */
+  intentions: number;
+  /** @minimum 0 */
+  started: number;
+  /** @minimum 0 */
+  finished: number;
+};
+
+export type ExecutionSummaryApproachesItemKind = typeof ExecutionSummaryApproachesItemKind[keyof typeof ExecutionSummaryApproachesItemKind];
+
+
+export const ExecutionSummaryApproachesItemKind = {
+  checkin: 'checkin',
+  agenda: 'agenda',
+  retomada: 'retomada',
+} as const;
+
+export type ExecutionSummaryApproachesItem = {
+  kind: ExecutionSummaryApproachesItemKind;
+  /** @minimum 0 */
+  delivered: number;
+  /** @minimum 0 */
+  accepted: number;
+  /** @minimum 0 */
+  postponed: number;
+  /** @minimum 0 */
+  dismissed: number;
+  /** @minimum 0 */
+  turnedOff: number;
+  /** @minimum 0 */
+  unanswered: number;
+};
+
+export interface ExecutionSummary {
+  period: ExecutionSummaryPeriod;
+  who: ExecutionSummaryWho;
+  startDate: string;
+  endDate: string;
+  /** @minimum 0 */
+  days: number;
+  groupStartDate: string;
+  /** @minimum 1 */
+  minPeople: number;
+  /** @minimum 0 */
+  people: number;
+  hidden: boolean;
+  current: ExecutionTotals | null;
+  previous: ExecutionTotals | null;
+  strategies: ExecutionSummaryStrategiesItem[];
+  /** @minimum 0 */
+  strategiesHidden: number;
+  approaches: ExecutionSummaryApproachesItem[];
+}
+
 export type BetaDashboardPeriod = typeof BetaDashboardPeriod[keyof typeof BetaDashboardPeriod];
 
 
@@ -4581,6 +4692,28 @@ export const GetAiCostSummaryPeriod = {
   '7d': '7d',
   '28d': '28d',
   month: 'month',
+} as const;
+
+export type GetExecutionSummaryParams = {
+period?: GetExecutionSummaryPeriod;
+who?: GetExecutionSummaryWho;
+};
+
+export type GetExecutionSummaryPeriod = typeof GetExecutionSummaryPeriod[keyof typeof GetExecutionSummaryPeriod];
+
+
+export const GetExecutionSummaryPeriod = {
+  '7d': '7d',
+  '28d': '28d',
+  since_beta: 'since_beta',
+} as const;
+
+export type GetExecutionSummaryWho = typeof GetExecutionSummaryWho[keyof typeof GetExecutionSummaryWho];
+
+
+export const GetExecutionSummaryWho = {
+  grupo: 'grupo',
+  eu: 'eu',
 } as const;
 
 export type GetSchedulerHealthParams = {

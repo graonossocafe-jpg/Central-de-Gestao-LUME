@@ -10,6 +10,7 @@ import {
 import { EmptyState, ErrorState, PageHeader, Section } from '@/components/lume-ui';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AiCostsSection } from '@/components/ai-costs';
+import { ExecutionSection } from '@/components/execution-summary';
 import { SchedulerHealthSection } from '@/components/scheduler-health';
 
 type Period = '7d' | '28d' | 'since_beta';
@@ -260,6 +261,8 @@ function DashboardContent({ data, period, onPeriodChange }: { data: BetaDashboar
             : 'A comparação aparece quando há um período anterior disponível.'}
         </div>
       </div>
+
+      <ExecutionSection period={period} />
 
       <Section title="Ritmo do ciclo" aside={<span className="eyebrow">piso · retorno</span>}>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{coreMetrics.map(renderMetric)}</div>

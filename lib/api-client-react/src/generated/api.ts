@@ -62,6 +62,7 @@ import type {
   Enrollment,
   EnrollmentInput,
   EvaluateFloorSuggestionResponse,
+  ExecutionSummary,
   FloorDailyMessage,
   FloorDailyMessageResponse,
   FloorDailyMessageResponseInput,
@@ -82,6 +83,7 @@ import type {
   GameImportPreviewUpdate,
   GetAiCostSummaryParams,
   GetBetaDashboardParams,
+  GetExecutionSummaryParams,
   GetGameParams,
   GetSchedulerHealthParams,
   GoogleCalendarOAuthCallbackParams,
@@ -2341,6 +2343,108 @@ export function useGetAiCostSummary<TData = Awaited<ReturnType<typeof getAiCostS
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetAiCostSummaryQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetExecutionSummaryUrl = (params?: GetExecutionSummaryParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/lume/beta/execution?${stringifiedParams}` : `/api/lume/beta/execution`
+}
+
+export const getExecutionSummary = async (params?: GetExecutionSummaryParams, options?: Parameters<typeof customFetch>[1]): Promise<ExecutionSummary> => {
+
+  return customFetch<ExecutionSummary>(getGetExecutionSummaryUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetExecutionSummaryQueryKey = (params?: GetExecutionSummaryParams,) => {
+    return [
+    `/api/lume/beta/execution`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetExecutionSummaryQueryOptions = <TData = Awaited<ReturnType<typeof getExecutionSummary>>, TError = ErrorType<void>>(params?: GetExecutionSummaryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getExecutionSummary>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetExecutionSummaryQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getExecutionSummary>>> = ({ signal }) => getExecutionSummary(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getExecutionSummary>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetExecutionSummaryQueryResult = NonNullable<Awaited<ReturnType<typeof getExecutionSummary>>>
+export type GetExecutionSummaryQueryError = ErrorType<void>
+
+
+export function useGetExecutionSummary<TData = Awaited<ReturnType<typeof getExecutionSummary>>, TError = ErrorType<void>>(
+ params: undefined |  GetExecutionSummaryParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getExecutionSummary>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getExecutionSummary>>,
+          TError,
+          Awaited<ReturnType<typeof getExecutionSummary>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetExecutionSummary<TData = Awaited<ReturnType<typeof getExecutionSummary>>, TError = ErrorType<void>>(
+ params?: GetExecutionSummaryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getExecutionSummary>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getExecutionSummary>>,
+          TError,
+          Awaited<ReturnType<typeof getExecutionSummary>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetExecutionSummary<TData = Awaited<ReturnType<typeof getExecutionSummary>>, TError = ErrorType<void>>(
+ params?: GetExecutionSummaryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getExecutionSummary>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetExecutionSummary<TData = Awaited<ReturnType<typeof getExecutionSummary>>, TError = ErrorType<void>>(
+ params?: GetExecutionSummaryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getExecutionSummary>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetExecutionSummaryQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

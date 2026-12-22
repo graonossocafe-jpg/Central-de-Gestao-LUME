@@ -1165,6 +1165,145 @@ export const GetAiCostSummaryResponse = zod.object({
 })
 
 
+export const getExecutionSummaryQueryPeriodDefault = `7d`;
+export const getExecutionSummaryQueryWhoDefault = `grupo`;
+
+export const GetExecutionSummaryQueryParams = zod.object({
+  "period": zod.enum(['7d', '28d', 'since_beta']).default(getExecutionSummaryQueryPeriodDefault),
+  "who": zod.enum(['grupo', 'eu']).default(getExecutionSummaryQueryWhoDefault)
+})
+
+export const getExecutionSummaryResponseDaysMin = 0;
+
+
+export const getExecutionSummaryResponsePeopleMin = 0;
+
+export const getExecutionSummaryResponseCurrentOneIntentionsMin = 0;
+
+export const getExecutionSummaryResponseCurrentOneStartedMin = 0;
+
+export const getExecutionSummaryResponseCurrentOneFinishedMin = 0;
+
+export const getExecutionSummaryResponseCurrentOneStartedPercentMin = 0;
+export const getExecutionSummaryResponseCurrentOneStartedPercentMax = 100;
+
+export const getExecutionSummaryResponseCurrentOneFinishedPercentMin = 0;
+export const getExecutionSummaryResponseCurrentOneFinishedPercentMax = 100;
+
+export const getExecutionSummaryResponseCurrentOnePartialMin = 0;
+
+export const getExecutionSummaryResponseCurrentOneInProgressMin = 0;
+
+export const getExecutionSummaryResponseCurrentOneNotDoneMin = 0;
+
+export const getExecutionSummaryResponseCurrentOneNoNewsMin = 0;
+
+export const getExecutionSummaryResponseCurrentOneConfirmedByCentralMin = 0;
+
+export const getExecutionSummaryResponseCurrentOneMedianMinutesToStartMin = 0;
+
+export const getExecutionSummaryResponsePreviousOneIntentionsMin = 0;
+
+export const getExecutionSummaryResponsePreviousOneStartedMin = 0;
+
+export const getExecutionSummaryResponsePreviousOneFinishedMin = 0;
+
+export const getExecutionSummaryResponsePreviousOneStartedPercentMin = 0;
+export const getExecutionSummaryResponsePreviousOneStartedPercentMax = 100;
+
+export const getExecutionSummaryResponsePreviousOneFinishedPercentMin = 0;
+export const getExecutionSummaryResponsePreviousOneFinishedPercentMax = 100;
+
+export const getExecutionSummaryResponsePreviousOnePartialMin = 0;
+
+export const getExecutionSummaryResponsePreviousOneInProgressMin = 0;
+
+export const getExecutionSummaryResponsePreviousOneNotDoneMin = 0;
+
+export const getExecutionSummaryResponsePreviousOneNoNewsMin = 0;
+
+export const getExecutionSummaryResponsePreviousOneConfirmedByCentralMin = 0;
+
+export const getExecutionSummaryResponsePreviousOneMedianMinutesToStartMin = 0;
+
+export const getExecutionSummaryResponseStrategiesItemIntentionsMin = 0;
+
+export const getExecutionSummaryResponseStrategiesItemStartedMin = 0;
+
+export const getExecutionSummaryResponseStrategiesItemFinishedMin = 0;
+
+export const getExecutionSummaryResponseStrategiesHiddenMin = 0;
+
+export const getExecutionSummaryResponseApproachesItemDeliveredMin = 0;
+
+export const getExecutionSummaryResponseApproachesItemAcceptedMin = 0;
+
+export const getExecutionSummaryResponseApproachesItemPostponedMin = 0;
+
+export const getExecutionSummaryResponseApproachesItemDismissedMin = 0;
+
+export const getExecutionSummaryResponseApproachesItemTurnedOffMin = 0;
+
+export const getExecutionSummaryResponseApproachesItemUnansweredMin = 0;
+
+
+
+export const GetExecutionSummaryResponse = zod.object({
+  "period": zod.enum(['7d', '28d', 'since_beta']),
+  "who": zod.enum(['grupo', 'eu']),
+  "startDate": zod.coerce.date(),
+  "endDate": zod.coerce.date(),
+  "days": zod.int().min(getExecutionSummaryResponseDaysMin),
+  "groupStartDate": zod.coerce.date(),
+  "minPeople": zod.int().min(1),
+  "people": zod.int().min(getExecutionSummaryResponsePeopleMin),
+  "hidden": zod.boolean(),
+  "current": zod.union([zod.object({
+  "intentions": zod.int().min(getExecutionSummaryResponseCurrentOneIntentionsMin),
+  "started": zod.int().min(getExecutionSummaryResponseCurrentOneStartedMin),
+  "finished": zod.int().min(getExecutionSummaryResponseCurrentOneFinishedMin),
+  "startedPercent": zod.number().min(getExecutionSummaryResponseCurrentOneStartedPercentMin).max(getExecutionSummaryResponseCurrentOneStartedPercentMax).nullable(),
+  "finishedPercent": zod.number().min(getExecutionSummaryResponseCurrentOneFinishedPercentMin).max(getExecutionSummaryResponseCurrentOneFinishedPercentMax).nullable(),
+  "partial": zod.int().min(getExecutionSummaryResponseCurrentOnePartialMin),
+  "inProgress": zod.int().min(getExecutionSummaryResponseCurrentOneInProgressMin),
+  "notDone": zod.int().min(getExecutionSummaryResponseCurrentOneNotDoneMin),
+  "noNews": zod.int().min(getExecutionSummaryResponseCurrentOneNoNewsMin),
+  "confirmedByCentral": zod.int().min(getExecutionSummaryResponseCurrentOneConfirmedByCentralMin),
+  "medianMinutesToStart": zod.int().min(getExecutionSummaryResponseCurrentOneMedianMinutesToStartMin).nullable()
+}),zod.null()]),
+  "previous": zod.union([zod.object({
+  "intentions": zod.int().min(getExecutionSummaryResponsePreviousOneIntentionsMin),
+  "started": zod.int().min(getExecutionSummaryResponsePreviousOneStartedMin),
+  "finished": zod.int().min(getExecutionSummaryResponsePreviousOneFinishedMin),
+  "startedPercent": zod.number().min(getExecutionSummaryResponsePreviousOneStartedPercentMin).max(getExecutionSummaryResponsePreviousOneStartedPercentMax).nullable(),
+  "finishedPercent": zod.number().min(getExecutionSummaryResponsePreviousOneFinishedPercentMin).max(getExecutionSummaryResponsePreviousOneFinishedPercentMax).nullable(),
+  "partial": zod.int().min(getExecutionSummaryResponsePreviousOnePartialMin),
+  "inProgress": zod.int().min(getExecutionSummaryResponsePreviousOneInProgressMin),
+  "notDone": zod.int().min(getExecutionSummaryResponsePreviousOneNotDoneMin),
+  "noNews": zod.int().min(getExecutionSummaryResponsePreviousOneNoNewsMin),
+  "confirmedByCentral": zod.int().min(getExecutionSummaryResponsePreviousOneConfirmedByCentralMin),
+  "medianMinutesToStart": zod.int().min(getExecutionSummaryResponsePreviousOneMedianMinutesToStartMin).nullable()
+}),zod.null()]),
+  "strategies": zod.array(zod.object({
+  "number": zod.int().nullable(),
+  "name": zod.string(),
+  "intentions": zod.int().min(getExecutionSummaryResponseStrategiesItemIntentionsMin),
+  "started": zod.int().min(getExecutionSummaryResponseStrategiesItemStartedMin),
+  "finished": zod.int().min(getExecutionSummaryResponseStrategiesItemFinishedMin)
+})),
+  "strategiesHidden": zod.int().min(getExecutionSummaryResponseStrategiesHiddenMin),
+  "approaches": zod.array(zod.object({
+  "kind": zod.enum(['checkin', 'agenda', 'retomada']),
+  "delivered": zod.int().min(getExecutionSummaryResponseApproachesItemDeliveredMin),
+  "accepted": zod.int().min(getExecutionSummaryResponseApproachesItemAcceptedMin),
+  "postponed": zod.int().min(getExecutionSummaryResponseApproachesItemPostponedMin),
+  "dismissed": zod.int().min(getExecutionSummaryResponseApproachesItemDismissedMin),
+  "turnedOff": zod.int().min(getExecutionSummaryResponseApproachesItemTurnedOffMin),
+  "unanswered": zod.int().min(getExecutionSummaryResponseApproachesItemUnansweredMin)
+}))
+})
+
+
 export const getSchedulerHealthQueryPeriodDefault = `proof`;
 
 export const GetSchedulerHealthQueryParams = zod.object({

@@ -341,6 +341,26 @@ paths:
               schema: { $ref: "#/components/schemas/AiCostSummary" }
         "403":
           description: Somente administração e operação.
+  /lume/beta/execution:
+    get:
+      operationId: getExecutionSummary
+      parameters:
+        - name: period
+          in: query
+          required: false
+          schema: { type: string, enum: [7d, 28d, since_beta], default: 7d }
+        - name: who
+          in: query
+          required: false
+          schema: { type: string, enum: [grupo, eu], default: grupo }
+      responses:
+        "200":
+          description: Da intenção à ação, só em números somados. Grupos com menos de 3 pessoas não aparecem.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ExecutionSummary" }
+        "403":
+          description: Somente administração e operação.
   /lume/scheduler/health:
     get:
       operationId: getSchedulerHealth
@@ -2911,6 +2931,67 @@ components:
               date: { type: string, format: date }
               calls: { type: integer, minimum: 0 }
               costUsd: { type: number, minimum: 0 }
+    ExecutionTotals:
+      type: object
+      required: [intentions, started, finished, startedPercent, finishedPercent, partial, inProgress, notDone, noNews, confirmedByCentral, medianMinutesToStart]
+      properties:
+        intentions: { type: integer, minimum: 0 }
+        started: { type: integer, minimum: 0 }
+        finished: { type: integer, minimum: 0 }
+        startedPercent: { type: [number, "null"], minimum: 0, maximum: 100 }
+        finishedPercent: { type: [number, "null"], minimum: 0, maximum: 100 }
+        partial: { type: integer, minimum: 0 }
+        inProgress: { type: integer, minimum: 0 }
+        notDone: { type: integer, minimum: 0 }
+        noNews: { type: integer, minimum: 0 }
+        confirmedByCentral: { type: integer, minimum: 0 }
+        medianMinutesToStart: { type: [integer, "null"], minimum: 0 }
+    ExecutionSummary:
+      type: object
+      required: [period, who, startDate, endDate, days, groupStartDate, minPeople, people, hidden, current, previous, strategies, strategiesHidden, approaches]
+      properties:
+        period: { type: string, enum: [7d, 28d, since_beta] }
+        who: { type: string, enum: [grupo, eu] }
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date }
+        days: { type: integer, minimum: 0 }
+        groupStartDate: { type: string, format: date }
+        minPeople: { type: integer, minimum: 1 }
+        people: { type: integer, minimum: 0 }
+        hidden: { type: boolean }
+        current:
+          oneOf:
+            - { $ref: "#/components/schemas/ExecutionTotals" }
+            - { type: "null" }
+        previous:
+          oneOf:
+            - { $ref: "#/components/schemas/ExecutionTotals" }
+            - { type: "null" }
+        strategies:
+          type: array
+          items:
+            type: object
+            required: [number, name, intentions, started, finished]
+            properties:
+              number: { type: [integer, "null"] }
+              name: { type: string }
+              intentions: { type: integer, minimum: 0 }
+              started: { type: integer, minimum: 0 }
+              finished: { type: integer, minimum: 0 }
+        strategiesHidden: { type: integer, minimum: 0 }
+        approaches:
+          type: array
+          items:
+            type: object
+            required: [kind, delivered, accepted, postponed, dismissed, turnedOff, unanswered]
+            properties:
+              kind: { type: string, enum: [checkin, agenda, retomada] }
+              delivered: { type: integer, minimum: 0 }
+              accepted: { type: integer, minimum: 0 }
+              postponed: { type: integer, minimum: 0 }
+              dismissed: { type: integer, minimum: 0 }
+              turnedOff: { type: integer, minimum: 0 }
+              unanswered: { type: integer, minimum: 0 }
     BetaDashboard:
       type: object
       required: [period, betaStartDate, startDate, endDate, previousStartDate, previousEndDate, comparisonAvailable, current, previous]
