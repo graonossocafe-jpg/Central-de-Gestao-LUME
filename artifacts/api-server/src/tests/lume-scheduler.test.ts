@@ -83,17 +83,17 @@ const withSchedulerEnv = async (fn: () => Promise<void>) => {
 test("batimento: das 7h às 23h de São Paulo, 5 min na prova e 15 min depois", () => {
   assert.match(HEARTBEAT_CRON, /^TZ=America\/Sao_Paulo \*\/5 7-22 \* \* \*$/);
   assert.equal(heartbeatEveryMinutes("2026-12-28"), 5);
-  assert.equal(heartbeatEveryMinutes("2027-01-02"), 15);
+  assert.equal(heartbeatEveryMinutes("2027-01-08"), 15);
   assert.equal(isHeartbeatSlot(new Date("2026-12-28T10:00:00Z")), true); // 7h00 SP
   assert.equal(isHeartbeatSlot(new Date("2026-12-28T09:55:00Z")), false); // 6h55 SP
   assert.equal(isHeartbeatSlot(new Date("2026-12-29T01:55:00Z")), true); // 22h55 SP
   assert.equal(isHeartbeatSlot(new Date("2026-12-29T02:00:00Z")), false); // 23h00 SP
-  assert.equal(isHeartbeatSlot(new Date("2027-01-05T12:05:00Z")), false); // fora do passo de 15
-  assert.equal(isHeartbeatSlot(new Date("2027-01-05T12:15:00Z")), true);
+  assert.equal(isHeartbeatSlot(new Date("2027-01-12T12:05:00Z")), false); // fora do passo de 15
+  assert.equal(isHeartbeatSlot(new Date("2027-01-12T12:15:00Z")), true);
   assert.equal(heartbeatSlot(new Date("2026-12-28T12:07:41Z")).toISOString(), "2026-12-28T12:05:00.000Z");
   const day = expectedHeartbeatSlots(new Date("2026-12-28T03:00:00Z"), new Date("2026-12-29T02:59:00Z"));
   assert.equal(day.length, 192);
-  const after = expectedHeartbeatSlots(new Date("2027-01-05T03:00:00Z"), new Date("2027-01-06T02:59:00Z"));
+  const after = expectedHeartbeatSlots(new Date("2027-01-12T03:00:00Z"), new Date("2027-01-13T02:59:00Z"));
   assert.equal(after.length, 64);
 });
 
@@ -229,8 +229,8 @@ test("no ambiente de trabalho do Replit o agendador fica desligado; na publicaç
   assert.equal(schedulerConfigured({ INNGEST_DEV: "http://127.0.0.1:8288", REPLIT_DEV_DOMAIN: "x.replit.dev" }).enabled, true);
 });
 
-test("janela da prova vai de 25/12 a 01/01 no horário de São Paulo", () => {
+test("janela da prova vai de 31/12 a 07/01 no horário de São Paulo", () => {
   const window = schedulerHealthWindow("proof", new Date("2027-01-20T12:00:00Z"));
-  assert.equal(window.from.toISOString(), "2026-12-25T03:00:00.000Z");
-  assert.equal(window.to.toISOString(), "2027-01-02T02:59:59.000Z");
+  assert.equal(window.from.toISOString(), "2026-12-31T03:00:00.000Z");
+  assert.equal(window.to.toISOString(), "2027-01-08T02:59:59.000Z");
 });

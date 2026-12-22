@@ -15,7 +15,7 @@ import { useToast } from '@/hooks/use-toast';
 
 type HealthPeriod = 'proof' | '24h' | '7d';
 const periods: { value: HealthPeriod; label: string }[] = [
-  { value: 'proof', label: 'Prova (25/12–01/01)' },
+  { value: 'proof', label: 'Prova (31/12–07/01)' },
   { value: '24h', label: '24 h' },
   { value: '7d', label: '7 dias' },
 ];
@@ -77,7 +77,7 @@ function HealthContent({ data, period }: { data: SchedulerHealth; period: Health
           <div>
             <p className="font-semibold" data-testid="text-scheduler-status">
               {!data.configured ? (data.disabledReason === 'ambiente_de_trabalho' ? 'Agendador desligado no ambiente de trabalho' : 'Agendador não configurado')
-                : !proofStarted ? 'A prova começa em 25/12'
+                : !proofStarted ? 'A prova começa em 31/12'
                   : data.passing ? 'Dentro do critério: ≥99% no horário e zero duplicados'
                     : 'Ainda fora do critério (≥99% no horário e zero duplicados)'}
             </p>

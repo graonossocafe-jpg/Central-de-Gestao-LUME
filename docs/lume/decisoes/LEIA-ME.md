@@ -27,8 +27,8 @@ Custos e critérios comportamentais são **hipóteses a validar no beta** (aprov
 
 | Data | O quê |
 |---|---|
-| até 24/12 | Publicar o que está pronto |
-| 25/12 a 01/01 | Prova do agendador; publicar só depois das 23h ou antes das 7h |
-| 02/01 | Veredito da prova; ligar a leitura automática das mentorias |
-| 04/01 | Início do beta com 10 participantes |
+| até 30/12 | Publicar o que está pronto |
+| 31/12 a 07/01 | Prova do agendador; publicar só depois das 23h ou antes das 7h |
+| 04/01 | Início do beta com 10 participantes (durante a prova) |
+| 08/01 | Veredito da prova; ligar a leitura automática das mentorias |
 | 10/01 | [Mentoria em grupo](008-combinados-da-mentoria.md) (meta; se mudar, define-se outra data) |

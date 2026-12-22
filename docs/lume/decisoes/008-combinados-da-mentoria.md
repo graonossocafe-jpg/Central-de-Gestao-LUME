@@ -12,7 +12,7 @@ O Vitor marca as mentorias direto no Google Agenda, com Meet, e o Workspace dele
 - sem mensalidade nova;
 - sem duplicar tarefas;
 - guardar o mínimo de informação sensível;
-- sem comprometer a Central nem a prova do agendador (25/12 a 01/01).
+- sem comprometer a Central nem a prova do agendador (31/12 a 07/01).
 
 ## Decisão
 - **API REST do Meet, só leitura** (escopo `meetings.space.readonly`, classificado como *sensível*). O Drive não foi usado porque ler o documento da transcrição exige escopo *restrito*, e o Google cobra uma avaliação de segurança para isso.
@@ -52,7 +52,7 @@ O Vitor marca as mentorias direto no Google Agenda, com Meet, e o Workspace dele
 
 ## Agendador e estabilidade
 - **Toda terça às 8h:** a função `lua-mentoria-transcricoes` começa às 7h30, lê as mentorias da semana, uma por etapa, e às 8h manda **um** aviso. Sem nada para revisar, não avisa. O aviso não tem nome nem combinado, porque aparece na tela bloqueada; o sininho mostra o item até a revisão. Ela só fica registrada no Inngest com `LUME_MENTORIA_TRANSCRICOES=on`.
-- **A prova de 7 dias continua com as mesmas 4 funções.** Ligar a chave só depois do veredito de 02/01.
+- **A prova de 7 dias continua com as mesmas 4 funções.** Ligar a chave só depois do veredito de 08/01.
 - **Até lá:** o botão "Buscar combinados agora" faz o mesmo trabalho.
 - **Limites de cada busca:** mentorias dos últimos 8 dias; 5 transcrições por clique e 40 na terça. Quando o fim de uma reunião longa não é lido, a tela avisa.
 
