@@ -105,34 +105,34 @@ test("recusa modelo fora da lista, voz no texto e a verificação de cuidado", a
 test("o teste vale só na conta dona; depois vale para todos; depois volta ao padrão", async () => {
   fakeOpenAI();
   const ask = async (who: Who) => { await as(who, () => aiGenerate("conversa", "test-only", { input: "oi" })); return sent.at(-1); };
-  await put("owner", { purpose: "conversa", audience: "eu", model: SOL });
-  assert.deepEqual([await ask("owner"), await ask("participant")], [SOL, ASTRA]);
+  await put("owner", { purpose: "conversa", audience: "eu", model: ASTRA });
+  assert.deepEqual([await ask("owner"), await ask("participant")], [ASTRA, SOL]);
   await put("owner", { purpose: "conversa", audience: "todos", model: LUNA });
-  assert.deepEqual([await ask("owner"), await ask("participant")], [SOL, LUNA]);
+  assert.deepEqual([await ask("owner"), await ask("participant")], [ASTRA, LUNA]);
   await put("owner", { purpose: "conversa", audience: "eu", model: null });
   assert.deepEqual([await ask("owner"), await ask("participant")], [LUNA, LUNA]);
   await put("owner", { purpose: "conversa", audience: "todos", model: null });
-  assert.equal(await ask("participant"), ASTRA);
+  assert.equal(await ask("participant"), SOL);
   const conversa = (await get("owner")).purposes.find((item) => item.purpose === "conversa");
-  assert.deepEqual([conversa?.everyone, conversa?.mine], [ASTRA, null]);
+  assert.deepEqual([conversa?.everyone, conversa?.mine], [SOL, null]);
   // O cuidado nunca muda junto.
   await as("participant", () => aiGenerate("cuidado", "test-only", { input: "oi" }));
   assert.equal(sent.at(-1), LUNA);
 });
 
 test("se a OpenAI recusar o modelo escolhido, a mensagem inteira segue no padrão", async () => {
-  await put("owner", { purpose: "conversa", audience: "todos", model: SOL });
-  fakeOpenAI([SOL]);
+  await put("owner", { purpose: "conversa", audience: "todos", model: ASTRA });
+  fakeOpenAI([ASTRA]);
   await as("participant", () => runWithAiMessage(scope, "conversa-1", async () => {
     await aiGenerate("conversa", "test-only", { input: "oi" });
     await aiGenerate("conversa", "test-only", { input: [], previous_response_id: "r1" });
   }));
-  assert.deepEqual(sent, [SOL, ASTRA, ASTRA]);
+  assert.deepEqual(sent, [ASTRA, SOL, SOL]);
   // Sem modelo escolhido, um erro continua sendo um erro: nada de chamada em dobro.
   await put("owner", { purpose: "conversa", audience: "todos", model: null });
-  fakeOpenAI([ASTRA]);
+  fakeOpenAI([SOL]);
   await assert.rejects(as("participant", () => aiGenerate("conversa", "test-only", { input: "oi" })));
-  assert.deepEqual(sent, [ASTRA]);
+  assert.deepEqual(sent, [SOL]);
 });
 
 test("a troca não recomeça uma resposta que a pessoa já está lendo", async () => {
