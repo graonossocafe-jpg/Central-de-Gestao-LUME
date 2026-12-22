@@ -12,6 +12,7 @@ export const MCP_OAUTH_WRITE_SCOPE = "mcp:tasks:write";
 export const MCP_OAUTH_SCOPES = [MCP_OAUTH_READ_SCOPE, MCP_OAUTH_WRITE_SCOPE] as const;
 export const MCP_OAUTH_ISSUER_PATH = "/api/mcp/oauth";
 export const MCP_RESOURCE_PATH = "/api/mcp";
+const MCP_PRODUCTION_ORIGIN = "https://central-de-gestao-lume.replit.app";
 
 export function hashOAuthValue(value: string) {
   return createHash("sha256").update(value, "utf8").digest("hex");
@@ -29,12 +30,30 @@ export function createOAuthId() {
 const MCP_PUBLIC_HOSTS = new Set(["lume-lua.com", "central-de-gestao-lume.replit.app"]);
 
 export function getMcpOrigin(req: Request) {
-  const host = getClerkProxyHost(req)?.split(",")[0]?.trim().toLowerCase();
-  if (!host) throw new Error("Não foi possível identificar o domínio público do MCP.");
-  const local = /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host);
-  const permitted = MCP_PUBLIC_HOSTS.has(host) || host.endsWith(".replit.dev") || local;
-  if (!permitted) throw new Error("Este domínio não está autorizado para a conexão MCP.");
-  return `${local ? "http" : "https"}://${host}`;
+  const rawHost = getClerkProxyHost(req)?.split(",")[0]?.trim().toLowerCase();
+  if (!rawHost) {
+    if (process.env.NODE_ENV === "production") return MCP_PRODUCTION_ORIGIN;
+    throw new Error("Não foi possível identificar o domínio público do MCP.");
+  }
+
+  let parsedHost: URL;
+  try {
+    parsedHost = new URL(`https://${rawHost}`);
+  } catch {
+    if (process.env.NODE_ENV === "production") return MCP_PRODUCTION_ORIGIN;
+    throw new Error("Este domínio não está autorizado para a conexão MCP.");
+  }
+
+  const hostname = parsedHost.hostname.toLowerCase();
+  const local = hostname === "localhost" || hostname === "127.0.0.1";
+  const permitted = MCP_PUBLIC_HOSTS.has(hostname)
+    || hostname.endsWith(".replit.dev")
+    || local;
+  if (!permitted) {
+    if (process.env.NODE_ENV === "production") return MCP_PRODUCTION_ORIGIN;
+    throw new Error("Este domínio não está autorizado para a conexão MCP.");
+  }
+  return `${local ? "http" : "https"}://${parsedHost.host}`;
 }
 
 export function getMcpResource(req: Request) {

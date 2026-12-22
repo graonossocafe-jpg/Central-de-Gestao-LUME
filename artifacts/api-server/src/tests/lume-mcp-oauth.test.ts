@@ -58,6 +58,15 @@ test("MCP accepts both public addresses of the Central and refuses lookalikes", 
   for (const host of ["lume-lua.com.exemplo.com", "falso-lume-lua.com", "lua-lume.com", "outro.replit.app"]) {
     assert.throws(() => origin(host), /não está autorizado/, host);
   }
+  const previousNodeEnv = process.env.NODE_ENV;
+  process.env.NODE_ENV = "production";
+  try {
+    assert.equal(origin("lume-lua.com"), "https://lume-lua.com");
+    assert.equal(origin("falso-lume-lua.com"), "https://central-de-gestao-lume.replit.app");
+  } finally {
+    if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousNodeEnv;
+  }
 });
 
 test("Replit production routes both OAuth discovery prefixes to the JSON API", () => {
@@ -65,6 +74,18 @@ test("Replit production routes both OAuth discovery prefixes to the JSON API", (
   const paths = config.match(/paths\s*=\s*\[([^\]]+)\]/)?.[1] ?? "";
   assert.match(paths, /"\/\.well-known\/oauth-authorization-server"/);
   assert.match(paths, /"\/\.well-known\/oauth-protected-resource"/);
+});
+
+test("OAuth discovery uses the canonical production origin for internal healthcheck hosts", () => {
+  const previousNodeEnv = process.env.NODE_ENV;
+  process.env.NODE_ENV = "production";
+  try {
+    const origin = getMcpOrigin({ headers: { host: "api-internal:8080" } } as import("express").Request);
+    assert.equal(origin, "https://central-de-gestao-lume.replit.app");
+  } finally {
+    if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousNodeEnv;
+  }
 });
 
 test("OAuth MCP descobre, registra ChatGPT, exige consentimento e aplica escopos/rotação/revogação", async (t) => {
