@@ -37,7 +37,9 @@ Com os mesmos tokens, o Sol custa **um quarto** do Astra. Falta saber se a Lua c
 - O custo por mensagem conta a partir da atualização; o que veio antes entra só no total.
 
 ## O que falta
-1. **Teste às cegas:** as mesmas conversas fictícias em cada modelo, com a personalidade da versão A. O Vitor escolhe sem saber qual é qual.
+1. **Modelo da conversa:** em 22/12/2026 o Vitor decidiu trocar o Astra pelo **Sol**, que custa um quarto, sem esperar o teste às cegas. Vale para a conversa, a mensagem de acompanhamento, a sugestão de piso e o resumo da ligação. A mentoria fica no Astra: custa centavos por semana e foi com ele que o ensaio não errou a pessoa. O jeito da Lua no Sol ainda precisa ser conferido; voltar é um toque na tela.
+   - **Teto definido por ele:** US$ 9 por pessoa por mês, no máximo.
+   - **Conferência com a conta da OpenAI:** as mesmas 4 mensagens deram US$ 0,324 nos dois lados.
 2. **Economia sem trocar de modelo:** feita na decisão [011](011-economia-da-lua.md).
 3. **Voz:** decidida em 22/12/2026. O Vitor ouviu a **2.1 mini** em duas ligações e ela virou o padrão. As duas custaram US$ 0,056; na 2.1, com os mesmos tokens, seriam cerca de US$ 0,23. Fora isso, entender a fala custa US$ 0,017 por minuto falado e passou a ser medido.
 4. **Outros fornecedores**, se fizer sentido depois do beta.

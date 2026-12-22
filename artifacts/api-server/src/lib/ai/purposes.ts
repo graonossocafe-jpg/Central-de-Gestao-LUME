@@ -21,7 +21,10 @@ export type AiTextPurpose = typeof AI_TEXT_PURPOSES[number];
 export type AiPurpose = typeof AI_PURPOSES[number];
 export type AiProvider = "openai";
 
-export const LUME_AI_MAIN_MODEL = "gpt-6.2-astra";
+/** What the Lua thinks and writes with. Sol since 22/12/2026: a quarter of Astra's price (decision 010). */
+export const LUME_AI_MAIN_MODEL = "gpt-6.2-sol";
+/** Mentoring stays on Astra: it is a few cents a week, and it was there that no agreement went to the wrong person. */
+export const LUME_AI_MENTORIA_MODEL = "gpt-6.2-astra";
 export const LUME_AI_FAST_MODEL_DEFAULT = "gpt-6-luna";
 
 type PurposeConfig = { provider: AiProvider; model: string; maxOutputTokens: number };
@@ -37,7 +40,7 @@ const DEFAULTS: Record<AiTextPurpose, () => PurposeConfig> = {
   mensagem_amigo: () => ({ provider: "openai", model: LUME_AI_MAIN_MODEL, maxOutputTokens: 180 }),
   sugestao_piso: () => ({ provider: "openai", model: LUME_AI_MAIN_MODEL, maxOutputTokens: 300 }),
   resumo_voz: () => ({ provider: "openai", model: LUME_AI_MAIN_MODEL, maxOutputTokens: 150 }),
-  mentoria: () => ({ provider: "openai", model: LUME_AI_MAIN_MODEL, maxOutputTokens: 2000 }),
+  mentoria: () => ({ provider: "openai", model: LUME_AI_MENTORIA_MODEL, maxOutputTokens: 2000 }),
 };
 
 const MODEL_NAME = /^[A-Za-z0-9._:-]{2,80}$/;

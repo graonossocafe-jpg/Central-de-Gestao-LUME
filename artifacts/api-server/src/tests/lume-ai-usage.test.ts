@@ -104,6 +104,8 @@ test("cada finalidade tem modelo por configuração e aceita troca por variável
   const previous = process.env.LUME_AI_MODEL_CUIDADO;
   try {
     assert.equal(aiConfigFor("conversa").maxOutputTokens, 1800);
+    for (const purpose of ["conversa", "mensagem_amigo", "sugestao_piso", "resumo_voz"] as const) assert.equal(aiConfigFor(purpose).model, "gpt-6.2-sol");
+    assert.equal(aiConfigFor("mentoria").model, "gpt-6.2-astra");
     assert.equal(aiConfigFor("rapido").maxOutputTokens, 400);
     process.env.LUME_AI_MODEL_CUIDADO = "outro-modelo-1";
     assert.equal(aiConfigFor("cuidado").model, "outro-modelo-1");
