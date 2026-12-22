@@ -5,6 +5,7 @@ import { containsCareRiskSignal } from "./lume-floor-messages";
 import { logger } from "./logger";
 import type { RealtimeEvent, VoiceSideband } from "./lume-voice-provider";
 import { LUA_EDIT_TOOLS, type LuaToolName } from "./lume-lua-tools";
+import { heardPart, isVoiceNoise } from "./lume-voice-turns";
 
 export const LUA_VOICE_MAX_CALL_SECONDS = 10 * 60;
 export const LUA_VOICE_MAX_BETA_PARTICIPANTS = 10;
@@ -31,8 +32,14 @@ export function luaVoiceFeatureEnabled(env: NodeJS.ProcessEnv = process.env): bo
 
 export type LuaVoiceEvent = {
   sequence: number;
-  type: "ready" | "input_caption" | "output_caption" | "warning" | "care_alert" | "tool_result" | "ended" | "error";
+  type: "ready" | "input_caption" | "output_caption" | "warning" | "care_alert" | "tool_result" | "ended" | "error"
+    /** What the microphone caught was not for her: she goes on from where she stopped. */
+    | "resume"
+    /** The person really spoke: what was left of her reply is dropped. */
+    | "interrupted";
   text?: string;
+  /** Which speech a caption belongs to, so a noise line can leave the screen. */
+  itemId?: string;
   secondsRemaining?: number;
   careUrgent?: boolean;
   summary?: string | null;
@@ -45,9 +52,12 @@ export type LuaVoiceEvent = {
 export { voiceActionMessage, type LuaVoiceTurn };
 
 const summarySchema = z.object({
-  summary: z.string().trim().min(1).max(400),
+  summary: z.string().trim().min(1).max(700),
   suggestOrganizeDay: z.boolean(),
 }).strict();
+
+/** Used when nothing of the call can be kept; it says nothing, so it never becomes a memory. */
+export const LUA_VOICE_GENERIC_SUMMARY = "A ligação terminou. Você pode continuar pelo chat quando fizer sentido.";
 
 const unsafeSummary = /(diagn[oó]stic|tdah|medicamento|medica[cç][aã]o|dosagem|\bdose\b|tratamento|terapia|cura\b|promet|garantid|suic[ií]d|autoles|me matar|tirar minha vida)/i;
 
@@ -58,18 +68,23 @@ function redactSummary(value: string) {
     .replace(/\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g, "[dado removido]");
 }
 
+function voiceSentences(value: string): string[] {
+  return value.split(/(?<=[.!?…])\s+/).map((sentence) => sentence.trim()).filter(Boolean);
+}
+
 export async function summarizeLuaVoiceCall(apiKey: string, turns: LuaVoiceTurn[]) {
   const safeTurns = turns.slice(-24).map(({ role, content }) => ({
     role,
     content: redactSummary(content.slice(0, 1200)),
   })).filter(({ content }) => content.trim());
   if (!safeTurns.length) {
-    return { summary: "A ligação terminou. Você pode continuar pelo chat quando fizer sentido.", suggestOrganizeDay: false };
+    return { summary: LUA_VOICE_GENERIC_SUMMARY, suggestOrganizeDay: false };
   }
   const result = await aiGenerate("resumo_voz", apiKey, {
     instructions: [
-      "Resuma em português do Brasil, em uma ou duas frases, o que a própria pessoa combinou e o próximo passo.",
-      "Use somente a conversa recebida. Não inclua nomes, e-mails, telefones, diagnósticos, conteúdo clínico, remédios, doses ou promessas.",
+      "Resuma em português do Brasil, em duas a quatro frases curtas (até 600 caracteres), para que a conversa possa ser retomada depois.",
+      "Comece pelo assunto principal, com os detalhes concretos que a pessoa contou; depois o que ela decidiu, o que ficou em aberto e o próximo passo, se houver.",
+      "Use somente a conversa recebida. Uma fala da Lua que termina em reticências foi interrompida. Não inclua nomes, e-mails, telefones, diagnósticos, conteúdo clínico, remédios, doses ou promessas.",
       "Marque suggestOrganizeDay true apenas quando a conversa indicar que a pessoa falou de tarefas ou quer colocar passos em ordem.",
       "Não julgue nem cobre. O resumo será mostrado somente à própria pessoa e não será enviado à mentoria.",
     ].join(" "),
@@ -87,16 +102,16 @@ export async function summarizeLuaVoiceCall(apiKey: string, turns: LuaVoiceTurn[
       },
     }],
     tool_choice: { type: "function", name: "summarize_voice_call" },
-    max_output_tokens: 150,
+    max_output_tokens: 320,
   });
   const outputs = Array.isArray(result.output) ? result.output as Array<Record<string, unknown>> : [];
   const tool = outputs.find((item) => item.type === "function_call" && item.name === "summarize_voice_call");
   if (typeof tool?.arguments !== "string") throw new Error("invalid_voice_summary");
   const parsed = summarySchema.safeParse(JSON.parse(tool.arguments) as unknown);
-  if (!parsed.success || unsafeSummary.test(parsed.data.summary)) {
-    return { summary: "Combinamos um próximo passo pequeno. Você pode continuar pelo chat quando fizer sentido.", suggestOrganizeDay: false };
-  }
-  return { summary: redactSummary(parsed.data.summary), suggestOrganizeDay: parsed.data.suggestOrganizeDay };
+  if (!parsed.success) return { summary: LUA_VOICE_GENERIC_SUMMARY, suggestOrganizeDay: false };
+  // One sensitive sentence leaves alone; the rest of the subject is still remembered.
+  const kept = voiceSentences(parsed.data.summary).filter((sentence) => !unsafeSummary.test(sentence)).join(" ");
+  return { summary: kept ? redactSummary(kept) : LUA_VOICE_GENERIC_SUMMARY, suggestOrganizeDay: parsed.data.suggestOrganizeDay };
 }
 
 type CallCallbacks = {
@@ -130,6 +145,9 @@ export type ActiveLuaVoiceCall = {
   privateName: string;
 };
 
+/** `heard` is where the person's own speaker stopped; `spokenMs`, what had been sent to her by then. */
+type SentTurn = { seconds: number; heard: { itemId: string; ms: number } | null; spokenMs: Map<string, number> };
+
 type RuntimeState = ActiveLuaVoiceCall & {
   sequence: number;
   events: LuaVoiceEvent[];
@@ -147,8 +165,17 @@ type RuntimeState = ActiveLuaVoiceCall & {
   inputBufferHasAudio: boolean;
   inputBytes: number;
   turnBytes: number;
-  /** Length of the turns already sent and not yet transcribed, oldest first. */
-  turnsSeconds: number[];
+  /** Turns already sent and not yet transcribed, oldest first. */
+  sentTurns: SentTurn[];
+  /** Replies the person may still be listening to: how much audio of each one was sent to her. */
+  spoken: Map<string, { ms: number; turn: LuaVoiceTurn | null }>;
+  /** Replies cut by the person; whatever still arrives from them is ignored. */
+  silenced: Set<string>;
+  /** Someone spoke while a reply was still being made: the next one starts when it closes. */
+  replyWaiting: boolean;
+  careRetry: boolean;
+  careRequest: RealtimeEvent | null;
+  unheardInARow: number;
   audioWindowAt: number;
   audioFramesInWindow: number;
   assistantSpeaking: boolean;
@@ -163,9 +190,22 @@ type RuntimeState = ActiveLuaVoiceCall & {
 
 const MAX_AUDIO_CHUNK_BASE64 = 16_384;
 const MAX_AUDIO_BYTES_PER_CALL = 32 * 1024 * 1024;
-const MAX_AUDIO_FRAMES_PER_SECOND = 30;
+const MAX_AUDIO_FRAMES_PER_SECOND = 60;
 /** 24 kHz, 16-bit, mono. */
 const PCM_BYTES_PER_SECOND = 48_000;
+/** If the provider never closes the cut reply, the person still gets an answer. */
+const REPLY_WAIT_MS = 3_000;
+const MAX_UNHEARD_IN_A_ROW = 3;
+
+/** Where the browser says playback stopped. Only a position: it cannot name anything to say or do. */
+function readHeard(value: unknown): SentTurn["heard"] | undefined {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== "object" || Array.isArray(value)) return undefined;
+  const { itemId, ms, ...rest } = value as Record<string, unknown>;
+  if (Object.keys(rest).length || typeof itemId !== "string" || !/^[\w-]{1,100}$/.test(itemId)) return undefined;
+  if (typeof ms !== "number" || !Number.isFinite(ms) || ms < 0 || ms > 600_000) return undefined;
+  return { itemId, ms: Math.floor(ms) };
+}
 
 export class LuaVoiceRuntime {
   private readonly calls = new Map<string, RuntimeState>();
@@ -193,7 +233,13 @@ export class LuaVoiceRuntime {
       inputBufferHasAudio: false,
       inputBytes: 0,
       turnBytes: 0,
-      turnsSeconds: [],
+      sentTurns: [],
+      spoken: new Map(),
+      silenced: new Set(),
+      replyWaiting: false,
+      careRetry: false,
+      careRequest: null,
+      unheardInARow: 0,
       audioWindowAt: Date.now(),
       audioFramesInWindow: 0,
       assistantSpeaking: false,
@@ -210,7 +256,7 @@ export class LuaVoiceRuntime {
     state.removeSidebandCloseListener = state.sideband.onClose(() => {
       if (state.ending) return;
       this.emit(state, { type: "error", text: "A conexão caiu. Você pode continuar pelo chat." });
-      void this.end(state.callId, "error");
+      void this.end(state.callId, "error", "provider_closed");
     });
     const now = Date.now();
     const warningDelay = state.expiresAt.getTime() - now - 60_000;
@@ -243,11 +289,16 @@ export class LuaVoiceRuntime {
     const removeAudio = state.sideband.onMessage((event) => {
       if (event.type !== "response.output_audio.delta" || typeof event.delta !== "string") return;
       if (event.delta.length > 48_000) return;
+      const itemId = typeof event.item_id === "string" ? event.item_id : "current";
+      if (state.silenced.has(itemId)) return;
+      const spoken = state.spoken.get(itemId) ?? { ms: 0, turn: null };
+      spoken.ms += Math.floor(event.delta.length * 3 / 4) / PCM_BYTES_PER_SECOND * 1_000;
+      state.spoken.set(itemId, spoken);
       if (!state.firstSpeechRecorded && state.turnStartedAt !== null) {
         state.firstSpeechRecorded = true;
         state.callbacks.onLatency?.("voice_first_speech", performance.now() - state.turnStartedAt);
       }
-      try { client.send(JSON.stringify({ type: "audio", audio: event.delta, sampleRate: 24_000 })); } catch { /* closed client */ }
+      try { client.send(JSON.stringify({ type: "audio", audio: event.delta, sampleRate: 24_000, itemId })); } catch { /* closed client */ }
     });
     state.removeClientListeners = () => {
       removeEvents?.();
@@ -268,13 +319,13 @@ export class LuaVoiceRuntime {
     const state = this.calls.get(callId);
     if (!state || state.ending || !state.client) return;
     if (data.length > MAX_AUDIO_CHUNK_BASE64 + 100) {
-      void this.end(callId, "error");
+      void this.end(callId, "error", "invalid_message");
       return;
     }
     let message: unknown;
-    try { message = JSON.parse(data); } catch { void this.end(callId, "error"); return; }
+    try { message = JSON.parse(data); } catch { void this.end(callId, "error", "invalid_message"); return; }
     if (!message || typeof message !== "object" || Array.isArray(message)) {
-      void this.end(callId, "error");
+      void this.end(callId, "error", "invalid_message");
       return;
     }
     const record = message as Record<string, unknown>;
@@ -282,7 +333,7 @@ export class LuaVoiceRuntime {
       const audio = record.audio;
       if (typeof audio !== "string" || !audio.length || audio.length > MAX_AUDIO_CHUNK_BASE64 ||
           audio.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(audio)) {
-        void this.end(callId, "error");
+        void this.end(callId, "error", "invalid_message");
         return;
       }
       const now = Date.now();
@@ -293,30 +344,37 @@ export class LuaVoiceRuntime {
       state.audioFramesInWindow += 1;
       const byteLength = Math.floor(audio.length * 3 / 4);
       state.inputBytes += byteLength;
-      if (state.audioFramesInWindow > MAX_AUDIO_FRAMES_PER_SECOND || state.inputBytes > MAX_AUDIO_BYTES_PER_CALL) {
-        void this.end(callId, "error");
+      // A burst after a stalled tab only loses that sound; it does not drop the call.
+      if (state.audioFramesInWindow > MAX_AUDIO_FRAMES_PER_SECOND) return;
+      if (state.inputBytes > MAX_AUDIO_BYTES_PER_CALL) {
+        void this.end(callId, "error", "audio_limit");
         return;
       }
       try {
-        if (state.assistantSpeaking) {
-          state.sideband.send({ type: "response.cancel" });
-          state.assistantSpeaking = false;
-        }
+        // Sound alone never cuts the Lua off: the browser pauses her and the transcription decides.
         state.sideband.send({ type: "input_audio_buffer.append", audio });
         state.inputBufferHasAudio = true;
         state.turnBytes += byteLength;
       } catch {
-        void this.end(callId, "error");
+        void this.end(callId, "error", "provider_send");
       }
       return;
     }
-    if (record.type === "commit" && Object.keys(record).length === 1) {
-      if (!state.inputBufferHasAudio) return;
+    const heard = record.type === "commit" ? readHeard(record.heard) : undefined;
+    if (heard !== undefined && Object.keys(record).every((key) => ["type", "heard"].includes(key))) {
+      if (!state.inputBufferHasAudio) {
+        this.emit(state, { type: "resume" });
+        return;
+      }
       state.inputBufferHasAudio = false;
-      state.turnsSeconds.push(state.turnBytes / PCM_BYTES_PER_SECOND);
+      state.sentTurns.push({
+        seconds: state.turnBytes / PCM_BYTES_PER_SECOND,
+        heard,
+        spokenMs: new Map([...state.spoken].map(([itemId, { ms }]) => [itemId, ms])),
+      });
       state.turnBytes = 0;
       try { state.sideband.send({ type: "input_audio_buffer.commit" }); }
-      catch { void this.end(callId, "error"); }
+      catch { void this.end(callId, "error", "provider_send"); }
       return;
     }
     if (record.type === "end" && Object.keys(record).length === 1) {
@@ -325,7 +383,7 @@ export class LuaVoiceRuntime {
     }
     // The browser may relay PCM and request a turn boundary only. It cannot
     // submit transcripts, tools, response.create, or arbitrary events.
-    void this.end(callId, "error");
+    void this.end(callId, "error", "invalid_message");
   }
 
   getFinished(callId: string) {
@@ -345,10 +403,14 @@ export class LuaVoiceRuntime {
     return () => state.listeners.delete(listener);
   }
 
-  async end(callId: string, reason: "participant" | "timeout" | "care" | "error" = "participant") {
+  async end(callId: string, reason: "participant" | "timeout" | "care" | "error" = "participant", cause = "unknown") {
     const state = this.calls.get(callId);
     if (!state) return this.getFinished(callId) ?? null;
     if (state.ending) return state.ending;
+    // Why a call dropped, in one word: never what was said.
+    if (reason === "error") {
+      logger.warn({ cause, seconds: Math.round((Date.now() - state.startedAt.getTime()) / 1_000) }, "Lua voice call dropped");
+    }
     state.ending = this.finish(state, reason);
     return state.ending;
   }
@@ -361,7 +423,7 @@ export class LuaVoiceRuntime {
       if (!delta) return;
       const next = `${state.partialInputs.get(itemId) ?? ""}${delta}`.slice(-4000);
       state.partialInputs.set(itemId, next);
-      this.emit(state, { type: "input_caption", text: delta });
+      this.emit(state, { type: "input_caption", text: delta, itemId });
       if (containsCareRiskSignal(next)) {
         try { state.sideband.send({ type: "response.cancel" }); } catch { /* no response is currently active */ }
         await this.triggerCare(state, next);
@@ -372,11 +434,17 @@ export class LuaVoiceRuntime {
       const itemId = typeof event.item_id === "string" ? event.item_id : "current";
       const transcript = (typeof event.transcript === "string" ? event.transcript : state.partialInputs.get(itemId) ?? "").trim();
       state.partialInputs.delete(itemId);
-      const sentSeconds = state.turnsSeconds.shift() ?? 0;
+      const sent = state.sentTurns.shift() ?? { seconds: 0, heard: null, spokenMs: new Map() };
       const billed = event.usage as { type?: unknown; seconds?: unknown } | null | undefined;
-      const seconds = billed?.type === "duration" && typeof billed.seconds === "number" ? billed.seconds : sentSeconds;
+      const seconds = billed?.type === "duration" && typeof billed.seconds === "number" ? billed.seconds : sent.seconds;
       try { state.callbacks.onHeard?.(seconds); } catch { /* usage is telemetry only */ }
-      if (!transcript || state.ending) return;
+      if (state.ending || state.alertTriggered) return;
+      state.unheardInARow = 0;
+      if (isVoiceNoise(transcript, this.beingSaid(state, sent))) {
+        this.ignoreNoise(state, itemId);
+        return;
+      }
+      this.interrupt(state, sent);
       state.turns.push({ role: "user", content: transcript });
       state.turnStartedAt = performance.now();
       state.turnToolCalls = 0;
@@ -397,12 +465,7 @@ export class LuaVoiceRuntime {
         }, "Lua voice care classifier failed; write tools are blocked for this turn");
         return null;
       });
-      try {
-        state.sideband.send({ type: "response.create" });
-      } catch {
-        this.emit(state, { type: "error", text: "A conexão ficou instável. Você pode continuar pelo chat." });
-        await this.end(state.callId, "error");
-      }
+      await this.requestReply(state);
       return;
     }
     if (event.type === "response.function_call_arguments.done") {
@@ -469,31 +532,45 @@ export class LuaVoiceRuntime {
             output: JSON.stringify(output),
           },
         });
-        state.sideband.send({ type: "response.create" });
       } catch {
         this.emit(state, { type: "error", text: "A conexão ficou instável. Você pode continuar pelo chat." });
-        await this.end(state.callId, "error");
+        await this.end(state.callId, "error", "provider_send");
+        return;
       }
+      await this.requestReply(state);
       return;
     }
     if (event.type === "conversation.item.input_audio_transcription.failed") {
+      const itemId = typeof event.item_id === "string" ? event.item_id : "current";
+      state.partialInputs.delete(itemId);
+      state.sentTurns.shift();
+      state.unheardInARow += 1;
+      // What was not understood was not checked for care either, so it is never answered: she asks again.
+      if (state.unheardInARow < MAX_UNHEARD_IN_A_ROW) {
+        this.ignoreNoise(state, itemId, "Não entendi essa. Pode repetir?");
+        return;
+      }
       this.emit(state, { type: "error", text: "Não consegui entender essa fala com segurança. Você pode tentar pelo chat." });
-      await this.end(state.callId, "error");
+      await this.end(state.callId, "error", "transcription_failed");
       return;
     }
     if (event.type === "response.output_audio_transcript.delta") {
       const itemId = typeof event.item_id === "string" ? event.item_id : "current";
       const delta = typeof event.delta === "string" ? event.delta : "";
-      if (!delta) return;
+      if (!delta || state.silenced.has(itemId)) return;
       state.assistantOutputs.set(itemId, `${state.assistantOutputs.get(itemId) ?? ""}${delta}`.slice(-4000));
-      this.emit(state, { type: "output_caption", text: delta });
+      this.emit(state, { type: "output_caption", text: delta, itemId });
       return;
     }
     if (event.type === "response.output_audio_transcript.done") {
       const itemId = typeof event.item_id === "string" ? event.item_id : "current";
       const transcript = typeof event.transcript === "string" ? event.transcript.trim() : state.assistantOutputs.get(itemId)?.trim();
       state.assistantOutputs.delete(itemId);
-      if (transcript) state.turns.push({ role: "assistant", content: transcript });
+      if (!transcript || state.silenced.has(itemId)) return;
+      const turn: LuaVoiceTurn = { role: "assistant", content: transcript };
+      state.turns.push(turn);
+      const spoken = state.spoken.get(itemId);
+      if (spoken) spoken.turn = turn;
       return;
     }
     if (event.type === "response.created") {
@@ -515,13 +592,105 @@ export class LuaVoiceRuntime {
       if (state.careResponsePending && event.type === "response.done" && responseStatus !== "cancelled") {
         state.careResponsePending = false;
         await this.end(state.callId, "care");
+        return;
       }
+      if (state.careRetry && state.careRequest) {
+        state.careRetry = false;
+        try { state.sideband.send(state.careRequest); } catch { await this.end(state.callId, "care"); }
+        return;
+      }
+      if (state.replyWaiting) await this.requestReply(state);
       return;
     }
     if (event.type === "error") {
+      // A refused request (such as canceling a reply that had just finished) leaves the session open;
+      // a lost session also closes the connection, which ends the call by itself.
+      const upstream = (event.error ?? {}) as { type?: unknown; code?: unknown };
+      if (upstream.type === "invalid_request_error") {
+        logger.warn({ code: typeof upstream.code === "string" ? upstream.code : "unknown" }, "Lua voice request refused; the call goes on");
+        if (upstream.code === "conversation_already_has_active_response") {
+          state.assistantSpeaking = true;
+          if (state.careResponsePending) state.careRetry = true;
+          else this.waitToReply(state);
+        }
+        return;
+      }
       this.emit(state, { type: "error", text: "A conexão caiu. Você pode continuar pelo chat." });
-      await this.end(state.callId, "error");
+      await this.end(state.callId, "error", `provider_${typeof upstream.type === "string" ? upstream.type : "error"}`.slice(0, 80));
     }
+  }
+
+  /** What the Lua was in the middle of saying when this turn was caught, or null when she was quiet. */
+  private beingSaid(state: RuntimeState, sent: SentTurn): string | null {
+    if (!sent.heard) return null;
+    const spoken = state.spoken.get(sent.heard.itemId);
+    return spoken?.turn?.content ?? state.assistantOutputs.get(sent.heard.itemId) ?? "";
+  }
+
+  private ignoreNoise(state: RuntimeState, itemId: string, text?: string) {
+    if (itemId !== "current") {
+      try { state.sideband.send({ type: "conversation.item.delete", item_id: itemId }); } catch { /* the close handler ends the call */ }
+    }
+    this.emit(state, { type: "resume", itemId, text });
+  }
+
+  /**
+   * The person spoke over the Lua: the conversation keeps only what she really heard, so both of them
+   * continue from the same point. Without this the model believes its whole reply was listened to.
+   */
+  private interrupt(state: RuntimeState, sent: SentTurn) {
+    const replies = [...state.spoken];
+    const stoppedAt = sent.heard ? replies.findIndex(([itemId]) => itemId === sent.heard!.itemId) : -1;
+    const stillMaking = state.assistantSpeaking;
+    try {
+      if (stillMaking) state.sideband.send({ type: "response.cancel" });
+      replies.forEach(([itemId, spoken], index) => {
+        const heardMs = stoppedAt < 0 ? sent.spokenMs.get(itemId) ?? 0
+          : index < stoppedAt ? spoken.ms : index > stoppedAt ? 0 : sent.heard!.ms;
+        const unfinished = state.assistantOutputs.get(itemId);
+        if (heardMs >= spoken.ms && unfinished === undefined) return;
+        const playedMs = Math.min(Math.floor(heardMs), Math.floor(spoken.ms));
+        if (itemId !== "current") {
+          state.sideband.send(playedMs > 0
+            ? { type: "conversation.item.truncate", item_id: itemId, content_index: 0, audio_end_ms: playedMs }
+            : { type: "conversation.item.delete", item_id: itemId });
+        }
+        const heard = heardPart(spoken.turn?.content ?? unfinished ?? "", spoken.ms ? playedMs / spoken.ms : 0);
+        if (spoken.turn && heard) spoken.turn.content = heard;
+        else if (spoken.turn) state.turns.splice(state.turns.indexOf(spoken.turn), 1);
+        else if (heard) state.turns.push({ role: "assistant", content: heard });
+        state.assistantOutputs.delete(itemId);
+        state.silenced.add(itemId);
+      });
+    } catch { /* the close handler ends the call */ }
+    state.spoken.clear();
+    this.emit(state, { type: "interrupted" });
+  }
+
+  /** One reply at a time: the provider refuses a second one while the first is open. */
+  private async requestReply(state: RuntimeState) {
+    if (state.ending || state.alertTriggered) return;
+    if (state.assistantSpeaking) {
+      this.waitToReply(state);
+      return;
+    }
+    state.replyWaiting = false;
+    try {
+      state.sideband.send({ type: "response.create" });
+    } catch {
+      this.emit(state, { type: "error", text: "A conexão ficou instável. Você pode continuar pelo chat." });
+      await this.end(state.callId, "error", "provider_send");
+    }
+  }
+
+  private waitToReply(state: RuntimeState) {
+    if (state.replyWaiting) return;
+    state.replyWaiting = true;
+    state.timeoutTimers.push(setTimeout(() => {
+      if (!state.replyWaiting || state.ending) return;
+      state.assistantSpeaking = false;
+      void this.requestReply(state);
+    }, REPLY_WAIT_MS));
   }
 
   private async triggerCare(state: RuntimeState, transcript: string) {
@@ -537,16 +706,17 @@ export class LuaVoiceRuntime {
     this.emit(state, { type: "care_alert", text: result.reply, careUrgent: true });
     state.alertTriggered = true;
     state.careResponsePending = true;
+    state.careRequest = {
+      type: "response.create",
+      response: {
+        instructions: `Fale esta mensagem de acolhimento, sem acrescentar conteúdo operacional: ${result.reply}`,
+        output_modalities: ["audio"],
+        tools: [],
+        tool_choice: "none",
+      },
+    };
     try {
-      state.sideband.send({
-        type: "response.create",
-        response: {
-          instructions: `Fale esta mensagem de acolhimento, sem acrescentar conteúdo operacional: ${result.reply}`,
-          output_modalities: ["audio"],
-          tools: [],
-          tool_choice: "none",
-        },
-      });
+      state.sideband.send(state.careRequest);
     } catch {
       state.careResponsePending = false;
       await this.end(state.callId, "care");
@@ -565,7 +735,8 @@ export class LuaVoiceRuntime {
     state.removeSidebandCloseListener?.();
     state.removeSidebandCloseListener = null;
     try { await state.callbacks.hangup(); } catch { /* The local call still closes and its usage is recorded. */ }
-    if (reason !== "care" && reason !== "error") {
+    // A dropped call is remembered too, or the next one would start from nothing. Care calls never are.
+    if (reason !== "care" && !state.alertTriggered && (reason !== "error" || state.turns.some((turn) => turn.role === "user"))) {
       try {
         const result = await state.callbacks.summarize(state.turns);
         summary = result.summary;

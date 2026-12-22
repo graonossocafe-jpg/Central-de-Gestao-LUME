@@ -9,7 +9,7 @@ import type { LuaActionProposal } from './luaActionProposal';
 
 export interface LuaVoiceCallEnd {
   /**
-     * @maxLength 400
+     * @maxLength 700
      * @nullable
      */
   summary: string | null;

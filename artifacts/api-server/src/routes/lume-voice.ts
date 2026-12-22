@@ -32,6 +32,7 @@ import {
   luaVoiceDailyLimitMinutes,
   luaVoiceFeatureEnabled,
   luaVoicePersonLimitMinutes,
+  LUA_VOICE_GENERIC_SUMMARY,
   summarizeLuaVoiceCall,
 } from "../lib/lume-voice-runtime";
 import {
@@ -121,7 +122,7 @@ export function voiceInstructions(input: {
   const firstName = input.firstName?.trim().split(/\s+/)[0]?.slice(0, 40) || null;
   const history = (input.history ?? []).slice(-10).map(({ role, content }) => ({
     quem: role === "user" ? "pessoa" : "Lua",
-    fala: content.slice(0, 600),
+    fala: content.slice(0, 900),
   }));
   return [
     ...luaAlma(),
@@ -146,6 +147,8 @@ export function voiceInstructions(input: {
       "hojeEPendencias traz as tarefas de hoje e as que ficaram para trás, as tarefas de amanhã (tomorrowTasks), os próximos compromissos e a próxima sessão. Use para responder sobre o dia sem precisar buscar; para outras tarefas e quadros, use as ferramentas de leitura.",
       `hojeEPendencias: ${JSON.stringify(input.today)}`,
     ] : []),
+    "Se a pessoa perguntar se você lembra do que conversavam, responda com o assunto concreto: procure primeiro em conversaRecente, depois nas memorias, da mais nova para a mais antiga (as que começam com \"Ligação:\" são das ligações de vocês). Só diga que não lembra se não houver nada ali, e então peça um pedacinho do assunto. Nunca invente uma lembrança.",
+    "Uma fala sua que aparece cortada foi interrompida: a pessoa só ouviu até ali. Responda ao que ela disse agora e, se ainda fizer sentido, retome o ponto em uma frase.",
     `memorias: ${JSON.stringify(input.memories ?? [])}`,
     // The Motor works on the call too; the tappable cards only exist on screen.
     ...luaMotor().filter((line) => !line.includes("mostrar_passos")),
@@ -507,7 +510,7 @@ router.post("/lua/voice/calls", async (req, res): Promise<void> => {
         summarize: async (turns) => {
           const result = await runWithAiActor(aiActor, () => summarizeLuaVoiceCall(apiKey, turns));
           // The call's summary goes into the Lua's notebook (never for care calls: those are not summarized).
-          if (turns.some((turn) => turn.role === "user")) {
+          if (turns.some((turn) => turn.role === "user") && result.summary !== LUA_VOICE_GENERIC_SUMMARY) {
             await saveLuaMemory(c, { kind: "resumo", source: "voz", text: `Ligação: ${result.summary}` })
               .catch(() => logger.warn("Lua voice summary could not be kept in memory"));
           }

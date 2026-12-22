@@ -531,6 +531,135 @@ test("protocolo de cuidado detecta risco na transcrição do servidor, bloqueia 
   classifierRisk = false;
 });
 
+/** Opens a call and gives short verbs to play both sides of it. */
+async function openCall() {
+  process.env.LUME_VOICE_DAILY_LIMIT_MINUTES = "60";
+  const started = await request("participant", "/lua/voice/calls", "POST");
+  assert.equal(started.status, 201);
+  const instructions = String((lastSessionConfig as any)?.instructions ?? "");
+  const ticket = await request("participant", `/lua/voice/calls/${started.data.callId}/socket-ticket`, "POST");
+  const ws = new WebSocket(`${wsBase}/lua/voice/calls/${started.data.callId}/stream`, ["lume-voice", ticket.data.ticket]);
+  await new Promise<void>((resolve, reject) => { ws.once("open", resolve); ws.once("error", reject); });
+  const received: any[] = [];
+  ws.on("message", (raw) => received.push(JSON.parse(raw.toString())));
+  const side = lastSideband!;
+  const wait = () => new Promise((r) => setTimeout(r, 40));
+  return {
+    callId: started.data.callId as string, ws, side, received, wait, instructions,
+    sent: (type: string) => side.sent.filter((event: any) => event.type === type) as any[],
+    events: (type: string) => received.filter((m) => m.type === "event" && m.event.type === type).map((m) => m.event),
+    /** The person makes a sound; what it was only comes out in the transcription. */
+    sound: async (itemId: string, transcript: string, heard?: { itemId: string; ms: number }) => {
+      ws.send(JSON.stringify({ type: "audio", audio: Buffer.alloc(4_800).toString("base64") }));
+      ws.send(JSON.stringify({ type: "commit", ...(heard ? { heard } : {}) }));
+      await wait();
+      side.emit({ type: "conversation.item.input_audio_transcription.completed", item_id: itemId, transcript });
+      await wait();
+    },
+    /** The Lua says something that lasts `seconds`. */
+    says: async (itemId: string, text: string, seconds: number, done = true) => {
+      side.emit({ type: "response.created" });
+      for (let i = 0; i < seconds; i++) side.emit({ type: "response.output_audio.delta", item_id: itemId, delta: Buffer.alloc(24_000).toString("base64") }),
+        side.emit({ type: "response.output_audio.delta", item_id: itemId, delta: Buffer.alloc(24_000).toString("base64") });
+      side.emit({ type: "response.output_audio_transcript.delta", item_id: itemId, delta: text });
+      if (done) {
+        side.emit({ type: "response.output_audio_transcript.done", item_id: itemId, transcript: text });
+        side.emit({ type: "response.done", response: { status: "completed" } });
+      }
+      await wait();
+    },
+  };
+}
+
+test("barulho não corta a Lua: ela continua, não responde ao barulho e ele sai da conversa", async () => {
+  const call = await openCall();
+  await call.sound("u1", "Quero organizar a mudança de casa");
+  assert.equal(call.sent("response.create").length, 1);
+  await call.says("a1", "Vamos começar pela cozinha, que tem as caixas mais pesadas e dá mais trabalho.", 4);
+  const noises = ["", " . ", "[música]", "Uhum", "Legendas pela comunidade Amara.org", "Pela cozinha, que tem as caixas"];
+  for (const [index, noise] of noises.entries()) await call.sound(`n${index}`, noise, { itemId: "a1", ms: 1_000 });
+  assert.equal(call.sent("response.cancel").length, 0, "som sozinho nunca interrompe");
+  assert.equal(call.sent("response.create").length, 1, "barulho não ganha resposta");
+  assert.equal(call.sent("conversation.item.truncate").length, 0);
+  assert.deepEqual(call.sent("conversation.item.delete").map((event) => event.item_id), noises.map((_, index) => `n${index}`));
+  assert.equal(call.events("resume").length, noises.length);
+  assert.equal(call.events("interrupted").length, 1, "só a primeira fala, que era de verdade");
+  // With the Lua quiet, a short "uhum" is an answer.
+  await call.sound("u2", "Uhum");
+  assert.equal(call.sent("response.create").length, 2);
+  await request("participant", `/lua/voice/calls/${call.callId}/end`, "POST");
+});
+
+test("interrupção de verdade: a conversa guarda só o que foi ouvido e a próxima resposta espera a anterior fechar", async () => {
+  const call = await openCall();
+  await call.sound("u1", "Me ajuda com a mudança");
+  await call.says("a1", "Primeiro as caixas da cozinha, depois os livros da sala e por fim o quarto inteiro.", 4);
+  await call.sound("u2", "Espera, a cozinha já foi", { itemId: "a1", ms: 2_000 });
+  assert.deepEqual(call.sent("conversation.item.truncate"), [{ type: "conversation.item.truncate", item_id: "a1", content_index: 0, audio_end_ms: 2_000 }]);
+  assert.equal(call.sent("response.cancel").length, 0, "a resposta já tinha terminado de ser feita");
+  assert.equal(call.sent("response.create").length, 2);
+  const turns = luaVoiceSocketGateway.runtime.getCall(call.callId)!.turns;
+  assert.deepEqual(turns.map((turn) => turn.role), ["user", "assistant", "user"]);
+  assert.match(turns[1]!.content, /^Primeiro as caixas da cozinha.*…$/);
+  assert.doesNotMatch(turns[1]!.content, /quarto/);
+
+  // Cut while the reply is still being made: cancel, drop the rest, answer only after it closes.
+  await call.says("a2", "Boa, então vamos para os livros da sala agora mesmo.", 2, false);
+  await call.sound("u3", "Na verdade quero falar do caminhão", { itemId: "a2", ms: 0 });
+  assert.equal(call.sent("response.cancel").length, 1);
+  assert.deepEqual(call.sent("conversation.item.delete").map((event) => event.item_id), ["a2"], "o que ninguém ouviu sai inteiro");
+  assert.equal(call.sent("response.create").length, 2, "uma resposta por vez");
+  const heardBefore = call.received.filter((m) => m.type === "audio").length;
+  call.side.emit({ type: "response.output_audio.delta", item_id: "a2", delta: Buffer.alloc(24_000).toString("base64") });
+  call.side.emit({ type: "response.done", response: { status: "cancelled" } });
+  await call.wait();
+  assert.equal(call.received.filter((m) => m.type === "audio").length, heardBefore, "sobra da resposta cortada não toca");
+  assert.equal(call.sent("response.create").length, 3);
+  await request("participant", `/lua/voice/calls/${call.callId}/end`, "POST");
+});
+
+test("recusa pequena da OpenAI e fala não entendida não derrubam a ligação", async () => {
+  const call = await openCall();
+  await call.sound("u1", "Oi Lua");
+  for (const code of ["response_cancel_not_active", "conversation_already_has_active_response", "invalid_value"]) {
+    call.side.emit({ type: "error", error: { type: "invalid_request_error", code } });
+  }
+  call.side.emit({ type: "conversation.item.input_audio_transcription.failed", item_id: "f1" });
+  await call.wait();
+  assert.equal(call.ws.readyState, WebSocket.OPEN);
+  assert.equal(call.events("error").length, 0);
+  assert.match(call.events("resume").at(-1)!.text, /Pode repetir/);
+  assert.equal(call.sent("response.create").length, 1);
+  call.side.emit({ type: "response.done", response: { status: "completed" } });
+  await call.wait();
+  assert.equal(call.sent("response.create").length, 2, "a resposta recusada é pedida de novo quando a outra fecha");
+  for (const id of ["f2", "f3"]) call.side.emit({ type: "conversation.item.input_audio_transcription.failed", item_id: id });
+  for (const id of ["f4"]) call.side.emit({ type: "conversation.item.input_audio_transcription.failed", item_id: id });
+  await new Promise((r) => setTimeout(r, 150));
+  assert.equal(call.events("error").length, 1, "três seguidas sem entender: aí sim vai para o chat");
+});
+
+test("a ligação que cai é lembrada na próxima, e uma palavra sensível não apaga o assunto inteiro", async () => {
+  const original = summaryReply;
+  summaryReply = {
+    summary: "Vocês falaram da mudança para o apartamento novo, com o caminhão no sábado. A pessoa contou do tratamento dela. Ficou em aberto quem leva o gato.",
+    suggestOrganizeDay: false,
+  };
+  const call = await openCall();
+  await call.sound("u1", "O caminhão da mudança chega no sábado");
+  call.ws.terminate();
+  await new Promise((r) => setTimeout(r, 300));
+  const ended = await request("participant", `/lua/voice/calls/${call.callId}/end`, "POST");
+  assert.equal(ended.status, 200);
+  assert.match(ended.data.summary, /caminhão no sábado\. Ficou em aberto quem leva o gato/);
+  assert.doesNotMatch(ended.data.summary, /tratamento/);
+  const next = await openCall();
+  assert.match(next.instructions, /Ligação: Vocês falaram da mudança/);
+  assert.match(next.instructions, /perguntar se você lembra/);
+  await request("participant", `/lua/voice/calls/${next.callId}/end`, "POST");
+  summaryReply = original;
+});
+
 test("perto do teto do mês a ligação para até o dia 1º; a trava é de cada pessoa e o mês passado não conta", async () => {
   process.env.LUME_VOICE_DAILY_LIMIT_MINUTES = "15";
   assert.equal(luaVoiceDailyLimitMinutes({}), 5);

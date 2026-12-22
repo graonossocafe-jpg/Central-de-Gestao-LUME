@@ -10,10 +10,25 @@
 - O botão **+10 min hoje**, na mesma lista, dá mais tempo a uma pessoa só: soma 10 minutos por toque, até 60 no dia, e volta sozinho ao limite geral à meia-noite. Vale na próxima ligação e não passa por cima da trava do mês (decisão 012).
 - Cada ligação termina em até dez minutos e o servidor encerra a sessão ao atingir o limite.
 
+## Escuta, barulho e interrupção
+
+- **O navegador só desconfia; o servidor decide.** Um som precisa durar cerca de 0,16 s para contar (0,3 s enquanto a Lua fala) e passar do som normal da sala, que é medido o tempo todo. Aí a Lua **pausa**, sem perder o resto da fala.
+- O servidor transcreve o som. Se for barulho (vazio, "[música]", frase que o transcritor inventa, "uhum" enquanto ela fala, ou a voz dela voltando pela caixa de som), ela **continua de onde parou**, nada é respondido e aquilo sai da conversa. Expressão de risco nunca é tratada como barulho.
+- Se for fala de verdade, o resto da resposta é descartado e a OpenAI é avisada de até onde a pessoa ouviu (`conversation.item.truncate`). O navegador informa só a posição em que a voz parou.
+- Uma pausa de até 0,7 s não encerra a frase.
+- TV ou alguém conversando perto ainda pode ser entendido como fala: é voz de verdade.
+
+## Quedas e memória entre ligações
+
+- Recusa pequena da OpenAI não derruba mais a ligação. Uma fala não entendida vira "Pode repetir?"; só três seguidas encerram.
+- Toda queda registra uma palavra com o motivo no log (`Lua voice call dropped`, campo `cause`), sem conteúdo: `provider_closed`, `browser_closed_…`, `transcription_failed` etc.
+- O resumo privado traz o assunto, os detalhes, o que ficou em aberto e o próximo passo (até 700 caracteres). Ligação que cai também é resumida; ligação com protocolo de cuidado, nunca.
+- Uma frase sensível sai sozinha do resumo, sem apagar o assunto inteiro. A transcrição continua sendo apagada ao encerrar.
+
 ## Privacidade e protocolo de cuidado
 
 - A tela pede consentimento antes da primeira ligação. O navegador envia áudio PCM ao servidor autenticado; o servidor o retransmite ao Realtime da OpenAI com uma sessão configurada sem resposta automática. O servidor recebe as transcrições, verifica expressões de risco e chama a classificação de cuidado antes de solicitar uma resposta à Lua.
-- O navegador não recebe a chave da OpenAI nem pode enviar transcrição, criar resposta ou chamar ferramenta. O WebSocket aceita somente áudio, pedido de fim de fala e encerramento; o ticket de conexão é aleatório, de uso único e vence em 30 segundos.
+- O navegador não recebe a chave da OpenAI nem pode enviar transcrição, criar resposta ou chamar ferramenta. O WebSocket aceita somente áudio, pedido de fim de fala (com a posição em que a voz da Lua parou) e encerramento; o ticket de conexão é aleatório, de uso único e vence em 30 segundos.
 - Chat e voz usam o mesmo registro de ferramentas tipadas. A ligação anuncia as funções ao Realtime, mas só o servidor valida argumentos, permissões, consentimento beta, risco de cuidado e idempotência e executa cada chamada. O navegador não pode enviar chamadas de ferramenta.
 - A Lua só lê o espaço próprio da conta autenticada. Participantes não acessam tarefas de outra conta; mentores e administração não consultam dados de participantes pela Lua. O acesso às sessões respeita as mesmas verificações das rotas existentes.
 - Um pedido explícito pode criar tarefa, lembrete ou compromisso, ou concluir uma tarefa, sem confirmação extra. A Lua repete título e data/hora, mostra **Desfazer** e mantém a reversão disponível por 24 horas. O servidor registra a ação e seu estado anterior, sem salvar áudio nem transcrição.

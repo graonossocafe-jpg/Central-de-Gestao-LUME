@@ -10,6 +10,7 @@ const MEMORIES_READ = 30;
 /** Older achievements the Lua still reads, so an old "deu certo" can come back when the person doubts herself. */
 const ACHIEVEMENTS_READ = 10;
 const MEMORIES_KEPT = 300;
+const CALL_SUMMARY_LENGTH = 720;
 const NAME_MARKER = /\{\{PRIMEIRO_NOME\}\}/g;
 // Health details and crises never go into the notebook; the care protocol handles those moments.
 const NEVER_KEEP = /\b(rem[eé]dios?|medica(?:ç|c)[aãoõ]\w*|\d+\s*mg|miligramas?|dose|doses|ritalina|venvanse|concerta|metilfenidato|lisdexanfetamina|antidepressivo\w*|diagn[oó]stic\w*|crise\w*|surto\w*|senha\w*|cpf|rg)\b/i;
@@ -28,12 +29,12 @@ async function ownerNames(c: Context): Promise<string[]> {
 }
 
 /** Cleans a memory before it is stored: no contacts, documents or the person's own name. */
-export async function cleanLuaMemoryText(c: Context, value: string): Promise<string | null> {
+export async function cleanLuaMemoryText(c: Context, value: string, maxLength = 400): Promise<string | null> {
   let text = value.replace(NAME_MARKER, "a pessoa").replace(/\s+/g, " ").trim();
   for (const name of await ownerNames(c)) {
     text = redactPrivateText(text, name).replace(/\[nome removido\](?:\s+\[nome removido\])*/g, "a pessoa");
   }
-  text = text.replace(/\[(?:contato|dado) removido\]/g, "").replace(/\s+/g, " ").replace(/\s+([.,;:!?])/g, "$1").trim().slice(0, 400);
+  text = text.replace(/\[(?:contato|dado) removido\]/g, "").replace(/\s+/g, " ").replace(/\s+([.,;:!?])/g, "$1").trim().slice(0, maxLength);
   if (text.length < 3 || NEVER_KEEP.test(text) || containsCareRiskSignal(text)) return null;
   return text.charAt(0).toLocaleUpperCase("pt-BR") + text.slice(1);
 }
@@ -41,7 +42,11 @@ export async function cleanLuaMemoryText(c: Context, value: string): Promise<str
 /** Writes one memory to the account's own notebook. Returns false when it is not something to keep. */
 export async function saveLuaMemory(c: Context, input: { kind: LuaMemoryKind; source: LuaMemorySource; text: string }) {
   if (c.demo) return false;
-  const text = await cleanLuaMemoryText(c, input.text);
+  // A call summary has several sentences: one that must not be kept leaves alone, instead of erasing the whole call.
+  const text = input.source === "voz" && input.kind === "resumo"
+    ? await cleanLuaMemoryText(c, input.text.split(/(?<=[.!?…])\s+/)
+      .filter((sentence) => !NEVER_KEEP.test(sentence) && !containsCareRiskSignal(sentence)).join(" "), CALL_SUMMARY_LENGTH)
+    : await cleanLuaMemoryText(c, input.text);
   if (!text) return false;
   const recent = await db.select({ id: lumeLuaMemories.id, text: lumeLuaMemories.text }).from(lumeLuaMemories)
     .where(and(eq(lumeLuaMemories.scope, c.scope), eq(lumeLuaMemories.ownerId, c.userId)))

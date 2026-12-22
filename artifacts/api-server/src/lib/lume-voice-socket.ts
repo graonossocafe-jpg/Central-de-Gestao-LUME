@@ -5,6 +5,8 @@ import { LuaVoiceRuntime } from "./lume-voice-runtime";
 
 type SocketTicket = { callId: string; scope: string; participantHash: string; expiresAt: number };
 
+const KEEP_ALIVE_MS = 20_000;
+
 function hashTicket(ticket: string) {
   return createHash("sha256").update(ticket).digest("hex");
 }
@@ -77,7 +79,14 @@ export class LuaVoiceSocketGateway {
         client.on("message", (message) => {
           this.runtime.handleAudioClientMessage(callId, message.toString());
         });
-        client.once("close", () => { void this.runtime.end(callId, "error"); });
+        // Nothing travels while the person thinks in silence; without this a proxy may take the call for dead.
+        const keepAlive = setInterval(() => {
+          if (client.readyState === WebSocket.OPEN) client.ping();
+        }, KEEP_ALIVE_MS);
+        client.once("close", (code) => {
+          clearInterval(keepAlive);
+          void this.runtime.end(callId, "error", `browser_closed_${code}`);
+        });
       });
     });
 
