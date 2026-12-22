@@ -42,6 +42,7 @@ export async function readLuaMessageStream(
         documents: event.documents ?? [],
         plans: event.plans ?? [],
         choices: event.choices ?? [],
+        sources: event.sources ?? [],
       };
     }
   };

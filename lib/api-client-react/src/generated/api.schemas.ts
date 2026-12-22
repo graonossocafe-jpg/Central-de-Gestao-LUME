@@ -3010,11 +3010,24 @@ export interface LuaDocument {
   createdAt: string;
 }
 
+export interface LuaSource {
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  title: string;
+  /**
+     * @maxLength 2000
+     * @pattern ^https://
+     */
+  url: string;
+}
+
 export interface LuaStreamEvent {
   type: LuaStreamEventType;
-  /** @maxLength 2500 */
+  /** @maxLength 4000 */
   message?: string;
-  /** @maxLength 2500 */
+  /** @maxLength 4000 */
   text?: string;
   proposal?: LuaActionProposal | null;
   careUrgent?: boolean;
@@ -3030,6 +3043,11 @@ export interface LuaStreamEvent {
      * @items.maxLength 60
      */
   choices?: string[];
+  /**
+     * Páginas da internet citadas na resposta, quando a Lua pesquisou.
+     * @maxItems 5
+     */
+  sources?: LuaSource[];
   /** @maxLength 200 */
   tempId?: string;
   /** @maxLength 120 */
@@ -3142,7 +3160,7 @@ export interface LuaImage {
 export interface LuaChatResponse {
   /**
      * @minLength 1
-     * @maxLength 2500
+     * @maxLength 4000
      */
   message: string;
   careUrgent: boolean;
@@ -3159,6 +3177,11 @@ export interface LuaChatResponse {
      * @items.maxLength 60
      */
   choices?: string[];
+  /**
+     * Páginas da internet citadas na resposta, quando a Lua pesquisou.
+     * @maxItems 5
+     */
+  sources?: LuaSource[];
 }
 
 export interface LuaActionUndoResponse {

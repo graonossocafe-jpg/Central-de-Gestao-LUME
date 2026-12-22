@@ -3368,7 +3368,7 @@ export const SendLuaMessageBody = zod.object({
   "imageIds": zod.array(zod.string().min(1).max(sendLuaMessageBodyImageIdsItemMax)).max(sendLuaMessageBodyImageIdsMax).optional()
 })
 
-export const sendLuaMessageResponseMessageMax = 2500;
+export const sendLuaMessageResponseMessageMax = 4000;
 
 export const sendLuaMessageResponseProposalOneIdMin = 8;
 export const sendLuaMessageResponseProposalOneIdMax = 100;
@@ -3437,6 +3437,14 @@ export const sendLuaMessageResponsePlansMax = 2;
 export const sendLuaMessageResponseChoicesItemMax = 60;
 
 export const sendLuaMessageResponseChoicesMax = 4;
+
+export const sendLuaMessageResponseSourcesItemTitleMax = 200;
+
+export const sendLuaMessageResponseSourcesItemUrlMax = 2000;
+
+
+export const sendLuaMessageResponseSourcesItemUrlRegExp = new RegExp('^https:/');
+export const sendLuaMessageResponseSourcesMax = 5;
 
 
 
@@ -3511,7 +3519,11 @@ export const SendLuaMessageResponse = zod.object({
   "titulo": zod.string().min(1).max(sendLuaMessageResponsePlansItemTarefaTituloMax)
 }).nullish().describe('Open task of the person\'s these steps belong to; the card offers to finish it when every step is done.')
 })).max(sendLuaMessageResponsePlansMax).optional(),
-  "choices": zod.array(zod.string().min(1).max(sendLuaMessageResponseChoicesItemMax)).max(sendLuaMessageResponseChoicesMax).optional()
+  "choices": zod.array(zod.string().min(1).max(sendLuaMessageResponseChoicesItemMax)).max(sendLuaMessageResponseChoicesMax).optional(),
+  "sources": zod.array(zod.object({
+  "title": zod.string().min(1).max(sendLuaMessageResponseSourcesItemTitleMax),
+  "url": zod.string().max(sendLuaMessageResponseSourcesItemUrlMax).regex(sendLuaMessageResponseSourcesItemUrlRegExp)
+})).max(sendLuaMessageResponseSourcesMax).optional().describe('Páginas da internet citadas na resposta, quando a Lua pesquisou.')
 })
 
 

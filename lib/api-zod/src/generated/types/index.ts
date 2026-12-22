@@ -214,6 +214,7 @@ export * from './luaProposalDecisionResponse';
 export * from './luaPushSubscriptionInput';
 export * from './luaPushSubscriptionInputKeys';
 export * from './luaPushUnsubscribeInput';
+export * from './luaSource';
 export * from './luaStatus';
 export * from './luaStreamEvent';
 export * from './luaStreamEventActionKind';

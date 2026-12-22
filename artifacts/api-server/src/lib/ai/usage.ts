@@ -23,7 +23,7 @@ export function aiActorHash(scope: string, userId: string): string {
   return createHash("sha256").update(`ai:${scope}:${userId}`).digest("hex");
 }
 
-function saoPauloToday() {
+export function saoPauloToday() {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit",
   }).format(new Date());

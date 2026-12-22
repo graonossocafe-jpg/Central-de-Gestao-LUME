@@ -3725,8 +3725,8 @@ components:
       required: [type]
       properties:
         type: { type: string, enum: [status, delta, replace, action_started, action_failed, action_completed, result, error] }
-        message: { type: string, maxLength: 2500 }
-        text: { type: string, maxLength: 2500 }
+        message: { type: string, maxLength: 4000 }
+        text: { type: string, maxLength: 4000 }
         proposal:
           oneOf:
             - { $ref: "#/components/schemas/LuaActionProposal" }
@@ -3748,6 +3748,11 @@ components:
           type: array
           maxItems: 4
           items: { type: string, minLength: 1, maxLength: 60 }
+        sources:
+          type: array
+          maxItems: 5
+          description: Páginas da internet citadas na resposta, quando a Lua pesquisou.
+          items: { $ref: "#/components/schemas/LuaSource" }
         tempId: { type: string, maxLength: 200 }
         taskId: { type: string, maxLength: 120 }
         title: { type: string, maxLength: 300 }
@@ -3841,11 +3846,17 @@ components:
           maxItems: 10
           items: { $ref: "#/components/schemas/LuaDocumentSection" }
         createdAt: { type: string, format: date-time }
+    LuaSource:
+      type: object
+      required: [title, url]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        url: { type: string, pattern: "^https://", maxLength: 2000 }
     LuaChatResponse:
       type: object
       required: [message, proposal, careUrgent, action, actions, documents]
       properties:
-        message: { type: string, minLength: 1, maxLength: 2500 }
+        message: { type: string, minLength: 1, maxLength: 4000 }
         careUrgent: { type: boolean }
         proposal:
           oneOf:
@@ -3870,6 +3881,11 @@ components:
           type: array
           maxItems: 4
           items: { type: string, minLength: 1, maxLength: 60 }
+        sources:
+          type: array
+          maxItems: 5
+          description: Páginas da internet citadas na resposta, quando a Lua pesquisou.
+          items: { $ref: "#/components/schemas/LuaSource" }
     LuaAction:
       type: object
       required: [id, action, title, createdAt, expiresAt, undone]
