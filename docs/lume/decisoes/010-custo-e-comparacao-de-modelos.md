@@ -38,7 +38,7 @@ Com os mesmos tokens, o Sol custa **um quarto** do Astra. Falta saber se a Lua c
 
 ## O que falta
 1. **Teste às cegas:** as mesmas conversas fictícias em cada modelo, com a personalidade da versão A. O Vitor escolhe sem saber qual é qual.
-2. **Economia sem trocar de modelo:** reduzir o que é lido sempre, depois de ver os números.
+2. **Economia sem trocar de modelo:** guardar na OpenAI o "manual" da Lua (personalidade, regras, método e ferramentas, cerca de 30 mil letras), que é igual para todos. Hoje ele vai em `instructions`, sem marca de fim do trecho fixo, e provavelmente é cobrado inteiro a cada mensagem. O teste `pnpm --filter @workspace/api-server run lua:economia` mede os dois jeitos com mensagens inventadas (teto de US$ 1), sem mudar a Lua. A mudança só entra depois do resultado e da decisão do Vitor.
 3. **Outros fornecedores**, se fizer sentido depois do beta.
 
 ## Regras
