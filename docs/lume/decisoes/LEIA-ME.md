@@ -17,5 +17,6 @@ Custos e critérios comportamentais são **hipóteses a validar no beta** (aprov
 | [007](007-ferramentas-nativas.md) | Ferramentas nativas da OpenAI: custos certos e busca na internet; as próximas por caso de uso | Busca construída (22/12), só na conta do Vitor — falta o teste real |
 | [008](008-combinados-da-mentoria.md) | Combinados da mentoria: transcrição do Meet → aprovação do mentor → Entrada do Iluminado | Aprovado e construído (21/12) — falta o teste real |
 | [009](009-medicao-intencao-acao.md) | Medição: da intenção à ação, em números somados | Construída (22/12) — números do grupo a partir de 04/01 |
+| [010](010-custo-e-comparacao-de-modelos.md) | Custo por conversa e comparação de modelos no beta | No plano (22/12) — a construir |
 
 **Beta:** 10 participantes (Revisão 2, 21/12). Toda funcionalidade nova responde: que esforço elimina, se existe tecnologia pronta melhor, e como contribui para o diferencial da Lua.

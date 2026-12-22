@@ -53,4 +53,4 @@ Busca na ligação de voz.
 2. **Code Interpreter e Image Generation:** capacidades de assistente pessoal, avaliadas por caso.
 3. **Composio:** integrações externas pelo nosso servidor, com validação, isolamento por pessoa e consentimento.
 4. **Tool Search:** carregar menos ferramentas por conversa.
-5. **Comparação Astra × Sol** no roteiro de testes.
+5. **Comparação Astra × Sol**: virou a [decisão 010](010-custo-e-comparacao-de-modelos.md).
