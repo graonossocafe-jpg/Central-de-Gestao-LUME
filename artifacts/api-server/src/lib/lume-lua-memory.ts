@@ -12,8 +12,13 @@ const ACHIEVEMENTS_READ = 10;
 const MEMORIES_KEPT = 300;
 const CALL_SUMMARY_LENGTH = 720;
 const NAME_MARKER = /\{\{PRIMEIRO_NOME\}\}/g;
-// Health details and crises never go into the notebook; the care protocol handles those moments.
-const NEVER_KEEP = /\b(rem[eé]dios?|medica(?:ç|c)[aãoõ]\w*|\d+\s*mg|miligramas?|dose|doses|ritalina|venvanse|concerta|metilfenidato|lisdexanfetamina|antidepressivo\w*|diagn[oó]stic\w*|crise\w*|surto\w*|senha\w*|cpf|rg)\b/i;
+/** Durable facts ("tem TDAH", "a filha se chama Ana") that newer conversations must not push out of reach. */
+const FACTS_READ = 25;
+// Never kept, whoever tells them. Words about wanting to die or self-harm are also left out: those go to people, not to notes.
+const SECRETS = /\b(senhas?|cpf|rg)\b/i;
+// The notebook keeps what the person tells about her own health (decision 014). The Motor does not:
+// it comes back to ask how things went, and nobody should be asked about a medicine.
+const HEALTH = /\b(rem[eé]dios?|medica(?:ç|c)[aãoõ]\w*|\d+\s*mg|miligramas?|dose|doses|ritalina|venvanse|concerta|metilfenidato|lisdexanfetamina|antidepressivo\w*|diagn[oó]stic\w*|crise\w*|surto\w*)\b/i;
 
 export type LuaMemoryKind = "fato" | "resumo" | "conquista";
 export type LuaMemorySource = "chat" | "voz";
@@ -28,14 +33,18 @@ async function ownerNames(c: Context): Promise<string[]> {
   return names.filter((name) => name.trim().length >= 2);
 }
 
-/** Cleans a memory before it is stored: no contacts, documents or the person's own name. */
-export async function cleanLuaMemoryText(c: Context, value: string, maxLength = 400): Promise<string | null> {
+const mustNotKeep = (text: string) => SECRETS.test(text) || containsCareRiskSignal(text);
+
+/** Cleans a memory before it is stored: no contacts, documents or the person's own name; health only where asked for. */
+export async function cleanLuaMemoryText(
+  c: Context, value: string, { health = false, maxLength = 400 }: { health?: boolean; maxLength?: number } = {},
+): Promise<string | null> {
   let text = value.replace(NAME_MARKER, "a pessoa").replace(/\s+/g, " ").trim();
   for (const name of await ownerNames(c)) {
     text = redactPrivateText(text, name).replace(/\[nome removido\](?:\s+\[nome removido\])*/g, "a pessoa");
   }
   text = text.replace(/\[(?:contato|dado) removido\]/g, "").replace(/\s+/g, " ").replace(/\s+([.,;:!?])/g, "$1").trim().slice(0, maxLength);
-  if (text.length < 3 || NEVER_KEEP.test(text) || containsCareRiskSignal(text)) return null;
+  if (text.length < 3 || mustNotKeep(text) || (!health && HEALTH.test(text))) return null;
   return text.charAt(0).toLocaleUpperCase("pt-BR") + text.slice(1);
 }
 
@@ -45,8 +54,8 @@ export async function saveLuaMemory(c: Context, input: { kind: LuaMemoryKind; so
   // A call summary has several sentences: one that must not be kept leaves alone, instead of erasing the whole call.
   const text = input.source === "voz" && input.kind === "resumo"
     ? await cleanLuaMemoryText(c, input.text.split(/(?<=[.!?…])\s+/)
-      .filter((sentence) => !NEVER_KEEP.test(sentence) && !containsCareRiskSignal(sentence)).join(" "), CALL_SUMMARY_LENGTH)
-    : await cleanLuaMemoryText(c, input.text);
+      .filter((sentence) => !mustNotKeep(sentence)).join(" "), { health: true, maxLength: CALL_SUMMARY_LENGTH })
+    : await cleanLuaMemoryText(c, input.text, { health: true });
   if (!text) return false;
   const recent = await db.select({ id: lumeLuaMemories.id, text: lumeLuaMemories.text }).from(lumeLuaMemories)
     .where(and(eq(lumeLuaMemories.scope, c.scope), eq(lumeLuaMemories.ownerId, c.userId)))
@@ -72,7 +81,7 @@ export async function saveLuaMemory(c: Context, input: { kind: LuaMemoryKind; so
   return true;
 }
 
-/** The most recent memories plus the latest older achievements, oldest first, as the Lua reads them. */
+/** The most recent memories plus older facts and achievements, oldest first, as the Lua reads them. */
 export async function loadLuaMemories(c: Context) {
   if (c.demo) return [];
   const columns = {
@@ -83,15 +92,18 @@ export async function loadLuaMemories(c: Context) {
     createdAt: lumeLuaMemories.createdAt,
   };
   const own = and(eq(lumeLuaMemories.scope, c.scope), eq(lumeLuaMemories.ownerId, c.userId));
-  const [recent, achievements] = await Promise.all([
+  const [recent, facts, achievements] = await Promise.all([
     db.select(columns).from(lumeLuaMemories).where(own)
       .orderBy(desc(lumeLuaMemories.createdAt)).limit(MEMORIES_READ),
+    db.select(columns).from(lumeLuaMemories).where(and(own, eq(lumeLuaMemories.kind, "fato")))
+      .orderBy(desc(lumeLuaMemories.createdAt)).limit(MEMORIES_READ + FACTS_READ),
     db.select(columns).from(lumeLuaMemories).where(and(own, eq(lumeLuaMemories.kind, "conquista")))
       .orderBy(desc(lumeLuaMemories.createdAt)).limit(MEMORIES_READ + ACHIEVEMENTS_READ),
   ]);
   const seen = new Set(recent.map((row) => row.id));
   const older = achievements.filter((row) => !seen.has(row.id)).slice(0, ACHIEVEMENTS_READ);
-  const rows = [...recent, ...older].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+  const olderFacts = facts.filter((row) => !seen.has(row.id)).slice(0, FACTS_READ);
+  const rows = [...recent, ...olderFacts, ...older].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
   return rows.map((row) => ({
     quando: row.createdAt.toISOString().slice(0, 10),
     tipo: row.kind,

@@ -59,7 +59,7 @@ const summarySchema = z.object({
 /** Used when nothing of the call can be kept; it says nothing, so it never becomes a memory. */
 export const LUA_VOICE_GENERIC_SUMMARY = "A ligação terminou. Você pode continuar pelo chat quando fizer sentido.";
 
-const unsafeSummary = /(diagn[oó]stic|tdah|medicamento|medica[cç][aã]o|dosagem|\bdose\b|tratamento|terapia|cura\b|promet|garantid|suic[ií]d|autoles|me matar|tirar minha vida)/i;
+const unsafeSummary = /(suic[ií]d|autoles|se matar|se machucar|se cortar|tirar a (?:pr[oó]pria )?vida|vontade de morrer|quer(?:ia|er)? morrer|\bsenhas?\b)/i;
 
 function redactSummary(value: string) {
   return value
@@ -84,7 +84,8 @@ export async function summarizeLuaVoiceCall(apiKey: string, turns: LuaVoiceTurn[
     instructions: [
       "Resuma em português do Brasil, em duas a quatro frases curtas (até 600 caracteres), para que a conversa possa ser retomada depois.",
       "Comece pelo assunto principal, com os detalhes concretos que a pessoa contou; depois o que ela decidiu, o que ficou em aberto e o próximo passo, se houver.",
-      "Use somente a conversa recebida. Uma fala da Lua que termina em reticências foi interrompida. Não inclua nomes, e-mails, telefones, diagnósticos, conteúdo clínico, remédios, doses ou promessas.",
+      "Use somente a conversa recebida. Uma fala da Lua que termina em reticências foi interrompida. Não inclua o nome da pessoa, e-mails, telefones, documentos, senhas, promessas nem falas sobre querer morrer ou se machucar.",
+      "Se a pessoa contou algo da própria saúde que importa para o assunto, registre em uma frase neutra, como ela disse, sem interpretar nem aconselhar.",
       "Marque suggestOrganizeDay true apenas quando a conversa indicar que a pessoa falou de tarefas ou quer colocar passos em ordem.",
       "Não julgue nem cobre. O resumo será mostrado somente à própria pessoa e não será enviado à mentoria.",
     ].join(" "),
@@ -110,7 +111,7 @@ export async function summarizeLuaVoiceCall(apiKey: string, turns: LuaVoiceTurn[
   const parsed = summarySchema.safeParse(JSON.parse(tool.arguments) as unknown);
   if (!parsed.success) return { summary: LUA_VOICE_GENERIC_SUMMARY, suggestOrganizeDay: false };
   // One sensitive sentence leaves alone; the rest of the subject is still remembered.
-  const kept = voiceSentences(parsed.data.summary).filter((sentence) => !unsafeSummary.test(sentence)).join(" ");
+  const kept = voiceSentences(parsed.data.summary).filter((sentence) => !unsafeSummary.test(sentence) && !containsCareRiskSignal(sentence)).join(" ");
   return { summary: kept ? redactSummary(kept) : LUA_VOICE_GENERIC_SUMMARY, suggestOrganizeDay: parsed.data.suggestOrganizeDay };
 }
 

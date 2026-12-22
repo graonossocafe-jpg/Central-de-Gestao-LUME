@@ -11,6 +11,7 @@ import {
   loadLuaMemories,
   saveLuaMemory,
 } from "../lib/lume-lua-memory";
+import { LUA_MEMORIA, luaAlma } from "../lib/lua-alma";
 import { LUA_TOOL_REGISTRY, parseLuaToolArguments } from "../lib/lume-lua-tools";
 
 const scope = `memoria-${randomUUID()}`;
@@ -24,11 +25,11 @@ after(async () => {
   await db.delete(lumeLuaMemories).where(eq(lumeLuaMemories.scope, scope));
 });
 
-test("o caderno da Lua guarda lembranças curtas, sem nome, contato ou saúde, e só para a própria conta", async () => {
+test("o caderno da Lua guarda lembranças curtas, sem nome, contato ou senha, e só para a própria conta", async () => {
   assert.equal(await saveLuaMemory(me, { kind: "fato", source: "chat", text: "Vitor rende melhor de manhã, antes das 9h." }), true);
   assert.equal(await saveLuaMemory(me, { kind: "fato", source: "voz", text: "A filha se chama Ana; contato dela 11 98888-7777." }), true);
-  assert.equal(await saveLuaMemory(me, { kind: "fato", source: "chat", text: "Toma 30 mg de remédio de manhã." }), false, "saúde nunca entra");
-  assert.equal(await saveLuaMemory(me, { kind: "resumo", source: "chat", text: "Teve uma crise ontem à noite." }), false, "crise fica com o protocolo de cuidado");
+  assert.equal(await saveLuaMemory(me, { kind: "fato", source: "chat", text: "A senha do banco é a data do casamento." }), false, "senha nunca entra");
+  assert.equal(await saveLuaMemory(me, { kind: "resumo", source: "chat", text: "Disse que quero morrer." }), false, "risco à vida fica com o protocolo de cuidado");
   assert.equal(await saveLuaMemory(me, { kind: "fato", source: "chat", text: "vitor rende melhor de manhã, antes das 9h." }), true, "repetição não duplica");
   await saveLuaMemory(someoneElse, { kind: "fato", source: "chat", text: "Gosta de correr." });
 
@@ -49,6 +50,31 @@ test("o caderno da Lua guarda lembranças curtas, sem nome, contato ou saúde, e
   assert.equal((await listLuaMemories(me)).length, 0);
   assert.equal((await listLuaMemories(someoneElse)).length, 1, "apagar tudo não toca o caderno de outra conta");
   assert.deepEqual(await loadLuaMemories({ ...me, demo: true }), []);
+});
+
+test("a Lua lembra da saúde que a pessoa contou, e um fato antigo não some embaixo das conversas novas", async () => {
+  const person: Context = { ...me, userId: `user:${randomUUID()}` };
+  assert.equal(await saveLuaMemory(person, { kind: "fato", source: "chat", text: "Vitor tem TDAH e toma 30 mg de remédio de manhã." }), true);
+  assert.equal(await saveLuaMemory(person, {
+    kind: "resumo", source: "voz",
+    text: "Ligação: Falaram da mudança de casa. Teve uma crise de ansiedade na terça. Falou em me machucar. O caminhão chega no sábado.",
+  }), true);
+  await db.update(lumeLuaMemories).set({ createdAt: new Date(Date.now() - 90 * 86_400_000) }).where(eq(lumeLuaMemories.ownerId, person.userId));
+  await db.insert(lumeLuaMemories).values(Array.from({ length: 40 }, (_, index) => ({
+    id: randomUUID(), scope, ownerId: person.userId, kind: "resumo", source: "chat", text: `Conversa número ${index + 1}.`,
+    createdAt: new Date(Date.now() - (40 - index) * 3_600_000),
+  })));
+  const read = (await loadLuaMemories(person)).map((item) => item.texto);
+  assert.equal(read[0], "A pessoa tem TDAH e toma 30 mg de remédio de manhã.");
+  const call = (await listLuaMemories(person)).find((item) => item.source === "voz")!;
+  assert.equal(call.text, "Ligação: Falaram da mudança de casa. Teve uma crise de ansiedade na terça. O caminhão chega no sábado.");
+});
+
+test("saber não é puxar assunto: a regra está no chat, na voz e no caderno", () => {
+  const rule = LUA_MEMORIA.join(" ");
+  assert.match(rule, /Saber não é puxar assunto/);
+  assert.match(rule, /nunca pergunte se tomou remédio/);
+  assert.ok(LUA_MEMORIA.every((line) => luaAlma().includes(line)));
 });
 
 test("a ferramenta lembrar valida o texto e o tipo no servidor", () => {

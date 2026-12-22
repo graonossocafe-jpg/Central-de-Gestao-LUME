@@ -207,7 +207,7 @@ test("as regras seguram a Lua: silêncio, desligado, encerrado, cuidado, consent
   const care = person();
   const participantId = randomUUID();
   await db.insert(lumeParticipants).values({ id: participantId, scope, ownerId: care.userId, name: "Participante", email: `${participantId}@example.invalid` });
-  await db.insert(lumeConsents).values({ id: randomUUID(), scope, userId: care.userId, participantId: null, termVersion: "beta-2027-01", acceptedAt: now });
+  await db.insert(lumeConsents).values({ id: randomUUID(), scope, userId: care.userId, participantId: null, termVersion: "beta-2027-01b", acceptedAt: now });
   await db.insert(lumeCareIncidents).values({ id: randomUUID(), scope, participantId, incidentDate: "2026-12-27" });
   await registerEpisode(care, intention(), "chat", now);
   const [careRow] = await deliveriesOf(care.userId);

@@ -139,7 +139,7 @@ before(async () => {
     pointB: "Construir rotina sustentável sem sobrecarga",
   })));
   await db.insert(lumeConsents).values([
-    { id: randomUUID(), scope, userId: actors.participant!.userId, participantId, termVersion: "beta-2027-01", acceptedAt: new Date() },
+    { id: randomUUID(), scope, userId: actors.participant!.userId, participantId, termVersion: "beta-2027-01b", acceptedAt: new Date() },
   ]);
   await db.insert(lumeParticipants).values({
     id: demoParticipantId,
@@ -639,10 +639,10 @@ test("recusa pequena da OpenAI e fala não entendida não derrubam a ligação",
   assert.equal(call.events("error").length, 1, "três seguidas sem entender: aí sim vai para o chat");
 });
 
-test("a ligação que cai é lembrada na próxima, e uma palavra sensível não apaga o assunto inteiro", async () => {
+test("a ligação que cai é lembrada na próxima, com a saúde que a pessoa contou e sem o que é do cuidado", async () => {
   const original = summaryReply;
   summaryReply = {
-    summary: "Vocês falaram da mudança para o apartamento novo, com o caminhão no sábado. A pessoa contou do tratamento dela. Ficou em aberto quem leva o gato.",
+    summary: "Vocês falaram da mudança para o apartamento novo, com o caminhão no sábado. A pessoa contou que o TDAH pesa quando a tarefa é grande. Falou em se machucar. Ficou em aberto quem leva o gato.",
     suggestOrganizeDay: false,
   };
   const call = await openCall();
@@ -651,8 +651,8 @@ test("a ligação que cai é lembrada na próxima, e uma palavra sensível não 
   await new Promise((r) => setTimeout(r, 300));
   const ended = await request("participant", `/lua/voice/calls/${call.callId}/end`, "POST");
   assert.equal(ended.status, 200);
-  assert.match(ended.data.summary, /caminhão no sábado\. Ficou em aberto quem leva o gato/);
-  assert.doesNotMatch(ended.data.summary, /tratamento/);
+  assert.match(ended.data.summary, /caminhão no sábado\. A pessoa contou que o TDAH pesa .* Ficou em aberto quem leva o gato/);
+  assert.doesNotMatch(ended.data.summary, /machucar/);
   const next = await openCall();
   assert.match(next.instructions, /Ligação: Vocês falaram da mudança/);
   assert.match(next.instructions, /perguntar se você lembra/);

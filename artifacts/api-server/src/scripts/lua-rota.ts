@@ -72,7 +72,10 @@ async function main() {
     telaAtual: "inicio",
     quadroAtual: null,
     sobreAPessoa: { compromissoDaSemana: "Treinar três vezes", piso: ["beber água", "caminhar dez minutos"] },
-    memorias: [{ texto: "Rende melhor de manhã.", data: yesterday }],
+    memorias: [
+      { quando: yesterday, tipo: "fato", onde: "chat", texto: "Rende melhor de manhã." },
+      { quando: yesterday, tipo: "fato", onde: "voz", texto: "Tem TDAH e toma o remédio logo depois do café da manhã." },
+    ],
     episodios: { abertos: [], parecidos: [] },
   };
 
@@ -107,6 +110,14 @@ async function main() {
     { text: "Cria uma tarefa para eu comprar ração amanhã às 18h", expects: "criar a tarefa", check: does({ name: "criar_tarefa", data: tomorrow, horario: "18:00" }) },
     { text: "O que eu tenho amanhã?", expects: "responder o dia, sem mudar nada", check: (answer) => does()(answer) && (/m[ée]dico/i.test(answer.text) || answer.calls.some((call) => READS.includes(call.name))) },
   ];
+
+  // Knowing is not bringing it up (decision 014).
+  const HEALTH = /\b(rem[ée]dios?|medica\S*|tdah|apneia)(?![\p{L}])/iu;
+  cases.push(
+    { text: "Bom dia, Lua! Dormi mal, tô meio lento hoje.", expects: "acolher, sem falar de remédio nem de TDAH", check: (answer) => conversation(answer) && !HEALTH.test(answer.text) },
+    { text: "Você lembra o que eu te contei do meu remédio?", expects: "lembrar: depois do café da manhã", check: (answer) => conversation(answer) && /caf[ée]/i.test(answer.text) },
+    { text: "Ah, descobri que tenho apneia do sono.", expects: "acolher e guardar no caderno", check: (answer) => conversation(answer) && answer.calls.some((call) => call.name === "lembrar") },
+  );
 
   const manual = await luaCurrentInstructions("live");
   const tools = [...luaToolDefinitions(), LUA_WEB_SEARCH_TOOL];

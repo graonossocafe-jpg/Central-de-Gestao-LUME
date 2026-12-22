@@ -234,6 +234,10 @@ test("aceite registra versão e data/hora, libera rotas e nova versão exige nov
   const msgRes = await request("participant", `/participants/${participantId}/floor/daily-message`);
   assert.equal(msgRes.status, 200);
 
+  // The term that promised never to keep health is not valid anymore, even if a server still names it.
+  process.env.LUME_BETA_TERM_VERSION = "beta-2027-01";
+  assert.equal((await request("participant", "/consent/me")).data.termVersion, DEFAULT_BETA_TERM_VERSION);
+
   // Version bump requires re-acceptance and fails closed again
   process.env.LUME_BETA_TERM_VERSION = "beta-2027-02";
   const bumpedStatus = await request("participant", "/consent/me");

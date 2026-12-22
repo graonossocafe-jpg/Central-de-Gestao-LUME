@@ -23,7 +23,7 @@
 - Recusa pequena da OpenAI não derruba mais a ligação. Uma fala não entendida vira "Pode repetir?"; só três seguidas encerram.
 - Toda queda registra uma palavra com o motivo no log (`Lua voice call dropped`, campo `cause`), sem conteúdo: `provider_closed`, `browser_closed_…`, `transcription_failed` etc.
 - O resumo privado traz o assunto, os detalhes, o que ficou em aberto e o próximo passo (até 700 caracteres). Ligação que cai também é resumida; ligação com protocolo de cuidado, nunca.
-- Uma frase sensível sai sozinha do resumo, sem apagar o assunto inteiro. A transcrição continua sendo apagada ao encerrar.
+- O resumo guarda a saúde que a pessoa contar ([decisão 014](decisoes/014-memoria-de-saude.md)). Senha e fala sobre se machucar saem sozinhas, sem apagar o assunto inteiro. A transcrição continua sendo apagada ao encerrar.
 
 ## Privacidade e protocolo de cuidado
 

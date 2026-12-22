@@ -20,7 +20,8 @@ Custos e critérios comportamentais são **hipóteses a validar no beta** (aprov
 | [010](010-custo-e-comparacao-de-modelos.md) | Custo por conversa, comparação e troca de modelos na tela | Construída (22/12) — teste às cegas no plano |
 | [011](011-economia-da-lua.md) | Economia da Lua: guardar o que não muda | Construída (22/12) |
 | [012](012-trava-por-pessoa.md) | Trava de US$ 9 por Iluminado por mês; ligação de 5 minutos por dia | Construída (22/12) |
-| [013](013-rota-e-liberdade.md) | A Lua com rota e com liberdade: entende o assunto e muda dia e horário na hora | Construída (22/12) — falta o ensaio `lua:rota` |
+| [013](013-rota-e-liberdade.md) | A Lua com rota e com liberdade: entende o assunto e muda dia e horário na hora | Construída (22/12) — ensaio de 22/12: Sol 12 de 12, Luna 10 de 12 |
+| [014](014-memoria-de-saude.md) | A Lua sabe, mas não puxa assunto: lembra da saúde que a pessoa contar | Construída (22/12) — falta o ensaio e a publicação |
 
 **Beta:** 10 participantes (Revisão 2, 21/12). Toda funcionalidade nova responde: que esforço elimina, se existe tecnologia pronta melhor, e como contribui para o diferencial da Lua.
 

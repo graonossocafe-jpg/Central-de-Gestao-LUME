@@ -48,7 +48,7 @@ before(async () => {
     scope,
     userId: participant.userId,
     participantId: null,
-    termVersion: "beta-2027-01",
+    termVersion: "beta-2027-01b",
     acceptedAt: new Date(),
   });
   const app = express();

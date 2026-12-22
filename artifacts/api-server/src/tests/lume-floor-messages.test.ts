@@ -103,7 +103,7 @@ before(async () => {
   ]);
   await db.insert(lumeConsents).values([participantId, otherParticipantId, isolatedParticipantId, disabledParticipantId].map((id) => ({
     id: randomUUID(), scope, userId: `participant:${id}`, participantId: null,
-    termVersion: "beta-2027-01", acceptedAt: new Date(),
+    termVersion: "beta-2027-01b", acceptedAt: new Date(),
   })));
   await db.insert(lumeParticipants).values({
     id: demoParticipantId, scope: demoScope, ownerId: "owner:message-demo",

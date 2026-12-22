@@ -68,7 +68,7 @@ before(async () => {
   ]);
   await db.insert(lumeConsents).values([participantId, otherParticipantId, thirdParticipantId].map((id) => ({
     id: randomUUID(), scope, userId: `participant:${id}`, participantId: null,
-    termVersion: "beta-2027-01", acceptedAt: new Date(),
+    termVersion: "beta-2027-01b", acceptedAt: new Date(),
   })));
   await db.insert(lumeEnrollments).values([participantId, otherParticipantId, thirdParticipantId].map((personId, index) => ({
     id: enrollmentIds[index], scope, participantId: personId, productId: "jornada", productName: "Jornada de Ascensão", productVersion: 1,
@@ -444,7 +444,7 @@ test("participante monta e ajusta o próprio piso, e o aumento exige intent úni
   const todayPath = `/participants/${selfParticipantId}/floor/today`;
   const consent = {
     id: randomUUID(), scope, userId: actors.selfParticipant!.userId, participantId: selfParticipantId,
-    termVersion: "beta-2027-01", acceptedAt: new Date(),
+    termVersion: "beta-2027-01b", acceptedAt: new Date(),
   };
 
   const blockedIntent = await request("selfParticipant", intentPath, "POST");

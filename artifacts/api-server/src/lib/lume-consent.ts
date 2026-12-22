@@ -3,12 +3,14 @@ import { and, desc, eq, isNull } from "drizzle-orm";
 import { db, lumeConsents, lumeSettings } from "@workspace/db";
 import { HttpError, type Context } from "./lume-context";
 
-export const DEFAULT_BETA_TERM_VERSION = "beta-2027-01";
+export const DEFAULT_BETA_TERM_VERSION = "beta-2027-01b";
+/** Terms that promised the Lua would not keep health: whoever accepted them is asked again (decision 014). */
+const REPLACED_TERM_VERSIONS = ["beta-2027-01"];
 export const DEFAULT_BETA_END_DATE = "31/01/2027";
 
 export function currentBetaTermVersion(): string {
   const configured = process.env.LUME_BETA_TERM_VERSION?.trim();
-  return configured || DEFAULT_BETA_TERM_VERSION;
+  return configured && !REPLACED_TERM_VERSIONS.includes(configured) ? configured : DEFAULT_BETA_TERM_VERSION;
 }
 
 export function betaConsentRequiredFor(c: Context): boolean {
