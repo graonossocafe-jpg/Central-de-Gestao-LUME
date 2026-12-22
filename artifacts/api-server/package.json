@@ -11,7 +11,8 @@
     "test:initial-admin:clerk": "tsx --test src/tests/integration/initial-admin.clerk.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "provision-access": "tsx src/scripts/provision-access.ts",
-    "lua:comparar": "tsx src/scripts/lua-compare.ts"
+    "lua:comparar": "tsx src/scripts/lua-compare.ts",
+    "mentoria:ensaio": "tsx src/scripts/mentoria-ensaio.ts"
   },
   "dependencies": {
     "@clerk/express": "^2.1.96",

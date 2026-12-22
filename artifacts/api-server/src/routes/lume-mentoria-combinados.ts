@@ -37,7 +37,7 @@ router.post("/mentoria/transcricoes/:id/processar", async (req, res): Promise<vo
   requireRole(c, "admin", "mentor");
   const { id } = V.ProcessMentoriaTranscriptParams.parse(req.params);
   const body = V.ProcessMentoriaTranscriptBody.parse(req.body ?? {});
-  await processWithParticipant(c, id, body.participantId);
+  await processWithParticipant(c, id, body.participantId, body.speakers);
   res.sendStatus(204);
 });
 

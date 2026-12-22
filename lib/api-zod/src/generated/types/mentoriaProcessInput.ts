@@ -5,7 +5,10 @@
  * Serviços compartilhados da Central LUME para web e mobile.
  * OpenAPI spec version: 0.1.0
  */
+import type { MentoriaProcessInputSpeakersItem } from './mentoriaProcessInputSpeakersItem';
 
 export interface MentoriaProcessInput {
   participantId?: string;
+  /** @maxItems 250 */
+  speakers?: MentoriaProcessInputSpeakersItem[];
 }

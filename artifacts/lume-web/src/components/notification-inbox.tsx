@@ -8,7 +8,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useMode, fDate } from '@/lib/lume';
 import { cn } from '@/lib/utils';
 
-function Row({ n, onRead, onClaim, claimError }: { n: LumeNotification; onRead: (n: LumeNotification) => void; onClaim: (n: LumeNotification) => void; claimError: boolean }) {
+function Row({ n, onRead, onOpen, onClaim, claimError }: { n: LumeNotification; onRead: (n: LumeNotification) => void; onOpen: () => void; onClaim: (n: LumeNotification) => void; claimError: boolean }) {
   const { base } = useMode();
   const inner = (
     <>
@@ -33,6 +33,8 @@ function Row({ n, onRead, onClaim, claimError }: { n: LumeNotification; onRead: 
           >{claimError ? 'Tente novamente' : 'Vi e vou falar com a pessoa'}</button>
             : <p className="ml-7 mt-1 text-[11px] text-muted-foreground">{n.claimedByName} assumiu{n.claimedAt ? ` · ${fDate(n.claimedAt, "dd/MM 'às' HH:mm")}` : ''}.</p>}
         </div>
+        : n.kind === 'mentoria'
+          ? <Link href={`${base}/iluminados`} className={cls} onClick={onOpen}>{inner}</Link>
         : n.participantId
           ? <Link href={`${base}/iluminados/${n.participantId}`} className={cls} onClick={() => onRead(n)}>{inner}</Link>
           : <button type="button" className={cls} onClick={() => onRead(n)}>{inner}</button>}
@@ -76,7 +78,7 @@ export function NotificationInbox({ compact }: { compact?: boolean }) {
           {isLoading ? <div className="space-y-2 p-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-10 bg-secondary/70" />)}</div>
             : isError ? <button type="button" onClick={() => refetch()} className="w-full p-4 text-center text-xs text-destructive">Falha ao carregar. Tentar de novo.</button>
             : !data?.length ? <p className="p-6 text-center text-xs text-muted-foreground">Tudo quieto por aqui.</p>
-            : <ul>{data.map((n) => <Row key={n.id} n={n} onRead={onRead} onClaim={onClaim} claimError={claim.isError && claim.variables?.id === n.id} />)}</ul>}
+            : <ul>{data.map((n) => <Row key={n.id} n={n} onRead={onRead} onOpen={() => setOpen(false)} onClaim={onClaim} claimError={claim.isError && claim.variables?.id === n.id} />)}</ul>}
         </div>
       </PopoverContent>
     </Popover>

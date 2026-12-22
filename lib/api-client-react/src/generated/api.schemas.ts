@@ -5,8 +5,27 @@
  * Serviços compartilhados da Central LUME para web e mobile.
  * OpenAPI spec version: 0.1.0
  */
+export type MentoriaProcessInputSpeakersItemRole = typeof MentoriaProcessInputSpeakersItemRole[keyof typeof MentoriaProcessInputSpeakersItemRole];
+
+
+export const MentoriaProcessInputSpeakersItemRole = {
+  mentor: 'mentor',
+  equipe: 'equipe',
+  iluminado: 'iluminado',
+  convidado: 'convidado',
+} as const;
+
+export type MentoriaProcessInputSpeakersItem = {
+  key: string;
+  role: MentoriaProcessInputSpeakersItemRole;
+  /** @nullable */
+  participantId?: string | null;
+};
+
 export interface MentoriaProcessInput {
   participantId?: string;
+  /** @maxItems 250 */
+  speakers?: MentoriaProcessInputSpeakersItem[];
 }
 
 export type MentoriaApprovalInputItemsItemOwner = typeof MentoriaApprovalInputItemsItemOwner[keyof typeof MentoriaApprovalInputItemsItemOwner];
@@ -15,6 +34,7 @@ export type MentoriaApprovalInputItemsItemOwner = typeof MentoriaApprovalInputIt
 export const MentoriaApprovalInputItemsItemOwner = {
   iluminado: 'iluminado',
   mentor: 'mentor',
+  todos: 'todos',
 } as const;
 
 export type MentoriaApprovalInputItemsItem = {
@@ -25,6 +45,8 @@ export type MentoriaApprovalInputItemsItem = {
      */
   title: string;
   owner: MentoriaApprovalInputItemsItemOwner;
+  /** @nullable */
+  participantId?: string | null;
   /**
      * @nullable
      * @pattern ^\d{4}-\d{2}-\d{2}$
@@ -33,7 +55,7 @@ export type MentoriaApprovalInputItemsItem = {
 };
 
 export interface MentoriaApprovalInput {
-  /** @maxItems 15 */
+  /** @maxItems 40 */
   items: MentoriaApprovalInputItemsItem[];
 }
 
@@ -53,11 +75,15 @@ export type MentoriaProposalOwner = typeof MentoriaProposalOwner[keyof typeof Me
 export const MentoriaProposalOwner = {
   iluminado: 'iluminado',
   mentor: 'mentor',
+  todos: 'todos',
+  indefinido: 'indefinido',
 } as const;
 
 export interface MentoriaProposal {
   id: string;
   owner: MentoriaProposalOwner;
+  /** @nullable */
+  participantId: string | null;
   title: string;
   /** @nullable */
   dueDate: string | null;
@@ -76,6 +102,34 @@ export const MentoriaTranscriptStatus = {
   error: 'error',
 } as const;
 
+export type MentoriaTranscriptPeopleItem = {
+  id: string;
+  name: string;
+};
+
+/**
+ * @nullable
+ */
+export type MentoriaTranscriptSpeakersItemRole = typeof MentoriaTranscriptSpeakersItemRole[keyof typeof MentoriaTranscriptSpeakersItemRole] | null;
+
+
+export const MentoriaTranscriptSpeakersItemRole = {
+  mentor: 'mentor',
+  equipe: 'equipe',
+  iluminado: 'iluminado',
+  convidado: 'convidado',
+} as const;
+
+export type MentoriaTranscriptSpeakersItem = {
+  key: string;
+  name: string;
+  /** @nullable */
+  role: MentoriaTranscriptSpeakersItemRole;
+  /** @nullable */
+  participantId: string | null;
+  sure: boolean;
+};
+
 export type MentoriaTranscriptCandidatesItem = {
   id: string;
   name: string;
@@ -92,6 +146,10 @@ export interface MentoriaTranscript {
   participantId: string | null;
   /** @nullable */
   participantName: string | null;
+  group: boolean;
+  people: MentoriaTranscriptPeopleItem[];
+  truncated: boolean;
+  speakers: MentoriaTranscriptSpeakersItem[];
   candidates: MentoriaTranscriptCandidatesItem[];
   proposals: MentoriaProposal[];
 }
@@ -282,6 +340,7 @@ export const LumeNotificationKind = {
   floor_checkin: 'floor_checkin',
   care_urgent: 'care_urgent',
   reminder: 'reminder',
+  mentoria: 'mentoria',
 } as const;
 
 export type LumeNotificationWhatsappStatus = typeof LumeNotificationWhatsappStatus[keyof typeof LumeNotificationWhatsappStatus];

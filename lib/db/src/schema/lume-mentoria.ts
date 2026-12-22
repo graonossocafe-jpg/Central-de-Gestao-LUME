@@ -2,7 +2,7 @@ import { boolean, date, index, integer, jsonb, pgTable, text, timestamp, uniqueI
 
 /**
  * Combinados da mentoria (decisão 008). Guarda só o mínimo: qual transcrição do Meet já foi
- * processada e para qual Iluminado. O texto da transcrição nunca é gravado.
+ * processada e para quais Iluminados. O texto da transcrição nunca é gravado.
  */
 export const lumeMentoriaTranscripts = pgTable("lume_mentoria_transcripts", {
   id: text("id").primaryKey(),
@@ -17,7 +17,18 @@ export const lumeMentoriaTranscripts = pgTable("lume_mentoria_transcripts", {
   participantId: text("participant_id"),
   /** Possible Iluminados when the invitation did not point to exactly one. Ids only. */
   candidateIds: jsonb("candidate_ids").$type<string[]>().notNull().default([]),
-  /** awaiting_participant | ready | no_items | approved | dismissed | expired | error */
+  /** Group mentoring: the Iluminados who were in the room (two or more). Then `participantId` stays empty. */
+  participantIds: jsonb("participant_ids").$type<string[]>().notNull().default([]),
+  /**
+   * Who the Meet showed in the room, only while the mentor has not confirmed or the reading has not
+   * finished. Emptied when it is read, decided or expired: the names shown by the Meet are not kept.
+   */
+  speakers: jsonb("speakers").$type<Array<{
+    key: string; name: string; role: "mentor" | "equipe" | "iluminado" | "convidado" | null; participantId: string | null; sure: boolean;
+  }>>().notNull().default([]),
+  /** The meeting was longer than the reading limit, so the end was left out. */
+  truncated: boolean("truncated").notNull().default(false),
+  /** awaiting_participant | processing | ready | no_items | approved | dismissed | expired | error */
   status: text("status").notNull(),
   errorKind: text("error_kind"),
   itemCount: integer("item_count").notNull().default(0),
@@ -33,8 +44,9 @@ export const lumeMentoriaProposals = pgTable("lume_mentoria_proposals", {
   id: text("id").primaryKey(),
   scope: text("scope").notNull(),
   transcriptId: text("transcript_id").notNull().references(() => lumeMentoriaTranscripts.id, { onDelete: "cascade" }),
-  participantId: text("participant_id").notNull(),
-  /** iluminado | mentor */
+  /** Empty when it is for everyone, for the mentor of a group, or when nobody knows whose it is. */
+  participantId: text("participant_id"),
+  /** iluminado | mentor | todos | indefinido */
   owner: text("owner").notNull(),
   title: text("title").notNull(),
   dueDate: date("due_date", { mode: "string" }),

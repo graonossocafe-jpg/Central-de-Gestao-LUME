@@ -10,6 +10,8 @@ import type { MentoriaProposalOwner } from './mentoriaProposalOwner';
 export interface MentoriaProposal {
   id: string;
   owner: MentoriaProposalOwner;
+  /** @nullable */
+  participantId: string | null;
   title: string;
   /** @nullable */
   dueDate: string | null;

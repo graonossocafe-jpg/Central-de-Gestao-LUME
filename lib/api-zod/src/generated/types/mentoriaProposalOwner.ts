@@ -12,4 +12,6 @@ export type MentoriaProposalOwner = typeof MentoriaProposalOwner[keyof typeof Me
 export const MentoriaProposalOwner = {
   iluminado: 'iluminado',
   mentor: 'mentor',
+  todos: 'todos',
+  indefinido: 'indefinido',
 } as const;

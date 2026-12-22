@@ -12,4 +12,5 @@ export type MentoriaApprovalInputItemsItemOwner = typeof MentoriaApprovalInputIt
 export const MentoriaApprovalInputItemsItemOwner = {
   iluminado: 'iluminado',
   mentor: 'mentor',
+  todos: 'todos',
 } as const;
