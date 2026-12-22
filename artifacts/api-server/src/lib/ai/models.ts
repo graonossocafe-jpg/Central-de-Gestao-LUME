@@ -19,7 +19,7 @@ export const AI_VOICE_MODELS = [
   { model: "gpt-realtime-2.1", label: "Voz 2.1" },
   { model: "gpt-realtime-2.1-mini", label: "Voz 2.1 mini" },
 ] as const;
-export const AI_VOICE_MODEL_DEFAULT = "gpt-realtime-2.1";
+export const AI_VOICE_MODEL_DEFAULT = "gpt-realtime-2.1-mini";
 
 /**
  * Uses the owner can switch. "cuidado" stays out on purpose: it is what notices that someone is at risk, and a
@@ -27,7 +27,8 @@ export const AI_VOICE_MODEL_DEFAULT = "gpt-realtime-2.1";
  */
 export const AI_SWITCHABLE = [
   { purpose: "conversa", testable: true },
-  { purpose: "voz", testable: true },
+  // Only an Iluminado can call, so a test on the owner's account would never be heard.
+  { purpose: "voz", testable: false },
   { purpose: "mentoria", testable: true },
   { purpose: "resumo_voz", testable: true },
   { purpose: "rapido", testable: true },
@@ -68,6 +69,8 @@ function currentChoices(scope: string): Promise<Choice[]> {
 }
 
 function pick(choices: Choice[], purpose: AiSwitchablePurpose, appliesTo: string) {
+  // A private test left over from when this use could be tested alone no longer counts.
+  if (appliesTo && !AI_SWITCHABLE.some((item) => item.purpose === purpose && item.testable)) return null;
   const model = choices.find((row) => row.purpose === purpose && row.appliesTo === appliesTo)?.model;
   return model && aiModelOptions(purpose).some((option) => option.model === model) ? model : null;
 }

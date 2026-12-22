@@ -33,6 +33,7 @@ import {
 } from "../lib/lume-voice-runtime";
 import {
   createOpenAIRealtimeConnection,
+  LUA_VOICE_TRANSCRIPTION_MODEL,
   luaVoiceModel,
   luaVoiceSessionConfig,
   VoiceProviderError,
@@ -457,6 +458,12 @@ router.post("/lua/voice/calls", async (req, res): Promise<void> => {
         onLatency: (metric, durationMs) => { void recordLuaLatency(c, metric, durationMs); },
         onUsage: (usage) => {
           void recordAiUsage({ purpose: "voz", provider: "openai", model, usage: usageFromOpenAI(usage), latencyMs: null, ok: true, actor: aiActor });
+        },
+        onHeard: (seconds) => {
+          void recordAiUsage({
+            purpose: "voz_escuta", provider: "openai", model: LUA_VOICE_TRANSCRIPTION_MODEL,
+            usage: usageFromOpenAI({ type: "duration", seconds }), latencyMs: null, ok: true, actor: aiActor,
+          });
         },
         hangup: async () => { sideband.close(); },
         persist: (callId, startedAt, alertTriggered) => persistVoiceCall({

@@ -46,7 +46,7 @@ No automático, a Central desliga, avisa a dona (aviso no navegador e sininho) e
 - Os valores são estimativas; a fatura da OpenAI é a referência.
 
 ## O que ficou de fora
-- **Voz:** é outra API. Próximo passo é o Vitor comparar a voz menor.
+- **Voz:** é outra API. A economia ali veio da voz menor (decisão [010](010-custo-e-comparacao-de-modelos.md)).
 - **Caminho direto** (menos consultas por pedido) e **escolha automática de modelo**: não aprovados.
 
 ## Como reverter

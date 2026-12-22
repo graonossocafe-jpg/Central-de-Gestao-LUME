@@ -71,7 +71,7 @@ before(async () => {
 beforeEach(async () => {
   globalThis.fetch = realFetch;
   for (const purpose of ["conversa", "voz"]) {
-    for (const audience of ["eu", "todos"]) assert.equal((await put("owner", { purpose, audience, model: null })).status, 200);
+    for (const audience of purpose === "voz" ? ["todos"] : ["eu", "todos"]) assert.equal((await put("owner", { purpose, audience, model: null })).status, 200);
   }
 });
 
@@ -148,10 +148,20 @@ test("a troca não recomeça uma resposta que a pessoa já está lendo", async (
 });
 
 test("a escolha da voz vale sobre o Secret, e só entre modelos de voz", async () => {
-  await put("owner", { purpose: "voz", audience: "eu", model: "gpt-realtime-2.1-mini" });
-  const chosen = await chosenAiModel("voz", { scope, userId: actors.owner.userId });
-  assert.equal(luaVoiceModel({ LUME_VOICE_MODEL: "gpt-realtime-2.1" }, chosen), "gpt-realtime-2.1-mini");
-  assert.equal(luaVoiceModel({}, await chosenAiModel("voz", { scope, userId: actors.participant.userId })), "gpt-realtime-2.1");
+  const chosen = () => chosenAiModel("voz", { scope, userId: actors.participant.userId });
+  assert.equal(luaVoiceModel({}, await chosen()), "gpt-realtime-2.1-mini", "sem escolha, a mini");
+  assert.equal(luaVoiceModel({ LUME_VOICE_MODEL: "gpt-realtime-2.1" }, await chosen()), "gpt-realtime-2.1");
+  await put("owner", { purpose: "voz", audience: "todos", model: "gpt-realtime-2.1" });
+  assert.equal(luaVoiceModel({ LUME_VOICE_MODEL: "gpt-realtime-2.1-mini" }, await chosen()), "gpt-realtime-2.1");
+});
+
+test("na voz não há teste só na conta dona: ela não liga, e um teste antigo não conta mais", async () => {
+  assert.equal((await put("owner", { purpose: "voz", audience: "eu", model: "gpt-realtime-2.1" })).status, 400);
+  await db.insert(lumeAiModelChanges).values({
+    id: randomUUID(), scope, purpose: "voz", appliesTo: actors.owner.userId, model: "gpt-realtime-2.1", changedBy: actors.owner.userId,
+  });
+  const voz = (await get("owner")).purposes.find((item) => item.purpose === "voz");
+  assert.deepEqual([voz?.everyone, voz?.mine], ["gpt-realtime-2.1-mini", null]);
 });
 
 test("mede o tamanho de cada parte lida, sem guardar o texto nem o código da conversa", async () => {

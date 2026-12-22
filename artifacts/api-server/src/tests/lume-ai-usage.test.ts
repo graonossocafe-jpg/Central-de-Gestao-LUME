@@ -82,6 +82,7 @@ test("estima custo pela tabela oficial, com escrita de cache e ferramentas, e su
   assert.equal(estimateAiCostUsd("modelo-novo", usage), estimateAiCostUsd("gpt-6.2-astra", usage));
   assert.equal(estimateAiCostUsd("gpt-transcribe", { ...usage, inputTokens: 0, outputTokens: 0, audioSeconds: 60 }), 0.0045);
   // The documentation's example shape: 1,000 plain + 4,000 cached + 3,000 written for 30 min + 4,000 for 12 h.
+  assert.equal(estimateAiCostUsd("gpt-realtime-whisper", { ...usage, inputTokens: 0, outputTokens: 0, audioSeconds: 120 }), 0.034);
   const docExample = { inputTokens: 12_000, cachedInputTokens: 4_000, outputTokens: 0, audioInputTokens: 0, audioOutputTokens: 0, audioSeconds: 0,
     cacheWrite30mTokens: 3_000, cacheWrite12hTokens: 4_000 };
   // At astra prices: 1,000×$8 + 4,000×$0.40 + 3,000×$10 + 4,000×$20 = $0.1196.

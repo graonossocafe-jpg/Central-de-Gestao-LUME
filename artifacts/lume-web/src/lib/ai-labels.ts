@@ -7,6 +7,7 @@ export const PURPOSE_LABEL: Record<string, string> = {
   resumo_voz: 'Resumo da ligação',
   mentoria: 'Combinados da mentoria',
   voz: 'Ligação de voz',
+  voz_escuta: 'Entender a fala na ligação',
   ditado: 'Ditado',
 };
 const MODEL_LABEL: Record<string, string> = {
@@ -15,6 +16,7 @@ const MODEL_LABEL: Record<string, string> = {
   'gpt-6-luna': 'Luna',
   'gpt-realtime-2.1': 'Voz 2.1',
   'gpt-realtime-2.1-mini': 'Voz 2.1 mini',
+  'gpt-realtime-whisper': 'Transcrição ao vivo',
 };
 export const modelLabel = (model: string) => MODEL_LABEL[model] ?? model;
 

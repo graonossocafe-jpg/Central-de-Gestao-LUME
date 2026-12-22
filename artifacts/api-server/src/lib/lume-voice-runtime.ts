@@ -123,6 +123,8 @@ type CallCallbacks = {
   onLatency?: (metric: "voice_first_speech" | "action_completed", durationMs: number) => void;
   /** Token counters of each finished spoken reply (no content). */
   onUsage?: (usage: unknown) => void;
+  /** How long the person spoke in each turn; turning it into text is billed by the minute. */
+  onHeard?: (seconds: number) => void;
   onFinished?: (callId: string) => void;
 };
 
@@ -153,6 +155,9 @@ type RuntimeState = ActiveLuaVoiceCall & {
   client: { send(data: string): void; close(): void } | null;
   inputBufferHasAudio: boolean;
   inputBytes: number;
+  turnBytes: number;
+  /** Length of the turns already sent and not yet transcribed, oldest first. */
+  turnsSeconds: number[];
   audioWindowAt: number;
   audioFramesInWindow: number;
   assistantSpeaking: boolean;
@@ -168,6 +173,8 @@ type RuntimeState = ActiveLuaVoiceCall & {
 const MAX_AUDIO_CHUNK_BASE64 = 16_384;
 const MAX_AUDIO_BYTES_PER_CALL = 32 * 1024 * 1024;
 const MAX_AUDIO_FRAMES_PER_SECOND = 30;
+/** 24 kHz, 16-bit, mono. */
+const PCM_BYTES_PER_SECOND = 48_000;
 
 export class LuaVoiceRuntime {
   private readonly calls = new Map<string, RuntimeState>();
@@ -194,6 +201,8 @@ export class LuaVoiceRuntime {
       client: null,
       inputBufferHasAudio: false,
       inputBytes: 0,
+      turnBytes: 0,
+      turnsSeconds: [],
       audioWindowAt: Date.now(),
       audioFramesInWindow: 0,
       assistantSpeaking: false,
@@ -304,6 +313,7 @@ export class LuaVoiceRuntime {
         }
         state.sideband.send({ type: "input_audio_buffer.append", audio });
         state.inputBufferHasAudio = true;
+        state.turnBytes += byteLength;
       } catch {
         void this.end(callId, "error");
       }
@@ -312,6 +322,8 @@ export class LuaVoiceRuntime {
     if (record.type === "commit" && Object.keys(record).length === 1) {
       if (!state.inputBufferHasAudio) return;
       state.inputBufferHasAudio = false;
+      state.turnsSeconds.push(state.turnBytes / PCM_BYTES_PER_SECOND);
+      state.turnBytes = 0;
       try { state.sideband.send({ type: "input_audio_buffer.commit" }); }
       catch { void this.end(callId, "error"); }
       return;
@@ -369,6 +381,10 @@ export class LuaVoiceRuntime {
       const itemId = typeof event.item_id === "string" ? event.item_id : "current";
       const transcript = (typeof event.transcript === "string" ? event.transcript : state.partialInputs.get(itemId) ?? "").trim();
       state.partialInputs.delete(itemId);
+      const sentSeconds = state.turnsSeconds.shift() ?? 0;
+      const billed = event.usage as { type?: unknown; seconds?: unknown } | null | undefined;
+      const seconds = billed?.type === "duration" && typeof billed.seconds === "number" ? billed.seconds : sentSeconds;
+      try { state.callbacks.onHeard?.(seconds); } catch { /* usage is telemetry only */ }
       if (!transcript || state.ending) return;
       state.turns.push({ role: "user", content: transcript });
       state.turnStartedAt = performance.now();

@@ -22,6 +22,7 @@ const PRICES: Record<string, AiModelPrice> = {
   "gpt-realtime-2.1": { input: 4, cachedInput: 0.4, output: 24, audioInput: 32, audioOutput: 64 },
   "gpt-realtime-2.1-mini": { input: 0.6, cachedInput: 0.06, output: 2.4, audioInput: 10, audioOutput: 20 },
   // Priced by audio minute only.
+  "gpt-realtime-whisper": { input: 0, cachedInput: 0, output: 0, perAudioMinute: 0.017 },
   "gpt-transcribe": { input: 0, cachedInput: 0, output: 0, audioInput: 0, perAudioMinute: 0.0045 },
   "gpt-4o-transcribe": { input: 2.5, cachedInput: 2.5, output: 10, audioInput: 6, perAudioMinute: 0.006 },
 };

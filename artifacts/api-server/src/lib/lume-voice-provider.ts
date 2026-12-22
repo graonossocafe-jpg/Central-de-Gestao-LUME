@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import WebSocket from "ws";
+import { AI_VOICE_MODEL_DEFAULT, AI_VOICE_MODELS } from "./ai/models";
 import { luaToolDefinitions } from "./lume-lua-tools";
 
 export type RealtimeEvent = Record<string, unknown>;
@@ -29,14 +30,16 @@ export function voiceFailureReason(detail: string): string {
   return detail ? `resposta da OpenAI: ${detail.slice(0, 160)}` : "a OpenAI não respondeu";
 }
 
+/** Turns what the person says into text; billed by the minute, apart from the voice model. */
+export const LUA_VOICE_TRANSCRIPTION_MODEL = "gpt-realtime-whisper";
 const OPENAI_REALTIME_WS = "wss://api.openai.com/v1/realtime?model=";
 const SESSION_READY_TIMEOUT_MS = 8_000;
 
 /** `chosen` is the model the owner picked on screen (lib/ai/models.ts); it wins over the environment. */
 export function luaVoiceModel(env: NodeJS.ProcessEnv = process.env, chosen: string | null = null): string {
   const configured = chosen ?? env.LUME_VOICE_MODEL?.trim();
-  const model = configured || "gpt-realtime-2.1";
-  if (!["gpt-realtime-2.1", "gpt-realtime-2.1-mini"].includes(model)) {
+  const model = configured || AI_VOICE_MODEL_DEFAULT;
+  if (!AI_VOICE_MODELS.some((option) => option.model === model)) {
     throw new VoiceProviderError("disabled");
   }
   return model;
@@ -61,7 +64,7 @@ export function luaVoiceSessionConfig(input: {
     audio: {
       input: {
         format: { type: "audio/pcm", rate: 24_000 },
-        transcription: { model: "gpt-realtime-whisper", language: "pt" },
+        transcription: { model: LUA_VOICE_TRANSCRIPTION_MODEL, language: "pt" },
         // The selected transcription model requires manual turns. The browser
         // relays PCM to this server; only this server may commit and respond.
         turn_detection: null,
@@ -119,7 +122,7 @@ export function createOpenAIRealtimeConnection(input: {
             };
           } | undefined;
           if (session?.audio?.input?.turn_detection !== null ||
-              session?.audio?.input?.transcription?.model !== "gpt-realtime-whisper") {
+              session?.audio?.input?.transcription?.model !== LUA_VOICE_TRANSCRIPTION_MODEL) {
             socket.close();
             reject(new VoiceProviderError("connect_failed", `session not accepted (turn_detection=${JSON.stringify(session?.audio?.input?.turn_detection ?? "ausente")}, transcription=${session?.audio?.input?.transcription?.model ?? "ausente"})`));
             return;
