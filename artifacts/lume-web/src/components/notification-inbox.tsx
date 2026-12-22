@@ -35,6 +35,8 @@ function Row({ n, onRead, onOpen, onClaim, claimError }: { n: LumeNotification; 
         </div>
         : n.kind === 'mentoria'
           ? <Link href={`${base}/iluminados`} className={cls} onClick={onOpen}>{inner}</Link>
+        : n.kind === 'economia'
+          ? <Link href={`${base}/beta`} className={cls} onClick={onOpen}>{inner}</Link>
         : n.participantId
           ? <Link href={`${base}/iluminados/${n.participantId}`} className={cls} onClick={() => onRead(n)}>{inner}</Link>
           : <button type="button" className={cls} onClick={() => onRead(n)}>{inner}</button>}

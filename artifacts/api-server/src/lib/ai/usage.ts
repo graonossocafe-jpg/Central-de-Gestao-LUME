@@ -46,7 +46,7 @@ export function promptPartsOf(body: Record<string, unknown>): Record<string, num
   const items = body.input as Array<{ role?: unknown; content?: unknown }>;
   const parts = { instrucoes: textSize(body.instructions), ferramentas: body.tools ? JSON.stringify(body.tools).length : 0, contexto: 0, historico: 0, mensagem: 0 };
   items.forEach((item, index) => {
-    const part = item.role === "system" ? "contexto" : index === items.length - 1 ? "mensagem" : "historico";
+    const part = item.role === "developer" ? "instrucoes" : item.role === "system" ? "contexto" : index === items.length - 1 ? "mensagem" : "historico";
     parts[part] += textSize(item.content);
   });
   return parts;
@@ -123,6 +123,7 @@ export type AiUsageRecord = {
   ok: boolean;
   errorKind?: string | null;
   promptParts?: Record<string, number> | null;
+  economy?: boolean | null;
   actor?: AiActor | null;
 };
 
@@ -153,15 +154,25 @@ export function recordAiUsage(record: AiUsageRecord): Promise<void> {
     messageId: message?.id ?? null,
     conversationHash: message?.conversationHash ?? null,
     promptParts: record.promptParts ?? null,
+    economy: record.economy ?? null,
     latencyMs: record.latencyMs == null ? null : Math.max(0, Math.round(record.latencyMs)),
     ok: record.ok,
     errorKind: record.errorKind ?? null,
   }).then(() => undefined, () => {
     logger.warn("AI usage could not be recorded");
   });
+  return track(task);
+}
+
+function track(task: Promise<void>) {
   pending.add(task);
   void task.finally(() => pending.delete(task));
   return task;
+}
+
+/** Work that follows a usage write without holding the answer; flushAiUsage waits for it too. */
+export function afterAiUsage(write: Promise<void>, next: () => Promise<void>) {
+  void track(write.then(next).catch(() => { logger.warn("AI usage follow-up failed"); }));
 }
 
 /** Tests and graceful shutdown wait for in-flight usage writes. */

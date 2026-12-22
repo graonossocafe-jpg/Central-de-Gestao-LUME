@@ -31,6 +31,8 @@ export const lumeAiUsage = pgTable("lume_ai_usage", {
   conversationHash: text("conversation_hash"),
   /** Size in characters of each part the model read ({ instrucoes: 9000, ... }). Never the text. */
   promptParts: jsonb("prompt_parts").$type<Record<string, number>>(),
+  /** True when the manual was sent as a stored prefix (decision 011); null = the usual way. */
+  economy: boolean("economy"),
   latencyMs: integer("latency_ms"),
   ok: boolean("ok").notNull(),
   errorKind: text("error_kind"),
@@ -56,4 +58,22 @@ export const lumeAiModelChanges = pgTable("lume_ai_model_changes", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   index("lume_ai_model_changes_current").on(t.scope, t.purpose, t.appliesTo, t.createdAt),
+]);
+
+/**
+ * The savings switch of the Lua's chat (decision 011). Append-only: the newest row is in force. No row = automatic.
+ * In automatic mode the Central itself writes a row with `pausedReason` when the numbers go wrong.
+ */
+export const lumeAiEconomyChanges = pgTable("lume_ai_economy_changes", {
+  id: text("id").primaryKey(),
+  scope: text("scope").notNull(),
+  /** "automatico", "ligado" or "desligado". */
+  mode: text("mode").notNull(),
+  /** Why the Central turned it off by itself; null when a person chose. */
+  pausedReason: text("paused_reason"),
+  /** The account that chose, or "central". */
+  changedBy: text("changed_by").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index("lume_ai_economy_changes_current").on(t.scope, t.createdAt),
 ]);

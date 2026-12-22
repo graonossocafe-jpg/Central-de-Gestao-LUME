@@ -7,14 +7,14 @@ import { eq } from "drizzle-orm";
 import { ZodError } from "zod";
 import { clerkClient } from "@clerk/express";
 import {
-  db, lumeCareIncidents, lumeConsents, lumeLuaMemories, lumeNotifications, lumeParticipants,
+  db, lumeCareIncidents, lumeConsents, lumeLuaMemories, lumeNotifications, lumeParticipants, lumeAiEconomyChanges,
 } from "@workspace/db";
 import type { Context } from "../lib/lume-context";
 import { HttpError } from "../lib/lume-context";
 import { LUA_QUEM_E } from "../lib/lua-alma";
 import { canChooseLuaVariant, chosenLuaVariant, luaVariantMechanics } from "../lib/lua-variants";
 import { currentBetaTermVersion } from "../lib/lume-consent";
-import { setAiBudgetGuard } from "../lib/ai";
+import { setEconomyMode, setAiBudgetGuard } from "../lib/ai";
 import luaRoutes, { processLuaChat } from "../routes/lume-lua";
 
 const scope = `test-lua-variants:${randomUUID()}`;
@@ -58,6 +58,8 @@ before(async () => {
   await db.insert(lumeConsents).values([actors.participant!, actors.owner!, actors.otherAdmin!].map((who) => ({
     id: randomUUID(), scope, userId: who.userId, participantId: null, termVersion: currentBetaTermVersion(), acceptedAt: new Date(),
   })));
+  // These tests pin the usual call, which is also what "Desligada" gives back (decision 011).
+  await setEconomyMode(scope, actors.owner!.userId, "desligado");
   await db.insert(lumeLuaMemories).values({ id: randomUUID(), scope, ownerId: actors.owner!.userId, kind: "fato", source: "chat", text: "Prefere estudar depois do almoço." });
   globalThis.fetch = (async (input, init) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
@@ -99,6 +101,7 @@ after(async () => {
   await db.delete(lumeNotifications).where(eq(lumeNotifications.scope, scope));
   await db.delete(lumeCareIncidents).where(eq(lumeCareIncidents.scope, scope));
   await db.delete(lumeLuaMemories).where(eq(lumeLuaMemories.scope, scope));
+  await db.delete(lumeAiEconomyChanges).where(eq(lumeAiEconomyChanges.scope, scope));
   await db.delete(lumeConsents).where(eq(lumeConsents.scope, scope));
   await db.delete(lumeParticipants).where(eq(lumeParticipants.scope, scope));
 });

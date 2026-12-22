@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { getGetAiCostSummaryQueryKey, useGetAiCostSummary, type AiCostSummary } from '@workspace/api-client-react';
 import { Section } from '@/components/lume-ui';
+import { AiEconomy } from '@/components/ai-economy';
 import { AiModels } from '@/components/ai-models';
 import { Skeleton } from '@/components/ui/skeleton';
 import { modelLabel, PURPOSE_LABEL, usd } from '@/lib/ai-labels';
@@ -158,6 +159,7 @@ function CostContent({ data }: { data: AiCostSummary }) {
         />
       </div>
 
+      <AiEconomy />
       <Comparison data={data} />
       <AiModels simulations={data.simulations} />
 

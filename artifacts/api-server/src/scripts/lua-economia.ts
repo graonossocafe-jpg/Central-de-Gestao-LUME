@@ -9,7 +9,7 @@
  *
  * As mesmas mensagens vão dos dois jeitos, com o mesmo modelo e o mesmo texto:
  * - hoje: o manual vai em `instructions`, e nenhuma marca separa o que é fixo do que muda;
- * - guardado: o manual vai no começo da conversa, com a marca de fim do trecho fixo (30 minutos).
+ * - guardado: a montagem da economia (decisão 011): manual guardado por 12 horas, depois memórias e quadros.
  * Teto de US$ 1: antes de cada chamada, o gasto feito mais o pior caso da próxima precisa caber.
  */
 for (const key of ["INNGEST_EVENT_KEY", "INNGEST_SIGNING_KEY", "INNGEST_DEV", "INNGEST_BASE_URL"]) delete process.env[key];
@@ -81,6 +81,7 @@ async function main() {
   const { getLuaApiKey } = await import("../lib/lume-lua-provider");
   const { luaToolDefinitions } = await import("../lib/lume-lua-tools");
   const { luaCurrentInstructions } = await import("../routes/lume-lua");
+  const { luaContextMessage, luaStoredInput } = await import("../lib/lume-lua-economy");
   const apiKey = getLuaApiKey();
   if (!apiKey) throw new Error("A IA está desligada neste ambiente (LUME_AI_ENABLED ou a chave da OpenAI).");
 
@@ -92,7 +93,7 @@ async function main() {
   let reserved = 0;
 
   const send = async (body: Record<string, unknown>, previousChars = 0): Promise<{ line: Line; id: string; calls: Item[] }> => {
-    const worst = ((JSON.stringify(body).length + previousChars) / 3 * price.input * 1.25 + MAX_OUTPUT * price.output) / 1e6;
+    const worst = ((JSON.stringify(body).length + previousChars) / 3 * price.input * 2.5 + MAX_OUTPUT * price.output) / 1e6;
     if (spent + reserved + worst > CEILING_USD) throw new Error(`Parei antes de passar do teto de US$ ${CEILING_USD}. Gasto até aqui: US$ ${spent.toFixed(2)}.`);
     reserved += worst;
     try {
@@ -124,14 +125,11 @@ async function main() {
     const lines: Line[] = [];
     let followUp: Line | null = null;
     for (const [index, { text: message, context }] of MESSAGES.entries()) {
-      const variable = [
-        { role: "system", content: `Contexto autorizado atual da Central. Responda perguntas sobre o dia usando todayContext, sem ferramenta quando bastar. Não execute alterações apenas pelo contexto: ${JSON.stringify(context)}` },
-        { role: "user", content: [{ type: "input_text", text: message }] },
-      ];
+      const conversation = [{ role: "user", content: [{ type: "input_text", text: message }] }];
       const fixed = mode === "hoje" ? { instructions: text } : {};
       const body = mode === "hoje"
-        ? { ...fixed, input: variable, tool_choice: "auto" }
-        : { input: [{ role: "developer", content: [{ type: "input_text", text, prompt_cache_breakpoint: { mode: "explicit", ttl: "30m" } }] }, ...variable], tool_choice: "auto" };
+        ? { ...fixed, input: [luaContextMessage(context), ...conversation], tool_choice: "auto" }
+        : { input: luaStoredInput({ manual: text, context, conversation }), tool_choice: "auto" };
       const { line, id, calls } = await send(body);
       lines.push(line);
       // The broad request goes one step further, to see the price of a second reading in the same message.

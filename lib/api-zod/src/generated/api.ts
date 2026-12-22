@@ -1294,6 +1294,108 @@ export const SetAiModelResponse = zod.object({
 })
 
 
+export const getAiEconomyResponseDiscountedPercentMin = 0;
+
+export const getAiEconomyResponseRefusedMin = 0;
+
+export const getAiEconomyResponseBeforeMessagesMin = 0;
+
+export const getAiEconomyResponseBeforeUsdMin = 0;
+
+export const getAiEconomyResponseNowMessagesMin = 0;
+
+export const getAiEconomyResponseNowUsdMin = 0;
+
+export const getAiEconomyResponseSignalsItemBeforePercentMin = 0;
+export const getAiEconomyResponseSignalsItemBeforePercentMax = 100;
+
+export const getAiEconomyResponseSignalsItemNowPercentMin = 0;
+export const getAiEconomyResponseSignalsItemNowPercentMax = 100;
+
+
+
+export const GetAiEconomyResponse = zod.object({
+  "canChange": zod.boolean(),
+  "mode": zod.enum(['automatico', 'ligado', 'desligado']),
+  "active": zod.boolean(),
+  "pausedReason": zod.string().nullable(),
+  "changedAt": zod.string().nullable(),
+  "discountedPercent": zod.int().min(getAiEconomyResponseDiscountedPercentMin).nullable(),
+  "refused": zod.int().min(getAiEconomyResponseRefusedMin),
+  "before": zod.object({
+  "messages": zod.int().min(getAiEconomyResponseBeforeMessagesMin),
+  "usd": zod.number().min(getAiEconomyResponseBeforeUsdMin).nullable()
+}),
+  "now": zod.object({
+  "messages": zod.int().min(getAiEconomyResponseNowMessagesMin),
+  "usd": zod.number().min(getAiEconomyResponseNowUsdMin).nullable()
+}),
+  "signals": zod.array(zod.object({
+  "key": zod.enum(['propostas', 'combinados']),
+  "beforePercent": zod.int().min(getAiEconomyResponseSignalsItemBeforePercentMin).max(getAiEconomyResponseSignalsItemBeforePercentMax).nullable(),
+  "nowPercent": zod.int().min(getAiEconomyResponseSignalsItemNowPercentMin).max(getAiEconomyResponseSignalsItemNowPercentMax).nullable()
+})),
+  "changes": zod.array(zod.object({
+  "mode": zod.string(),
+  "pausedReason": zod.string().nullable(),
+  "changedAt": zod.string()
+}))
+})
+
+
+export const SetAiEconomyBody = zod.object({
+  "mode": zod.enum(['automatico', 'ligado', 'desligado'])
+})
+
+export const setAiEconomyResponseDiscountedPercentMin = 0;
+
+export const setAiEconomyResponseRefusedMin = 0;
+
+export const setAiEconomyResponseBeforeMessagesMin = 0;
+
+export const setAiEconomyResponseBeforeUsdMin = 0;
+
+export const setAiEconomyResponseNowMessagesMin = 0;
+
+export const setAiEconomyResponseNowUsdMin = 0;
+
+export const setAiEconomyResponseSignalsItemBeforePercentMin = 0;
+export const setAiEconomyResponseSignalsItemBeforePercentMax = 100;
+
+export const setAiEconomyResponseSignalsItemNowPercentMin = 0;
+export const setAiEconomyResponseSignalsItemNowPercentMax = 100;
+
+
+
+export const SetAiEconomyResponse = zod.object({
+  "canChange": zod.boolean(),
+  "mode": zod.enum(['automatico', 'ligado', 'desligado']),
+  "active": zod.boolean(),
+  "pausedReason": zod.string().nullable(),
+  "changedAt": zod.string().nullable(),
+  "discountedPercent": zod.int().min(setAiEconomyResponseDiscountedPercentMin).nullable(),
+  "refused": zod.int().min(setAiEconomyResponseRefusedMin),
+  "before": zod.object({
+  "messages": zod.int().min(setAiEconomyResponseBeforeMessagesMin),
+  "usd": zod.number().min(setAiEconomyResponseBeforeUsdMin).nullable()
+}),
+  "now": zod.object({
+  "messages": zod.int().min(setAiEconomyResponseNowMessagesMin),
+  "usd": zod.number().min(setAiEconomyResponseNowUsdMin).nullable()
+}),
+  "signals": zod.array(zod.object({
+  "key": zod.enum(['propostas', 'combinados']),
+  "beforePercent": zod.int().min(setAiEconomyResponseSignalsItemBeforePercentMin).max(setAiEconomyResponseSignalsItemBeforePercentMax).nullable(),
+  "nowPercent": zod.int().min(setAiEconomyResponseSignalsItemNowPercentMin).max(setAiEconomyResponseSignalsItemNowPercentMax).nullable()
+})),
+  "changes": zod.array(zod.object({
+  "mode": zod.string(),
+  "pausedReason": zod.string().nullable(),
+  "changedAt": zod.string()
+}))
+})
+
+
 export const getExecutionSummaryQueryPeriodDefault = `7d`;
 export const getExecutionSummaryQueryWhoDefault = `grupo`;
 
@@ -1827,7 +1929,7 @@ export const RespondToParticipantFloorSuggestionResponse = zod.object({
 export const ListLumeNotificationsResponseItem = zod.object({
   "id": zod.string(),
   "title": zod.string(),
-  "kind": zod.enum(['attention', 'floor_checkin', 'care_urgent', 'reminder', 'mentoria']),
+  "kind": zod.enum(['attention', 'floor_checkin', 'care_urgent', 'reminder', 'mentoria', 'economia']),
   "createdAt": zod.string(),
   "readAt": zod.string().nullable(),
   "participantId": zod.string().nullable(),
