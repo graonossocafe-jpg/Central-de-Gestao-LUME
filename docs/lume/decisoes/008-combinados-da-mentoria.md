@@ -69,6 +69,8 @@ O projeto é o "My First Project". Ele não está em uma organização, então o
 6. Nos Secrets do Replit: `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` e `GOOGLE_OAUTH_REDIRECT_URI` (o mesmo endereço do passo 5). Depois, republicar.
 7. Na Central, aberta por `https://lume-lua.com`, entrar na página Iluminados e clicar em "Conectar transcrições do Meet", com a conta Google onde as mentorias são marcadas.
 
+**Se a busca for recusada pelo Google**, a Central diz o motivo: API desativada no Google Cloud, permissão que faltou marcar ou excesso de consultas. O registro do servidor guarda só o código da recusa.
+
 ## Riscos conhecidos
 - **Reunião sem transcrição ligada:** não aparece nada.
 - **Transcrição em português com erros:** a revisão do mentor cobre.

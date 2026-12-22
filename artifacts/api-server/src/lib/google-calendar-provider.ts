@@ -1,4 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { logger } from "./logger";
 import { HttpError } from "./lume-context";
 
 const GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -111,11 +112,37 @@ export function decryptGoogleRefreshToken(value: string) {
   ]).toString("utf8");
 }
 
-async function parseGoogleResponse<T>(response: Response): Promise<T> {
+/** Google says why it refused (API off, missing permission); the person needs to hear that, not a generic error. */
+async function googleRefusal(response: Response, host: string) {
+  let reasons: string[] = [];
+  try {
+    const body = await response.json() as { error?: { status?: unknown; errors?: Array<{ reason?: unknown }>; details?: Array<{ reason?: unknown }> } };
+    reasons = [...(body.error?.details ?? []), ...(body.error?.errors ?? [])].map((item) => item?.reason)
+      .concat(body.error?.status)
+      .filter((reason): reason is string => typeof reason === "string" && /^[A-Za-z_]{2,60}$/.test(reason));
+  } catch {
+    // Without a readable reason, the generic message below is used.
+  }
+  // Only codes: never the message, the account or the address that was read.
+  logger.warn({ googleHost: host, googleStatus: response.status, googleReasons: reasons.slice(0, 5) }, "Google refused an API call");
+  const has = (...codes: string[]) => reasons.some((reason) => codes.includes(reason));
+  const service = host === "meet.googleapis.com" ? "Google Meet REST API" : "Google Calendar API";
+  if (has("SERVICE_DISABLED", "accessNotConfigured")) {
+    return new HttpError(502, `A ${service} está desativada no Google Cloud. Ative essa API, espere uns minutos e tente de novo.`);
+  }
+  if (has("ACCESS_TOKEN_SCOPE_INSUFFICIENT", "insufficientPermissions")) {
+    return new HttpError(502, `Falta a permissão ${service === "Google Calendar API" ? "da Agenda" : "do Meet"} na sua conta Google. Desconecte em Agenda, conecte de novo e marque todas as caixinhas.`);
+  }
+  if (has("rateLimitExceeded", "userRateLimitExceeded", "quotaExceeded", "RATE_LIMIT_EXCEEDED")) {
+    return new HttpError(502, "O Google pediu um tempo por excesso de consultas. Tente de novo em alguns minutos.");
+  }
+  const code = reasons[0] ? ` (código do Google: ${reasons[0]})` : "";
+  return new HttpError(502, `O Google recusou a consulta ${service === "Google Calendar API" ? "à Agenda" : "ao Meet"}${code}. Reconecte sua conta e tente novamente.`);
+}
+
+async function parseGoogleResponse<T>(response: Response, host: string): Promise<T> {
   if (!response.ok) {
-    if (response.status === 401 || response.status === 403) {
-      throw new HttpError(502, "O Google recusou a conexão. Reconecte sua conta e tente novamente.");
-    }
+    if (response.status === 401 || response.status === 403) throw await googleRefusal(response, host);
     if (response.status === 404 || response.status === 410) throw new HttpError(404, "O encontro não foi encontrado na Agenda Google.");
     if (response.status === 409) throw new HttpError(409, "O evento já existe na Agenda Google.");
     throw new HttpError(502, "Não foi possível sincronizar com o Google Agenda.");
@@ -201,7 +228,7 @@ export async function googleApiRequest<T>(
     signal: AbortSignal.timeout(GOOGLE_REQUEST_TIMEOUT_MS),
     ...(options.body ? { body: JSON.stringify(options.body) } : {}),
   });
-  return parseGoogleResponse<T>(response);
+  return parseGoogleResponse<T>(response, target.hostname);
 }
 
 export async function revokeGoogleRefreshToken(encryptedRefreshToken: string) {
