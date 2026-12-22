@@ -104,9 +104,10 @@ async function measured(
   };
   if (!economy) return usual();
 
-  const scope = currentAiActor()?.scope ?? "live";
+  // Without an account behind it (a script, a test) the call is not everyday use, so it never moves the switch.
+  const scope = currentAiActor()?.scope;
   let failure: Parameters<typeof recordAiUsage>[0] | null = null;
-  const close = (row: Parameters<typeof recordAiUsage>[0]) => afterAiUsage(recordAiUsage(row), () => reviewEconomy(scope));
+  const close = (row: Parameters<typeof recordAiUsage>[0]) => afterAiUsage(recordAiUsage(row), async () => { if (scope) await reviewEconomy(scope); });
   try {
     return await attempt(first, economy.body ?? body, true, (row) => { if (row.ok) close(row); else failure = row; });
   } catch (error) {
