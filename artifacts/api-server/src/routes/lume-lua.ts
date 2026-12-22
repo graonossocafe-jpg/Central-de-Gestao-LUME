@@ -482,6 +482,12 @@ function toolInstructions() {
   ].join("\n");
 }
 
+/** What the current Lua reads before every message, for operator scripts that measure it. */
+export async function luaCurrentInstructions(scope: string) {
+  const method = await luaMethodInstructions(scope);
+  return method.text ? `${toolInstructions()}\n${method.text}` : toolInstructions();
+}
+
 /** A move runs at once only on a clear order that changes nothing but the place; a new date still asks first. */
 function explicitMove(message: string, raw: unknown) {
   let args = raw;
