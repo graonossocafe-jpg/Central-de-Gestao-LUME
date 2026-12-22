@@ -129,6 +129,7 @@ function EmptyMessage({ data }: { data: ExecutionSummary }) {
 
 export function ExecutionContent({ data }: { data: ExecutionSummary }) {
   const turnedOff = data.approaches.reduce((sum, item) => sum + item.turnedOff, 0);
+  const unanswered = data.approaches.reduce((sum, item) => sum + item.unanswered, 0);
   return (
     <div className="space-y-5">
       {data.current ? (
@@ -149,9 +150,12 @@ export function ExecutionContent({ data }: { data: ExecutionSummary }) {
           <Table
             title="Quando a Lua chamou"
             testId="table-execution-approaches"
-            head={['Motivo', 'Vezes', 'Aceitou', 'Adiou', 'Recusou', 'Sem resposta']}
-            rows={data.approaches.map((item) => [APPROACH_LABEL[item.kind], item.delivered, item.accepted, item.postponed, item.dismissed + item.turnedOff, item.unanswered])}
-            note={turnedOff > 0 ? `${plural(turnedOff, 'recusa foi', 'recusas foram')} para desligar esse tipo de chamado.` : undefined}
+            head={['Motivo', 'Vezes', 'Aceitou', 'Adiou', 'Recusou']}
+            rows={data.approaches.map((item) => [APPROACH_LABEL[item.kind], item.delivered, item.accepted, item.postponed, item.dismissed + item.turnedOff])}
+            note={[
+              unanswered > 0 && `${plural(unanswered, 'chamado ficou', 'chamados ficaram')} sem resposta.`,
+              turnedOff > 0 && `${plural(turnedOff, 'recusa foi', 'recusas foram')} para desligar esse tipo de chamado.`,
+            ].filter(Boolean).join(' ') || undefined}
           />
         </div>
       )}
