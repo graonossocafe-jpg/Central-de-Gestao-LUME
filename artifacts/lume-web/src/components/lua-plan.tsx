@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Check, CheckCircle2, Footprints, Pause, Play, Timer } from 'lucide-react';
 import {
   getGetDashboardQueryKey, getGetTaskDetailsQueryKey, getListLuaEpisodesQueryKey, getListTasksQueryKey, listTasks, updateTask,
-  useUpdateLuaEpisode, type LuaEpisodeState, type LuaPlan,
+  useUpdateLuaEpisode, type LuaEpisodeState, type LuaPlan, type LuaSource,
 } from '@workspace/api-client-react';
 import { playLuaChime } from '@/lib/lua-sound';
 
@@ -12,6 +12,20 @@ import { playLuaChime } from '@/lib/lua-sound';
 export function LuaText({ text }: { text: string }) {
   return <div className="lua-markdown">
     <Markdown skipHtml allowedElements={['p', 'strong', 'em', 'ul', 'ol', 'li', 'br', 'blockquote']} unwrapDisallowed>{text}</Markdown>
+  </div>;
+}
+
+const siteName = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return 'site'; } };
+
+/** Where the Lua found it, when she searched the internet. Only https pages, always in a new tab. */
+export function LuaSources({ sources }: { sources: LuaSource[] }) {
+  const safe = sources.filter((source) => source.url.startsWith('https://'));
+  if (!safe.length) return null;
+  return <div className="lua-sources" data-testid="lua-sources">
+    <span className="lua-sources-label">Fontes</span>
+    <ul>
+      {safe.map((source) => <li key={source.url}><a href={source.url} target="_blank" rel="noopener noreferrer" title={source.title} aria-label={`${source.title}, em ${siteName(source.url)} (abre em nova aba)`}><span>{source.title}</span><small>{siteName(source.url)}</small></a></li>)}
+    </ul>
   </div>;
 }
 

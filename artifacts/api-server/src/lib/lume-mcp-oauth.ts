@@ -26,6 +26,9 @@ export function createOAuthId() {
   return randomUUID();
 }
 
+/** Public addresses of the Central. The old one stays valid so existing connections keep working. */
+const MCP_PUBLIC_HOSTS = new Set(["lume-lua.com", "central-de-gestao-lume.replit.app"]);
+
 export function getMcpOrigin(req: Request) {
   const rawHost = getClerkProxyHost(req)?.split(",")[0]?.trim().toLowerCase();
   if (!rawHost) {
@@ -43,7 +46,7 @@ export function getMcpOrigin(req: Request) {
 
   const hostname = parsedHost.hostname.toLowerCase();
   const local = hostname === "localhost" || hostname === "127.0.0.1";
-  const permitted = hostname === "central-de-gestao-lume.replit.app"
+  const permitted = MCP_PUBLIC_HOSTS.has(hostname)
     || hostname.endsWith(".replit.dev")
     || local;
   if (!permitted) {

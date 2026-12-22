@@ -99,7 +99,7 @@ export function LuaEpisodesPanel() {
         <span className="block text-sm font-medium">Registrar o que funciona pra mim</span>
         <span className="block text-xs leading-relaxed text-muted-foreground">
           {enabled
-            ? 'Ligado. Quando você combina um passo com a Lua, ela anota a intenção, o jeito e como foi.'
+            ? 'Ligado. Quando você combina um passo com a Lua, ela anota a intenção, o jeito e como foi. A equipe vê só números somados do grupo.'
             : 'Desligado. A Lua ajuda do mesmo jeito, só não anota nem consulta esse histórico.'}
         </span>
       </span>

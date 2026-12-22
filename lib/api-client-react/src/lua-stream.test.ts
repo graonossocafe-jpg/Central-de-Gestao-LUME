@@ -34,3 +34,13 @@ test("resposta normal continua usando o texto transmitido", async () => {
   assert.equal(result.message, "Tudo certo.");
   assert.equal(result.careUrgent, false);
 });
+
+test("as fontes da pesquisa chegam na resposta final; sem pesquisa, a lista vem vazia", async () => {
+  const sources = [{ title: "Calendário de feriados", url: "https://www.gov.br/feriados" }];
+  const run = (extra: object) => readLuaMessageStream({ message: "oi" }, () => undefined, undefined, sse([
+    { type: "delta", text: "Dia 25 é feriado." },
+    { type: "result", message: "Dia 25 é feriado.", careUrgent: false, proposal: null, action: null, actions: [], ...extra },
+  ]));
+  assert.deepEqual((await run({ sources })).sources, sources);
+  assert.deepEqual((await run({})).sources, []);
+});

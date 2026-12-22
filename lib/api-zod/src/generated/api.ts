@@ -1125,6 +1125,35 @@ export const getAiCostSummaryResponseByDayItemCallsMin = 0;
 
 export const getAiCostSummaryResponseByDayItemCostUsdMin = 0;
 
+export const getAiCostSummaryResponseByKindItemCostUsdMin = 0;
+
+export const getAiCostSummaryResponseReadPartsItemPercentMin = 0;
+export const getAiCostSummaryResponseReadPartsItemPercentMax = 100;
+
+export const getAiCostSummaryResponseMessagesMin = 0;
+
+export const getAiCostSummaryResponsePerMessageUsdMin = 0;
+
+export const getAiCostSummaryResponseConversationsMin = 0;
+
+export const getAiCostSummaryResponsePerConversationUsdMin = 0;
+
+export const getAiCostSummaryResponseComparisonItemUsesMin = 0;
+
+export const getAiCostSummaryResponseComparisonItemFailedCallsMin = 0;
+
+export const getAiCostSummaryResponseComparisonItemTotalUsdMin = 0;
+
+export const getAiCostSummaryResponseComparisonItemAverageUsdMin = 0;
+
+export const getAiCostSummaryResponseComparisonItemMedianMsMin = 0;
+
+export const getAiCostSummaryResponseComparisonItemP90MsMin = 0;
+
+export const getAiCostSummaryResponseSimulationsItemCurrentUsdMin = 0;
+
+export const getAiCostSummaryResponseSimulationsItemOptionsItemCostUsdMin = 0;
+
 
 
 export const GetAiCostSummaryResponse = zod.object({
@@ -1161,6 +1190,245 @@ export const GetAiCostSummaryResponse = zod.object({
   "date": zod.coerce.date(),
   "calls": zod.int().min(getAiCostSummaryResponseByDayItemCallsMin),
   "costUsd": zod.number().min(getAiCostSummaryResponseByDayItemCostUsdMin)
+})),
+  "byKind": zod.array(zod.object({
+  "kind": zod.enum(['entrada_nova', 'cache_lido', 'cache_escrito', 'resposta', 'audio_ouvido', 'audio_falado', 'ferramentas']),
+  "costUsd": zod.number().min(getAiCostSummaryResponseByKindItemCostUsdMin)
+})),
+  "readParts": zod.array(zod.object({
+  "part": zod.string(),
+  "percent": zod.number().min(getAiCostSummaryResponseReadPartsItemPercentMin).max(getAiCostSummaryResponseReadPartsItemPercentMax)
+})),
+  "messages": zod.int().min(getAiCostSummaryResponseMessagesMin),
+  "perMessageUsd": zod.number().min(getAiCostSummaryResponsePerMessageUsdMin).nullable(),
+  "conversations": zod.int().min(getAiCostSummaryResponseConversationsMin),
+  "perConversationUsd": zod.number().min(getAiCostSummaryResponsePerConversationUsdMin).nullable(),
+  "comparison": zod.array(zod.object({
+  "purpose": zod.string(),
+  "model": zod.string(),
+  "uses": zod.int().min(getAiCostSummaryResponseComparisonItemUsesMin),
+  "failedCalls": zod.int().min(getAiCostSummaryResponseComparisonItemFailedCallsMin),
+  "totalUsd": zod.number().min(getAiCostSummaryResponseComparisonItemTotalUsdMin),
+  "averageUsd": zod.number().min(getAiCostSummaryResponseComparisonItemAverageUsdMin).nullable(),
+  "medianMs": zod.int().min(getAiCostSummaryResponseComparisonItemMedianMsMin).nullable(),
+  "p90Ms": zod.int().min(getAiCostSummaryResponseComparisonItemP90MsMin).nullable()
+})),
+  "simulations": zod.array(zod.object({
+  "purpose": zod.string(),
+  "currentUsd": zod.number().min(getAiCostSummaryResponseSimulationsItemCurrentUsdMin),
+  "options": zod.array(zod.object({
+  "model": zod.string(),
+  "costUsd": zod.number().min(getAiCostSummaryResponseSimulationsItemOptionsItemCostUsdMin)
+}))
+}))
+})
+
+
+export const getAiModelsResponsePurposesItemOptionsItemInputUsdMin = 0;
+
+export const getAiModelsResponsePurposesItemOptionsItemOutputUsdMin = 0;
+
+
+
+export const GetAiModelsResponse = zod.object({
+  "canChange": zod.boolean(),
+  "purposes": zod.array(zod.object({
+  "purpose": zod.enum(['conversa', 'voz', 'mentoria', 'resumo_voz', 'rapido', 'mensagem_amigo', 'sugestao_piso']),
+  "testable": zod.boolean(),
+  "defaultModel": zod.string(),
+  "everyone": zod.string(),
+  "mine": zod.string().nullable(),
+  "options": zod.array(zod.object({
+  "model": zod.string(),
+  "label": zod.string(),
+  "inputUsd": zod.number().min(getAiModelsResponsePurposesItemOptionsItemInputUsdMin),
+  "outputUsd": zod.number().min(getAiModelsResponsePurposesItemOptionsItemOutputUsdMin)
+}))
+})),
+  "changes": zod.array(zod.object({
+  "purpose": zod.string(),
+  "audience": zod.enum(['eu', 'todos']),
+  "model": zod.string().nullable(),
+  "changedAt": zod.string()
+}))
+})
+
+
+export const setAiModelBodyModelMax = 80;
+
+
+
+export const SetAiModelBody = zod.object({
+  "purpose": zod.enum(['conversa', 'voz', 'mentoria', 'resumo_voz', 'rapido', 'mensagem_amigo', 'sugestao_piso']),
+  "audience": zod.enum(['eu', 'todos']),
+  "model": zod.string().max(setAiModelBodyModelMax).nullable()
+})
+
+export const setAiModelResponsePurposesItemOptionsItemInputUsdMin = 0;
+
+export const setAiModelResponsePurposesItemOptionsItemOutputUsdMin = 0;
+
+
+
+export const SetAiModelResponse = zod.object({
+  "canChange": zod.boolean(),
+  "purposes": zod.array(zod.object({
+  "purpose": zod.enum(['conversa', 'voz', 'mentoria', 'resumo_voz', 'rapido', 'mensagem_amigo', 'sugestao_piso']),
+  "testable": zod.boolean(),
+  "defaultModel": zod.string(),
+  "everyone": zod.string(),
+  "mine": zod.string().nullable(),
+  "options": zod.array(zod.object({
+  "model": zod.string(),
+  "label": zod.string(),
+  "inputUsd": zod.number().min(setAiModelResponsePurposesItemOptionsItemInputUsdMin),
+  "outputUsd": zod.number().min(setAiModelResponsePurposesItemOptionsItemOutputUsdMin)
+}))
+})),
+  "changes": zod.array(zod.object({
+  "purpose": zod.string(),
+  "audience": zod.enum(['eu', 'todos']),
+  "model": zod.string().nullable(),
+  "changedAt": zod.string()
+}))
+})
+
+
+export const getExecutionSummaryQueryPeriodDefault = `7d`;
+export const getExecutionSummaryQueryWhoDefault = `grupo`;
+
+export const GetExecutionSummaryQueryParams = zod.object({
+  "period": zod.enum(['7d', '28d', 'since_beta']).default(getExecutionSummaryQueryPeriodDefault),
+  "who": zod.enum(['grupo', 'eu']).default(getExecutionSummaryQueryWhoDefault)
+})
+
+export const getExecutionSummaryResponseDaysMin = 0;
+
+
+export const getExecutionSummaryResponsePeopleMin = 0;
+
+export const getExecutionSummaryResponseCurrentOneIntentionsMin = 0;
+
+export const getExecutionSummaryResponseCurrentOneStartedMin = 0;
+
+export const getExecutionSummaryResponseCurrentOneFinishedMin = 0;
+
+export const getExecutionSummaryResponseCurrentOneStartedPercentMin = 0;
+export const getExecutionSummaryResponseCurrentOneStartedPercentMax = 100;
+
+export const getExecutionSummaryResponseCurrentOneFinishedPercentMin = 0;
+export const getExecutionSummaryResponseCurrentOneFinishedPercentMax = 100;
+
+export const getExecutionSummaryResponseCurrentOnePartialMin = 0;
+
+export const getExecutionSummaryResponseCurrentOneInProgressMin = 0;
+
+export const getExecutionSummaryResponseCurrentOneNotDoneMin = 0;
+
+export const getExecutionSummaryResponseCurrentOneNoNewsMin = 0;
+
+export const getExecutionSummaryResponseCurrentOneConfirmedByCentralMin = 0;
+
+export const getExecutionSummaryResponseCurrentOneMedianMinutesToStartMin = 0;
+
+export const getExecutionSummaryResponsePreviousOneIntentionsMin = 0;
+
+export const getExecutionSummaryResponsePreviousOneStartedMin = 0;
+
+export const getExecutionSummaryResponsePreviousOneFinishedMin = 0;
+
+export const getExecutionSummaryResponsePreviousOneStartedPercentMin = 0;
+export const getExecutionSummaryResponsePreviousOneStartedPercentMax = 100;
+
+export const getExecutionSummaryResponsePreviousOneFinishedPercentMin = 0;
+export const getExecutionSummaryResponsePreviousOneFinishedPercentMax = 100;
+
+export const getExecutionSummaryResponsePreviousOnePartialMin = 0;
+
+export const getExecutionSummaryResponsePreviousOneInProgressMin = 0;
+
+export const getExecutionSummaryResponsePreviousOneNotDoneMin = 0;
+
+export const getExecutionSummaryResponsePreviousOneNoNewsMin = 0;
+
+export const getExecutionSummaryResponsePreviousOneConfirmedByCentralMin = 0;
+
+export const getExecutionSummaryResponsePreviousOneMedianMinutesToStartMin = 0;
+
+export const getExecutionSummaryResponseStrategiesItemIntentionsMin = 0;
+
+export const getExecutionSummaryResponseStrategiesItemStartedMin = 0;
+
+export const getExecutionSummaryResponseStrategiesItemFinishedMin = 0;
+
+export const getExecutionSummaryResponseStrategiesHiddenMin = 0;
+
+export const getExecutionSummaryResponseApproachesItemDeliveredMin = 0;
+
+export const getExecutionSummaryResponseApproachesItemAcceptedMin = 0;
+
+export const getExecutionSummaryResponseApproachesItemPostponedMin = 0;
+
+export const getExecutionSummaryResponseApproachesItemDismissedMin = 0;
+
+export const getExecutionSummaryResponseApproachesItemTurnedOffMin = 0;
+
+export const getExecutionSummaryResponseApproachesItemUnansweredMin = 0;
+
+
+
+export const GetExecutionSummaryResponse = zod.object({
+  "period": zod.enum(['7d', '28d', 'since_beta']),
+  "who": zod.enum(['grupo', 'eu']),
+  "startDate": zod.coerce.date(),
+  "endDate": zod.coerce.date(),
+  "days": zod.int().min(getExecutionSummaryResponseDaysMin),
+  "groupStartDate": zod.coerce.date(),
+  "minPeople": zod.int().min(1),
+  "people": zod.int().min(getExecutionSummaryResponsePeopleMin),
+  "hidden": zod.boolean(),
+  "current": zod.union([zod.object({
+  "intentions": zod.int().min(getExecutionSummaryResponseCurrentOneIntentionsMin),
+  "started": zod.int().min(getExecutionSummaryResponseCurrentOneStartedMin),
+  "finished": zod.int().min(getExecutionSummaryResponseCurrentOneFinishedMin),
+  "startedPercent": zod.number().min(getExecutionSummaryResponseCurrentOneStartedPercentMin).max(getExecutionSummaryResponseCurrentOneStartedPercentMax).nullable(),
+  "finishedPercent": zod.number().min(getExecutionSummaryResponseCurrentOneFinishedPercentMin).max(getExecutionSummaryResponseCurrentOneFinishedPercentMax).nullable(),
+  "partial": zod.int().min(getExecutionSummaryResponseCurrentOnePartialMin),
+  "inProgress": zod.int().min(getExecutionSummaryResponseCurrentOneInProgressMin),
+  "notDone": zod.int().min(getExecutionSummaryResponseCurrentOneNotDoneMin),
+  "noNews": zod.int().min(getExecutionSummaryResponseCurrentOneNoNewsMin),
+  "confirmedByCentral": zod.int().min(getExecutionSummaryResponseCurrentOneConfirmedByCentralMin),
+  "medianMinutesToStart": zod.int().min(getExecutionSummaryResponseCurrentOneMedianMinutesToStartMin).nullable()
+}),zod.null()]),
+  "previous": zod.union([zod.object({
+  "intentions": zod.int().min(getExecutionSummaryResponsePreviousOneIntentionsMin),
+  "started": zod.int().min(getExecutionSummaryResponsePreviousOneStartedMin),
+  "finished": zod.int().min(getExecutionSummaryResponsePreviousOneFinishedMin),
+  "startedPercent": zod.number().min(getExecutionSummaryResponsePreviousOneStartedPercentMin).max(getExecutionSummaryResponsePreviousOneStartedPercentMax).nullable(),
+  "finishedPercent": zod.number().min(getExecutionSummaryResponsePreviousOneFinishedPercentMin).max(getExecutionSummaryResponsePreviousOneFinishedPercentMax).nullable(),
+  "partial": zod.int().min(getExecutionSummaryResponsePreviousOnePartialMin),
+  "inProgress": zod.int().min(getExecutionSummaryResponsePreviousOneInProgressMin),
+  "notDone": zod.int().min(getExecutionSummaryResponsePreviousOneNotDoneMin),
+  "noNews": zod.int().min(getExecutionSummaryResponsePreviousOneNoNewsMin),
+  "confirmedByCentral": zod.int().min(getExecutionSummaryResponsePreviousOneConfirmedByCentralMin),
+  "medianMinutesToStart": zod.int().min(getExecutionSummaryResponsePreviousOneMedianMinutesToStartMin).nullable()
+}),zod.null()]),
+  "strategies": zod.array(zod.object({
+  "number": zod.int().nullable(),
+  "name": zod.string(),
+  "intentions": zod.int().min(getExecutionSummaryResponseStrategiesItemIntentionsMin),
+  "started": zod.int().min(getExecutionSummaryResponseStrategiesItemStartedMin),
+  "finished": zod.int().min(getExecutionSummaryResponseStrategiesItemFinishedMin)
+})),
+  "strategiesHidden": zod.int().min(getExecutionSummaryResponseStrategiesHiddenMin),
+  "approaches": zod.array(zod.object({
+  "kind": zod.enum(['checkin', 'agenda', 'retomada']),
+  "delivered": zod.int().min(getExecutionSummaryResponseApproachesItemDeliveredMin),
+  "accepted": zod.int().min(getExecutionSummaryResponseApproachesItemAcceptedMin),
+  "postponed": zod.int().min(getExecutionSummaryResponseApproachesItemPostponedMin),
+  "dismissed": zod.int().min(getExecutionSummaryResponseApproachesItemDismissedMin),
+  "turnedOff": zod.int().min(getExecutionSummaryResponseApproachesItemTurnedOffMin),
+  "unanswered": zod.int().min(getExecutionSummaryResponseApproachesItemUnansweredMin)
 }))
 })
 
@@ -3368,7 +3636,7 @@ export const SendLuaMessageBody = zod.object({
   "imageIds": zod.array(zod.string().min(1).max(sendLuaMessageBodyImageIdsItemMax)).max(sendLuaMessageBodyImageIdsMax).optional()
 })
 
-export const sendLuaMessageResponseMessageMax = 2500;
+export const sendLuaMessageResponseMessageMax = 4000;
 
 export const sendLuaMessageResponseProposalOneIdMin = 8;
 export const sendLuaMessageResponseProposalOneIdMax = 100;
@@ -3437,6 +3705,14 @@ export const sendLuaMessageResponsePlansMax = 2;
 export const sendLuaMessageResponseChoicesItemMax = 60;
 
 export const sendLuaMessageResponseChoicesMax = 4;
+
+export const sendLuaMessageResponseSourcesItemTitleMax = 200;
+
+export const sendLuaMessageResponseSourcesItemUrlMax = 2000;
+
+
+export const sendLuaMessageResponseSourcesItemUrlRegExp = new RegExp('^https:/');
+export const sendLuaMessageResponseSourcesMax = 5;
 
 
 
@@ -3511,7 +3787,11 @@ export const SendLuaMessageResponse = zod.object({
   "titulo": zod.string().min(1).max(sendLuaMessageResponsePlansItemTarefaTituloMax)
 }).nullish().describe('Open task of the person\'s these steps belong to; the card offers to finish it when every step is done.')
 })).max(sendLuaMessageResponsePlansMax).optional(),
-  "choices": zod.array(zod.string().min(1).max(sendLuaMessageResponseChoicesItemMax)).max(sendLuaMessageResponseChoicesMax).optional()
+  "choices": zod.array(zod.string().min(1).max(sendLuaMessageResponseChoicesItemMax)).max(sendLuaMessageResponseChoicesMax).optional(),
+  "sources": zod.array(zod.object({
+  "title": zod.string().min(1).max(sendLuaMessageResponseSourcesItemTitleMax),
+  "url": zod.string().max(sendLuaMessageResponseSourcesItemUrlMax).regex(sendLuaMessageResponseSourcesItemUrlRegExp)
+})).max(sendLuaMessageResponseSourcesMax).optional().describe('Páginas da internet citadas na resposta, quando a Lua pesquisou.')
 })
 
 

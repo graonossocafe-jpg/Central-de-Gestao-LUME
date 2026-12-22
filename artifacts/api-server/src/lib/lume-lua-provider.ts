@@ -99,6 +99,7 @@ export async function callLuaResponsesAPIStream(
           ? "Estou olhando as tarefas que você pode ver…"
           : item.name === "prepare_day_plan" ? "Estou organizando esses passos para você…" : "Estou preparando uma proposta segura…");
       }
+      if (item.type === "web_search_call") callbacks.onStatus("Estou pesquisando na internet…");
       return;
     }
     if (event.type === "response.completed" && event.response && typeof event.response === "object") {

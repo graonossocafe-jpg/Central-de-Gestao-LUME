@@ -32,8 +32,9 @@ export function voiceFailureReason(detail: string): string {
 const OPENAI_REALTIME_WS = "wss://api.openai.com/v1/realtime?model=";
 const SESSION_READY_TIMEOUT_MS = 8_000;
 
-export function luaVoiceModel(env: NodeJS.ProcessEnv = process.env): string {
-  const configured = env.LUME_VOICE_MODEL?.trim();
+/** `chosen` is the model the owner picked on screen (lib/ai/models.ts); it wins over the environment. */
+export function luaVoiceModel(env: NodeJS.ProcessEnv = process.env, chosen: string | null = null): string {
+  const configured = chosen ?? env.LUME_VOICE_MODEL?.trim();
   const model = configured || "gpt-realtime-2.1";
   if (!["gpt-realtime-2.1", "gpt-realtime-2.1-mini"].includes(model)) {
     throw new VoiceProviderError("disabled");

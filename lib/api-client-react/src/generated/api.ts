@@ -28,6 +28,7 @@ import type {
   Activity,
   AdminAccessCodeCreate,
   AiCostSummary,
+  AiModelSettings,
   ApprovalResult,
   ApproveMentoriaProposals200,
   BetaConsentStatus,
@@ -62,6 +63,7 @@ import type {
   Enrollment,
   EnrollmentInput,
   EvaluateFloorSuggestionResponse,
+  ExecutionSummary,
   FloorDailyMessage,
   FloorDailyMessageResponse,
   FloorDailyMessageResponseInput,
@@ -82,6 +84,7 @@ import type {
   GameImportPreviewUpdate,
   GetAiCostSummaryParams,
   GetBetaDashboardParams,
+  GetExecutionSummaryParams,
   GetGameParams,
   GetSchedulerHealthParams,
   GoogleCalendarOAuthCallbackParams,
@@ -177,6 +180,7 @@ import type {
   RunMentoriaNow200,
   SchedulerHealth,
   SchedulerTestInput,
+  SetAiModelInput,
   Settings,
   SettingsInput,
   StartGoogleCalendarOAuth200,
@@ -2341,6 +2345,285 @@ export function useGetAiCostSummary<TData = Awaited<ReturnType<typeof getAiCostS
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetAiCostSummaryQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetAiModelsUrl = () => {
+
+
+
+
+  return `/api/lume/beta/ai-models`
+}
+
+export const getAiModels = async ( options?: Parameters<typeof customFetch>[1]): Promise<AiModelSettings> => {
+
+  return customFetch<AiModelSettings>(getGetAiModelsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAiModelsQueryKey = () => {
+    return [
+    `/api/lume/beta/ai-models`
+    ] as const;
+    }
+
+
+export const getGetAiModelsQueryOptions = <TData = Awaited<ReturnType<typeof getAiModels>>, TError = ErrorType<void>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAiModels>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAiModelsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAiModels>>> = ({ signal }) => getAiModels({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAiModels>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAiModelsQueryResult = NonNullable<Awaited<ReturnType<typeof getAiModels>>>
+export type GetAiModelsQueryError = ErrorType<void>
+
+
+export function useGetAiModels<TData = Awaited<ReturnType<typeof getAiModels>>, TError = ErrorType<void>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAiModels>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAiModels>>,
+          TError,
+          Awaited<ReturnType<typeof getAiModels>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAiModels<TData = Awaited<ReturnType<typeof getAiModels>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAiModels>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAiModels>>,
+          TError,
+          Awaited<ReturnType<typeof getAiModels>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAiModels<TData = Awaited<ReturnType<typeof getAiModels>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAiModels>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetAiModels<TData = Awaited<ReturnType<typeof getAiModels>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAiModels>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAiModelsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSetAiModelUrl = () => {
+
+
+
+
+  return `/api/lume/beta/ai-models`
+}
+
+export const setAiModel = async (setAiModelInput: SetAiModelInput, options?: Parameters<typeof customFetch>[1]): Promise<AiModelSettings> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AiModelSettings>(getSetAiModelUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(setAiModelInput)
+  }
+);}
+
+
+
+
+
+export const getSetAiModelMutationKey = () => ['setAiModel'] as const;
+
+export const getSetAiModelMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setAiModel>>, TError,SetAiModelMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setAiModel>>, TError,SetAiModelMutationVariables, TContext> => {
+
+const mutationKey = getSetAiModelMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setAiModel>>, SetAiModelMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  setAiModel(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetAiModelMutationResult = NonNullable<Awaited<ReturnType<typeof setAiModel>>>
+    export type SetAiModelMutationBody = BodyType<SetAiModelInput>
+    export type SetAiModelMutationError = ErrorType<void>
+    export type SetAiModelMutationVariables = {data: BodyType<SetAiModelInput>}
+
+    export const useSetAiModel = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setAiModel>>, TError,SetAiModelMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setAiModel>>,
+        TError,
+        SetAiModelMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetAiModelMutationOptions(options), queryClient);
+    }
+
+export const getGetExecutionSummaryUrl = (params?: GetExecutionSummaryParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/lume/beta/execution?${stringifiedParams}` : `/api/lume/beta/execution`
+}
+
+export const getExecutionSummary = async (params?: GetExecutionSummaryParams, options?: Parameters<typeof customFetch>[1]): Promise<ExecutionSummary> => {
+
+  return customFetch<ExecutionSummary>(getGetExecutionSummaryUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetExecutionSummaryQueryKey = (params?: GetExecutionSummaryParams,) => {
+    return [
+    `/api/lume/beta/execution`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetExecutionSummaryQueryOptions = <TData = Awaited<ReturnType<typeof getExecutionSummary>>, TError = ErrorType<void>>(params?: GetExecutionSummaryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getExecutionSummary>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetExecutionSummaryQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getExecutionSummary>>> = ({ signal }) => getExecutionSummary(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getExecutionSummary>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetExecutionSummaryQueryResult = NonNullable<Awaited<ReturnType<typeof getExecutionSummary>>>
+export type GetExecutionSummaryQueryError = ErrorType<void>
+
+
+export function useGetExecutionSummary<TData = Awaited<ReturnType<typeof getExecutionSummary>>, TError = ErrorType<void>>(
+ params: undefined |  GetExecutionSummaryParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getExecutionSummary>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getExecutionSummary>>,
+          TError,
+          Awaited<ReturnType<typeof getExecutionSummary>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetExecutionSummary<TData = Awaited<ReturnType<typeof getExecutionSummary>>, TError = ErrorType<void>>(
+ params?: GetExecutionSummaryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getExecutionSummary>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getExecutionSummary>>,
+          TError,
+          Awaited<ReturnType<typeof getExecutionSummary>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetExecutionSummary<TData = Awaited<ReturnType<typeof getExecutionSummary>>, TError = ErrorType<void>>(
+ params?: GetExecutionSummaryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getExecutionSummary>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetExecutionSummary<TData = Awaited<ReturnType<typeof getExecutionSummary>>, TError = ErrorType<void>>(
+ params?: GetExecutionSummaryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getExecutionSummary>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetExecutionSummaryQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

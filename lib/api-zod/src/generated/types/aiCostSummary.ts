@@ -6,9 +6,13 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { AiCostSummaryByDayItem } from './aiCostSummaryByDayItem';
+import type { AiCostSummaryByKindItem } from './aiCostSummaryByKindItem';
 import type { AiCostSummaryByModelItem } from './aiCostSummaryByModelItem';
 import type { AiCostSummaryByPurposeItem } from './aiCostSummaryByPurposeItem';
+import type { AiCostSummaryComparisonItem } from './aiCostSummaryComparisonItem';
 import type { AiCostSummaryPeriod } from './aiCostSummaryPeriod';
+import type { AiCostSummaryReadPartsItem } from './aiCostSummaryReadPartsItem';
+import type { AiCostSummarySimulationsItem } from './aiCostSummarySimulationsItem';
 
 export interface AiCostSummary {
   period: AiCostSummaryPeriod;
@@ -48,4 +52,22 @@ export interface AiCostSummary {
   byPurpose: AiCostSummaryByPurposeItem[];
   byModel: AiCostSummaryByModelItem[];
   byDay: AiCostSummaryByDayItem[];
+  byKind: AiCostSummaryByKindItem[];
+  readParts: AiCostSummaryReadPartsItem[];
+  /** @minimum 0 */
+  messages: number;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  perMessageUsd: number | null;
+  /** @minimum 0 */
+  conversations: number;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  perConversationUsd: number | null;
+  comparison: AiCostSummaryComparisonItem[];
+  simulations: AiCostSummarySimulationsItem[];
 }

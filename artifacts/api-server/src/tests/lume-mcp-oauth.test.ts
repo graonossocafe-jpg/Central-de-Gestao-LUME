@@ -51,6 +51,24 @@ const json = (value: unknown) => JSON.stringify(value);
 let server: ReturnType<ReturnType<typeof express>["listen"]> | undefined;
 let clientId = "";
 
+test("MCP accepts both public addresses of the Central and refuses lookalikes", () => {
+  const origin = (host: string) => getMcpOrigin({ headers: { host } } as unknown as express.Request);
+  assert.equal(origin("lume-lua.com"), "https://lume-lua.com");
+  assert.equal(origin("central-de-gestao-lume.replit.app"), "https://central-de-gestao-lume.replit.app");
+  for (const host of ["lume-lua.com.exemplo.com", "falso-lume-lua.com", "lua-lume.com", "outro.replit.app"]) {
+    assert.throws(() => origin(host), /não está autorizado/, host);
+  }
+  const previousNodeEnv = process.env.NODE_ENV;
+  process.env.NODE_ENV = "production";
+  try {
+    assert.equal(origin("lume-lua.com"), "https://lume-lua.com");
+    assert.equal(origin("falso-lume-lua.com"), "https://central-de-gestao-lume.replit.app");
+  } finally {
+    if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousNodeEnv;
+  }
+});
+
 test("Replit production routes both OAuth discovery prefixes to the JSON API", () => {
   const config = readFileSync(new URL("../../.replit-artifact/artifact.toml", import.meta.url), "utf8");
   const paths = config.match(/paths\s*=\s*\[([^\]]+)\]/)?.[1] ?? "";

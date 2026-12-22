@@ -61,10 +61,25 @@ O Vitor marca as mentorias direto no Google Agenda, com Meet, e o Workspace dele
 
 ## Configuração no Google Cloud (Vitor)
 O projeto é o "My First Project". Ele não está em uma organização, então o app é "Externo".
-1. A Google Meet REST API já está ativada.
-2. Tela de permissão OAuth → Acesso a dados → adicionar o escopo `.../auth/meetings.space.readonly`.
-3. Público-alvo: publicar o app ("Em produção"). Em teste, o Google derruba a conexão a cada 7 dias. Com menos de 100 pessoas, não exige verificação; aparece só o aviso "app não verificado" (Avançado → Acessar).
-4. Na Central, entrar na página Iluminados e clicar em "Conectar transcrições do Meet", com a conta Google onde as mentorias são marcadas.
+1. APIs ativadas: Google Meet REST API e Google Calendar API.
+2. Branding: página inicial `https://lume-lua.com`, política de privacidade `https://lume-lua.com/privacidade`, domínio autorizado `lume-lua.com`. Sem logotipo, para não exigir verificação.
+3. Acesso a dados: escopos `.../auth/calendar.events` e `.../auth/meetings.space.readonly`.
+4. Público-alvo: publicar o app ("Em produção"). Em teste, o Google derruba a conexão a cada 7 dias. Com menos de 100 pessoas, não exige verificação; aparece só o aviso "app não verificado" (Avançado → Acessar).
+5. Clientes → Criar cliente → Aplicativo da Web, com o URI de redirecionamento `https://lume-lua.com/api/lume/google-calendar/oauth/callback`.
+6. Nos Secrets do Replit: `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` e `GOOGLE_OAUTH_REDIRECT_URI` (o mesmo endereço do passo 5). Depois, republicar.
+7. Na Central, aberta por `https://lume-lua.com`, entrar na página Iluminados e clicar em "Conectar transcrições do Meet", com a conta Google onde as mentorias são marcadas.
+
+**Se a busca for recusada pelo Google**, a Central diz o motivo: API desativada no Google Cloud, permissão que faltou marcar ou excesso de consultas. O registro do servidor guarda só o código da recusa.
+
+## Próxima etapa: mentoria em grupo — meta 10/01/2027
+Data definida pelo Vitor em 22/12; pode mudar, mas sempre há uma data. Se sobrar tempo antes, adiantamos.
+
+**Hoje a leitura assume um Iluminado por reunião.** Em grupo, combinados podem cair na pessoa errada, e o nome dos outros não é trocado antes de ir para a IA. Até lá, **não ligar a transcrição em reuniões de grupo**.
+
+O que precisa mudar:
+- reconhecer cada Iluminado que falou e trocar o nome de todos antes da IA;
+- separar os combinados por pessoa, com um "não sei de quem é" para o mentor decidir;
+- cada Iluminado recebe só o que é dele, depois da aprovação.
 
 ## Riscos conhecidos
 - **Reunião sem transcrição ligada:** não aparece nada.

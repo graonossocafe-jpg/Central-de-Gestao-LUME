@@ -22,7 +22,7 @@ import { businessDate } from "../lib/lume-catalog";
 import { saoPauloDateFromInstant, weekStartInSaoPaulo } from "../lib/lume-floor-logic";
 import { betaParticipantHash } from "../lib/lume-beta-metrics";
 import { getLuaApiKey } from "../lib/lume-lua-provider";
-import { recordAiUsage, runWithAiActor, usageFromOpenAI } from "../lib/ai";
+import { chosenAiModel, recordAiUsage, runWithAiActor, usageFromOpenAI } from "../lib/ai";
 import {
   LUA_VOICE_MAX_BETA_PARTICIPANTS,
   LUA_VOICE_MAX_CALL_SECONDS,
@@ -335,7 +335,8 @@ router.post("/lua/voice/calls", async (req, res): Promise<void> => {
   const apiKey = getLuaApiKey();
   if (!apiKey) throw new HttpError(503, "A ligação com a Lua está temporariamente indisponível.");
   let model: string;
-  try { model = luaVoiceModel(); } catch { throw new HttpError(503, "A ligação com a Lua está temporariamente indisponível."); }
+  const chosenModel = await chosenAiModel("voz", { scope: c.scope, userId: c.userId });
+  try { model = luaVoiceModel(process.env, chosenModel); } catch { throw new HttpError(503, "A ligação com a Lua está temporariamente indisponível."); }
 
   const day = businessDate();
   const participantHash = betaParticipantHash(c.scope, participantId);

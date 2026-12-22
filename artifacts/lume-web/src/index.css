@@ -1072,6 +1072,15 @@ button.live-orb:focus-visible { outline: 2px solid hsl(var(--amber)); outline-of
 .lua-markdown li p { display: inline; }
 .lua-markdown blockquote { border-left: 2px solid hsl(var(--amber) / .5); padding-left: .65rem; color: hsl(var(--foreground) / .85); }
 .lua-content-inline .lua-markdown ul, .lua-content-inline .lua-markdown ol { font-size: .95rem; }
+.lua-sources { margin-top: .6rem; }
+.lua-sources-label { color: hsl(var(--muted-foreground)); font-size: .68rem; font-weight: 650; }
+.lua-sources ul { display: flex; flex-wrap: wrap; gap: .4rem; margin: .3rem 0 0; padding: 0; list-style: none; }
+.lua-sources li { min-width: 0; max-width: 100%; }
+.lua-sources a { display: flex; min-height: 40px; max-width: 15rem; flex-direction: column; justify-content: center; border: 1px solid hsl(var(--border) / .8); border-radius: .7rem; padding: .3rem .65rem; color: hsl(var(--foreground)); font-size: .74rem; line-height: 1.3; text-decoration: none; transition: border-color .15s; }
+.lua-sources a:hover { border-color: hsl(var(--amber) / .6); }
+.lua-sources a:focus-visible { outline: 2px solid hsl(var(--amber)); outline-offset: 2px; }
+.lua-sources a span, .lua-sources a small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lua-sources a small { color: hsl(var(--muted-foreground)); font-size: .66rem; }
 .lua-choices { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .6rem; }
 .lua-choice { min-height: 34px; border: 1px solid hsl(var(--amber) / .4); border-radius: 999px; background: hsl(var(--amber) / .07); padding: .35rem .8rem; color: hsl(var(--foreground)); font-size: .76rem; font-weight: 600; text-align: left; transition: background .15s, border-color .15s, transform .15s; }
 .lua-choice:hover:not(:disabled) { background: hsl(var(--amber) / .14); border-color: hsl(var(--amber) / .7); transform: translateY(-1px); }

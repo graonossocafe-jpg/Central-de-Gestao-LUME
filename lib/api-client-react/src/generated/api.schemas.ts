@@ -1014,6 +1014,73 @@ export type AiCostSummaryByDayItem = {
   costUsd: number;
 };
 
+export type AiCostSummaryByKindItemKind = typeof AiCostSummaryByKindItemKind[keyof typeof AiCostSummaryByKindItemKind];
+
+
+export const AiCostSummaryByKindItemKind = {
+  entrada_nova: 'entrada_nova',
+  cache_lido: 'cache_lido',
+  cache_escrito: 'cache_escrito',
+  resposta: 'resposta',
+  audio_ouvido: 'audio_ouvido',
+  audio_falado: 'audio_falado',
+  ferramentas: 'ferramentas',
+} as const;
+
+export type AiCostSummaryByKindItem = {
+  kind: AiCostSummaryByKindItemKind;
+  /** @minimum 0 */
+  costUsd: number;
+};
+
+export type AiCostSummaryReadPartsItem = {
+  part: string;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  percent: number;
+};
+
+export type AiCostSummaryComparisonItem = {
+  purpose: string;
+  model: string;
+  /** @minimum 0 */
+  uses: number;
+  /** @minimum 0 */
+  failedCalls: number;
+  /** @minimum 0 */
+  totalUsd: number;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  averageUsd: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  medianMs: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  p90Ms: number | null;
+};
+
+export type AiCostSummarySimulationsItemOptionsItem = {
+  model: string;
+  /** @minimum 0 */
+  costUsd: number;
+};
+
+export type AiCostSummarySimulationsItem = {
+  purpose: string;
+  /** @minimum 0 */
+  currentUsd: number;
+  options: AiCostSummarySimulationsItemOptionsItem[];
+};
+
 export interface AiCostSummary {
   period: AiCostSummaryPeriod;
   startDate: string;
@@ -1052,6 +1119,220 @@ export interface AiCostSummary {
   byPurpose: AiCostSummaryByPurposeItem[];
   byModel: AiCostSummaryByModelItem[];
   byDay: AiCostSummaryByDayItem[];
+  byKind: AiCostSummaryByKindItem[];
+  readParts: AiCostSummaryReadPartsItem[];
+  /** @minimum 0 */
+  messages: number;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  perMessageUsd: number | null;
+  /** @minimum 0 */
+  conversations: number;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  perConversationUsd: number | null;
+  comparison: AiCostSummaryComparisonItem[];
+  simulations: AiCostSummarySimulationsItem[];
+}
+
+export type SetAiModelInputPurpose = typeof SetAiModelInputPurpose[keyof typeof SetAiModelInputPurpose];
+
+
+export const SetAiModelInputPurpose = {
+  conversa: 'conversa',
+  voz: 'voz',
+  mentoria: 'mentoria',
+  resumo_voz: 'resumo_voz',
+  rapido: 'rapido',
+  mensagem_amigo: 'mensagem_amigo',
+  sugestao_piso: 'sugestao_piso',
+} as const;
+
+export type SetAiModelInputAudience = typeof SetAiModelInputAudience[keyof typeof SetAiModelInputAudience];
+
+
+export const SetAiModelInputAudience = {
+  eu: 'eu',
+  todos: 'todos',
+} as const;
+
+export interface SetAiModelInput {
+  purpose: SetAiModelInputPurpose;
+  audience: SetAiModelInputAudience;
+  /**
+     * @maxLength 80
+     * @nullable
+     */
+  model: string | null;
+}
+
+export type AiModelSettingsPurposesItemPurpose = typeof AiModelSettingsPurposesItemPurpose[keyof typeof AiModelSettingsPurposesItemPurpose];
+
+
+export const AiModelSettingsPurposesItemPurpose = {
+  conversa: 'conversa',
+  voz: 'voz',
+  mentoria: 'mentoria',
+  resumo_voz: 'resumo_voz',
+  rapido: 'rapido',
+  mensagem_amigo: 'mensagem_amigo',
+  sugestao_piso: 'sugestao_piso',
+} as const;
+
+export type AiModelSettingsPurposesItemOptionsItem = {
+  model: string;
+  label: string;
+  /** @minimum 0 */
+  inputUsd: number;
+  /** @minimum 0 */
+  outputUsd: number;
+};
+
+export type AiModelSettingsPurposesItem = {
+  purpose: AiModelSettingsPurposesItemPurpose;
+  testable: boolean;
+  defaultModel: string;
+  everyone: string;
+  /** @nullable */
+  mine: string | null;
+  options: AiModelSettingsPurposesItemOptionsItem[];
+};
+
+export type AiModelSettingsChangesItemAudience = typeof AiModelSettingsChangesItemAudience[keyof typeof AiModelSettingsChangesItemAudience];
+
+
+export const AiModelSettingsChangesItemAudience = {
+  eu: 'eu',
+  todos: 'todos',
+} as const;
+
+export type AiModelSettingsChangesItem = {
+  purpose: string;
+  audience: AiModelSettingsChangesItemAudience;
+  /** @nullable */
+  model: string | null;
+  changedAt: string;
+};
+
+export interface AiModelSettings {
+  canChange: boolean;
+  purposes: AiModelSettingsPurposesItem[];
+  changes: AiModelSettingsChangesItem[];
+}
+
+export interface ExecutionTotals {
+  /** @minimum 0 */
+  intentions: number;
+  /** @minimum 0 */
+  started: number;
+  /** @minimum 0 */
+  finished: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     * @nullable
+     */
+  startedPercent: number | null;
+  /**
+     * @minimum 0
+     * @maximum 100
+     * @nullable
+     */
+  finishedPercent: number | null;
+  /** @minimum 0 */
+  partial: number;
+  /** @minimum 0 */
+  inProgress: number;
+  /** @minimum 0 */
+  notDone: number;
+  /** @minimum 0 */
+  noNews: number;
+  /** @minimum 0 */
+  confirmedByCentral: number;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  medianMinutesToStart: number | null;
+}
+
+export type ExecutionSummaryPeriod = typeof ExecutionSummaryPeriod[keyof typeof ExecutionSummaryPeriod];
+
+
+export const ExecutionSummaryPeriod = {
+  '7d': '7d',
+  '28d': '28d',
+  since_beta: 'since_beta',
+} as const;
+
+export type ExecutionSummaryWho = typeof ExecutionSummaryWho[keyof typeof ExecutionSummaryWho];
+
+
+export const ExecutionSummaryWho = {
+  grupo: 'grupo',
+  eu: 'eu',
+} as const;
+
+export type ExecutionSummaryStrategiesItem = {
+  /** @nullable */
+  number: number | null;
+  name: string;
+  /** @minimum 0 */
+  intentions: number;
+  /** @minimum 0 */
+  started: number;
+  /** @minimum 0 */
+  finished: number;
+};
+
+export type ExecutionSummaryApproachesItemKind = typeof ExecutionSummaryApproachesItemKind[keyof typeof ExecutionSummaryApproachesItemKind];
+
+
+export const ExecutionSummaryApproachesItemKind = {
+  checkin: 'checkin',
+  agenda: 'agenda',
+  retomada: 'retomada',
+} as const;
+
+export type ExecutionSummaryApproachesItem = {
+  kind: ExecutionSummaryApproachesItemKind;
+  /** @minimum 0 */
+  delivered: number;
+  /** @minimum 0 */
+  accepted: number;
+  /** @minimum 0 */
+  postponed: number;
+  /** @minimum 0 */
+  dismissed: number;
+  /** @minimum 0 */
+  turnedOff: number;
+  /** @minimum 0 */
+  unanswered: number;
+};
+
+export interface ExecutionSummary {
+  period: ExecutionSummaryPeriod;
+  who: ExecutionSummaryWho;
+  startDate: string;
+  endDate: string;
+  /** @minimum 0 */
+  days: number;
+  groupStartDate: string;
+  /** @minimum 1 */
+  minPeople: number;
+  /** @minimum 0 */
+  people: number;
+  hidden: boolean;
+  current: ExecutionTotals | null;
+  previous: ExecutionTotals | null;
+  strategies: ExecutionSummaryStrategiesItem[];
+  /** @minimum 0 */
+  strategiesHidden: number;
+  approaches: ExecutionSummaryApproachesItem[];
 }
 
 export type BetaDashboardPeriod = typeof BetaDashboardPeriod[keyof typeof BetaDashboardPeriod];
@@ -3010,11 +3291,24 @@ export interface LuaDocument {
   createdAt: string;
 }
 
+export interface LuaSource {
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  title: string;
+  /**
+     * @maxLength 2000
+     * @pattern ^https://
+     */
+  url: string;
+}
+
 export interface LuaStreamEvent {
   type: LuaStreamEventType;
-  /** @maxLength 2500 */
+  /** @maxLength 4000 */
   message?: string;
-  /** @maxLength 2500 */
+  /** @maxLength 4000 */
   text?: string;
   proposal?: LuaActionProposal | null;
   careUrgent?: boolean;
@@ -3030,6 +3324,11 @@ export interface LuaStreamEvent {
      * @items.maxLength 60
      */
   choices?: string[];
+  /**
+     * Páginas da internet citadas na resposta, quando a Lua pesquisou.
+     * @maxItems 5
+     */
+  sources?: LuaSource[];
   /** @maxLength 200 */
   tempId?: string;
   /** @maxLength 120 */
@@ -3142,7 +3441,7 @@ export interface LuaImage {
 export interface LuaChatResponse {
   /**
      * @minLength 1
-     * @maxLength 2500
+     * @maxLength 4000
      */
   message: string;
   careUrgent: boolean;
@@ -3159,6 +3458,11 @@ export interface LuaChatResponse {
      * @items.maxLength 60
      */
   choices?: string[];
+  /**
+     * Páginas da internet citadas na resposta, quando a Lua pesquisou.
+     * @maxItems 5
+     */
+  sources?: LuaSource[];
 }
 
 export interface LuaActionUndoResponse {
@@ -4558,6 +4862,28 @@ export const GetAiCostSummaryPeriod = {
   '7d': '7d',
   '28d': '28d',
   month: 'month',
+} as const;
+
+export type GetExecutionSummaryParams = {
+period?: GetExecutionSummaryPeriod;
+who?: GetExecutionSummaryWho;
+};
+
+export type GetExecutionSummaryPeriod = typeof GetExecutionSummaryPeriod[keyof typeof GetExecutionSummaryPeriod];
+
+
+export const GetExecutionSummaryPeriod = {
+  '7d': '7d',
+  '28d': '28d',
+  since_beta: 'since_beta',
+} as const;
+
+export type GetExecutionSummaryWho = typeof GetExecutionSummaryWho[keyof typeof GetExecutionSummaryWho];
+
+
+export const GetExecutionSummaryWho = {
+  grupo: 'grupo',
+  eu: 'eu',
 } as const;
 
 export type GetSchedulerHealthParams = {

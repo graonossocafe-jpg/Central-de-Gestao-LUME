@@ -10,6 +10,7 @@ import {
 import { EmptyState, ErrorState, PageHeader, Section } from '@/components/lume-ui';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AiCostsSection } from '@/components/ai-costs';
+import { ExecutionSection } from '@/components/execution-summary';
 import { SchedulerHealthSection } from '@/components/scheduler-health';
 
 type Period = '7d' | '28d' | 'since_beta';
@@ -248,6 +249,10 @@ function DashboardContent({ data, period, onPeriodChange }: { data: BetaDashboar
         </div>
       </PageHeader>
 
+      <ExecutionSection period={period} />
+
+      <AiCostsSection />
+
       <div className="panel flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5" data-testid="text-beta-period-context">
         <div>
           <p className="eyebrow">Janela observada</p>
@@ -316,8 +321,6 @@ function DashboardContent({ data, period, onPeriodChange }: { data: BetaDashboar
           ])}
         </div>
       </Section>
-
-      <AiCostsSection />
 
       <SchedulerHealthSection />
 

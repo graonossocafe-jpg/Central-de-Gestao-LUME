@@ -9,11 +9,12 @@ import type { LuaAction } from './luaAction';
 import type { LuaActionProposal } from './luaActionProposal';
 import type { LuaDocument } from './luaDocument';
 import type { LuaPlan } from './luaPlan';
+import type { LuaSource } from './luaSource';
 
 export interface LuaChatResponse {
   /**
      * @minLength 1
-     * @maxLength 2500
+     * @maxLength 4000
      */
   message: string;
   careUrgent: boolean;
@@ -30,4 +31,9 @@ export interface LuaChatResponse {
      * @items.maxLength 60
      */
   choices?: string[];
+  /**
+     * Páginas da internet citadas na resposta, quando a Lua pesquisou.
+     * @maxItems 5
+     */
+  sources?: LuaSource[];
 }

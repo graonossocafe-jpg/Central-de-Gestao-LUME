@@ -9,15 +9,16 @@ import type { LuaAction } from './luaAction';
 import type { LuaActionProposal } from './luaActionProposal';
 import type { LuaDocument } from './luaDocument';
 import type { LuaPlan } from './luaPlan';
+import type { LuaSource } from './luaSource';
 import type { LuaStreamEventActionKind } from './luaStreamEventActionKind';
 import type { LuaStreamEventType } from './luaStreamEventType';
 import type { Task } from './task';
 
 export interface LuaStreamEvent {
   type: LuaStreamEventType;
-  /** @maxLength 2500 */
+  /** @maxLength 4000 */
   message?: string;
-  /** @maxLength 2500 */
+  /** @maxLength 4000 */
   text?: string;
   proposal?: LuaActionProposal | null;
   careUrgent?: boolean;
@@ -33,6 +34,11 @@ export interface LuaStreamEvent {
      * @items.maxLength 60
      */
   choices?: string[];
+  /**
+     * Páginas da internet citadas na resposta, quando a Lua pesquisou.
+     * @maxItems 5
+     */
+  sources?: LuaSource[];
   /** @maxLength 200 */
   tempId?: string;
   /** @maxLength 120 */

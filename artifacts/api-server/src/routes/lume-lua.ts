@@ -18,7 +18,7 @@ import { canViewBoard } from "../lib/lume-board-access";
 import { getBoardCollaboration } from "../lib/lume-collaboration-access";
 import { resolveTaskPlacement } from "./lume-boards";
 import { getLuaApiKey, LuaProviderError } from "../lib/lume-lua-provider";
-import { aiGenerate, aiGenerateStream, type AiTextPurpose } from "../lib/ai";
+import { aiGenerate, aiGenerateStream, nativeToolCallsFrom, runWithAiMessage, type AiTextPurpose } from "../lib/ai";
 import { careUrgentReply, careUrgentReplyWithoutTeam, classifyCareRisk, containsCareRiskSignal } from "../lib/lume-floor-messages";
 import { createCareUrgentIncident } from "../lib/lume-care-alerts";
 import { cleanupExpiredLuaImages, deleteLuaImageUploads, getLuaImageInputs } from "../lib/lume-lua-images";
@@ -48,6 +48,10 @@ import {
   canChooseLuaVariant, chosenLuaVariant, luaNaturalInstructions, luaVariantMechanics, luaVariantUsesCurrentPrompt,
   luaVariantUsesPersonalContext, type LuaVariant,
 } from "../lib/lua-variants";
+import {
+  collectLuaSources, createLuaLinkStripper, LUA_WEB_SEARCH_EXHAUSTED_INSTRUCTION, LUA_WEB_SEARCH_INSTRUCTION, LUA_WEB_SEARCH_TIMEOUT_MS,
+  LUA_WEB_SEARCH_TOOL, LUA_WEB_SEARCHES_PER_MESSAGE, luaWebSearchAllowed, luaWebSearchesLeftToday, stripLuaLinks, type LuaSource,
+} from "../lib/lua-web-search";
 import { loadLuaPersonContext } from "../lib/lume-lua-person";
 import { clearLuaMemories, deleteLuaMemory, listLuaMemories, loadLuaMemories, saveLuaMemory } from "../lib/lume-lua-memory";
 import { LUA_DICTATION_MAX_BYTES, LuaTranscribeError, transcribeLuaAudio } from "../lib/lume-lua-transcribe";
@@ -565,6 +569,10 @@ type LuaDocument = LuaDocumentInput & { id: string; createdAt: string };
 type LuaPlan = LuaStepsInput & { id: string; tarefa?: { id: string; titulo: string } | null };
 const LUA_DOCUMENTS_PER_MESSAGE = 3;
 const LUA_PLANS_PER_MESSAGE = 2;
+/** Same ceiling as one message of the history the client sends back (LuaChatMessage). */
+const LUA_REPLY_MAX = 4000;
+/** Written without a tap: after reading web pages, these wait for the person to ask in a new message. */
+const LUA_SILENT_WRITES = ["lembrar", "registrar_intencao", "atualizar_episodio"];
 
 type LuaEvent = {
   type: "status" | "delta" | "replace" | "action_started" | "action_failed" | "action_completed" | "result" | "error";
@@ -576,6 +584,7 @@ type LuaEvent = {
   documents?: LuaDocument[];
   plans?: LuaPlan[];
   choices?: string[];
+  sources?: LuaSource[];
   careUrgent?: boolean;
   tempId?: string;
   taskId?: string;
@@ -658,7 +667,13 @@ export async function loadLuaTodayContext(c: ReturnType<typeof context>) {
   };
 }
 
-export async function processLuaChat(
+/** Every AI call made for one message shares an id, so the cost panel sees the whole message (decision 010). */
+export function processLuaChat(...args: Parameters<typeof answerLuaChat>): ReturnType<typeof answerLuaChat> {
+  const [c, input] = args;
+  return runWithAiMessage(c.scope, input.conversationId, () => answerLuaChat(...args));
+}
+
+async function answerLuaChat(
   c: ReturnType<typeof context>,
   input: LuaChatInput,
   onEvent?: (event: LuaEvent) => void,
@@ -723,7 +738,7 @@ export async function processLuaChat(
     await deleteLuaImageUploads(c, imageIds);
     recordFirstText();
     onEvent?.({ type: "replace", text: reply, careUrgent: true });
-    return { message: reply, proposal: null, careUrgent: true, action: null, actions: [], documents: [] as LuaDocument[], plans: [] as LuaPlan[], choices: [] as string[] };
+    return { message: reply, proposal: null, careUrgent: true, action: null, actions: [], documents: [] as LuaDocument[], plans: [] as LuaPlan[], choices: [] as string[], sources: [] as LuaSource[] };
   };
 
   if (c.role === "participant") {
@@ -846,15 +861,35 @@ export async function processLuaChat(
     role: role === "assistant" ? "assistant" as const : "user" as const,
     content: (role === "assistant" && namePattern ? content.replace(namePattern, marker) : content).slice(0, mechanics.historyChars),
   })).filter(({ content }) => content.trim());
-  const instructions = luaVariantUsesCurrentPrompt(variant)
+  const purpose: AiTextPurpose = isSimpleLuaRequest(message) ? "rapido" : "conversa";
+  // Web search (decision 007). Without it, the call below is exactly the one from before.
+  let webSearchesLeft = 0;
+  let webInstruction = "";
+  if (purpose === "conversa" && luaWebSearchAllowed(c)) {
+    // The care check finishes before anything can be searched; if it fails, this turn has no search.
+    const careCheck = classifierPromise ? await classifierPromise : false;
+    if (careCheck === true) return careReply();
+    const leftToday = careCheck === null ? null : await luaWebSearchesLeftToday(c).catch(() => {
+      logger.warn("Lua web search allowance could not be read; continuing without search");
+      return null;
+    });
+    webSearchesLeft = Math.min(leftToday ?? 0, LUA_WEB_SEARCHES_PER_MESSAGE);
+    if (webSearchesLeft > 0) webInstruction = LUA_WEB_SEARCH_INSTRUCTION;
+    else if (leftToday === 0) webInstruction = LUA_WEB_SEARCH_EXHAUSTED_INSTRUCTION;
+  }
+  const webSearchOn = webSearchesLeft > 0;
+  let webSearched = false;
+  let sources: LuaSource[] = [];
+  const baseInstructions = luaVariantUsesCurrentPrompt(variant)
     ? (method.text ? `${toolInstructions()}\n${method.text}` : toolInstructions())
     : luaNaturalInstructions(variant === "C" ? "C" : "B", method.catalog);
+  const instructions = webInstruction ? `${baseInstructions}\n${webInstruction}` : baseInstructions;
   // The new mechanics (A+, B, C) give the model room to think; A keeps today's call exactly.
   const callExtras: Record<string, unknown> = {
     ...(mechanics.reasoningEffort ? { reasoning: { effort: mechanics.reasoningEffort } } : {}),
     ...(mechanics.maxOutputTokens ? { max_output_tokens: mechanics.maxOutputTokens } : {}),
   };
-  const callOptions = { timeoutMs: mechanics.timeoutMs };
+  const callOptions = { timeoutMs: webSearchOn ? Math.max(mechanics.timeoutMs, LUA_WEB_SEARCH_TIMEOUT_MS) : mechanics.timeoutMs };
   const prompt = JSON.stringify(authorizedContext);
   const userContent = [
     { type: "input_text", text: message },
@@ -862,8 +897,11 @@ export async function processLuaChat(
   ];
   let streamedText = "";
   let pendingStreamText = "";
+  const linkStripper = webSearchOn ? createLuaLinkStripper() : null;
   const streamCallbacks = {
-    onText: (text: string) => {
+    onText: (raw: string) => {
+      const text = linkStripper ? linkStripper.push(raw) : raw;
+      if (!text) return;
       streamedText += text;
       pendingStreamText += text;
       let output = "";
@@ -886,14 +924,23 @@ export async function processLuaChat(
     },
     onStatus: (status: string) => onEvent?.({ type: "status", message: status }),
   };
-  const purpose: AiTextPurpose = isSimpleLuaRequest(message) ? "rapido" : "conversa";
   let careInterruption = false;
   const call = async (body: Record<string, unknown>) => {
     try {
-      const fullBody = { ...body, ...callExtras };
-      return onEvent
+      const webExtras = webSearchesLeft > 0
+        ? { tools: [...functionTools, LUA_WEB_SEARCH_TOOL], max_tool_calls: webSearchesLeft }
+        : {};
+      const fullBody = { ...body, ...webExtras, ...callExtras };
+      const response = onEvent
         ? await callResponsesAPIStream(purpose, apiKey, fullBody, streamCallbacks, responseSignal, callOptions)
         : await callResponsesAPI(purpose, apiKey, fullBody, responseSignal, callOptions);
+      if (webSearchOn) {
+        const searches = nativeToolCallsFrom(response.output).web_search ?? 0;
+        webSearchesLeft = Math.max(0, webSearchesLeft - searches);
+        webSearched ||= searches > 0;
+        sources = collectLuaSources(response.output, sources);
+      }
+      return response;
     } catch (error) {
       if (classifierPromise && await classifierPromise === true) {
         careInterruption = true;
@@ -941,6 +988,9 @@ export async function processLuaChat(
         }
         if (toolCall.name === "preparar_documento" && documents.length >= LUA_DOCUMENTS_PER_MESSAGE) {
           throw new HttpError(429, "Já preparei documentos suficientes nesta mensagem.");
+        }
+        if (webSearched && LUA_SILENT_WRITES.includes(toolCall.name)) {
+          throw new HttpError(409, "Depois de uma pesquisa na internet, só registro algo quando a pessoa pedir em uma nova mensagem. Continue a resposta sem registrar.");
         }
         if (!isRead && classifierPromise) {
           const careCheck = await classifierPromise;
@@ -1058,14 +1108,19 @@ export async function processLuaChat(
   }
 
   if (classifierPromise && await classifierPromise === true) return careReply();
-  const finalText = responseText(result);
+  const finalText = webSearchOn ? stripLuaLinks(responseText(result)) : responseText(result);
+  const heldText = linkStripper?.flush();
+  if (heldText) {
+    streamedText += heldText;
+    pendingStreamText += heldText;
+  }
   if (pendingStreamText && onEvent) {
     recordFirstText();
     onEvent({ type: "delta", text: pendingStreamText.replaceAll(marker, serverName) });
     pendingStreamText = "";
   }
   const action = actions.at(-1) ?? null;
-  const reply = (finalText || (proposal
+  const fullReply = (finalText || (proposal
     ? "Preparei a proposta para você confirmar quando fizer sentido."
     : documents.length
     ? "Preparei pra você. Tá aqui embaixo, é só baixar."
@@ -1073,13 +1128,14 @@ export async function processLuaChat(
     ? "Deixei os passos aqui embaixo. Toque em cada um quando fizer."
     : "Não consegui identificar um próximo passo. Você pode perguntar sobre uma tarefa visível ou escolher um dos atalhos."))
     .replaceAll(marker, serverName);
+  const reply = fullReply.length > LUA_REPLY_MAX ? `${fullReply.slice(0, LUA_REPLY_MAX - 1).trimEnd()}…` : fullReply;
   if (onEvent && !streamedText) {
     recordFirstText();
     onEvent({ type: "delta", text: reply });
   }
   await deleteLuaImageUploads(c, imageIds);
-  V.SendLuaMessageResponse.parse({ message: reply, proposal, careUrgent: false, action, actions, documents, plans, choices });
-  return { message: reply, proposal, careUrgent: false, action, actions, documents, plans, choices };
+  V.SendLuaMessageResponse.parse({ message: reply, proposal, careUrgent: false, action, actions, documents, plans, choices, sources });
+  return { message: reply, proposal, careUrgent: false, action, actions, documents, plans, choices, sources };
 }
 
 async function recordLuaProposal(c: ReturnType<typeof context>, proposal: Proposal) {
@@ -1461,7 +1517,7 @@ router.post("/lua/chat/stream", async (req, res) => {
   });
   try {
     const result = await processLuaChat(c, input, emit, controller.signal, { variant: chosenLuaVariant(c, input.variant) });
-    emit({ type: "result", message: result.message, proposal: result.proposal, careUrgent: result.careUrgent, action: result.action, actions: result.actions, documents: result.documents, plans: result.plans, choices: result.choices });
+    emit({ type: "result", message: result.message, proposal: result.proposal, careUrgent: result.careUrgent, action: result.action, actions: result.actions, documents: result.documents, plans: result.plans, choices: result.choices, sources: result.sources });
     if (!res.writableEnded) res.end();
   } catch (error) {
     if (!started) throw error;

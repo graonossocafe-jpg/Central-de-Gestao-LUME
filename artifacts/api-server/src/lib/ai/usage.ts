@@ -10,6 +10,48 @@ export type AiActor = { scope: string; userId: string };
 const actorStore = new AsyncLocalStorage<AiActor>();
 const pending = new Set<Promise<void>>();
 
+/**
+ * One chat message can take several calls (care check, answer, tool rounds). They share an id, so the panel
+ * knows what a whole message costs, and the model picked for the first call serves the message to the end.
+ */
+export type AiMessage = { id: string; conversationHash: string | null; models: Map<AiPurpose, string> };
+const messageStore = new AsyncLocalStorage<AiMessage>();
+
+export function runWithAiMessage<T>(scope: string, conversationId: string | null | undefined, fn: () => T): T {
+  return messageStore.run({
+    id: randomUUID(),
+    conversationHash: conversationId
+      ? createHash("sha256").update(`ai-conversa:${scope}:${conversationId}`).digest("hex")
+      : null,
+    models: new Map(),
+  }, fn);
+}
+
+export function currentAiMessage(): AiMessage | null {
+  return messageStore.getStore() ?? null;
+}
+
+function textSize(content: unknown): number {
+  if (typeof content === "string") return content.length;
+  if (!Array.isArray(content)) return 0;
+  return content.reduce((sum: number, part) => sum + (typeof part?.text === "string" ? part.text.length : 0), 0);
+}
+
+/**
+ * How big each part of a chat request is, in characters. Images are left out (they are not text), and so are
+ * follow-up rounds, whose earlier context stays at the provider and cannot be measured here.
+ */
+export function promptPartsOf(body: Record<string, unknown>): Record<string, number> | null {
+  if (body.previous_response_id || !Array.isArray(body.input) || !body.input.length) return null;
+  const items = body.input as Array<{ role?: unknown; content?: unknown }>;
+  const parts = { instrucoes: textSize(body.instructions), ferramentas: body.tools ? JSON.stringify(body.tools).length : 0, contexto: 0, historico: 0, mensagem: 0 };
+  items.forEach((item, index) => {
+    const part = item.role === "system" ? "contexto" : index === items.length - 1 ? "mensagem" : "historico";
+    parts[part] += textSize(item.content);
+  });
+  return parts;
+}
+
 /** The request middleware runs the rest of the request inside this actor. */
 export function runWithAiActor<T>(actor: AiActor, fn: () => T): T {
   return actorStore.run(actor, fn);
@@ -23,7 +65,7 @@ export function aiActorHash(scope: string, userId: string): string {
   return createHash("sha256").update(`ai:${scope}:${userId}`).digest("hex");
 }
 
-function saoPauloToday() {
+export function saoPauloToday() {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit",
   }).format(new Date());
@@ -80,6 +122,7 @@ export type AiUsageRecord = {
   latencyMs: number | null;
   ok: boolean;
   errorKind?: string | null;
+  promptParts?: Record<string, number> | null;
   actor?: AiActor | null;
 };
 
@@ -89,6 +132,7 @@ export type AiUsageRecord = {
 export function recordAiUsage(record: AiUsageRecord): Promise<void> {
   const actor = record.actor ?? currentAiActor();
   if (actor?.scope.startsWith("demo:")) return Promise.resolve();
+  const message = currentAiMessage();
   const task = db.insert(lumeAiUsage).values({
     id: randomUUID(),
     scope: actor?.scope ?? "live",
@@ -106,6 +150,9 @@ export function recordAiUsage(record: AiUsageRecord): Promise<void> {
     cacheWrite30mTokens: record.usage.cacheWrite30mTokens ?? 0,
     cacheWrite12hTokens: record.usage.cacheWrite12hTokens ?? 0,
     toolCalls: record.usage.toolCalls && Object.keys(record.usage.toolCalls).length ? record.usage.toolCalls : null,
+    messageId: message?.id ?? null,
+    conversationHash: message?.conversationHash ?? null,
+    promptParts: record.promptParts ?? null,
     latencyMs: record.latencyMs == null ? null : Math.max(0, Math.round(record.latencyMs)),
     ok: record.ok,
     errorKind: record.errorKind ?? null,

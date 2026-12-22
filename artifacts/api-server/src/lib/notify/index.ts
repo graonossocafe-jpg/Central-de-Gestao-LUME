@@ -15,7 +15,7 @@ import { logger } from "../logger";
 export function notifyConfig(env: NodeJS.ProcessEnv = process.env) {
   const publicKey = env.LUME_VAPID_PUBLIC_KEY?.trim() || null;
   const privateKey = env.LUME_VAPID_PRIVATE_KEY?.trim() || null;
-  const subject = env.LUME_VAPID_SUBJECT?.trim() || "https://central-de-gestao-lume.replit.app";
+  const subject = env.LUME_VAPID_SUBJECT?.trim() || "https://lume-lua.com";
   return { enabled: Boolean(publicKey && privateKey), publicKey, privateKey, subject };
 }
 

@@ -1,4 +1,5 @@
-import { AI_PRICE_VERSION, aiPriceFor, estimateAiCostUsd, type AiUsageCounters } from "./pricing";
+import { AI_SWITCHABLE, aiModelOptions } from "./models";
+import { AI_PRICE_VERSION, aiCostParts, aiPriceFor, estimateAiCostUsd, type AiCostKind, type AiUsageCounters } from "./pricing";
 
 export type AiCostPeriod = "7d" | "28d" | "month";
 
@@ -9,6 +10,11 @@ export type AiUsageRow = AiUsageCounters & {
   model: string;
   actorHash: string | null;
   ok: boolean;
+  /** Rows older than decision 010 have none of these. */
+  messageId?: string | null;
+  conversationHash?: string | null;
+  promptParts?: Record<string, number> | null;
+  latencyMs?: number | null;
 };
 
 function addDays(date: string, days: number) {
@@ -30,6 +36,92 @@ export function aiCostRange(period: AiCostPeriod, today: string) {
 }
 
 const usd = (value: number) => Math.round(value * 10_000) / 10_000;
+/** One message costs fractions of a cent. */
+const fineUsd = (value: number) => Math.round(value * 1_000_000) / 1_000_000;
+
+const CHAT = ["conversa", "rapido"];
+
+function quantile(values: number[], q: number) {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  return Math.round(sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(q * sorted.length) - 1))]!);
+}
+
+const sumBy = <T>(rows: T[], value: (row: T) => number) => rows.reduce((sum, row) => sum + value(row), 0);
+const costOf = (rows: AiUsageRow[]) => sumBy(rows, (row) => estimateAiCostUsd(row.model, row));
+
+function groupBy<T>(rows: T[], key: (row: T) => string | null | undefined) {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) {
+    const value = key(row);
+    if (value) groups.set(value, [...(groups.get(value) ?? []), row]);
+  }
+  return groups;
+}
+
+/** Where the money goes: by kind of token, by what the Lua reads, by message, and model against model. */
+function costDetails(rows: AiUsageRow[]) {
+  const kinds = new Map<AiCostKind, number>();
+  for (const row of rows) {
+    for (const [kind, cost] of Object.entries(aiCostParts(row.model, row)) as Array<[AiCostKind, number]>) {
+      if (cost > 0) kinds.set(kind, (kinds.get(kind) ?? 0) + cost);
+    }
+  }
+
+  const parts = new Map<string, number>();
+  for (const row of rows) {
+    for (const [part, size] of Object.entries(row.promptParts ?? {})) parts.set(part, (parts.get(part) ?? 0) + size);
+  }
+  const read = sumBy([...parts.values()], (size) => size);
+
+  // A message costs everything done to answer it, the care check included.
+  const messages = [...groupBy(rows, (row) => row.messageId).values()]
+    .filter((group) => group.some((row) => CHAT.includes(row.purpose)));
+  const messageUsd = sumBy(messages, costOf);
+  const inConversation = messages.filter((group) => group[0]!.conversationHash);
+  const conversations = new Set(inConversation.map((group) => group[0]!.conversationHash)).size;
+
+  const comparison = [...groupBy(rows, (row) => `${row.purpose}|${row.model}`).values()].map((group) => {
+    const { purpose, model } = group[0]!;
+    // In the chat the fair unit is the message: a cheap model that needs more rounds may not be cheap.
+    const units = CHAT.includes(purpose)
+      ? [...groupBy(group, (row) => row.messageId).values()]
+      : group.map((row) => [row]);
+    const answered = units.filter((unit) => unit.some((row) => row.ok));
+    const times = answered.filter((unit) => unit.every((row) => row.latencyMs != null)).map((unit) => sumBy(unit, (row) => row.latencyMs ?? 0));
+    return {
+      purpose,
+      model,
+      uses: units.length,
+      failedCalls: group.filter((row) => !row.ok).length,
+      totalUsd: usd(costOf(group)),
+      averageUsd: answered.length ? fineUsd(sumBy(answered, costOf) / answered.length) : null,
+      medianMs: quantile(times, 0.5),
+      p90Ms: quantile(times, 0.9),
+    };
+  }).sort((a, b) => a.purpose.localeCompare(b.purpose) || b.totalUsd - a.totalUsd);
+
+  return {
+    byKind: [...kinds].map(([kind, cost]) => ({ kind, costUsd: usd(cost) })).sort((a, b) => b.costUsd - a.costUsd),
+    readParts: read > 0
+      ? [...parts].map(([part, size]) => ({ part, percent: Math.round((size / read) * 1000) / 10 })).sort((a, b) => b.percent - a.percent)
+      : [],
+    messages: messages.length,
+    perMessageUsd: messages.length ? fineUsd(messageUsd / messages.length) : null,
+    conversations,
+    perConversationUsd: conversations ? fineUsd(sumBy(inConversation, costOf) / conversations) : null,
+    comparison,
+    // Same tokens, other price: a first idea before testing. The real model may write more or less.
+    simulations: AI_SWITCHABLE.flatMap(({ purpose }) => {
+      const used = rows.filter((row) => row.purpose === purpose);
+      return used.length ? [{
+        purpose,
+        currentUsd: usd(costOf(used)),
+        options: aiModelOptions(purpose).map(({ model }) => ({ model, costUsd: usd(sumBy(used, (row) => estimateAiCostUsd(model, row))) })),
+      }] : [];
+    }),
+  };
+}
 
 export function aggregateAiCosts(rows: AiUsageRow[], period: AiCostPeriod, today: string, alertUsd: number | null) {
   const range = aiCostRange(period, today);
@@ -101,6 +193,7 @@ export function aggregateAiCosts(rows: AiUsageRow[], period: AiCostPeriod, today
       .sort((a, b) => b.costUsd - a.costUsd),
     byDay: [...byDay.values()].map((item) => ({ ...item, costUsd: usd(item.costUsd) }))
       .sort((a, b) => a.date.localeCompare(b.date)),
+    ...costDetails(inRange),
   };
 }
 

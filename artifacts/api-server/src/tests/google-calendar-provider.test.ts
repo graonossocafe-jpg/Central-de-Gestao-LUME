@@ -4,6 +4,7 @@ import {
   createGoogleAuthorizationUrl,
   decryptGoogleRefreshToken,
   encryptGoogleRefreshToken,
+  googleApiRequest,
   hashOAuthState,
 } from "../lib/google-calendar-provider";
 
@@ -42,5 +43,32 @@ test("Google authorization requests carry offline access, minimal calendar scope
     else process.env.GOOGLE_OAUTH_CLIENT_ID = previousId;
     if (previousSecret === undefined) delete process.env.GOOGLE_OAUTH_CLIENT_SECRET;
     else process.env.GOOGLE_OAUTH_CLIENT_SECRET = previousSecret;
+  }
+});
+
+test("uma recusa do Google diz o que falta, sem repetir dados da resposta", async () => {
+  const realFetch = globalThis.fetch;
+  const refusal = async (url: string, status: number, body: unknown) => {
+    globalThis.fetch = (async () => new Response(typeof body === "string" ? body : JSON.stringify(body), { status })) as typeof fetch;
+    try {
+      await googleApiRequest("unused", url, { accessToken: "test-only" });
+      return "sem erro";
+    } catch (error) {
+      return (error as Error).message;
+    }
+  };
+  const calendar = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
+  const meet = "https://meet.googleapis.com/v2/conferenceRecords";
+  try {
+    assert.match(await refusal(calendar, 403, { error: { status: "PERMISSION_DENIED", errors: [{ reason: "accessNotConfigured" }] } }), /Google Calendar API está desativada/);
+    assert.match(await refusal(meet, 403, { error: { status: "PERMISSION_DENIED", details: [{ reason: "SERVICE_DISABLED" }] } }), /Google Meet REST API está desativada/);
+    assert.match(await refusal(calendar, 403, { error: { status: "PERMISSION_DENIED", details: [{ reason: "ACCESS_TOKEN_SCOPE_INSUFFICIENT" }] } }), /permissão da Agenda.*caixinhas/);
+    assert.match(await refusal(calendar, 403, { error: { errors: [{ reason: "rateLimitExceeded" }] } }), /Tente de novo em alguns minutos/);
+    const unknown = await refusal(meet, 403, { error: { status: "PERMISSION_DENIED", message: "segredo pessoa@example.invalid" } });
+    assert.match(unknown, /ao Meet \(código do Google: PERMISSION_DENIED\)/);
+    assert.equal(unknown.includes("segredo"), false);
+    assert.match(await refusal(meet, 401, "<html>"), /Reconecte sua conta/);
+  } finally {
+    globalThis.fetch = realFetch;
   }
 });

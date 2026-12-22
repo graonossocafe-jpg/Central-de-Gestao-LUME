@@ -25,6 +25,12 @@ export const lumeAiUsage = pgTable("lume_ai_usage", {
   cacheWrite12hTokens: integer("cache_write_12h_tokens").notNull().default(0),
   /** Native tool calls inside the response, by tool: { "web_search": 2 }. Counters only. */
   toolCalls: jsonb("tool_calls").$type<Record<string, number>>(),
+  /** Random id shared by every call made to answer one chat message; null outside the chat. */
+  messageId: text("message_id"),
+  /** One-way hash of the chat session, to count conversations. */
+  conversationHash: text("conversation_hash"),
+  /** Size in characters of each part the model read ({ instrucoes: 9000, ... }). Never the text. */
+  promptParts: jsonb("prompt_parts").$type<Record<string, number>>(),
   latencyMs: integer("latency_ms"),
   ok: boolean("ok").notNull(),
   errorKind: text("error_kind"),
@@ -32,4 +38,22 @@ export const lumeAiUsage = pgTable("lume_ai_usage", {
 }, (t) => [
   index("lume_ai_usage_period_idx").on(t.scope, t.eventDate),
   index("lume_ai_usage_actor_idx").on(t.scope, t.actorHash, t.eventDate),
+]);
+
+/**
+ * Which model answers each use of the Lua, chosen on screen by the Central's owner (decision 010).
+ * Append-only: the newest row of a (purpose, applies_to) pair is the one in force and the rest is history.
+ */
+export const lumeAiModelChanges = pgTable("lume_ai_model_changes", {
+  id: text("id").primaryKey(),
+  scope: text("scope").notNull(),
+  purpose: text("purpose").notNull(),
+  /** "" = everyone; otherwise the one account that is testing. */
+  appliesTo: text("applies_to").notNull().default(""),
+  /** Null = back to the default. */
+  model: text("model"),
+  changedBy: text("changed_by").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index("lume_ai_model_changes_current").on(t.scope, t.purpose, t.appliesTo, t.createdAt),
 ]);
