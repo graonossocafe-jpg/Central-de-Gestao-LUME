@@ -1869,6 +1869,7 @@ export const EndLuaVoiceCallResponse = zod.object({
   "priority": zod.union([zod.literal('low'),zod.literal('medium'),zod.literal('high'),zod.literal(null)]).nullable(),
   "status": zod.union([zod.literal('later'),zod.literal('week'),zod.literal('progress'),zod.literal('done'),zod.literal('not_done'),zod.literal(null)]).nullable(),
   "completed": zod.boolean().nullish(),
+  "dateField": zod.enum(['agenda', 'planned', 'due']).optional().describe('Which date of the task dueDate and dueTime stand for; without it, the deadline.'),
   "tasks": zod.array(zod.object({
   "title": zod.string().min(1).max(endLuaVoiceCallResponsePendingProposalOneTasksItemTitleMax),
   "description": zod.string().max(endLuaVoiceCallResponsePendingProposalOneTasksItemDescriptionMax),
@@ -3863,6 +3864,7 @@ export const SendLuaMessageResponse = zod.object({
   "priority": zod.union([zod.literal('low'),zod.literal('medium'),zod.literal('high'),zod.literal(null)]).nullable(),
   "status": zod.union([zod.literal('later'),zod.literal('week'),zod.literal('progress'),zod.literal('done'),zod.literal('not_done'),zod.literal(null)]).nullable(),
   "completed": zod.boolean().nullish(),
+  "dateField": zod.enum(['agenda', 'planned', 'due']).optional().describe('Which date of the task dueDate and dueTime stand for; without it, the deadline.'),
   "tasks": zod.array(zod.object({
   "title": zod.string().min(1).max(sendLuaMessageResponseProposalOneTasksItemTitleMax),
   "description": zod.string().max(sendLuaMessageResponseProposalOneTasksItemDescriptionMax),

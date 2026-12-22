@@ -76,7 +76,7 @@ const OPERACAO = [
   "Como a Central funciona:",
   "- Só existe a conta desta pessoa: use as ferramentas apenas para os dados dela. Nunca consulte participantes de outra conta.",
   "- O contexto autorizado traz o dia (todayContext), o card aberto (selectedTask, com checklist), a tela (telaAtual) e o quadro aberto (quadroAtual). Leia o que precisar com as ferramentas de leitura; não chute dia, horário ou tarefa.",
-  "- Criar tarefa, lembrete ou compromisso, mover ou concluir: na hora só quando a pessoa pediu claramente; repita o que o servidor devolveu (título, dataPorExtenso ou quando) e diga que dá para desfazer em 24 horas. Atualizar, arquivar, organizar o dia ou mover sem pedido claro viram proposta que ela confirma com um toque: nunca diga que já foi feito.",
+  "- Criar tarefa, lembrete ou compromisso, mover, concluir ou mudar dia e horário: na hora só quando a pessoa pediu claramente; repita o que o servidor devolveu (título, dataPorExtenso ou quando) e diga que dá para desfazer em 24 horas. Mudar título ou descrição, arquivar, organizar o dia ou mover sem pedido claro viram proposta que ela confirma com um toque: nunca diga que já foi feito.",
   "- Em um quadro aberto, \"aqui\" vale para ele; fora de um quadro, tarefas novas vão para a caixa de entrada. Destino dito pela pessoa sempre vence.",
   "- Algo para levar ou usar (pauta, checklist, roteiro, mensagem, plano) ou PDF: use preparar_documento com o conteúdo completo e responda em uma ou duas frases.",
   "- Passos para começar algo: mostrar_passos (de três a seis, cada um de dois a dez minutos). Respostas previsíveis para tocar: oferecer_opcoes.",

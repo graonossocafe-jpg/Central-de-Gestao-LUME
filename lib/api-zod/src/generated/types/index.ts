@@ -190,6 +190,7 @@ export * from './listParticipantsParams';
 export * from './listTasksParams';
 export * from './luaAction';
 export * from './luaActionProposal';
+export * from './luaActionProposalDateField';
 export * from './luaActionProposalKind';
 export * from './luaActionProposalPriority';
 export * from './luaActionProposalStatus';

@@ -1,9 +1,10 @@
+import { orderAcrossTurns, voiceActionMessage, type LuaVoiceTurn } from "./lua-when";
 import { z } from "zod";
 import { aiGenerate } from "./ai";
 import { containsCareRiskSignal } from "./lume-floor-messages";
 import { logger } from "./logger";
 import type { RealtimeEvent, VoiceSideband } from "./lume-voice-provider";
-import type { LuaToolName } from "./lume-lua-tools";
+import { LUA_EDIT_TOOLS, type LuaToolName } from "./lume-lua-tools";
 
 export const LUA_VOICE_MAX_CALL_SECONDS = 10 * 60;
 export const LUA_VOICE_MAX_BETA_PARTICIPANTS = 10;
@@ -32,28 +33,7 @@ export type LuaVoiceEvent = {
   proposal?: unknown;
 };
 
-export type LuaVoiceTurn = { role: "user" | "assistant"; content: string };
-
-const SHORT_YES = /^(sim|pode|pode sim|isso|isso mesmo|t[áa]|beleza|ok|okay|claro|manda|fechado|bora|faz|fa[çc]a|por favor|com certeza|perfeito|exato)(?![\p{L}\p{N}])/iu;
-
-/**
- * The words that authorize a voice action. Usually the person's last turn. A short "sim"/"pode"
- * answering the Lua's own question ("Quer que eu crie…?") is the order itself, so that question
- * counts with it. A "não" never does.
- */
-export function voiceActionMessage(turns: LuaVoiceTurn[]): string {
-  let userIndex = -1;
-  for (let index = turns.length - 1; index >= 0; index--) {
-    if (turns[index]!.role === "user") { userIndex = index; break; }
-  }
-  if (userIndex < 0) return "";
-  const latest = turns[userIndex]!.content.trim();
-  const answer = latest.replace(/[.!,]+$/u, "");
-  if (answer.length > 40 || !SHORT_YES.test(answer) || /(?<![\p{L}\p{N}])n[ãa]o(?![\p{L}\p{N}])/iu.test(answer)) return latest;
-  const asked = turns[userIndex - 1];
-  if (asked?.role !== "assistant" || !asked.content.includes("?")) return latest;
-  return `${asked.content}\n${latest}`;
-}
+export { voiceActionMessage, type LuaVoiceTurn };
 
 const summarySchema = z.object({
   summary: z.string().trim().min(1).max(400),
@@ -450,7 +430,7 @@ export class LuaVoiceRuntime {
             nameAsTool,
             parsed as Record<string, unknown>,
             callId,
-            voiceActionMessage(state.turns),
+            LUA_EDIT_TOOLS.includes(nameAsTool) ? orderAcrossTurns(state.turns) : voiceActionMessage(state.turns),
           );
           if (state.alertTriggered || state.ending) return;
           output = result.output;

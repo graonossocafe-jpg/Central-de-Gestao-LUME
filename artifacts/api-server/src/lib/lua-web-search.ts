@@ -2,8 +2,8 @@
  * Busca na internet da Lua (decisão 007). A busca em si é a ferramenta nativa da OpenAI (web_search);
  * aqui ficam só as nossas regras: quem pode, quanto pode, a orientação e o que vira "Fontes".
  *
- * LUME_LUA_WEB_SEARCH: "owner" (padrão, só a conta dona da Central), "all" ou "off".
- * LUME_LUA_WEB_SEARCH_DAILY: buscas por pessoa por dia (padrão 20).
+ * LUME_LUA_WEB_SEARCH: "all" (padrão, todos), "owner" (só a conta dona da Central) ou "off".
+ * LUME_LUA_WEB_SEARCH_DAILY: buscas por pessoa por dia (padrão 3 para o Iluminado, 20 para a equipe).
  */
 import { and, eq, sql } from "drizzle-orm";
 import { db, lumeAiUsage } from "@workspace/db";
@@ -15,6 +15,7 @@ export const LUA_WEB_SEARCHES_PER_MESSAGE = 3;
 /** Pesquisar leva mais que os 20 s de uma resposta comum. */
 export const LUA_WEB_SEARCH_TIMEOUT_MS = 60_000;
 const DEFAULT_DAILY = 20;
+const PARTICIPANT_DAILY = 3;
 const MAX_SOURCES = 5;
 
 export const LUA_WEB_SEARCH_TOOL = {
@@ -31,11 +32,15 @@ export const LUA_WEB_SEARCH_INSTRUCTION = [
 export const LUA_WEB_SEARCH_EXHAUSTED_INSTRUCTION =
   "Busca na internet: as pesquisas de hoje desta pessoa já acabaram e voltam amanhã. Se ela pedir algo que depende de pesquisar, diga isso com leveza e responda só o que você sabe, avisando que pode estar desatualizado.";
 
+/** Sem busca nesta mensagem, a Lua não fica dando voltas: diz que não consegue ver e segue a conversa. */
+export const LUA_WEB_SEARCH_OFF_INSTRUCTION =
+  "Você não pesquisa na internet nesta conversa. Se perguntarem algo atual (placar, notícia, preço, previsão), diga em uma frase que não consegue ver isso agora e siga no assunto dela; não invente e não troque por tarefas.";
+
 export function luaWebSearchMode(env: NodeJS.ProcessEnv = process.env): "owner" | "all" | "off" {
   const value = env.LUME_LUA_WEB_SEARCH?.trim().toLowerCase();
-  if (!value || value === "owner") return "owner";
+  if (!value || value === "all") return "all";
   // Um valor desconhecido desliga: um erro de digitação nunca abre a busca para todos.
-  return value === "all" ? "all" : "off";
+  return value === "owner" ? "owner" : "off";
 }
 
 export function luaWebSearchAllowed(c: Pick<Context, "role" | "email" | "demo">, env: NodeJS.ProcessEnv = process.env) {
@@ -44,13 +49,13 @@ export function luaWebSearchAllowed(c: Pick<Context, "role" | "email" | "demo">,
   return mode === "all" || (mode === "owner" && canChooseLuaVariant(c, env));
 }
 
-export function luaWebSearchDailyLimit(env: NodeJS.ProcessEnv = process.env) {
+export function luaWebSearchDailyLimit(role: Context["role"], env: NodeJS.ProcessEnv = process.env) {
   const raw = env.LUME_LUA_WEB_SEARCH_DAILY?.trim();
-  return raw && /^\d{1,3}$/.test(raw) ? Math.min(Number(raw), 200) : DEFAULT_DAILY;
+  return raw && /^\d{1,3}$/.test(raw) ? Math.min(Number(raw), 200) : role === "participant" ? PARTICIPANT_DAILY : DEFAULT_DAILY;
 }
 
 /** Quantas buscas ainda cabem hoje, somando o que a medição de custo já registrou. */
-export async function luaWebSearchesLeftToday(c: Pick<Context, "scope" | "userId">, env: NodeJS.ProcessEnv = process.env) {
+export async function luaWebSearchesLeftToday(c: Pick<Context, "scope" | "userId" | "role">, env: NodeJS.ProcessEnv = process.env) {
   const [row] = await db.select({
     used: sql<string>`coalesce(sum((${lumeAiUsage.toolCalls} ->> 'web_search')::int), 0)`,
   }).from(lumeAiUsage).where(and(
@@ -58,7 +63,7 @@ export async function luaWebSearchesLeftToday(c: Pick<Context, "scope" | "userId
     eq(lumeAiUsage.actorHash, aiActorHash(c.scope, c.userId)),
     eq(lumeAiUsage.eventDate, saoPauloToday()),
   ));
-  return Math.max(0, luaWebSearchDailyLimit(env) - Number(row?.used ?? 0));
+  return Math.max(0, luaWebSearchDailyLimit(c.role, env) - Number(row?.used ?? 0));
 }
 
 export type LuaSource = { title: string; url: string };

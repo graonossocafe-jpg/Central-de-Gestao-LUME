@@ -4016,6 +4016,7 @@ components:
         priority: { type: [string, "null"], enum: [low, medium, high] }
         status: { type: [string, "null"], enum: [later, week, progress, done, not_done] }
         completed: { type: ["boolean", "null"] }
+        dateField: { type: string, enum: [agenda, planned, due], description: "Which date of the task dueDate and dueTime stand for; without it, the deadline." }
         tasks:
           type: array
           maxItems: 5

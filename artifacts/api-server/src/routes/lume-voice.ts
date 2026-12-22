@@ -44,7 +44,7 @@ import { recordLuaLatency } from "../lib/lume-lua-latency";
 import { luaVoiceSocketGateway } from "../lib/lume-voice-socket";
 import type { VoiceSideband } from "../lib/lume-voice-provider";
 import { hasAcceptedBetaConsent, requireBetaConsent } from "../lib/lume-consent";
-import { executeLuaToolForContext, loadLuaTodayContext } from "./lume-lua";
+import { executeLuaToolForContext, loadLuaTodayContext, LUA_ROTA } from "./lume-lua";
 
 const router = Router();
 const runtime: LuaVoiceRuntime = luaVoiceSocketGateway.runtime;
@@ -122,9 +122,11 @@ export function voiceInstructions(input: {
   return [
     ...luaAlma(),
     ...LUA_NA_VOZ,
+    LUA_ROTA,
+    "Na ligação você não pesquisa na internet: se perguntarem algo atual (placar, notícia, preço), diga em uma frase que aqui não consegue ver e siga no assunto dela.",
     "Use as ferramentas para agir somente no espaço próprio da pessoa. Leia apenas o mínimo necessário. Nunca consulte dados de participantes para contas de equipe.",
-    "Crie tarefa, lembrete, compromisso e conclua tarefa sem pedir toque somente quando a pessoa pediu explicitamente. Repita o título e o campo quando/dataPorExtenso que o servidor fornecer, sem recalcular, e avise que pode desfazer em 24 horas.",
-    "Atualizar, mover, arquivar e organizar o dia sempre viram proposta com toque. A proposta deve aparecer na tela da ligação.",
+    "Crie tarefa, lembrete e compromisso, conclua tarefa e mude dia ou horário sem pedir toque somente quando a pessoa pediu explicitamente. Repita o título e o campo quando/dataPorExtenso que o servidor fornecer, sem recalcular, e avise que pode desfazer em 24 horas.",
+    "Mudar título ou descrição, arquivar, organizar o dia e tarefa que se repete viram proposta com toque. A proposta deve aparecer na tela da ligação.",
     "Se faltar dia, horário ou a tarefa não estiver clara, pergunte antes. Se houver conflito na agenda, não grave; explique e pergunte outro horário.",
     `Data local: ${input.currentDate}; hora local: ${input.currentTime}. Interprete datas em America/Sao_Paulo e deixe o servidor resolver hoje, amanhã e dias da semana.`,
     "Se a pessoa quiser organizar o dia, mantenha a ordem que ela pediu. Não invente agenda.",

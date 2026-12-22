@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, asc, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, lt, lte, ne, sql } from "drizzle-orm";
 import {
   db,
   lumeBoardRooms,
@@ -28,8 +28,10 @@ import {
   cancelGoogleCalendarBlockForUser,
   createGoogleCalendarBlockForUser,
   listGoogleCalendarEventsForUser,
+  moveGoogleCalendarBlockForUser,
 } from "./lume-google-calendar-sync";
 import type { LuaToolName } from "./lume-lua-tools";
+import { mondayOf, shiftDate as plusDays } from "./lua-when";
 import { syncEpisodesWithTask } from "./ascension/episodes";
 
 const roles = ["admin", "mentor", "participant"] as const;
@@ -39,7 +41,21 @@ function firstName(value: string) {
   return value.trim().split(/\s+/)[0] || "você";
 }
 
-export function luaActionExplicitlyRequested(message: string, action: "create" | "complete" | "reminder" | "commitment" | "move") {
+const RESCHEDULE_VERB = String.raw`(?:mud[ae]r?|alter[ae]r?|troca|trocar|troque|adi[ae]r?|remarca|remarcar|remarque|reagend[ae]r?|antecip[ae]r?|atrasa|atrasar|atrase|ajusta|ajustar|corrige|corrigir|corrija|empurra|empurrar|empurre|passa|passar|joga|jogar|jogue|move|mover|mova|manda|mandar|leva|levar|deixa|deixe|deixar|coloca|colocar|coloque|bota|botar|p[õo]e|ponha|p[ôo]r|(?:mud|alter|troc|adi|remarc|reagend|antecip|pass|jog)[áa]-l[ao]s?)`;
+const HAS_RESCHEDULE_VERB = new RegExp(String.raw`(?<![\p{L}])${RESCHEDULE_VERB}(?![\p{L}])`, "u");
+const NOT_RESCHEDULE = new RegExp(String.raw`(?<![\p{L}])n[ãa]o\s+(?!esque[cç]|deix\S*\s+de\s)(?:[^\s,.;:!?]+\s+){0,3}?${RESCHEDULE_VERB}(?![\p{L}])`, "u");
+const UNDECIDED = /\b(talvez|devo|devesse|deveria|acho\s+que|quem\s+sabe|ser[áa]\s+que|vale\s+a\s+pena|compensa|e\s+se|se\s+eu|se\s+a\s+gente|poderia\s+ser)(?![\p{L}])/u;
+const GIVES_UP = /(?<![\p{L}])(?:deixa\s+(?:pra|para)\s+l[áa]|melhor\s+n[ãa]o|(?<!n[ãa]o\s)esquece|cancela)(?![\p{L}])/u;
+
+/** "Muda a academia para as 8": an order in one part of the message counts even when another part is only a comment. */
+function rescheduleRequested(message: string) {
+  const text = message.toLocaleLowerCase("pt-BR");
+  if (NOT_RESCHEDULE.test(text) || GIVES_UP.test(text)) return false;
+  return text.split(/[.;,!?\n]+/).some((part) => HAS_RESCHEDULE_VERB.test(part) && !UNDECIDED.test(part));
+}
+
+export function luaActionExplicitlyRequested(message: string, action: "create" | "complete" | "reminder" | "commitment" | "move" | "reschedule") {
+  if (action === "reschedule") return rescheduleRequested(message);
   const text = message.toLocaleLowerCase("pt-BR");
   if (/\b(talvez|devesse|deveria|acho\s+que|quem\s+sabe)\b/.test(text)) return false;
   // A negated request ("não coloca isso na agenda") is never an explicit order; it falls back to a proposal.
@@ -101,19 +117,6 @@ function saoPauloDateTimeLabel(value: Date) {
     hourCycle: "h23",
   }).format(value);
   return `${date} às ${time}`;
-}
-
-function mondayOf(date: string) {
-  const day = new Date(`${date}T12:00:00Z`);
-  const offset = (day.getUTCDay() + 6) % 7;
-  day.setUTCDate(day.getUTCDate() - offset);
-  return day.toISOString().slice(0, 10);
-}
-
-function plusDays(date: string, count: number) {
-  const value = new Date(`${date}T12:00:00Z`);
-  value.setUTCDate(value.getUTCDate() + count);
-  return value.toISOString().slice(0, 10);
 }
 
 function actionHash(args: unknown) {
@@ -369,6 +372,104 @@ async function moveOwnTask(c: Context, taskId: string, destination: LuaDestinati
   });
 }
 
+type TaskDates = {
+  agendaConfigured?: boolean | null; agendaDate?: string | Date | null; agendaTime?: string | null;
+  plannedDate?: string | Date | null; plannedTime?: string | null; dueDate?: string | Date | null; dueTime?: string | null;
+};
+
+/** The day and time a task shows on screen, and which pair of fields holds them (same order as lume-web/task-agenda.ts). */
+export function taskWhen(task: TaskDates): { field: "agenda" | "planned" | "due"; date: string | null; time: string | null } {
+  const day = (value: string | Date | null | undefined) => value == null ? null
+    : value instanceof Date ? value.toISOString().slice(0, 10) : value.slice(0, 10);
+  if (task.agendaConfigured) return { field: "agenda", date: day(task.agendaDate), time: task.agendaTime ?? null };
+  if (task.plannedDate) return { field: "planned", date: day(task.plannedDate), time: task.plannedTime ?? null };
+  return { field: "due", date: day(task.dueDate), time: task.dueTime ?? null };
+}
+
+function whenFields(field: "agenda" | "planned" | "due", date: string | null, time: string | null) {
+  if (field === "agenda") return { agendaDate: date, agendaTime: time };
+  return field === "planned" ? { plannedDate: date, plannedTime: time } : { dueDate: date, dueTime: time };
+}
+
+type PreviousWhen = {
+  quando?: { field: "agenda" | "planned" | "due"; date: string | null; time: string | null };
+  lembretes?: Array<{ id: string; remindAt: string; readAt: string | null }>;
+};
+
+/**
+ * Changes only the day and/or time of one of the person's own tasks, and its reminder along with it. What was not
+ * said stays as it was. A task that repeats, or that the team sent, still waits for the person's tap.
+ */
+async function rescheduleOwnTask(c: Context, taskId: string, change: { data: string | null; horario: string | null }, toolCallId: string) {
+  if (!toolCallId || toolCallId.length > 200) throw new HttpError(400, "Não consegui identificar esta ação com segurança.");
+  const args = { tarefaId: taskId, ...change };
+  const digest = actionHash(args);
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`${c.scope}:${c.userId}:${toolCallId}`}))`);
+    const [previousAction] = await tx.select().from(lumeLuaActions).where(and(
+      eq(lumeLuaActions.scope, c.scope), eq(lumeLuaActions.userId, c.userId), eq(lumeLuaActions.toolCallId, toolCallId),
+    )).limit(1);
+    if (previousAction && previousAction.argumentsHash !== digest) throw new HttpError(409, "Esta chamada já foi usada para outra ação.");
+    await tx.execute(sql`select id from lume_tasks where scope=${c.scope} and id=${taskId} for update`);
+    const task = await requireOwnTask(c, taskId, tx);
+    const current = taskWhen(task);
+    if (previousAction) return { kind: "done" as const, actionId: previousAction.id, title: task.title, date: current.date, time: current.time };
+    const [delivery] = await tx.select({ state: lumeTaskDeliveries.state }).from(lumeTaskDeliveries).where(and(
+      eq(lumeTaskDeliveries.scope, c.scope), eq(lumeTaskDeliveries.taskId, taskId),
+    )).limit(1);
+    if (delivery || (task.agendaConfigured && task.agendaFrequency !== "none")) return { kind: "tap" as const };
+    const date = change.data ?? current.date;
+    const time = change.horario ?? current.time;
+    if (!date) return { kind: "ask" as const, title: task.title };
+    if (date === current.date && time === current.time) return { kind: "done" as const, actionId: "", title: task.title, date, time };
+    const [updated] = await tx.update(lumeTasks).set({
+      ...whenFields(current.field, date, time),
+      version: sql`${lumeTasks.version} + 1`,
+    }).where(and(
+      eq(lumeTasks.scope, c.scope), eq(lumeTasks.id, taskId), eq(lumeTasks.ownerId, c.userId),
+      eq(lumeTasks.version, task.version), eq(lumeTasks.archived, false),
+    )).returning();
+    if (!updated) throw new HttpError(409, "A tarefa mudou em outra janela. Confira o estado atual.");
+    const ownReminders = and(
+      eq(lumePersonalReminders.scope, c.scope), eq(lumePersonalReminders.userId, c.userId), eq(lumePersonalReminders.taskId, taskId),
+    );
+    const reminders = time ? await tx.select().from(lumePersonalReminders).where(ownReminders) : [];
+    if (time && reminders.length) await tx.update(lumePersonalReminders).set({ remindAt: saoPauloInstant(date, time), readAt: null }).where(ownReminders);
+    const actionId = id();
+    const summary = `${task.title} → ${actionDateLabel(date)}${time ? ` às ${time}` : ""}`;
+    await tx.insert(lumeLuaActions).values({
+      id: actionId,
+      scope: c.scope,
+      userId: c.userId,
+      toolCallId,
+      argumentsHash: digest,
+      actionName: "atualizar_tarefa",
+      resourceType: "task",
+      resourceId: taskId,
+      summary,
+      previousState: {
+        quando: current,
+        lembretes: reminders.map((item) => ({ id: item.id, remindAt: item.remindAt.toISOString(), readAt: item.readAt?.toISOString() ?? null })),
+      } satisfies PreviousWhen,
+      resultVersion: updated.version,
+      createdAt: new Date(),
+      undoExpiresAt: actionExpiry(),
+    });
+    await audit(tx, c, { title: "Lua mudou a data de uma tarefa", kind: "lua_action", visibility: "private", description: auditText(c, summary) });
+    return { kind: "done" as const, actionId, title: task.title, date, time };
+  });
+}
+
+/** Whether an edit only touches day and time: the Lua often repeats the fields that stay the same. */
+async function onlyReschedules(c: Context, args: Record<string, unknown>) {
+  if (!args.data && !args.horario) return false;
+  if (!args.titulo && !args.descricao && !args.prioridade) return true;
+  const task = await requireOwnTask(c, String(args.tarefaId));
+  return (!args.titulo || String(args.titulo).trim() === task.title.trim()) &&
+    (!args.descricao || args.descricao === task.description) &&
+    (!args.prioridade || args.prioridade === task.priority);
+}
+
 async function completeOwnTask(c: Context, taskId: string, toolCallId: string) {
   if (!toolCallId || toolCallId.length > 200) throw new HttpError(400, "Não consegui identificar esta ação com segurança.");
   const args = { tarefaId: taskId };
@@ -468,6 +569,93 @@ async function completeOwnTask(c: Context, taskId: string, toolCallId: string) {
   return { actionId: result.action.id, taskId: result.taskId, title: result.summary, replayed: false, noChange: result.noChange };
 }
 
+/** Two commitments that only touch (one ends at 15h, the other starts at 15h) do not conflict. */
+async function refuseCommitmentConflict(
+  c: Context, day: string, startsAt: Date, endsAt: Date, moving?: { id: string; googleEventId: string | null },
+) {
+  const tasks = await listTasksFor(c, { ownerOnly: true });
+  const taskConflict = tasks.find((task) => {
+    const { date, time: start } = taskWhen(task);
+    if (!date || !start || date !== day || task.completed) return false;
+    const existingStart = saoPauloInstant(date, start);
+    const existingEnd = task.dueTime && task.dueDate === date
+      ? saoPauloInstant(date, task.dueTime)
+      : new Date(existingStart.getTime() + 30 * 60_000);
+    return startsAt < existingEnd && endsAt > existingStart;
+  });
+  const calendarConflicts = await db.select().from(lumePersonalCalendarEvents).where(and(
+    eq(lumePersonalCalendarEvents.scope, c.scope),
+    eq(lumePersonalCalendarEvents.userId, c.userId),
+    eq(lumePersonalCalendarEvents.status, "scheduled"),
+    lt(lumePersonalCalendarEvents.startsAt, endsAt),
+    gt(lumePersonalCalendarEvents.endsAt, startsAt),
+    moving ? ne(lumePersonalCalendarEvents.id, moving.id) : undefined,
+  ));
+  let googleConflict: string | null = null;
+  for (const event of await listGoogleCalendarEventsForUser(c, startsAt, endsAt)) {
+    if (moving?.googleEventId && event.id === moving.googleEventId) continue;
+    const start = event.start?.dateTime ? new Date(event.start.dateTime) : null;
+    const end = event.end?.dateTime ? new Date(event.end.dateTime) : null;
+    if (start && end && startsAt < end && endsAt > start) {
+      googleConflict = event.summary?.trim() || "outro evento da sua Agenda Google";
+      break;
+    }
+  }
+  if (taskConflict || calendarConflicts.length || googleConflict) {
+    const conflictTitle = taskConflict?.title ?? calendarConflicts[0]?.title ?? googleConflict ?? "outro compromisso";
+    throw new HttpError(409, `Há conflito com “${conflictTitle}”. Pergunte à pessoa qual horário prefere antes de ${moving ? "mudar" : "criar"}.`);
+  }
+}
+
+function saoPauloTime(value: Date) {
+  return new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(value);
+}
+
+/** Moves a commitment created in the Central; without a new end, it keeps the same length. */
+async function rescheduleCommitment(
+  c: Context, eventId: string, change: { data: string | null; inicio: string | null; fim: string | null }, toolCallId: string,
+) {
+  if (!toolCallId || toolCallId.length > 200) throw new HttpError(400, "Não consegui identificar esta ação com segurança.");
+  const args = { compromissoId: eventId, ...change };
+  const mine = and(
+    eq(lumePersonalCalendarEvents.scope, c.scope), eq(lumePersonalCalendarEvents.userId, c.userId),
+    eq(lumePersonalCalendarEvents.id, eventId), eq(lumePersonalCalendarEvents.status, "scheduled"),
+  );
+  const [event] = await db.select().from(lumePersonalCalendarEvents).where(mine).limit(1);
+  if (!event) throw new HttpError(404, "Só consigo remarcar compromissos criados aqui na Central. Os do Google e as sessões mudam na própria agenda.");
+  const replay = await existingCall(c, toolCallId, args);
+  if (replay) return { actionId: replay.id, title: event.title, startsAt: event.startsAt, endsAt: event.endsAt, googleUpdated: true };
+  const day = change.data ?? saoPauloDate(event.startsAt);
+  const startsAt = saoPauloInstant(day, change.inicio ?? saoPauloTime(event.startsAt));
+  const endsAt = change.fim ? saoPauloInstant(day, change.fim)
+    : new Date(startsAt.getTime() + event.endsAt.getTime() - event.startsAt.getTime());
+  if (endsAt <= startsAt) throw new HttpError(400, "O horário final precisa ser depois do horário inicial.");
+  if (endsAt.getTime() - startsAt.getTime() > 12 * 60 * 60 * 1000) throw new HttpError(400, "O compromisso não pode durar mais de 12 horas.");
+  if (startsAt.getTime() === event.startsAt.getTime() && endsAt.getTime() === event.endsAt.getTime()) {
+    return { actionId: "", title: event.title, startsAt, endsAt, googleUpdated: true };
+  }
+  await refuseCommitmentConflict(c, day, startsAt, endsAt, event);
+  const actionId = await db.transaction(async (tx) => {
+    const [updated] = await tx.update(lumePersonalCalendarEvents).set({
+      startsAt, endsAt, version: sql`${lumePersonalCalendarEvents.version} + 1`, updatedAt: new Date(),
+    }).where(and(mine, eq(lumePersonalCalendarEvents.version, event.version))).returning();
+    if (!updated) throw new HttpError(409, "O compromisso mudou em outra janela. Confira a agenda.");
+    const newId = id();
+    const summary = `${event.title} → ${saoPauloDateTimeLabel(startsAt)}`;
+    await tx.insert(lumeLuaActions).values({
+      id: newId, scope: c.scope, userId: c.userId, toolCallId, argumentsHash: actionHash(args),
+      actionName: "remarcar_compromisso", resourceType: "calendar_event", resourceId: eventId, summary,
+      previousState: { inicio: event.startsAt.toISOString(), fim: event.endsAt.toISOString() },
+      resultVersion: updated.version, createdAt: new Date(), undoExpiresAt: actionExpiry(),
+    });
+    await audit(tx, c, { title: "Lua remarcou compromisso", kind: "lua_action", visibility: "private", description: auditText(c, summary) });
+    return newId;
+  });
+  // The Central already moved it; if Google is out, the Lua says so instead of losing the change.
+  const googleUpdated = await moveGoogleCalendarBlockForUser(c, event.googleEventId, startsAt, endsAt).then(() => true, () => false);
+  return { actionId, title: event.title, startsAt, endsAt, googleUpdated };
+}
+
 async function createCommitment(
   c: Context,
   args: { titulo: string; descricao: string; data: string; inicio: string; fim: string },
@@ -500,38 +688,7 @@ async function createCommitment(
   if (endsAt <= startsAt) throw new HttpError(400, "O horário final precisa ser depois do horário inicial.");
   if (endsAt.getTime() - startsAt.getTime() > 12 * 60 * 60 * 1000) throw new HttpError(400, "O compromisso não pode durar mais de 12 horas.");
 
-  const tasks = await listTasksFor(c, { ownerOnly: true });
-  const taskConflict = tasks.find((task) => {
-    const date = task.agendaConfigured ? task.agendaDate : task.plannedDate ?? task.dueDate;
-    const start = task.agendaConfigured ? task.agendaTime : task.plannedTime ?? task.dueTime;
-    if (!date || !start || date !== args.data || task.completed) return false;
-    const existingStart = saoPauloInstant(date, start);
-    const existingEnd = task.dueTime && task.dueDate === date
-      ? saoPauloInstant(date, task.dueTime)
-      : new Date(existingStart.getTime() + 30 * 60_000);
-    return startsAt < existingEnd && endsAt > existingStart;
-  });
-  const calendarConflicts = await db.select().from(lumePersonalCalendarEvents).where(and(
-    eq(lumePersonalCalendarEvents.scope, c.scope),
-    eq(lumePersonalCalendarEvents.userId, c.userId),
-    eq(lumePersonalCalendarEvents.status, "scheduled"),
-    lte(lumePersonalCalendarEvents.startsAt, endsAt),
-    gte(lumePersonalCalendarEvents.endsAt, startsAt),
-  ));
-  let googleConflict: string | null = null;
-  const googleEvents = await listGoogleCalendarEventsForUser(c, startsAt, endsAt);
-  for (const event of googleEvents) {
-    const start = event.start?.dateTime ? new Date(event.start.dateTime) : null;
-    const end = event.end?.dateTime ? new Date(event.end.dateTime) : null;
-    if (start && end && startsAt < end && endsAt > start) {
-      googleConflict = event.summary?.trim() || "outro evento da sua Agenda Google";
-      break;
-    }
-  }
-  if (taskConflict || calendarConflicts.length || googleConflict) {
-    const conflictTitle = taskConflict?.title ?? calendarConflicts[0]?.title ?? googleConflict ?? "outro compromisso";
-    throw new HttpError(409, `Há conflito com “${conflictTitle}”. Pergunte à pessoa qual horário prefere antes de criar.`);
-  }
+  await refuseCommitmentConflict(c, args.data, startsAt, endsAt);
 
   const result = await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`${c.scope}:${c.userId}:${toolCallId}`}))`);
@@ -625,16 +782,16 @@ export async function executeLuaReadTool(c: Context, name: LuaToolName, args: Re
       if (query && !`${task.title} ${task.description}`.toLocaleLowerCase("pt-BR").includes(query)) return false;
       if (args.status && task.status !== args.status) return false;
       if (args.coluna && columnBySection.get(task.sectionId ?? "")?.toLocaleLowerCase("pt-BR") !== String(args.coluna).toLocaleLowerCase("pt-BR")) return false;
-      const date = task.dueDate ?? task.plannedDate;
+      const { date } = taskWhen(task);
       const overdue = Boolean(date && date < today && !task.completed);
       if ((args.atrasadas || args.periodo === "atrasadas") && !overdue) return false;
       if ((args.hoje || args.periodo === "hoje") && date !== today) return false;
       if ((args.semana || args.periodo === "semana") && (!date || date < weekStart || date > weekEnd)) return false;
       return true;
     }).slice(0, 30);
-    return { tarefas: filtered.map(({ id, title, description, status, completed, priority, dueDate, dueTime, plannedDate, plannedTime, boardId, sectionId }) => ({
+    return { tarefas: filtered.map(({ id, title, description, status, completed, priority, boardId, sectionId, ...dates }) => ({
       id, titulo: title, descricao: description.slice(0, 500), status, concluida: completed, prioridade: priority,
-      data: dueDate ?? plannedDate, horario: dueTime ?? plannedTime, quadroId: boardId, colunaId: sectionId,
+      data: taskWhen(dates).date, horario: taskWhen(dates).time, quadroId: boardId, colunaId: sectionId,
       coluna: columnBySection.get(sectionId ?? "") ?? null,
     })) };
   }
@@ -666,7 +823,7 @@ export async function executeLuaReadTool(c: Context, name: LuaToolName, args: Re
           nome: row.section.name,
           status: row.section.status,
           tarefas: tasks.filter((task) => task.boardId === row.board.id && task.sectionId === row.section!.id)
-            .map((task) => ({ id: task.id, titulo: task.title, status: task.status, concluida: task.completed, prazo: task.dueDate })),
+            .map((task) => ({ id: task.id, titulo: task.title, status: task.status, concluida: task.completed, prazo: taskWhen(task).date })),
         });
       }
     }
@@ -690,12 +847,11 @@ export async function executeLuaReadTool(c: Context, name: LuaToolName, args: Re
       c.role === "participant" ? listMeetingsFor(c) : Promise.resolve([]),
     ]);
     const ownTasks = tasks.filter((task) => {
-      const date = task.agendaConfigured ? task.agendaDate : task.plannedDate ?? (task.dueTime ? task.dueDate : null);
-      const time = task.agendaConfigured ? task.agendaTime : task.plannedTime ?? task.dueTime;
+      const { date, time } = taskWhen(task);
       return !task.completed && Boolean(date && time && date >= start && date <= end);
     }).map((task) => ({
-      tipo: "tarefa", id: task.id, titulo: task.title, data: task.agendaConfigured ? task.agendaDate : task.plannedDate ?? task.dueDate,
-      horario: task.agendaConfigured ? task.agendaTime : task.plannedTime ?? task.dueTime, status: task.status,
+      tipo: "tarefa", id: task.id, titulo: task.title, data: taskWhen(task).date,
+      horario: taskWhen(task).time, status: task.status,
     }));
     const ownMeetings = meetings.filter((meeting) => {
       const date = saoPauloDate(new Date(meeting.startsAt));
@@ -857,6 +1013,44 @@ export async function executeLuaImmediateTool(
     await syncEpisodesWithTask(c, taskId);
     return { done: true, actionId: result.actionId || null, undoExpiresInHours: result.actionId ? 24 : 0, taskId, titulo: result.title, alreadyCompleted: Boolean(result.noChange) };
   }
+  if (name === "atualizar_tarefa") {
+    // Day and time change at once on a clear order; anything else in the card still waits for a tap.
+    if (!luaActionExplicitlyRequested(input.message, "reschedule") || !await onlyReschedules(c, args)) return { confirmationRequired: true };
+    const result = await rescheduleOwnTask(c, String(args.tarefaId), {
+      data: typeof args.data === "string" ? args.data : null,
+      horario: typeof args.horario === "string" ? args.horario : null,
+    }, input.toolCallId);
+    if (result.kind === "tap") return { confirmationRequired: true };
+    if (result.kind === "ask") return { needsClarification: true, question: `“${result.title}” ainda não tem dia. Pergunte para que dia é esse horário.` };
+    return {
+      done: true,
+      actionId: result.actionId || null,
+      undoExpiresInHours: result.actionId ? 24 : 0,
+      taskId: String(args.tarefaId),
+      titulo: result.title,
+      ...(result.date ? { dataPorExtenso: actionDateLabel(result.date) } : {}),
+      horario: result.time,
+      jaEstavaAssim: !result.actionId,
+    };
+  }
+  if (name === "remarcar_compromisso") {
+    if (!args.data && !args.inicio && !args.fim) return { needsClarification: true, question: "Pergunte para que dia ou horário a pessoa quer mudar." };
+    if (!luaActionExplicitlyRequested(input.message, "reschedule")) return { needsClarification: true, question: "A pessoa ainda não pediu claramente para mudar. Pergunte em uma frase se pode mudar, dizendo o novo dia e horário." };
+    const result = await rescheduleCommitment(c, String(args.compromissoId), {
+      data: typeof args.data === "string" ? args.data : null,
+      inicio: typeof args.inicio === "string" ? args.inicio : null,
+      fim: typeof args.fim === "string" ? args.fim : null,
+    }, input.toolCallId);
+    return {
+      done: true,
+      actionId: result.actionId || null,
+      undoExpiresInHours: result.actionId ? 24 : 0,
+      titulo: result.title,
+      quando: `${saoPauloDateTimeLabel(result.startsAt)} até ${saoPauloTime(result.endsAt)}`,
+      jaEstavaAssim: !result.actionId,
+      ...(result.googleUpdated ? {} : { aviso: "Mudou na Central, mas não consegui atualizar o Google Agenda. Diga isso à pessoa." }),
+    };
+  }
   if (name === "mover_tarefa") {
     if (!luaActionExplicitlyRequested(input.message, "move")) return { confirmationRequired: true, message: "A pessoa ainda não pediu claramente para mover essa tarefa. Pergunte antes de alterar." };
     const taskId = String(args.tarefaId);
@@ -918,7 +1112,9 @@ export async function undoLuaAction(c: Context, actionId: string) {
     if (event.version !== candidate.resultVersion || event.status !== "scheduled") {
       throw new HttpError(409, "O compromisso mudou desde então. Confira a agenda antes de desfazer.");
     }
-    await cancelGoogleCalendarBlockForUser(c, event.googleEventId);
+    const before = candidate.actionName === "remarcar_compromisso" ? candidate.previousState as { inicio: string; fim: string } | null : null;
+    if (before) await moveGoogleCalendarBlockForUser(c, event.googleEventId, new Date(before.inicio), new Date(before.fim));
+    else await cancelGoogleCalendarBlockForUser(c, event.googleEventId);
   }
 
   await db.transaction(async (tx) => {
@@ -990,6 +1186,28 @@ export async function undoLuaAction(c: Context, actionId: string) {
         visibility: "private",
         description: auditText(c, task.title),
       });
+    } else if (current.resourceType === "task" && current.actionName === "atualizar_tarefa") {
+      const [task] = await tx.select().from(lumeTasks).where(and(
+        eq(lumeTasks.scope, c.scope), eq(lumeTasks.id, current.resourceId), eq(lumeTasks.ownerId, c.userId),
+      )).for("update").limit(1);
+      const previous = current.previousState as PreviousWhen | null;
+      if (!task || !previous?.quando || task.version !== current.resultVersion || task.archived) {
+        throw new HttpError(409, "A tarefa mudou desde então. Confira o estado atual antes de desfazer.");
+      }
+      await tx.update(lumeTasks).set({
+        ...whenFields(previous.quando.field, previous.quando.date, previous.quando.time),
+        version: sql`${lumeTasks.version} + 1`,
+      }).where(and(eq(lumeTasks.scope, c.scope), eq(lumeTasks.id, task.id), eq(lumeTasks.version, task.version)));
+      for (const reminder of previous.lembretes ?? []) {
+        await tx.update(lumePersonalReminders).set({
+          remindAt: new Date(reminder.remindAt), readAt: reminder.readAt ? new Date(reminder.readAt) : null,
+        }).where(and(
+          eq(lumePersonalReminders.scope, c.scope), eq(lumePersonalReminders.userId, c.userId), eq(lumePersonalReminders.id, reminder.id),
+        ));
+      }
+      await audit(tx, c, {
+        title: "Lua desfez mudança de data", kind: "lua_action", visibility: "private", description: auditText(c, task.title),
+      });
     } else if (current.resourceType === "task") {
       const [task] = await tx.select().from(lumeTasks).where(and(
         eq(lumeTasks.scope, c.scope),
@@ -1012,8 +1230,9 @@ export async function undoLuaAction(c: Context, actionId: string) {
         description: auditText(c, task.title),
       });
     } else {
+      const before = current.actionName === "remarcar_compromisso" ? current.previousState as { inicio: string; fim: string } | null : null;
       const [event] = await tx.update(lumePersonalCalendarEvents).set({
-        status: "cancelled",
+        ...(before ? { startsAt: new Date(before.inicio), endsAt: new Date(before.fim) } : { status: "cancelled" }),
         version: sql`${lumePersonalCalendarEvents.version} + 1`,
         updatedAt: new Date(),
       }).where(and(
@@ -1025,7 +1244,7 @@ export async function undoLuaAction(c: Context, actionId: string) {
       )).returning();
       if (!event) throw new HttpError(409, "O compromisso mudou desde então. Confira a agenda antes de desfazer.");
       await audit(tx, c, {
-        title: "Lua desfez compromisso",
+        title: before ? "Lua desfez mudança de compromisso" : "Lua desfez compromisso",
         kind: "lua_action",
         visibility: "private",
         description: auditText(c, event.title),
