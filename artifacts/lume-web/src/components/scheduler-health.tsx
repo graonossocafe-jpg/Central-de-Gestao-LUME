@@ -85,7 +85,7 @@ function HealthContent({ data, period }: { data: SchedulerHealth; period: Health
               {data.configured
                 ? `Último batimento: ${data.lastHeartbeatAt ? timeFormat.format(new Date(data.lastHeartbeatAt)) : 'nenhum ainda'} · ${data.executionsThisMonth} execuções no mês (plano grátis: 50 mil)`
                 : data.disabledReason === 'ambiente_de_trabalho'
-                  ? 'Ele funciona só na versão publicada (central-de-gestao-lume.replit.app). Teste por lá.'
+                  ? 'Ele funciona só na versão publicada (lume-lua.com). Teste por lá.'
                   : `Chave de eventos: ${data.eventKeyPresent ? 'ok' : 'faltando'} · Chave de assinatura: ${data.signingKeyPresent ? 'ok' : 'faltando'}`}
             </p>
           </div>

@@ -14,7 +14,7 @@ import {
 } from "@workspace/db";
 import type { Context } from "../lib/lume-context";
 import { authenticateMcpOAuthAccessToken } from "../lib/lume-mcp-oauth-auth";
-import { CHATGPT_MCP_REDIRECT_URI, type McpAdminSession } from "../lib/lume-mcp-oauth";
+import { CHATGPT_MCP_REDIRECT_URI, getMcpOrigin, type McpAdminSession } from "../lib/lume-mcp-oauth";
 import { createMcpOAuthProtocolRouter, mcpOauthDiscoveryRouter } from "../routes/lume-mcp-oauth-protocol";
 import mcpOAuthManagementRouter from "../routes/lume-mcp-oauth-management";
 import { createMcpRouter } from "../routes/lume-mcp";
@@ -50,6 +50,15 @@ const sha256 = (value: string) => createHash("sha256").update(value, "ascii").di
 const json = (value: unknown) => JSON.stringify(value);
 let server: ReturnType<ReturnType<typeof express>["listen"]> | undefined;
 let clientId = "";
+
+test("MCP accepts both public addresses of the Central and refuses lookalikes", () => {
+  const origin = (host: string) => getMcpOrigin({ headers: { host } } as unknown as express.Request);
+  assert.equal(origin("lume-lua.com"), "https://lume-lua.com");
+  assert.equal(origin("central-de-gestao-lume.replit.app"), "https://central-de-gestao-lume.replit.app");
+  for (const host of ["lume-lua.com.exemplo.com", "falso-lume-lua.com", "lua-lume.com", "outro.replit.app"]) {
+    assert.throws(() => origin(host), /não está autorizado/, host);
+  }
+});
 
 test("Replit production routes both OAuth discovery prefixes to the JSON API", () => {
   const config = readFileSync(new URL("../../.replit-artifact/artifact.toml", import.meta.url), "utf8");

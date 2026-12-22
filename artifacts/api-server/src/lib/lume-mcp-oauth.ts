@@ -25,11 +25,14 @@ export function createOAuthId() {
   return randomUUID();
 }
 
+/** Public addresses of the Central. The old one stays valid so existing connections keep working. */
+const MCP_PUBLIC_HOSTS = new Set(["lume-lua.com", "central-de-gestao-lume.replit.app"]);
+
 export function getMcpOrigin(req: Request) {
   const host = getClerkProxyHost(req)?.split(",")[0]?.trim().toLowerCase();
   if (!host) throw new Error("Não foi possível identificar o domínio público do MCP.");
   const local = /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host);
-  const permitted = host === "central-de-gestao-lume.replit.app" || host.endsWith(".replit.dev") || local;
+  const permitted = MCP_PUBLIC_HOSTS.has(host) || host.endsWith(".replit.dev") || local;
   if (!permitted) throw new Error("Este domínio não está autorizado para a conexão MCP.");
   return `${local ? "http" : "https"}://${host}`;
 }
