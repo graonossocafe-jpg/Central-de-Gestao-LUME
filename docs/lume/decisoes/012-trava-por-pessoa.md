@@ -7,6 +7,7 @@ O Vitor definiu US$ 9 por pessoa por mês como "o teto do teto". Com a conversa 
 
 ## Decisão
 1. **Ligação de 5 minutos por dia**, em vez de 15 (`LUME_VOICE_DAILY_LIMIT_MINUTES` ainda muda).
+   - **Mais tempo para uma pessoa, só naquele dia:** o botão **+10 min hoje** em Configurações → Voz beta com a Lua (até 60 minutos no dia). A trava do mês continua valendo; se a pessoa já chegou a ela, o botão avisa a equipe. É a única tela que mostra isso sobre alguém.
 2. **A Lua fala menos na ligação:** uma ou duas frases por vez, sem repetir a pessoa. Continuam o acolhimento e as confirmações com título e quando. O chat não muda.
 3. **Trava pelo gasto do mês de cada Iluminado** (`lib/ai/cap.ts`):
 

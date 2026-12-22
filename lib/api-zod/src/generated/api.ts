@@ -1728,6 +1728,8 @@ export const AcceptLuaVoiceConsentResponse = zod.object({
 })
 
 
+export const listLuaVoiceEligibilityResponseParticipantsItemDailyLimitMinutesMax = 60;
+
 export const listLuaVoiceEligibilityResponseEligibleCountMin = 0;
 export const listLuaVoiceEligibilityResponseEligibleCountMax = 10;
 
@@ -1738,7 +1740,8 @@ export const ListLuaVoiceEligibilityResponse = zod.object({
   "participantId": zod.string(),
   "name": zod.string(),
   "eligible": zod.boolean(),
-  "consentAccepted": zod.boolean()
+  "consentAccepted": zod.boolean(),
+  "dailyLimitMinutes": zod.int().min(1).max(listLuaVoiceEligibilityResponseParticipantsItemDailyLimitMinutesMax).describe('Minutes of call this person has today')
 })),
   "enabled": zod.boolean(),
   "eligibleCount": zod.int().min(listLuaVoiceEligibilityResponseEligibleCountMin).max(listLuaVoiceEligibilityResponseEligibleCountMax),
@@ -1758,11 +1761,37 @@ export const SetLuaVoiceEligibilityBody = zod.object({
   "eligible": zod.boolean()
 })
 
+export const setLuaVoiceEligibilityResponseDailyLimitMinutesMax = 60;
+
+
+
 export const SetLuaVoiceEligibilityResponse = zod.object({
   "participantId": zod.string(),
   "name": zod.string(),
   "eligible": zod.boolean(),
-  "consentAccepted": zod.boolean()
+  "consentAccepted": zod.boolean(),
+  "dailyLimitMinutes": zod.int().min(1).max(setLuaVoiceEligibilityResponseDailyLimitMinutesMax).describe('Minutes of call this person has today')
+})
+
+
+export const addLuaVoiceExtraMinutesPathParticipantIdMax = 120;
+
+
+
+export const AddLuaVoiceExtraMinutesParams = zod.object({
+  "participantId": zod.coerce.string().min(1).max(addLuaVoiceExtraMinutesPathParticipantIdMax)
+})
+
+export const addLuaVoiceExtraMinutesResponseDailyLimitMinutesMax = 60;
+
+
+
+export const AddLuaVoiceExtraMinutesResponse = zod.object({
+  "participantId": zod.string(),
+  "name": zod.string(),
+  "eligible": zod.boolean(),
+  "consentAccepted": zod.boolean(),
+  "dailyLimitMinutes": zod.int().min(1).max(addLuaVoiceExtraMinutesResponseDailyLimitMinutesMax).describe('Minutes of call this person has today')
 })
 
 

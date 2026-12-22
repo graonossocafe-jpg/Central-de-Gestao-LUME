@@ -525,6 +525,24 @@ paths:
           description: Somente administração e operação podem alterar acesso.
         "409":
           description: O grupo beta já atingiu o limite.
+  /lume/lua/voice/eligibility/{participantId}/extra:
+    post:
+      operationId: addLuaVoiceExtraMinutes
+      parameters:
+        - name: participantId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 120 }
+      responses:
+        "200":
+          description: Dez minutos de ligação a mais para esta pessoa, somente hoje
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LuaVoiceEligibilityItem" }
+        "403":
+          description: Somente administração e operação podem liberar tempo.
+        "409":
+          description: Voz não liberada, máximo do dia atingido ou limite do mês usado.
   /lume/lua/voice/calls:
     post:
       operationId: startLuaVoiceCall
@@ -3728,12 +3746,13 @@ components:
         accepted: { type: boolean, enum: [true] }
     LuaVoiceEligibilityItem:
       type: object
-      required: [participantId, name, eligible, consentAccepted]
+      required: [participantId, name, eligible, consentAccepted, dailyLimitMinutes]
       properties:
         participantId: { type: string }
         name: { type: string }
         eligible: { type: boolean }
         consentAccepted: { type: boolean }
+        dailyLimitMinutes: { type: integer, minimum: 1, maximum: 60, description: Minutes of call this person has today }
     LuaVoiceEligibilityList:
       type: object
       required: [participants, enabled, eligibleCount, maxEligible]

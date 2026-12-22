@@ -13,7 +13,16 @@ const LUA_VOICE_DAILY_MINUTES_DEFAULT = 5;
 
 export function luaVoiceDailyLimitMinutes(env: NodeJS.ProcessEnv = process.env): number {
   const value = Number(env.LUME_VOICE_DAILY_LIMIT_MINUTES ?? LUA_VOICE_DAILY_MINUTES_DEFAULT);
-  return Number.isInteger(value) && value >= 1 && value <= 60 ? value : LUA_VOICE_DAILY_MINUTES_DEFAULT;
+  return Number.isInteger(value) && value >= 1 && value <= LUA_VOICE_MAX_DAILY_MINUTES ? value : LUA_VOICE_DAILY_MINUTES_DEFAULT;
+}
+
+/** The day's limit of one person: the general one plus what the team released for her today. */
+export const LUA_VOICE_MAX_DAILY_MINUTES = 60;
+export const LUA_VOICE_EXTRA_STEP_MINUTES = 10;
+
+export function luaVoicePersonLimitMinutes(access: { extraDate: string | null; extraMinutes: number | null } | null | undefined, day: string): number {
+  const extra = access?.extraDate === day ? access.extraMinutes ?? 0 : 0;
+  return Math.min(LUA_VOICE_MAX_DAILY_MINUTES, luaVoiceDailyLimitMinutes() + extra);
 }
 
 export function luaVoiceFeatureEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
