@@ -1,7 +1,10 @@
 import { useState } from 'react';
 import { ArrowDown, ArrowUp, Minus } from 'lucide-react';
 import {
+  getGetAiCostSummaryQueryKey,
   getGetBetaDashboardQueryKey,
+  getGetExecutionSummaryQueryKey,
+  getGetSchedulerHealthQueryKey,
   useGetBetaDashboard,
   useGetMe,
   type BetaDashboard,
@@ -10,6 +13,7 @@ import {
 import { EmptyState, ErrorState, PageHeader, Section } from '@/components/lume-ui';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AiCostsSection } from '@/components/ai-costs';
+import { BetaPanel } from '@/components/beta-panel';
 import { ExecutionSection } from '@/components/execution-summary';
 import { SchedulerHealthSection } from '@/components/scheduler-health';
 
@@ -249,9 +253,13 @@ function DashboardContent({ data, period, onPeriodChange }: { data: BetaDashboar
         </div>
       </PageHeader>
 
-      <ExecutionSection period={period} />
+      <BetaPanel title="Da intenção à ação" path={getGetExecutionSummaryQueryKey()[0]}>
+        <ExecutionSection period={period} />
+      </BetaPanel>
 
-      <AiCostsSection />
+      <BetaPanel title="Custo da IA" path={getGetAiCostSummaryQueryKey()[0]}>
+        <AiCostsSection />
+      </BetaPanel>
 
       <div className="panel flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5" data-testid="text-beta-period-context">
         <div>
@@ -322,7 +330,9 @@ function DashboardContent({ data, period, onPeriodChange }: { data: BetaDashboar
         </div>
       </Section>
 
-      <SchedulerHealthSection />
+      <BetaPanel title="Saúde do agendador" path={getGetSchedulerHealthQueryKey()[0]}>
+        <SchedulerHealthSection />
+      </BetaPanel>
 
       <p className="px-1 pb-2 text-xs leading-relaxed text-muted-foreground" data-testid="text-beta-privacy-note">
         Esta tela apresenta somente totais agregados. Não exibe nomes, identificadores, textos, compromissos, mensagens, imagens ou conteúdo de conversas.
