@@ -1,6 +1,6 @@
 # 008 — Combinados da mentoria (Google Meet → aprovação → Entrada do Iluminado)
 
-**Data:** 21/12/2026, ampliada em 22/12 (grupo e terça às 8h) · **Estado:** individual testado pelo Vitor em uma mentoria real; grupo construído, ainda sem teste com a IA real nem com uma reunião real.
+**Data:** 21/12/2026, ampliada em 22/12 (grupo e terça às 8h) · **Estado:** individual testado pelo Vitor em uma mentoria real; grupo construído e aprovado no ensaio com a IA real; falta uma reunião de teste com a equipe.
 
 ## Contexto
 O Vitor marca as mentorias direto no Google Agenda, com Meet, e o Workspace dele já gera transcrições.
@@ -84,6 +84,8 @@ O projeto é o "My First Project". Ele não está em uma organização, então o
 **De quem é cada combinado:** a IA só pode responder com um dos presentes, "todos", "mentor" ou "não sei". "Não sei" não pode ser aprovado sem o mentor escolher a pessoa. O servidor confere de novo se ela estava na reunião. "Todos" cria uma tarefa por presente, com a chave `mentoria:<id>:<iluminado>`.
 
 **Critério antes do primeiro grupo real:** o ensaio `pnpm --filter @workspace/api-server run mentoria:ensaio` (reunião inventada, IA real, 3 rodadas) sem nenhum combinado na pessoa errada e sem saúde. Depois, uma reunião de teste com a equipe. **Até lá, não ligar a transcrição em reuniões de grupo.**
+
+**Resultado do ensaio (22/12):** nas 3 rodadas, 21 certos, 3 "não sei", 0 faltando, 0 na pessoa errada e 0 de saúde. O "não sei" foi o mesmo nas três: uma oferta entre duas pessoas com o mesmo primeiro nome.
 
 **Custo estimado:** US$ 0,30 a 0,60 por mentoria em grupo. O valor real aparece no painel "Custo da IA".
 
