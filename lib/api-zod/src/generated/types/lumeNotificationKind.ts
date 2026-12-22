@@ -15,4 +15,5 @@ export const LumeNotificationKind = {
   care_urgent: 'care_urgent',
   reminder: 'reminder',
   mentoria: 'mentoria',
+  economia: 'economia',
 } as const;

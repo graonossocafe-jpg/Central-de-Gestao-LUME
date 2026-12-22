@@ -34,7 +34,8 @@ import {
 import { currentBetaTermVersion } from "../lib/lume-consent";
 import { aggregateExecution, executionRanges } from "../lib/lume-execution-metrics";
 import {
-  aggregateAiCosts, aiCostAlertUsd, aiCostRange, AI_SWITCHABLE, aiModelOptions, aiModelSettings, setAiModel,
+  aggregateAiCosts, aiCostAlertUsd, aiCostRange, AI_SWITCHABLE, aiModelOptions, aiModelSettings, economySettings, setAiModel,
+  setEconomyMode,
 } from "../lib/ai";
 
 const router = Router();
@@ -260,6 +261,22 @@ router.put("/beta/ai-models", async (req, res): Promise<void> => {
   }
   await setAiModel({ scope: c.scope, userId: c.userId, purpose, audience, model });
   res.json(V.SetAiModelResponse.parse(await aiModelSettings(c.scope, c.userId, true)));
+});
+
+// Economia da conversa (decisão 011): a equipe vê, só a conta dona da Central liga e desliga.
+router.get("/beta/ai-economy", async (_req, res): Promise<void> => {
+  const c = context(res);
+  requireRole(c, "admin", "operational");
+  res.json(V.GetAiEconomyResponse.parse(await economySettings(c.scope, canChooseLuaVariant(c))));
+});
+
+router.put("/beta/ai-economy", async (req, res): Promise<void> => {
+  const c = context(res);
+  requireRole(c, "admin", "operational");
+  if (!canChooseLuaVariant(c)) throw new HttpError(403, "Só a conta dona da Central muda a economia da Lua.");
+  const { mode } = V.SetAiEconomyBody.parse(req.body);
+  await setEconomyMode(c.scope, c.userId, mode);
+  res.json(V.SetAiEconomyResponse.parse(await economySettings(c.scope, true)));
 });
 
 // Da intenção à ação (decisão 009). O texto da intenção, do passo e do resultado nem é lido do banco.

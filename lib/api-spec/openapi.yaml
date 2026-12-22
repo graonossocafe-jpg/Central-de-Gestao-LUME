@@ -367,6 +367,32 @@ paths:
               schema: { $ref: "#/components/schemas/AiModelSettings" }
         "403":
           description: Somente a conta dona da Central.
+  /lume/beta/ai-economy:
+    get:
+      operationId: getAiEconomy
+      responses:
+        "200":
+          description: Economia da conversa da Lua, com o que ela poupou e por que desligou.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AiEconomySettings" }
+        "403":
+          description: Somente administração e operação.
+    put:
+      operationId: setAiEconomy
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SetAiEconomyInput" }
+      responses:
+        "200":
+          description: Configuração depois da troca.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AiEconomySettings" }
+        "403":
+          description: Somente a conta dona da Central.
   /lume/beta/execution:
     get:
       operationId: getExecutionSummary
@@ -2589,7 +2615,7 @@ components:
       properties:
         id: { type: string }
         title: { type: string }
-        kind: { type: string, enum: [attention, floor_checkin, care_urgent, reminder, mentoria] }
+        kind: { type: string, enum: [attention, floor_checkin, care_urgent, reminder, mentoria, economia] }
         createdAt: { type: string }
         readAt: { type: [string, "null"] }
         participantId: { type: [string, "null"] }
@@ -3082,6 +3108,48 @@ components:
               purpose: { type: string }
               audience: { type: string, enum: [eu, todos] }
               model: { type: [string, "null"] }
+              changedAt: { type: string }
+    SetAiEconomyInput:
+      type: object
+      required: [mode]
+      properties:
+        mode: { type: string, enum: [automatico, ligado, desligado] }
+    AiEconomyAverage:
+      type: object
+      required: [messages, usd]
+      properties:
+        messages: { type: integer, minimum: 0 }
+        usd: { type: [number, "null"], minimum: 0 }
+    AiEconomySettings:
+      type: object
+      required: [canChange, mode, active, pausedReason, changedAt, discountedPercent, refused, before, now, signals, changes]
+      properties:
+        canChange: { type: boolean }
+        mode: { type: string, enum: [automatico, ligado, desligado] }
+        active: { type: boolean }
+        pausedReason: { type: [string, "null"] }
+        changedAt: { type: [string, "null"] }
+        discountedPercent: { type: [integer, "null"], minimum: 0 }
+        refused: { type: integer, minimum: 0 }
+        before: { $ref: "#/components/schemas/AiEconomyAverage" }
+        now: { $ref: "#/components/schemas/AiEconomyAverage" }
+        signals:
+          type: array
+          items:
+            type: object
+            required: [key, beforePercent, nowPercent]
+            properties:
+              key: { type: string, enum: [propostas, combinados] }
+              beforePercent: { type: [integer, "null"], minimum: 0, maximum: 100 }
+              nowPercent: { type: [integer, "null"], minimum: 0, maximum: 100 }
+        changes:
+          type: array
+          items:
+            type: object
+            required: [mode, pausedReason, changedAt]
+            properties:
+              mode: { type: string }
+              pausedReason: { type: [string, "null"] }
               changedAt: { type: string }
     ExecutionTotals:
       type: object

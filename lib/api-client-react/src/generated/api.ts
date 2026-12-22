@@ -28,6 +28,7 @@ import type {
   Activity,
   AdminAccessCodeCreate,
   AiCostSummary,
+  AiEconomySettings,
   AiModelSettings,
   ApprovalResult,
   ApproveMentoriaProposals200,
@@ -180,6 +181,7 @@ import type {
   RunMentoriaNow200,
   SchedulerHealth,
   SchedulerTestInput,
+  SetAiEconomyInput,
   SetAiModelInput,
   Settings,
   SettingsInput,
@@ -2532,6 +2534,183 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getSetAiModelMutationOptions(options), queryClient);
+    }
+
+export const getGetAiEconomyUrl = () => {
+
+
+
+
+  return `/api/lume/beta/ai-economy`
+}
+
+export const getAiEconomy = async ( options?: Parameters<typeof customFetch>[1]): Promise<AiEconomySettings> => {
+
+  return customFetch<AiEconomySettings>(getGetAiEconomyUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAiEconomyQueryKey = () => {
+    return [
+    `/api/lume/beta/ai-economy`
+    ] as const;
+    }
+
+
+export const getGetAiEconomyQueryOptions = <TData = Awaited<ReturnType<typeof getAiEconomy>>, TError = ErrorType<void>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAiEconomy>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAiEconomyQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAiEconomy>>> = ({ signal }) => getAiEconomy({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAiEconomy>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAiEconomyQueryResult = NonNullable<Awaited<ReturnType<typeof getAiEconomy>>>
+export type GetAiEconomyQueryError = ErrorType<void>
+
+
+export function useGetAiEconomy<TData = Awaited<ReturnType<typeof getAiEconomy>>, TError = ErrorType<void>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAiEconomy>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAiEconomy>>,
+          TError,
+          Awaited<ReturnType<typeof getAiEconomy>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAiEconomy<TData = Awaited<ReturnType<typeof getAiEconomy>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAiEconomy>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAiEconomy>>,
+          TError,
+          Awaited<ReturnType<typeof getAiEconomy>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAiEconomy<TData = Awaited<ReturnType<typeof getAiEconomy>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAiEconomy>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetAiEconomy<TData = Awaited<ReturnType<typeof getAiEconomy>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAiEconomy>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAiEconomyQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSetAiEconomyUrl = () => {
+
+
+
+
+  return `/api/lume/beta/ai-economy`
+}
+
+export const setAiEconomy = async (setAiEconomyInput: SetAiEconomyInput, options?: Parameters<typeof customFetch>[1]): Promise<AiEconomySettings> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AiEconomySettings>(getSetAiEconomyUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(setAiEconomyInput)
+  }
+);}
+
+
+
+
+
+export const getSetAiEconomyMutationKey = () => ['setAiEconomy'] as const;
+
+export const getSetAiEconomyMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setAiEconomy>>, TError,SetAiEconomyMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setAiEconomy>>, TError,SetAiEconomyMutationVariables, TContext> => {
+
+const mutationKey = getSetAiEconomyMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setAiEconomy>>, SetAiEconomyMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  setAiEconomy(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetAiEconomyMutationResult = NonNullable<Awaited<ReturnType<typeof setAiEconomy>>>
+    export type SetAiEconomyMutationBody = BodyType<SetAiEconomyInput>
+    export type SetAiEconomyMutationError = ErrorType<void>
+    export type SetAiEconomyMutationVariables = {data: BodyType<SetAiEconomyInput>}
+
+    export const useSetAiEconomy = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setAiEconomy>>, TError,SetAiEconomyMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setAiEconomy>>,
+        TError,
+        SetAiEconomyMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetAiEconomyMutationOptions(options), queryClient);
     }
 
 export const getGetExecutionSummaryUrl = (params?: GetExecutionSummaryParams,) => {

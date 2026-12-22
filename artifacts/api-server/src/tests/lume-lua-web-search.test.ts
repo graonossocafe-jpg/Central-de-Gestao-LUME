@@ -4,9 +4,9 @@ import { after, before, beforeEach, test } from "node:test";
 import { eq } from "drizzle-orm";
 import { clerkClient } from "@clerk/express";
 import {
-  db, lumeAiUsage, lumeBetaLuaUsage, lumeBoardRooms, lumeBoards, lumeBoardSections, lumeCareIncidents, lumeConsents, lumeLuaMemories, lumeNotifications, lumeParticipants,
+  db, lumeAiUsage, lumeBetaLuaUsage, lumeBoardRooms, lumeBoards, lumeBoardSections, lumeCareIncidents, lumeConsents, lumeLuaMemories, lumeNotifications, lumeParticipants, lumeAiEconomyChanges,
 } from "@workspace/db";
-import { aiActorHash, flushAiUsage, runWithAiActor } from "../lib/ai";
+import { setEconomyMode, aiActorHash, flushAiUsage, runWithAiActor } from "../lib/ai";
 import { saoPauloToday } from "../lib/ai/usage";
 import { currentBetaTermVersion } from "../lib/lume-consent";
 import type { Context } from "../lib/lume-context";
@@ -58,6 +58,8 @@ before(async () => {
   await db.insert(lumeConsents).values([owner, otherAdmin, participant].map((who) => ({
     id: randomUUID(), scope, userId: who.userId, participantId: null, termVersion: currentBetaTermVersion(), acceptedAt: new Date(),
   })));
+  // These tests pin the usual call, which is also what "Desligada" gives back (decision 011).
+  await setEconomyMode(scope, owner.userId, "desligado");
   const [roomId, boardId] = [randomUUID(), randomUUID()];
   await db.insert(lumeBoardRooms).values({ id: roomId, scope, ownerId: owner.userId, name: "Quadros de teste", visibility: "private", isPersonal: true });
   await db.insert(lumeBoards).values({ id: boardId, scope, roomId, name: "Quadro fictício", isDefault: true });
@@ -99,7 +101,7 @@ after(async () => {
   for (const key of ["LUME_AI_ENABLED", "LUME_OPENAI_API_KEY", "LUME_LUA_WEB_SEARCH", "LUME_LUA_WEB_SEARCH_DAILY"]) delete process.env[key];
   if (previousOwner === undefined) delete process.env.LUME_INITIAL_ADMIN_EMAIL;
   else process.env.LUME_INITIAL_ADMIN_EMAIL = previousOwner;
-  for (const table of [lumeBoardSections, lumeBoards, lumeBoardRooms, lumeAiUsage, lumeBetaLuaUsage, lumeNotifications, lumeCareIncidents, lumeLuaMemories, lumeConsents, lumeParticipants]) {
+  for (const table of [lumeAiEconomyChanges, lumeBoardSections, lumeBoards, lumeBoardRooms, lumeAiUsage, lumeBetaLuaUsage, lumeNotifications, lumeCareIncidents, lumeLuaMemories, lumeConsents, lumeParticipants]) {
     await db.delete(table).where(eq(table.scope, scope));
   }
 });

@@ -6,6 +6,8 @@ import * as V from "@workspace/api-zod";
 import { context, requireRole, canSeePerson, HttpError, type Context } from "../lib/lume-context";
 import { id, mustPerson } from "../lib/lume-data";
 import { canMentor } from "../lib/lume-followup";
+import { economyPausedSince } from "../lib/ai";
+import { canChooseLuaVariant } from "../lib/lua-variants";
 import { pendingMentoria } from "../lib/lume-mentoria";
 
 const router = Router();
@@ -63,6 +65,7 @@ router.put("/participants/:id/attention", async (req, res): Promise<void> => {
   res.json(V.SetParticipantAttentionResponse.parse(await attentionDto(c, key)));
 });
 const MENTORIA_NOTICE_ID = "mentoria-pendente";
+const ECONOMY_NOTICE_ID = "economia-desligada";
 router.get("/notifications", async (_req, res): Promise<void> => {
   const c = context(res);
   requireRole(c, "admin", "mentor", "operational", "participant");
@@ -130,13 +133,29 @@ router.get("/notifications", async (_req, res): Promise<void> => {
       claimedAt: null,
     });
   }
+  if (canChooseLuaVariant(c)) {
+    // Leaves the bell by itself when the owner turns it back on, or off for good.
+    const since = await economyPausedSince(c.scope).catch(() => null);
+    if (since) output.unshift({
+      id: ECONOMY_NOTICE_ID,
+      title: "A economia da Lua foi desligada",
+      kind: "economia" as const,
+      createdAt: since.toISOString(),
+      readAt: null,
+      participantId: null,
+      whatsappStatus: "configuration_pending" as const,
+      careStatus: null,
+      claimedByName: null,
+      claimedAt: null,
+    });
+  }
   output.sort((a, b) => Number(b.kind === "care_urgent" && b.careStatus === "open") - Number(a.kind === "care_urgent" && a.careStatus === "open"));
   res.json(V.ListLumeNotificationsResponse.parse(output));
 });
 router.post("/notifications/:id/read", async (req, res): Promise<void> => {
   const c = context(res); requireRole(c, "admin", "mentor", "operational", "participant");
   const { id: key } = V.ReadLumeNotificationParams.parse(req.params);
-  if (key === MENTORIA_NOTICE_ID) {
+  if (key === MENTORIA_NOTICE_ID || key === ECONOMY_NOTICE_ID) {
     res.json(V.ReadLumeNotificationResponse.parse({ ok: true }));
     return;
   }

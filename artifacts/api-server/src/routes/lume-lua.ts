@@ -18,7 +18,7 @@ import { canViewBoard } from "../lib/lume-board-access";
 import { getBoardCollaboration } from "../lib/lume-collaboration-access";
 import { resolveTaskPlacement } from "./lume-boards";
 import { getLuaApiKey, LuaProviderError } from "../lib/lume-lua-provider";
-import { aiGenerate, aiGenerateStream, nativeToolCallsFrom, runWithAiMessage, type AiTextPurpose } from "../lib/ai";
+import { aiGenerate, aiGenerateStream, economyOn, nativeToolCallsFrom, runWithAiMessage, type AiCallOptions, type AiTextPurpose } from "../lib/ai";
 import { careUrgentReply, careUrgentReplyWithoutTeam, classifyCareRisk, containsCareRiskSignal } from "../lib/lume-floor-messages";
 import { createCareUrgentIncident } from "../lib/lume-care-alerts";
 import { cleanupExpiredLuaImages, deleteLuaImageUploads, getLuaImageInputs } from "../lib/lume-lua-images";
@@ -44,6 +44,7 @@ import {
 import { cacheLuaTodayContext, getCachedLuaTodayContext, invalidateLuaTodayContext } from "../lib/lume-lua-context-cache";
 import { recordLuaLatency } from "../lib/lume-lua-latency";
 import { luaAlma, luaMotor } from "../lib/lua-alma";
+import { luaContextMessage, luaStoredInput } from "../lib/lume-lua-economy";
 import {
   canChooseLuaVariant, chosenLuaVariant, luaNaturalInstructions, luaVariantMechanics, luaVariantUsesCurrentPrompt,
   luaVariantUsesPersonalContext, type LuaVariant,
@@ -531,7 +532,7 @@ async function callResponsesAPI(
   apiKey: string,
   body: Record<string, unknown>,
   signal?: AbortSignal,
-  options: { timeoutMs?: number } = {},
+  options: AiCallOptions = {},
 ) {
   try {
     return await aiGenerate(purpose, apiKey, body, signal, options);
@@ -552,7 +553,7 @@ async function callResponsesAPIStream(
   body: Record<string, unknown>,
   callbacks: { onText: (text: string) => void; onStatus: (message: string) => void },
   signal: AbortSignal,
-  options: { timeoutMs?: number } = {},
+  options: AiCallOptions = {},
 ) {
   try {
     return await aiGenerateStream(purpose, apiKey, body, callbacks, signal, options) as {
@@ -896,7 +897,9 @@ async function answerLuaChat(
     ...(mechanics.maxOutputTokens ? { max_output_tokens: mechanics.maxOutputTokens } : {}),
   };
   const callOptions = { timeoutMs: webSearchOn ? Math.max(mechanics.timeoutMs, LUA_WEB_SEARCH_TIMEOUT_MS) : mechanics.timeoutMs };
-  const prompt = JSON.stringify(authorizedContext);
+  // Decision 011: the same texts, with the ones that never change first and marked, so OpenAI charges less to read
+  // them again. Only the current Lua (A) in a real conversation; a refusal sends this message the usual way.
+  let stored = variant === "A" && purpose === "conversa" && await economyOn(c.scope);
   const userContent = [
     { type: "input_text", text: message },
     ...images.map((image) => ({ type: "input_image", image_url: image.dataUrl })),
@@ -931,15 +934,21 @@ async function answerLuaChat(
     onStatus: (status: string) => onEvent?.({ type: "status", message: status }),
   };
   let careInterruption = false;
-  const call = async (body: Record<string, unknown>) => {
+  const call = async (body: Record<string, unknown>, storedInput?: unknown[]) => {
     try {
       const webExtras = webSearchesLeft > 0
         ? { tools: [...functionTools, LUA_WEB_SEARCH_TOOL], max_tool_calls: webSearchesLeft }
         : {};
       const fullBody = { ...body, ...webExtras, ...callExtras };
+      const { instructions: _manual, ...withoutManual } = fullBody as Record<string, unknown>;
+      // On the next rounds the stored manual is already part of the conversation being continued.
+      const sentBody = stored && !storedInput ? withoutManual : fullBody;
+      const options: AiCallOptions = stored
+        ? { ...callOptions, economy: storedInput ? { body: { ...withoutManual, input: storedInput }, onRefused: () => { stored = false; } } : {} }
+        : callOptions;
       const response = onEvent
-        ? await callResponsesAPIStream(purpose, apiKey, fullBody, streamCallbacks, responseSignal, callOptions)
-        : await callResponsesAPI(purpose, apiKey, fullBody, responseSignal, callOptions);
+        ? await callResponsesAPIStream(purpose, apiKey, sentBody, streamCallbacks, responseSignal, options)
+        : await callResponsesAPI(purpose, apiKey, sentBody, responseSignal, options);
       if (webSearchOn) {
         const searches = nativeToolCallsFrom(response.output).web_search ?? 0;
         webSearchesLeft = Math.max(0, webSearchesLeft - searches);
@@ -956,7 +965,7 @@ async function answerLuaChat(
     }
   };
   const baseInput = [
-    { role: "system", content: `Contexto autorizado atual da Central. Responda perguntas sobre o dia usando todayContext, sem ferramenta quando bastar. Não execute alterações apenas pelo contexto: ${prompt}` },
+    luaContextMessage(authorizedContext),
     ...recentHistory,
     { role: "user", content: userContent },
   ];
@@ -965,7 +974,10 @@ async function answerLuaChat(
     input: baseInput,
     tools: functionTools,
     tool_choice: "auto",
-  });
+  }, stored ? luaStoredInput({
+    manual: baseInstructions, extra: webInstruction, context: authorizedContext,
+    conversation: [...recentHistory, { role: "user", content: userContent }],
+  }) : undefined);
   if (careInterruption) return careReply();
   let proposal: Proposal | null = null;
   const actions: Array<NonNullable<LuaEvent["action"]>> = [];

@@ -341,6 +341,7 @@ export const LumeNotificationKind = {
   care_urgent: 'care_urgent',
   reminder: 'reminder',
   mentoria: 'mentoria',
+  economia: 'economia',
 } as const;
 
 export type LumeNotificationWhatsappStatus = typeof LumeNotificationWhatsappStatus[keyof typeof LumeNotificationWhatsappStatus];
@@ -1281,6 +1282,90 @@ export interface AiModelSettings {
   canChange: boolean;
   purposes: AiModelSettingsPurposesItem[];
   changes: AiModelSettingsChangesItem[];
+}
+
+export type SetAiEconomyInputMode = typeof SetAiEconomyInputMode[keyof typeof SetAiEconomyInputMode];
+
+
+export const SetAiEconomyInputMode = {
+  automatico: 'automatico',
+  ligado: 'ligado',
+  desligado: 'desligado',
+} as const;
+
+export interface SetAiEconomyInput {
+  mode: SetAiEconomyInputMode;
+}
+
+export interface AiEconomyAverage {
+  /** @minimum 0 */
+  messages: number;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  usd: number | null;
+}
+
+export type AiEconomySettingsMode = typeof AiEconomySettingsMode[keyof typeof AiEconomySettingsMode];
+
+
+export const AiEconomySettingsMode = {
+  automatico: 'automatico',
+  ligado: 'ligado',
+  desligado: 'desligado',
+} as const;
+
+export type AiEconomySettingsSignalsItemKey = typeof AiEconomySettingsSignalsItemKey[keyof typeof AiEconomySettingsSignalsItemKey];
+
+
+export const AiEconomySettingsSignalsItemKey = {
+  propostas: 'propostas',
+  combinados: 'combinados',
+} as const;
+
+export type AiEconomySettingsSignalsItem = {
+  key: AiEconomySettingsSignalsItemKey;
+  /**
+     * @minimum 0
+     * @maximum 100
+     * @nullable
+     */
+  beforePercent: number | null;
+  /**
+     * @minimum 0
+     * @maximum 100
+     * @nullable
+     */
+  nowPercent: number | null;
+};
+
+export type AiEconomySettingsChangesItem = {
+  mode: string;
+  /** @nullable */
+  pausedReason: string | null;
+  changedAt: string;
+};
+
+export interface AiEconomySettings {
+  canChange: boolean;
+  mode: AiEconomySettingsMode;
+  active: boolean;
+  /** @nullable */
+  pausedReason: string | null;
+  /** @nullable */
+  changedAt: string | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  discountedPercent: number | null;
+  /** @minimum 0 */
+  refused: number;
+  before: AiEconomyAverage;
+  now: AiEconomyAverage;
+  signals: AiEconomySettingsSignalsItem[];
+  changes: AiEconomySettingsChangesItem[];
 }
 
 export interface ExecutionTotals {
