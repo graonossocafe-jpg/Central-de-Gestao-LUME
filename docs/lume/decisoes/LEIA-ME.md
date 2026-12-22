@@ -18,6 +18,8 @@ Custos e critérios comportamentais são **hipóteses a validar no beta** (aprov
 | [008](008-combinados-da-mentoria.md) | Combinados da mentoria: transcrição do Meet → aprovação do mentor → Entrada do Iluminado | Aprovado e construído (21/12) — falta o teste real |
 | [009](009-medicao-intencao-acao.md) | Medição: da intenção à ação, em números somados | Construída (22/12) — números do grupo a partir de 04/01 |
 | [010](010-custo-e-comparacao-de-modelos.md) | Custo por conversa, comparação e troca de modelos na tela | Construída (22/12) — teste às cegas no plano |
+| [011](011-economia-da-lua.md) | Economia da Lua: guardar o que não muda | Construída (22/12) |
+| [012](012-trava-por-pessoa.md) | Trava de US$ 9 por Iluminado por mês; ligação de 5 minutos por dia | Construída (22/12) |
 
 **Beta:** 10 participantes (Revisão 2, 21/12). Toda funcionalidade nova responde: que esforço elimina, se existe tecnologia pronta melhor, e como contribui para o diferencial da Lua.
 

@@ -1109,6 +1109,20 @@ export const getAiCostSummaryResponseProjectedMonthUsdMin = 0;
 
 export const getAiCostSummaryResponseAlertUsdMin = 0;
 
+export const getAiCostSummaryResponsePersonCapLimitUsdMin = 0;
+
+export const getAiCostSummaryResponsePersonCapVoiceStopsUsdMin = 0;
+
+export const getAiCostSummaryResponsePersonCapSaverStartsUsdMin = 0;
+
+export const getAiCostSummaryResponsePersonCapPeopleMin = 0;
+
+export const getAiCostSummaryResponsePersonCapHighestUsdMin = 0;
+
+export const getAiCostSummaryResponsePersonCapWithoutVoiceMin = 0;
+
+export const getAiCostSummaryResponsePersonCapInSaverMin = 0;
+
 export const getAiCostSummaryResponseByPurposeItemCallsMin = 0;
 
 export const getAiCostSummaryResponseByPurposeItemInputTokensMin = 0;
@@ -1173,6 +1187,15 @@ export const GetAiCostSummaryResponse = zod.object({
   "alertUsd": zod.number().min(getAiCostSummaryResponseAlertUsdMin).nullable(),
   "alertTriggered": zod.boolean(),
   "unknownPriceModels": zod.array(zod.string()),
+  "personCap": zod.object({
+  "limitUsd": zod.number().min(getAiCostSummaryResponsePersonCapLimitUsdMin),
+  "voiceStopsUsd": zod.number().min(getAiCostSummaryResponsePersonCapVoiceStopsUsdMin),
+  "saverStartsUsd": zod.number().min(getAiCostSummaryResponsePersonCapSaverStartsUsdMin),
+  "people": zod.int().min(getAiCostSummaryResponsePersonCapPeopleMin),
+  "highestUsd": zod.number().min(getAiCostSummaryResponsePersonCapHighestUsdMin).nullable(),
+  "withoutVoice": zod.int().min(getAiCostSummaryResponsePersonCapWithoutVoiceMin),
+  "inSaver": zod.int().min(getAiCostSummaryResponsePersonCapInSaverMin)
+}).describe('The most one Iluminado can cost in the current month. Counts only, never who.'),
   "byPurpose": zod.array(zod.object({
   "purpose": zod.string(),
   "calls": zod.int().min(getAiCostSummaryResponseByPurposeItemCallsMin),
@@ -1680,7 +1703,8 @@ export const GetLuaVoiceStatusResponse = zod.object({
   "available": zod.boolean(),
   "consentAccepted": zod.boolean(),
   "dailyLimitMinutes": zod.int().min(1).max(getLuaVoiceStatusResponseDailyLimitMinutesMax),
-  "remainingSeconds": zod.int().min(getLuaVoiceStatusResponseRemainingSecondsMin).max(getLuaVoiceStatusResponseRemainingSecondsMax)
+  "remainingSeconds": zod.int().min(getLuaVoiceStatusResponseRemainingSecondsMin).max(getLuaVoiceStatusResponseRemainingSecondsMax),
+  "monthlyLimitReached": zod.boolean().describe('The person reached the monthly limit; the call returns on the 1st')
 })
 
 
@@ -1699,7 +1723,8 @@ export const AcceptLuaVoiceConsentResponse = zod.object({
   "available": zod.boolean(),
   "consentAccepted": zod.boolean(),
   "dailyLimitMinutes": zod.int().min(1).max(acceptLuaVoiceConsentResponseDailyLimitMinutesMax),
-  "remainingSeconds": zod.int().min(acceptLuaVoiceConsentResponseRemainingSecondsMin).max(acceptLuaVoiceConsentResponseRemainingSecondsMax)
+  "remainingSeconds": zod.int().min(acceptLuaVoiceConsentResponseRemainingSecondsMin).max(acceptLuaVoiceConsentResponseRemainingSecondsMax),
+  "monthlyLimitReached": zod.boolean().describe('The person reached the monthly limit; the call returns on the 1st')
 })
 
 

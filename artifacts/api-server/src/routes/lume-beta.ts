@@ -34,7 +34,7 @@ import {
 import { currentBetaTermVersion } from "../lib/lume-consent";
 import { aggregateExecution, executionRanges } from "../lib/lume-execution-metrics";
 import {
-  aggregateAiCosts, aiCostAlertUsd, aiCostRange, AI_SWITCHABLE, aiModelOptions, aiModelSettings, economySettings, setAiModel,
+  aggregateAiCosts, aiCostAlertUsd, aiPersonCapSummary, aiCostRange, AI_SWITCHABLE, aiModelOptions, aiModelSettings, economySettings, setAiModel,
   setEconomyMode,
 } from "../lib/ai";
 
@@ -239,7 +239,10 @@ router.get("/beta/costs", async (req, res): Promise<void> => {
     gte(lumeAiUsage.eventDate, range.startDate),
     lte(lumeAiUsage.eventDate, range.endDate),
   ));
-  res.json(V.GetAiCostSummaryResponse.parse(aggregateAiCosts(rows, period, today, aiCostAlertUsd())));
+  const iluminados = await db.select({ userId: lumeParticipants.ownerId }).from(lumeParticipants)
+    .where(and(eq(lumeParticipants.scope, c.scope), isNotNull(lumeParticipants.ownerId)));
+  const personCap = await aiPersonCapSummary(c.scope, iluminados.map((row) => row.userId!));
+  res.json(V.GetAiCostSummaryResponse.parse({ ...aggregateAiCosts(rows, period, today, aiCostAlertUsd()), personCap }));
 });
 
 // Modelo de cada uso da Lua (decisão 010): a equipe vê, só a conta dona da Central troca.

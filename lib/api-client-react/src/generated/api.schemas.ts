@@ -1045,6 +1045,29 @@ export const AiCostSummaryPeriod = {
   month: 'month',
 } as const;
 
+/**
+ * The most one Iluminado can cost in the current month. Counts only, never who.
+ */
+export type AiCostSummaryPersonCap = {
+  /** @minimum 0 */
+  limitUsd: number;
+  /** @minimum 0 */
+  voiceStopsUsd: number;
+  /** @minimum 0 */
+  saverStartsUsd: number;
+  /** @minimum 0 */
+  people: number;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  highestUsd: number | null;
+  /** @minimum 0 */
+  withoutVoice: number;
+  /** @minimum 0 */
+  inSaver: number;
+};
+
 export type AiCostSummaryByPurposeItem = {
   purpose: string;
   /** @minimum 0 */
@@ -1176,6 +1199,8 @@ export interface AiCostSummary {
   alertUsd: number | null;
   alertTriggered: boolean;
   unknownPriceModels: string[];
+  /** The most one Iluminado can cost in the current month. Counts only, never who. */
+  personCap: AiCostSummaryPersonCap;
   byPurpose: AiCostSummaryByPurposeItem[];
   byModel: AiCostSummaryByModelItem[];
   byDay: AiCostSummaryByDayItem[];
@@ -2725,6 +2750,8 @@ export interface LuaVoiceStatus {
      * @maximum 3600
      */
   remainingSeconds: number;
+  /** The person reached the monthly limit; the call returns on the 1st */
+  monthlyLimitReached: boolean;
 }
 
 export interface LuaVoiceConsentInput {

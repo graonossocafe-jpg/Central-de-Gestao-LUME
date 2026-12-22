@@ -113,6 +113,23 @@ function Comparison({ data }: { data: AiCostSummary }) {
   );
 }
 
+function PersonCap({ cap }: { cap: AiCostSummary['personCap'] }) {
+  const near = cap.withoutVoice > 0;
+  const people = (count: number) => `${countFormat.format(count)} ${count === 1 ? 'pessoa' : 'pessoas'}`;
+  return (
+    <div className="rounded-xl border border-border/70 bg-background/25 p-3.5" data-testid="ai-person-cap">
+      <h3 className="text-sm font-semibold">Trava por Iluminado: {usd(cap.limitUsd)} por mês</h3>
+      <p className="mt-2 text-sm">
+        {cap.highestUsd == null ? 'Nenhum Iluminado usou a Lua neste mês.' : <>Quem mais usou neste mês está em <strong className="tabular-nums">{usd(cap.highestUsd)}</strong>.</>}
+        {near && <strong className="text-amber"> {people(cap.withoutVoice)} sem ligação até o dia 1º{cap.inSaver > 0 && `, ${cap.inSaver === cap.withoutVoice ? 'já' : `${people(cap.inSaver)} já`} no modelo mais barato`}.</strong>}
+      </p>
+      <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+        Em {usd(cap.voiceStopsUsd)}, a ligação para até o dia 1º. Em {usd(cap.saverStartsUsd)}, a conversa passa para o modelo mais barato e a Lua continua respondendo. A verificação de cuidado nunca para. A equipe fica fora da trava.
+      </p>
+    </div>
+  );
+}
+
 function CostContent({ data }: { data: AiCostSummary }) {
   const maxDay = Math.max(0, ...data.byDay.map((day) => day.costUsd));
   const share = (value: number) => data.totalUsd > 0 ? Math.min(100, (value / data.totalUsd) * 100) : 0;
@@ -133,6 +150,8 @@ function CostContent({ data }: { data: AiCostSummary }) {
         <Stat label="Projeção do mês" value={usd(data.projectedMonthUsd)} detail="Média diária do período × dias do mês." tone={data.alertTriggered ? 'alert' : undefined} />
         <Stat label="Limite de alerta" value={data.alertUsd == null ? 'Não definido' : usd(data.alertUsd)} detail="Definido em LUME_AI_COST_ALERT_USD nos Secrets." />
       </div>
+
+      {data.personCap && <PersonCap cap={data.personCap} />}
 
       <div className="grid gap-3 xl:grid-cols-3">
         <Bars

@@ -7,10 +7,12 @@ import type { LuaToolName } from "./lume-lua-tools";
 
 export const LUA_VOICE_MAX_CALL_SECONDS = 10 * 60;
 export const LUA_VOICE_MAX_BETA_PARTICIPANTS = 10;
+/** The call is the most expensive use of the Lua: 5 minutes a day keep each person under the monthly limit (decision 012). */
+const LUA_VOICE_DAILY_MINUTES_DEFAULT = 5;
 
 export function luaVoiceDailyLimitMinutes(env: NodeJS.ProcessEnv = process.env): number {
-  const value = Number(env.LUME_VOICE_DAILY_LIMIT_MINUTES ?? 15);
-  return Number.isInteger(value) && value >= 1 && value <= 60 ? value : 15;
+  const value = Number(env.LUME_VOICE_DAILY_LIMIT_MINUTES ?? LUA_VOICE_DAILY_MINUTES_DEFAULT);
+  return Number.isInteger(value) && value >= 1 && value <= 60 ? value : LUA_VOICE_DAILY_MINUTES_DEFAULT;
 }
 
 export function luaVoiceFeatureEnabled(env: NodeJS.ProcessEnv = process.env): boolean {

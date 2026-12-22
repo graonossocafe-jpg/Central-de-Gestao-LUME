@@ -19,4 +19,6 @@ export interface LuaVoiceStatus {
      * @maximum 3600
      */
   remainingSeconds: number;
+  /** The person reached the monthly limit; the call returns on the 1st */
+  monthlyLimitReached: boolean;
 }

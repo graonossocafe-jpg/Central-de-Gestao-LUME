@@ -11,6 +11,7 @@ import type { AiCostSummaryByModelItem } from './aiCostSummaryByModelItem';
 import type { AiCostSummaryByPurposeItem } from './aiCostSummaryByPurposeItem';
 import type { AiCostSummaryComparisonItem } from './aiCostSummaryComparisonItem';
 import type { AiCostSummaryPeriod } from './aiCostSummaryPeriod';
+import type { AiCostSummaryPersonCap } from './aiCostSummaryPersonCap';
 import type { AiCostSummaryReadPartsItem } from './aiCostSummaryReadPartsItem';
 import type { AiCostSummarySimulationsItem } from './aiCostSummarySimulationsItem';
 
@@ -49,6 +50,8 @@ export interface AiCostSummary {
   alertUsd: number | null;
   alertTriggered: boolean;
   unknownPriceModels: string[];
+  /** The most one Iluminado can cost in the current month. Counts only, never who. */
+  personCap: AiCostSummaryPersonCap;
   byPurpose: AiCostSummaryByPurposeItem[];
   byModel: AiCostSummaryByModelItem[];
   byDay: AiCostSummaryByDayItem[];
