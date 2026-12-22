@@ -102,8 +102,8 @@ function resource(name: string | undefined) {
   return name;
 }
 
-type Google = { token: string; refresh: string };
-const get = <T>(google: Google, url: string) => googleApiRequest<T>(google.refresh, url, { accessToken: google.token });
+export type Google = { token: string; refresh: string };
+export const get = <T>(google: Google, url: string) => googleApiRequest<T>(google.refresh, url, { accessToken: google.token });
 
 async function listEndedRecords(google: Google, since: Date) {
   const records: ConferenceRecord[] = [];
@@ -179,7 +179,7 @@ type CalendarEventWithMeet = GoogleCalendarEvent & {
   conferenceData?: { conferenceId?: string };
 };
 
-async function findCalendarEvent(google: Google, calendarId: string, meetingCode: string, startedAt: Date) {
+export async function findCalendarEvent(google: Google, calendarId: string, meetingCode: string, startedAt: Date) {
   const query = new URLSearchParams({
     timeMin: new Date(startedAt.getTime() - 6 * 60 * 60_000).toISOString(),
     timeMax: new Date(startedAt.getTime() + 6 * 60 * 60_000).toISOString(),
@@ -521,7 +521,7 @@ async function connectionOf(scope: string, userId: string) {
   return connection ?? null;
 }
 
-async function googleFor(scope: string, userId: string): Promise<{ google: Google; calendarId: string; email: string } | null> {
+export async function googleFor(scope: string, userId: string): Promise<{ google: Google; calendarId: string; email: string } | null> {
   const connection = await connectionOf(scope, userId);
   if (!connection || !hasGoogleMeetScope(connection.grantedScopes)) return null;
   const token = await refreshGoogleAccessToken(connection.refreshTokenCiphertext);

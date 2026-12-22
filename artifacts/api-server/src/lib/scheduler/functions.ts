@@ -4,6 +4,7 @@ import { HEARTBEAT_CRON, heartbeatKey, heartbeatSlot, isHeartbeatSlot } from "./
 import { recordSchedulerRun } from "./runs";
 import { mentoriaAutomaticEnabled } from "../lume-mentoria";
 import { MENTORIA_WEEK_CRON, runMentoriaWeek, type WeekStep } from "../lume-mentoria-week";
+import { HOTMART_WEEK_CRON, hotmartMentoriasEnabled, runHotmartWeek } from "../lume-hotmart-mentorias";
 
 export const HEARTBEAT_SCOPE = "live";
 
@@ -68,12 +69,23 @@ const mentoriaWeek = inngest.createFunction(
   async ({ step }) => runMentoriaWeek(step as unknown as WeekStep, HEARTBEAT_SCOPE),
 );
 
+/** Mentoria coletiva na Hotmart (decisão 011): terça às 8h, confere a gravação de segunda e prepara a aula. */
+const hotmartWeek = inngest.createFunction(
+  { id: "lua-mentoria-hotmart", name: "Lua · mentoria coletiva na Hotmart", triggers: [{ cron: HOTMART_WEEK_CRON }], retries: 2 },
+  async ({ step }) => step.run("conferir-e-preparar", () => runHotmartWeek(HEARTBEAT_SCOPE, new Date())),
+);
+
 /**
  * The weekly mentoring search is registered only with LUME_MENTORIA_TRANSCRICOES=on, so the scheduler proof
  * (25/12–01/01) runs with exactly the functions it started with. Until then the "buscar agora" button works.
  */
 export function buildSchedulerFunctions(env: NodeJS.ProcessEnv = process.env) {
-  return [heartbeat, proactiveDelivery, agendaScan, retomadaScan, ...(mentoriaAutomaticEnabled(env) ? [mentoriaWeek] : [])];
+  return [
+    heartbeat, proactiveDelivery, agendaScan, retomadaScan,
+    ...(mentoriaAutomaticEnabled(env) ? [mentoriaWeek] : []),
+    // Também fica de fora da prova do agendador: só entra com LUME_HOTMART_MENTORIAS=on.
+    ...(hotmartMentoriasEnabled(env) ? [hotmartWeek] : []),
+  ];
 }
 
 export const schedulerFunctions = buildSchedulerFunctions();

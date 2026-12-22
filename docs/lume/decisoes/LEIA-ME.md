@@ -18,6 +18,7 @@ Custos e critérios comportamentais são **hipóteses a validar no beta** (aprov
 | [008](008-combinados-da-mentoria.md) | Combinados da mentoria: transcrição do Meet → aprovação do mentor → Entrada do Iluminado | Aprovado e construído (21/12) — falta o teste real |
 | [009](009-medicao-intencao-acao.md) | Medição: da intenção à ação, em números somados | Construída (22/12) — números do grupo a partir de 04/01 |
 | [010](010-custo-e-comparacao-de-modelos.md) | Custo por conversa, comparação e troca de modelos na tela | Construída (22/12) — teste às cegas no plano |
+| [011](011-mentoria-coletiva-na-hotmart.md) | Mentoria coletiva na Hotmart: gravação do Meet → aula pronta para publicar | Construída e desligada (22/12) — publicação manual; falta credencial da Hotmart e o ensaio real |
 
 **Beta:** 10 participantes (Revisão 2, 21/12). Toda funcionalidade nova responde: que esforço elimina, se existe tecnologia pronta melhor, e como contribui para o diferencial da Lua.
 
