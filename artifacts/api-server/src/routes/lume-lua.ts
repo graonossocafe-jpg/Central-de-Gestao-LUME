@@ -18,7 +18,7 @@ import { canViewBoard } from "../lib/lume-board-access";
 import { getBoardCollaboration } from "../lib/lume-collaboration-access";
 import { resolveTaskPlacement } from "./lume-boards";
 import { getLuaApiKey, LuaProviderError } from "../lib/lume-lua-provider";
-import { aiGenerate, aiGenerateStream, economyOn, nativeToolCallsFrom, runWithAiMessage, type AiCallOptions, type AiTextPurpose } from "../lib/ai";
+import { aiGenerate, aiGenerateStream, aiPersonLevelOf, economyOn, nativeToolCallsFrom, runWithAiMessage, answerWithSaverModel, type AiCallOptions, type AiTextPurpose } from "../lib/ai";
 import { careUrgentReply, careUrgentReplyWithoutTeam, classifyCareRisk, containsCareRiskSignal } from "../lib/lume-floor-messages";
 import { createCareUrgentIncident } from "../lib/lume-care-alerts";
 import { cleanupExpiredLuaImages, deleteLuaImageUploads, getLuaImageInputs } from "../lib/lume-lua-images";
@@ -899,7 +899,10 @@ async function answerLuaChat(
   const callOptions = { timeoutMs: webSearchOn ? Math.max(mechanics.timeoutMs, LUA_WEB_SEARCH_TIMEOUT_MS) : mechanics.timeoutMs };
   // Decision 011: the same texts, with the ones that never change first and marked, so OpenAI charges less to read
   // them again. Only the current Lua (A) in a real conversation; a refusal sends this message the usual way.
-  let stored = variant === "A" && purpose === "conversa" && await economyOn(c.scope);
+  // Near the person's monthly limit (decision 012) the cheapest model answers, in the format it already uses.
+  const saver = purpose === "conversa" && c.role === "participant" && await aiPersonLevelOf(c.scope, c.userId) === "economico";
+  if (saver) answerWithSaverModel();
+  let stored = !saver && variant === "A" && purpose === "conversa" && await economyOn(c.scope);
   const userContent = [
     { type: "input_text", text: message },
     ...images.map((image) => ({ type: "input_image", image_url: image.dataUrl })),

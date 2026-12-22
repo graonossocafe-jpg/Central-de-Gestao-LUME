@@ -22,7 +22,7 @@ import { businessDate } from "../lib/lume-catalog";
 import { saoPauloDateFromInstant, weekStartInSaoPaulo } from "../lib/lume-floor-logic";
 import { betaParticipantHash } from "../lib/lume-beta-metrics";
 import { getLuaApiKey } from "../lib/lume-lua-provider";
-import { chosenAiModel, recordAiUsage, runWithAiActor, usageFromOpenAI } from "../lib/ai";
+import { aiPersonLevelOf, chosenAiModel, recordAiUsage, runWithAiActor, usageFromOpenAI } from "../lib/ai";
 import {
   LUA_VOICE_MAX_BETA_PARTICIPANTS,
   LUA_VOICE_MAX_CALL_SECONDS,
@@ -183,6 +183,7 @@ router.get("/lua/voice/status", async (_req, res): Promise<void> => {
       consentAccepted: false,
       dailyLimitMinutes,
       remainingSeconds: 0,
+      monthlyLimitReached: false,
     }));
   };
   if (c.demo || c.role !== "participant" || !c.participantId || !featureReady() || !(await hasAcceptedBetaConsent(c))) {
@@ -194,12 +195,14 @@ router.get("/lua/voice/status", async (_req, res): Promise<void> => {
   const access = await participantEligible(c.scope, c.participantId);
   const available = Boolean(access?.eligible);
   const hash = betaParticipantHash(c.scope, c.participantId);
-  const remainingSeconds = available ? await remainingVoiceSeconds(c.scope, hash, day) : 0;
+  const monthlyLimitReached = available && await aiPersonLevelOf(c.scope, c.userId) !== "normal";
+  const remainingSeconds = available && !monthlyLimitReached ? await remainingVoiceSeconds(c.scope, hash, day) : 0;
   res.json(V.GetLuaVoiceStatusResponse.parse({
     available,
     consentAccepted: Boolean(access?.consentedAt),
     dailyLimitMinutes,
     remainingSeconds,
+    monthlyLimitReached,
   }));
 });
 
@@ -222,11 +225,13 @@ router.post("/lua/voice/consent", async (req, res): Promise<void> => {
     ));
   }
   const hash = betaParticipantHash(c.scope, participantId);
+  const monthlyLimitReached = await aiPersonLevelOf(c.scope, c.userId) !== "normal";
   res.json(V.AcceptLuaVoiceConsentResponse.parse({
     available: true,
     consentAccepted: true,
     dailyLimitMinutes: luaVoiceDailyLimitMinutes(),
-    remainingSeconds: await remainingVoiceSeconds(c.scope, hash),
+    remainingSeconds: monthlyLimitReached ? 0 : await remainingVoiceSeconds(c.scope, hash),
+    monthlyLimitReached,
   }));
 });
 
@@ -335,6 +340,7 @@ router.post("/lua/voice/calls", async (req, res): Promise<void> => {
   if (!access?.eligible || !access.consentedAt) throw new HttpError(403, "Confirme o consentimento e a elegibilidade para iniciar a ligação.");
   const apiKey = getLuaApiKey();
   if (!apiKey) throw new HttpError(503, "A ligação com a Lua está temporariamente indisponível.");
+  if (await aiPersonLevelOf(c.scope, c.userId) !== "normal") throw new HttpError(429, "A ligação deste mês já foi toda usada e volta no dia 1º. No chat, a Lua continua com você.");
   let model: string;
   const chosenModel = await chosenAiModel("voz", { scope: c.scope, userId: c.userId });
   try { model = luaVoiceModel(process.env, chosenModel); } catch { throw new HttpError(503, "A ligação com a Lua está temporariamente indisponível."); }

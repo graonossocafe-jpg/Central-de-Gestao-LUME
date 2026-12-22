@@ -16,6 +16,7 @@ export * from './aiCostSummaryByModelItem';
 export * from './aiCostSummaryByPurposeItem';
 export * from './aiCostSummaryComparisonItem';
 export * from './aiCostSummaryPeriod';
+export * from './aiCostSummaryPersonCap';
 export * from './aiCostSummaryReadPartsItem';
 export * from './aiCostSummarySimulationsItem';
 export * from './aiCostSummarySimulationsItemOptionsItem';

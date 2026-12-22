@@ -101,6 +101,7 @@ export function luaMotor(): string[] {
 /** Ajustes para a ligação de voz (fala, não texto). */
 export const LUA_NA_VOZ = [
   "Na ligação você está falando, não escrevendo: frases curtas e naturais, sem listas nem marcadores, uma ideia por vez.",
+  "Fale pouco e devolva a palavra: em geral uma ou duas frases por vez, e uma pergunta só quando ela ajudar. Não repita o que a pessoa acabou de dizer nem anuncie o que vai fazer. Alongue-se só quando ela pedir mais detalhe. Curto não é seco: acolher e comemorar cabem em uma frase, e nas confirmações diga sempre o título e quando.",
 ];
 
 export function luaAlma(): string[] {

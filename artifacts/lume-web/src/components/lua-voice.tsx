@@ -179,7 +179,7 @@ export function LuaVoiceConsentModal({
             A LUME não grava o áudio. A transcrição fica só durante a ligação para cuidado e resumo privado, e é apagada ao encerrar.
           </li>
           <li className="rounded-xl border border-border/70 bg-background/40 px-3.5 py-2.5">
-            Cada ligação dura até 10 minutos, com limite de {dailyLimitMinutes} minutos por dia.
+            {dailyLimitMinutes > 10 ? `Cada ligação dura até 10 minutos, com limite de ${dailyLimitMinutes} minutos por dia.` : `Você tem até ${dailyLimitMinutes} ${dailyLimitMinutes === 1 ? 'minuto' : 'minutos'} de ligação por dia.`} Perto do limite de uso do mês, a ligação pausa até o dia 1º e o chat continua.
           </li>
           <li className="rounded-xl border border-border/70 bg-background/40 px-3.5 py-2.5">
             A Lua é um apoio prático para destravar e organizar o dia. Ela não substitui acompanhamento médico ou psicológico.
@@ -586,7 +586,8 @@ export function LuaVoiceCallModal({
         if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
           setErrorText('O microfone não foi liberado. Você pode liberar nas configurações do navegador ou continuar pelo chat de texto.');
         } else if (status === 429) {
-          setErrorText('Você chegou ao limite de minutos de voz de hoje. A Lua continua disponível pelo chat de texto.');
+          const reason = (err as { data?: { error?: unknown } }).data?.error;
+          setErrorText(typeof reason === 'string' ? reason : 'Você chegou ao limite de minutos de voz de hoje. A Lua continua disponível pelo chat de texto.');
         } else if (status === 409) {
           setErrorText('A ligação anterior ainda está encerrando. Tente novamente em alguns segundos ou use o chat de texto.');
         } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError' || name === 'NotReadableError') {

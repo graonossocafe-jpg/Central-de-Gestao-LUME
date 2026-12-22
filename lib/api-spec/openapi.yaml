@@ -2968,7 +2968,7 @@ components:
               delayMs: { type: [integer, "null"], minimum: 0 }
     AiCostSummary:
       type: object
-      required: [period, startDate, endDate, days, priceVersion, pricesAreEstimates, totalUsd, calls, failedCalls, people, perPersonPerDayUsd, maxPersonDayUsd, projectedMonthUsd, alertUsd, alertTriggered, unknownPriceModels, byPurpose, byModel, byDay, byKind, readParts, messages, perMessageUsd, conversations, perConversationUsd, comparison, simulations]
+      required: [period, startDate, endDate, days, priceVersion, pricesAreEstimates, totalUsd, calls, failedCalls, people, perPersonPerDayUsd, maxPersonDayUsd, projectedMonthUsd, alertUsd, alertTriggered, unknownPriceModels, byPurpose, byModel, byDay, byKind, readParts, messages, perMessageUsd, conversations, perConversationUsd, comparison, simulations, personCap]
       properties:
         period: { type: string, enum: [7d, 28d, month] }
         startDate: { type: string, format: date }
@@ -2986,6 +2986,18 @@ components:
         alertUsd: { type: [number, "null"], minimum: 0 }
         alertTriggered: { type: boolean }
         unknownPriceModels: { type: array, items: { type: string } }
+        personCap:
+          type: object
+          description: The most one Iluminado can cost in the current month. Counts only, never who.
+          required: [limitUsd, voiceStopsUsd, saverStartsUsd, people, highestUsd, withoutVoice, inSaver]
+          properties:
+            limitUsd: { type: number, minimum: 0 }
+            voiceStopsUsd: { type: number, minimum: 0 }
+            saverStartsUsd: { type: number, minimum: 0 }
+            people: { type: integer, minimum: 0 }
+            highestUsd: { type: [number, "null"], minimum: 0 }
+            withoutVoice: { type: integer, minimum: 0 }
+            inSaver: { type: integer, minimum: 0 }
         byPurpose:
           type: array
           items:
@@ -3701,12 +3713,13 @@ components:
         experiment: { type: boolean, description: "Esta conta pode escolher a versão da Lua no experimento conversacional (só a conta dona da Central)." }
     LuaVoiceStatus:
       type: object
-      required: [available, consentAccepted, dailyLimitMinutes, remainingSeconds]
+      required: [available, consentAccepted, dailyLimitMinutes, remainingSeconds, monthlyLimitReached]
       properties:
         available: { type: boolean }
         consentAccepted: { type: boolean }
         dailyLimitMinutes: { type: integer, minimum: 1, maximum: 60 }
         remainingSeconds: { type: integer, minimum: 0, maximum: 3600 }
+        monthlyLimitReached: { type: boolean, description: The person reached the monthly limit; the call returns on the 1st }
     LuaVoiceConsentInput:
       type: object
       required: [accepted]

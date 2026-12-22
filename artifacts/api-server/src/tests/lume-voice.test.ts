@@ -27,7 +27,8 @@ import type { Context } from "../lib/lume-context";
 import { HttpError } from "../lib/lume-context";
 import { businessDate } from "../lib/lume-catalog";
 import { betaParticipantHash } from "../lib/lume-beta-metrics";
-import { flushAiUsage } from "../lib/ai";
+import { aiActorHash, flushAiUsage, saoPauloToday } from "../lib/ai";
+import { luaVoiceDailyLimitMinutes } from "../lib/lume-voice-runtime";
 import { luaVoiceSocketGateway } from "../lib/lume-voice-socket";
 import type { RealtimeEvent, VoiceSideband } from "../lib/lume-voice-provider";
 import voiceRoutes, { setLuaVoiceConnectionFactoryForTests } from "../routes/lume-voice";
@@ -243,6 +244,8 @@ after(async () => {
   delete process.env.LUME_OPENAI_API_KEY;
   delete process.env.LUME_VOICE_DAILY_LIMIT_MINUTES;
   if (server) await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  await flushAiUsage();
+  await db.delete(lumeAiUsage).where(eq(lumeAiUsage.scope, scope));
   await db.delete(lumeNotifications).where(eq(lumeNotifications.scope, scope));
   await db.delete(lumeCareIncidents).where(eq(lumeCareIncidents.scope, scope));
   await db.delete(lumeVoiceCallMetrics).where(eq(lumeVoiceCallMetrics.scope, scope));
@@ -526,6 +529,30 @@ test("protocolo de cuidado detecta risco na transcrição do servidor, bloqueia 
   ));
   assert.equal(incidentsAfter.length, 1, "não duplica alerta urgente no mesmo dia");
   classifierRisk = false;
+});
+
+test("perto do teto do mês a ligação para até o dia 1º; a trava é de cada pessoa e o mês passado não conta", async () => {
+  process.env.LUME_VOICE_DAILY_LIMIT_MINUTES = "15";
+  assert.equal(luaVoiceDailyLimitMinutes({}), 5);
+  await flushAiUsage();
+  const actorHash = aiActorHash(scope, `participant:${participantId}`);
+  const spend = (eventDate: string) => db.insert(lumeAiUsage).values({
+    id: randomUUID(), scope, eventDate, purpose: "voz", provider: "openai", model: "gpt-realtime-2.1-mini", actorHash, ok: true,
+    outputTokens: 360_000, audioOutputTokens: 360_000,
+  }).returning({ id: lumeAiUsage.id });
+  await spend("2020-01-31");
+  const before = await request("participant", "/lua/voice/status");
+  assert.equal(before.data.monthlyLimitReached, false);
+  assert.ok(before.data.remainingSeconds > 0);
+
+  const [row] = await spend(saoPauloToday());
+  const status = await request("participant", "/lua/voice/status");
+  assert.deepEqual([status.data.available, status.data.monthlyLimitReached, status.data.remainingSeconds], [true, true, 0]);
+  const blocked = await request("participant", "/lua/voice/calls", "POST");
+  assert.equal(blocked.status, 429);
+  assert.match(blocked.data.error, /dia 1º.*chat/);
+  await db.delete(lumeAiUsage).where(eq(lumeAiUsage.id, row!.id));
+  assert.equal((await request("participant", "/lua/voice/status")).data.monthlyLimitReached, false);
 });
 
 test("limite diário no servidor bloqueia nova ligação com 429 e mensagem proibida no WebSocket encerra a chamada", async () => {

@@ -1621,10 +1621,10 @@ function RealLua({ open, inline = false, request, mode, screen, boardId, onCareC
             <p className="text-[11px] text-muted-foreground">
               {voiceStatus.remainingSeconds > 0
                 ? `${Math.ceil(voiceStatus.remainingSeconds / 60)} min disponíveis hoje`
-                : 'Limite diário atingido hoje'}
+                : voiceStatus.monthlyLimitReached ? 'Volta no dia 1º. No chat, eu continuo aqui.' : 'Limite diário atingido hoje'}
             </p>
           </div>
-          <span className="sr-only">{voiceStatus.remainingSeconds <= 0 ? 'Limite diário atingido hoje' : 'Ligação disponível'}</span>
+          <span className="sr-only">{voiceStatus.remainingSeconds > 0 ? 'Ligação disponível' : 'Ligação indisponível agora'}</span>
         </div>
       )}
       {tasksQuery.isError && <p className="lua-error-inline" role="alert">Não foi possível carregar o contexto agora. A conversa continua disponível.</p>}

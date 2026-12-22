@@ -156,3 +156,4 @@ export async function aiGenerateStream(
     (fullBody) => callLuaResponsesAPIStream(apiKey, fullBody, watched, signal, options.timeoutMs), () => answering, options.economy);
 }
 export * from "./costs";
+export * from "./cap";
