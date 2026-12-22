@@ -1125,6 +1125,35 @@ export const getAiCostSummaryResponseByDayItemCallsMin = 0;
 
 export const getAiCostSummaryResponseByDayItemCostUsdMin = 0;
 
+export const getAiCostSummaryResponseByKindItemCostUsdMin = 0;
+
+export const getAiCostSummaryResponseReadPartsItemPercentMin = 0;
+export const getAiCostSummaryResponseReadPartsItemPercentMax = 100;
+
+export const getAiCostSummaryResponseMessagesMin = 0;
+
+export const getAiCostSummaryResponsePerMessageUsdMin = 0;
+
+export const getAiCostSummaryResponseConversationsMin = 0;
+
+export const getAiCostSummaryResponsePerConversationUsdMin = 0;
+
+export const getAiCostSummaryResponseComparisonItemUsesMin = 0;
+
+export const getAiCostSummaryResponseComparisonItemFailedCallsMin = 0;
+
+export const getAiCostSummaryResponseComparisonItemTotalUsdMin = 0;
+
+export const getAiCostSummaryResponseComparisonItemAverageUsdMin = 0;
+
+export const getAiCostSummaryResponseComparisonItemMedianMsMin = 0;
+
+export const getAiCostSummaryResponseComparisonItemP90MsMin = 0;
+
+export const getAiCostSummaryResponseSimulationsItemCurrentUsdMin = 0;
+
+export const getAiCostSummaryResponseSimulationsItemOptionsItemCostUsdMin = 0;
+
 
 
 export const GetAiCostSummaryResponse = zod.object({
@@ -1161,6 +1190,106 @@ export const GetAiCostSummaryResponse = zod.object({
   "date": zod.coerce.date(),
   "calls": zod.int().min(getAiCostSummaryResponseByDayItemCallsMin),
   "costUsd": zod.number().min(getAiCostSummaryResponseByDayItemCostUsdMin)
+})),
+  "byKind": zod.array(zod.object({
+  "kind": zod.enum(['entrada_nova', 'cache_lido', 'cache_escrito', 'resposta', 'audio_ouvido', 'audio_falado', 'ferramentas']),
+  "costUsd": zod.number().min(getAiCostSummaryResponseByKindItemCostUsdMin)
+})),
+  "readParts": zod.array(zod.object({
+  "part": zod.string(),
+  "percent": zod.number().min(getAiCostSummaryResponseReadPartsItemPercentMin).max(getAiCostSummaryResponseReadPartsItemPercentMax)
+})),
+  "messages": zod.int().min(getAiCostSummaryResponseMessagesMin),
+  "perMessageUsd": zod.number().min(getAiCostSummaryResponsePerMessageUsdMin).nullable(),
+  "conversations": zod.int().min(getAiCostSummaryResponseConversationsMin),
+  "perConversationUsd": zod.number().min(getAiCostSummaryResponsePerConversationUsdMin).nullable(),
+  "comparison": zod.array(zod.object({
+  "purpose": zod.string(),
+  "model": zod.string(),
+  "uses": zod.int().min(getAiCostSummaryResponseComparisonItemUsesMin),
+  "failedCalls": zod.int().min(getAiCostSummaryResponseComparisonItemFailedCallsMin),
+  "totalUsd": zod.number().min(getAiCostSummaryResponseComparisonItemTotalUsdMin),
+  "averageUsd": zod.number().min(getAiCostSummaryResponseComparisonItemAverageUsdMin).nullable(),
+  "medianMs": zod.int().min(getAiCostSummaryResponseComparisonItemMedianMsMin).nullable(),
+  "p90Ms": zod.int().min(getAiCostSummaryResponseComparisonItemP90MsMin).nullable()
+})),
+  "simulations": zod.array(zod.object({
+  "purpose": zod.string(),
+  "currentUsd": zod.number().min(getAiCostSummaryResponseSimulationsItemCurrentUsdMin),
+  "options": zod.array(zod.object({
+  "model": zod.string(),
+  "costUsd": zod.number().min(getAiCostSummaryResponseSimulationsItemOptionsItemCostUsdMin)
+}))
+}))
+})
+
+
+export const getAiModelsResponsePurposesItemOptionsItemInputUsdMin = 0;
+
+export const getAiModelsResponsePurposesItemOptionsItemOutputUsdMin = 0;
+
+
+
+export const GetAiModelsResponse = zod.object({
+  "canChange": zod.boolean(),
+  "purposes": zod.array(zod.object({
+  "purpose": zod.enum(['conversa', 'voz', 'mentoria', 'resumo_voz', 'rapido', 'mensagem_amigo', 'sugestao_piso']),
+  "testable": zod.boolean(),
+  "defaultModel": zod.string(),
+  "everyone": zod.string(),
+  "mine": zod.string().nullable(),
+  "options": zod.array(zod.object({
+  "model": zod.string(),
+  "label": zod.string(),
+  "inputUsd": zod.number().min(getAiModelsResponsePurposesItemOptionsItemInputUsdMin),
+  "outputUsd": zod.number().min(getAiModelsResponsePurposesItemOptionsItemOutputUsdMin)
+}))
+})),
+  "changes": zod.array(zod.object({
+  "purpose": zod.string(),
+  "audience": zod.enum(['eu', 'todos']),
+  "model": zod.string().nullable(),
+  "changedAt": zod.string()
+}))
+})
+
+
+export const setAiModelBodyModelMax = 80;
+
+
+
+export const SetAiModelBody = zod.object({
+  "purpose": zod.enum(['conversa', 'voz', 'mentoria', 'resumo_voz', 'rapido', 'mensagem_amigo', 'sugestao_piso']),
+  "audience": zod.enum(['eu', 'todos']),
+  "model": zod.string().max(setAiModelBodyModelMax).nullable()
+})
+
+export const setAiModelResponsePurposesItemOptionsItemInputUsdMin = 0;
+
+export const setAiModelResponsePurposesItemOptionsItemOutputUsdMin = 0;
+
+
+
+export const SetAiModelResponse = zod.object({
+  "canChange": zod.boolean(),
+  "purposes": zod.array(zod.object({
+  "purpose": zod.enum(['conversa', 'voz', 'mentoria', 'resumo_voz', 'rapido', 'mensagem_amigo', 'sugestao_piso']),
+  "testable": zod.boolean(),
+  "defaultModel": zod.string(),
+  "everyone": zod.string(),
+  "mine": zod.string().nullable(),
+  "options": zod.array(zod.object({
+  "model": zod.string(),
+  "label": zod.string(),
+  "inputUsd": zod.number().min(setAiModelResponsePurposesItemOptionsItemInputUsdMin),
+  "outputUsd": zod.number().min(setAiModelResponsePurposesItemOptionsItemOutputUsdMin)
+}))
+})),
+  "changes": zod.array(zod.object({
+  "purpose": zod.string(),
+  "audience": zod.enum(['eu', 'todos']),
+  "model": zod.string().nullable(),
+  "changedAt": zod.string()
 }))
 })
 

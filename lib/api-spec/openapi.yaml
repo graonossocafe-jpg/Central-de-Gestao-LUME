@@ -341,6 +341,32 @@ paths:
               schema: { $ref: "#/components/schemas/AiCostSummary" }
         "403":
           description: Somente administração e operação.
+  /lume/beta/ai-models:
+    get:
+      operationId: getAiModels
+      responses:
+        "200":
+          description: Modelo em uso para cada finalidade da Lua e as últimas trocas.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AiModelSettings" }
+        "403":
+          description: Somente administração e operação.
+    put:
+      operationId: setAiModel
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SetAiModelInput" }
+      responses:
+        "200":
+          description: Configuração depois da troca.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AiModelSettings" }
+        "403":
+          description: Somente a conta dona da Central.
   /lume/beta/execution:
     get:
       operationId: getExecutionSummary
@@ -2883,7 +2909,7 @@ components:
               delayMs: { type: [integer, "null"], minimum: 0 }
     AiCostSummary:
       type: object
-      required: [period, startDate, endDate, days, priceVersion, pricesAreEstimates, totalUsd, calls, failedCalls, people, perPersonPerDayUsd, maxPersonDayUsd, projectedMonthUsd, alertUsd, alertTriggered, unknownPriceModels, byPurpose, byModel, byDay]
+      required: [period, startDate, endDate, days, priceVersion, pricesAreEstimates, totalUsd, calls, failedCalls, people, perPersonPerDayUsd, maxPersonDayUsd, projectedMonthUsd, alertUsd, alertTriggered, unknownPriceModels, byPurpose, byModel, byDay, byKind, readParts, messages, perMessageUsd, conversations, perConversationUsd, comparison, simulations]
       properties:
         period: { type: string, enum: [7d, 28d, month] }
         startDate: { type: string, format: date }
@@ -2931,6 +2957,99 @@ components:
               date: { type: string, format: date }
               calls: { type: integer, minimum: 0 }
               costUsd: { type: number, minimum: 0 }
+        byKind:
+          type: array
+          items:
+            type: object
+            required: [kind, costUsd]
+            properties:
+              kind: { type: string, enum: [entrada_nova, cache_lido, cache_escrito, resposta, audio_ouvido, audio_falado, ferramentas] }
+              costUsd: { type: number, minimum: 0 }
+        readParts:
+          type: array
+          items:
+            type: object
+            required: [part, percent]
+            properties:
+              part: { type: string }
+              percent: { type: number, minimum: 0, maximum: 100 }
+        messages: { type: integer, minimum: 0 }
+        perMessageUsd: { type: [number, "null"], minimum: 0 }
+        conversations: { type: integer, minimum: 0 }
+        perConversationUsd: { type: [number, "null"], minimum: 0 }
+        comparison:
+          type: array
+          items:
+            type: object
+            required: [purpose, model, uses, failedCalls, totalUsd, averageUsd, medianMs, p90Ms]
+            properties:
+              purpose: { type: string }
+              model: { type: string }
+              uses: { type: integer, minimum: 0 }
+              failedCalls: { type: integer, minimum: 0 }
+              totalUsd: { type: number, minimum: 0 }
+              averageUsd: { type: [number, "null"], minimum: 0 }
+              medianMs: { type: [integer, "null"], minimum: 0 }
+              p90Ms: { type: [integer, "null"], minimum: 0 }
+        simulations:
+          type: array
+          items:
+            type: object
+            required: [purpose, currentUsd, options]
+            properties:
+              purpose: { type: string }
+              currentUsd: { type: number, minimum: 0 }
+              options:
+                type: array
+                items:
+                  type: object
+                  required: [model, costUsd]
+                  properties:
+                    model: { type: string }
+                    costUsd: { type: number, minimum: 0 }
+    SetAiModelInput:
+      type: object
+      required: [purpose, audience, model]
+      properties:
+        purpose: { type: string, enum: [conversa, voz, mentoria, resumo_voz, rapido, mensagem_amigo, sugestao_piso] }
+        audience: { type: string, enum: [eu, todos] }
+        model: { type: [string, "null"], maxLength: 80 }
+    AiModelSettings:
+      type: object
+      required: [canChange, purposes, changes]
+      properties:
+        canChange: { type: boolean }
+        purposes:
+          type: array
+          items:
+            type: object
+            required: [purpose, testable, defaultModel, everyone, mine, options]
+            properties:
+              purpose: { type: string, enum: [conversa, voz, mentoria, resumo_voz, rapido, mensagem_amigo, sugestao_piso] }
+              testable: { type: boolean }
+              defaultModel: { type: string }
+              everyone: { type: string }
+              mine: { type: [string, "null"] }
+              options:
+                type: array
+                items:
+                  type: object
+                  required: [model, label, inputUsd, outputUsd]
+                  properties:
+                    model: { type: string }
+                    label: { type: string }
+                    inputUsd: { type: number, minimum: 0 }
+                    outputUsd: { type: number, minimum: 0 }
+        changes:
+          type: array
+          items:
+            type: object
+            required: [purpose, audience, model, changedAt]
+            properties:
+              purpose: { type: string }
+              audience: { type: string, enum: [eu, todos] }
+              model: { type: [string, "null"] }
+              changedAt: { type: string }
     ExecutionTotals:
       type: object
       required: [intentions, started, finished, startedPercent, finishedPercent, partial, inProgress, notDone, noNews, confirmedByCentral, medianMinutesToStart]

@@ -71,6 +71,16 @@ O projeto é o "My First Project". Ele não está em uma organização, então o
 
 **Se a busca for recusada pelo Google**, a Central diz o motivo: API desativada no Google Cloud, permissão que faltou marcar ou excesso de consultas. O registro do servidor guarda só o código da recusa.
 
+## Próxima etapa: mentoria em grupo — meta 10/01/2027
+Data definida pelo Vitor em 22/12; pode mudar, mas sempre há uma data. Se sobrar tempo antes, adiantamos.
+
+**Hoje a leitura assume um Iluminado por reunião.** Em grupo, combinados podem cair na pessoa errada, e o nome dos outros não é trocado antes de ir para a IA. Até lá, **não ligar a transcrição em reuniões de grupo**.
+
+O que precisa mudar:
+- reconhecer cada Iluminado que falou e trocar o nome de todos antes da IA;
+- separar os combinados por pessoa, com um "não sei de quem é" para o mentor decidir;
+- cada Iluminado recebe só o que é dele, depois da aprovação.
+
 ## Riscos conhecidos
 - **Reunião sem transcrição ligada:** não aparece nada.
 - **Transcrição em português com erros:** a revisão do mentor cobre.

@@ -4,10 +4,14 @@ import {
   LuaProviderError,
 } from "../lume-lua-provider";
 import { aiConfigFor, type AiTextPurpose } from "./purposes";
-import { nativeToolCallsFrom, recordAiUsage, usageFromOpenAI } from "./usage";
+import { chosenAiModel } from "./models";
+import {
+  currentAiActor, currentAiMessage, nativeToolCallsFrom, promptPartsOf, recordAiUsage, usageFromOpenAI,
+} from "./usage";
 
 export * from "./purposes";
 export * from "./pricing";
+export * from "./models";
 export * from "./usage";
 
 type ResponsesResult = { id?: string; output_text?: unknown; output?: unknown; usage?: unknown };
@@ -34,10 +38,65 @@ function errorKind(error: unknown) {
   return error instanceof LuaProviderError ? error.kind : "unknown";
 }
 
+/** Which model answers: explicit in the body → already serving this message → chosen on screen → configuration. */
+async function modelFor(purpose: AiTextPurpose, body: Record<string, unknown>) {
+  if (typeof body.model === "string") return { model: body.model, fallback: null };
+  const standard = aiConfigFor(purpose).model;
+  const message = currentAiMessage();
+  const model = message?.models.get(purpose) ?? await chosenAiModel(purpose, currentAiActor()) ?? standard;
+  message?.models.set(purpose, model);
+  // A follow-up round continues what one model started, so it is never moved to another one.
+  return { model, fallback: model !== standard && !body.previous_response_id ? standard : null };
+}
+
+async function measured(
+  purpose: AiTextPurpose,
+  body: Record<string, unknown>,
+  signal: AbortSignal | undefined,
+  send: (fullBody: Record<string, unknown>) => Promise<unknown>,
+  alreadyAnswering: () => boolean,
+): Promise<ResponsesResult> {
+  const config = aiConfigFor(purpose);
+  const { model: first, fallback } = await modelFor(purpose, body);
+  const promptParts = purpose === "conversa" || purpose === "rapido" ? promptPartsOf(body) : null;
+  const attempt = async (model: string): Promise<ResponsesResult> => {
+    const fullBody = { max_output_tokens: config.maxOutputTokens, ...body, model };
+    budgetGuard?.before({ purpose, model, body: fullBody });
+    const started = performance.now();
+    try {
+      const result = await send(fullBody) as ResponsesResult;
+      const usage = { ...usageFromOpenAI(result.usage), toolCalls: nativeToolCallsFrom(result.output) };
+      budgetGuard?.after({ purpose, model, usage, ok: true });
+      void recordAiUsage({
+        purpose, provider: config.provider, model,
+        usage, latencyMs: performance.now() - started, ok: true, promptParts,
+      });
+      return result;
+    } catch (error) {
+      budgetGuard?.after({ purpose, model, usage: ZERO, ok: false });
+      void recordAiUsage({
+        purpose, provider: config.provider, model, usage: ZERO,
+        latencyMs: performance.now() - started, ok: false, errorKind: errorKind(error),
+      });
+      throw error;
+    }
+  };
+  try {
+    return await attempt(first);
+  } catch (error) {
+    // A model chosen on screen that OpenAI refuses must not leave anyone without an answer.
+    const refused = error instanceof LuaProviderError && error.kind === "response";
+    if (!fallback || !refused || signal?.aborted || alreadyAnswering()) throw error;
+    currentAiMessage()?.models.set(purpose, fallback);
+    return attempt(fallback);
+  }
+}
+
 /**
- * Chamada de texto da Lua por finalidade. O modelo vem da configuração
- * (purposes.ts); o corpo traz só o que é nosso: instruções, entrada e ferramentas.
- * `model` e `max_output_tokens` no corpo valem como exceção explícita.
+ * Chamada de texto da Lua por finalidade. O modelo vem da escolha na tela ou da
+ * configuração (models.ts, purposes.ts); o corpo traz só o que é nosso:
+ * instruções, entrada e ferramentas. `model` e `max_output_tokens` no corpo
+ * valem como exceção explícita.
  */
 export async function aiGenerate(
   purpose: AiTextPurpose,
@@ -46,28 +105,8 @@ export async function aiGenerate(
   signal?: AbortSignal,
   options: AiCallOptions = {},
 ): Promise<ResponsesResult> {
-  const config = aiConfigFor(purpose);
-  const model = typeof body.model === "string" ? body.model : config.model;
-  const fullBody = { max_output_tokens: config.maxOutputTokens, ...body, model };
-  budgetGuard?.before({ purpose, model, body: fullBody });
-  const started = performance.now();
-  try {
-    const result = await callLuaResponsesAPI(apiKey, fullBody, signal, options.timeoutMs) as ResponsesResult;
-    const usage = { ...usageFromOpenAI(result.usage), toolCalls: nativeToolCallsFrom(result.output) };
-    budgetGuard?.after({ purpose, model, usage, ok: true });
-    void recordAiUsage({
-      purpose, provider: config.provider, model,
-      usage, latencyMs: performance.now() - started, ok: true,
-    });
-    return result;
-  } catch (error) {
-    budgetGuard?.after({ purpose, model, usage: ZERO, ok: false });
-    void recordAiUsage({
-      purpose, provider: config.provider, model, usage: ZERO,
-      latencyMs: performance.now() - started, ok: false, errorKind: errorKind(error),
-    });
-    throw error;
-  }
+  return measured(purpose, body, signal,
+    (fullBody) => callLuaResponsesAPI(apiKey, fullBody, signal, options.timeoutMs), () => false);
 }
 
 export async function aiGenerateStream(
@@ -78,27 +117,9 @@ export async function aiGenerateStream(
   signal?: AbortSignal,
   options: AiCallOptions = {},
 ): Promise<ResponsesResult> {
-  const config = aiConfigFor(purpose);
-  const model = typeof body.model === "string" ? body.model : config.model;
-  const fullBody = { max_output_tokens: config.maxOutputTokens, ...body, model };
-  budgetGuard?.before({ purpose, model, body: fullBody });
-  const started = performance.now();
-  try {
-    const result = await callLuaResponsesAPIStream(apiKey, fullBody, callbacks, signal, options.timeoutMs) as ResponsesResult;
-    const usage = { ...usageFromOpenAI(result.usage), toolCalls: nativeToolCallsFrom(result.output) };
-    budgetGuard?.after({ purpose, model, usage, ok: true });
-    void recordAiUsage({
-      purpose, provider: config.provider, model,
-      usage, latencyMs: performance.now() - started, ok: true,
-    });
-    return result;
-  } catch (error) {
-    budgetGuard?.after({ purpose, model, usage: ZERO, ok: false });
-    void recordAiUsage({
-      purpose, provider: config.provider, model, usage: ZERO,
-      latencyMs: performance.now() - started, ok: false, errorKind: errorKind(error),
-    });
-    throw error;
-  }
+  let answering = false;
+  const watched = { ...callbacks, onText: (text: string) => { answering = true; callbacks.onText(text); } };
+  return measured(purpose, body, signal,
+    (fullBody) => callLuaResponsesAPIStream(apiKey, fullBody, watched, signal, options.timeoutMs), () => answering);
 }
 export * from "./costs";

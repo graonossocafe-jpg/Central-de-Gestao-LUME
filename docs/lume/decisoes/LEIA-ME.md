@@ -17,6 +17,16 @@ Custos e critérios comportamentais são **hipóteses a validar no beta** (aprov
 | [007](007-ferramentas-nativas.md) | Ferramentas nativas da OpenAI: custos certos e busca na internet; as próximas por caso de uso | Busca construída (22/12), só na conta do Vitor — falta o teste real |
 | [008](008-combinados-da-mentoria.md) | Combinados da mentoria: transcrição do Meet → aprovação do mentor → Entrada do Iluminado | Aprovado e construído (21/12) — falta o teste real |
 | [009](009-medicao-intencao-acao.md) | Medição: da intenção à ação, em números somados | Construída (22/12) — números do grupo a partir de 04/01 |
-| [010](010-custo-e-comparacao-de-modelos.md) | Custo por conversa e comparação de modelos no beta | No plano (22/12) — a construir |
+| [010](010-custo-e-comparacao-de-modelos.md) | Custo por conversa, comparação e troca de modelos na tela | Construída (22/12) — teste às cegas no plano |
 
 **Beta:** 10 participantes (Revisão 2, 21/12). Toda funcionalidade nova responde: que esforço elimina, se existe tecnologia pronta melhor, e como contribui para o diferencial da Lua.
+
+## Datas do plano
+
+| Data | O quê |
+|---|---|
+| até 24/12 | Publicar o que está pronto |
+| 25/12 a 01/01 | Prova do agendador; publicar só depois das 23h ou antes das 7h |
+| 02/01 | Veredito da prova; ligar a leitura automática das mentorias |
+| 04/01 | Início do beta com 10 participantes |
+| 10/01 | [Mentoria em grupo](008-combinados-da-mentoria.md) (meta; se mudar, define-se outra data) |

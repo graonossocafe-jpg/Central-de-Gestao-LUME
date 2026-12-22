@@ -249,6 +249,10 @@ function DashboardContent({ data, period, onPeriodChange }: { data: BetaDashboar
         </div>
       </PageHeader>
 
+      <ExecutionSection period={period} />
+
+      <AiCostsSection />
+
       <div className="panel flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5" data-testid="text-beta-period-context">
         <div>
           <p className="eyebrow">Janela observada</p>
@@ -261,8 +265,6 @@ function DashboardContent({ data, period, onPeriodChange }: { data: BetaDashboar
             : 'A comparação aparece quando há um período anterior disponível.'}
         </div>
       </div>
-
-      <ExecutionSection period={period} />
 
       <Section title="Ritmo do ciclo" aside={<span className="eyebrow">piso · retorno</span>}>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{coreMetrics.map(renderMetric)}</div>
@@ -319,8 +321,6 @@ function DashboardContent({ data, period, onPeriodChange }: { data: BetaDashboar
           ])}
         </div>
       </Section>
-
-      <AiCostsSection />
 
       <SchedulerHealthSection />
 

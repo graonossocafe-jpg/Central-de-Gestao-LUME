@@ -57,24 +57,35 @@ export type AiUsageCounters = {
   toolCalls?: Record<string, number> | null;
 };
 
-export function estimateAiCostUsd(model: string, usage: AiUsageCounters): number {
+/** What each part of a call costs, so the panel can show where the money goes. */
+export type AiCostKind =
+  | "entrada_nova" | "cache_lido" | "cache_escrito" | "resposta" | "audio_ouvido" | "audio_falado" | "ferramentas";
+
+export function aiCostParts(model: string, usage: AiUsageCounters): Record<AiCostKind, number> {
   const { price } = aiPriceFor(model);
   const write30m = usage.cacheWrite30mTokens ?? 0;
   const write12h = usage.cacheWrite12hTokens ?? 0;
   const textInput = Math.max(0, usage.inputTokens - usage.cachedInputTokens - usage.audioInputTokens - write30m - write12h);
   const textOutput = Math.max(0, usage.outputTokens - usage.audioOutputTokens);
-  let cost = (textInput * price.input
-    + usage.cachedInputTokens * price.cachedInput
-    + write30m * price.input * CACHE_WRITE_MULTIPLIER.ttl30m
-    + write12h * price.input * CACHE_WRITE_MULTIPLIER.ttl12h
-    + textOutput * price.output
-    + usage.audioInputTokens * (price.audioInput ?? price.input)
-    + usage.audioOutputTokens * (price.audioOutput ?? price.output)) / 1_000_000;
-  if (usage.audioSeconds > 0 && price.perAudioMinute && (usage.inputTokens === 0 || price.input === 0)) {
-    cost += (usage.audioSeconds / 60) * price.perAudioMinute;
-  }
+  const million = (value: number) => value / 1_000_000;
+  const minutes = usage.audioSeconds > 0 && price.perAudioMinute && (usage.inputTokens === 0 || price.input === 0)
+    ? (usage.audioSeconds / 60) * price.perAudioMinute
+    : 0;
+  let tools = 0;
   for (const [tool, calls] of Object.entries(usage.toolCalls ?? {})) {
-    if (typeof calls === "number" && calls > 0) cost += calls * (AI_TOOL_CALL_PRICES[tool] ?? 0);
+    if (typeof calls === "number" && calls > 0) tools += calls * (AI_TOOL_CALL_PRICES[tool] ?? 0);
   }
-  return cost;
+  return {
+    entrada_nova: million(textInput * price.input),
+    cache_lido: million(usage.cachedInputTokens * price.cachedInput),
+    cache_escrito: million(price.input * (write30m * CACHE_WRITE_MULTIPLIER.ttl30m + write12h * CACHE_WRITE_MULTIPLIER.ttl12h)),
+    resposta: million(textOutput * price.output),
+    audio_ouvido: million(usage.audioInputTokens * (price.audioInput ?? price.input)) + minutes,
+    audio_falado: million(usage.audioOutputTokens * (price.audioOutput ?? price.output)),
+    ferramentas: tools,
+  };
+}
+
+export function estimateAiCostUsd(model: string, usage: AiUsageCounters): number {
+  return Object.values(aiCostParts(model, usage)).reduce((sum, value) => sum + value, 0);
 }

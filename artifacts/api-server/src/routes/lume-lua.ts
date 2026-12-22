@@ -18,7 +18,7 @@ import { canViewBoard } from "../lib/lume-board-access";
 import { getBoardCollaboration } from "../lib/lume-collaboration-access";
 import { resolveTaskPlacement } from "./lume-boards";
 import { getLuaApiKey, LuaProviderError } from "../lib/lume-lua-provider";
-import { aiGenerate, aiGenerateStream, nativeToolCallsFrom, type AiTextPurpose } from "../lib/ai";
+import { aiGenerate, aiGenerateStream, nativeToolCallsFrom, runWithAiMessage, type AiTextPurpose } from "../lib/ai";
 import { careUrgentReply, careUrgentReplyWithoutTeam, classifyCareRisk, containsCareRiskSignal } from "../lib/lume-floor-messages";
 import { createCareUrgentIncident } from "../lib/lume-care-alerts";
 import { cleanupExpiredLuaImages, deleteLuaImageUploads, getLuaImageInputs } from "../lib/lume-lua-images";
@@ -667,7 +667,13 @@ export async function loadLuaTodayContext(c: ReturnType<typeof context>) {
   };
 }
 
-export async function processLuaChat(
+/** Every AI call made for one message shares an id, so the cost panel sees the whole message (decision 010). */
+export function processLuaChat(...args: Parameters<typeof answerLuaChat>): ReturnType<typeof answerLuaChat> {
+  const [c, input] = args;
+  return runWithAiMessage(c.scope, input.conversationId, () => answerLuaChat(...args));
+}
+
+async function answerLuaChat(
   c: ReturnType<typeof context>,
   input: LuaChatInput,
   onEvent?: (event: LuaEvent) => void,
