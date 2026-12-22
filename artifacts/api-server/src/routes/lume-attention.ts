@@ -6,6 +6,7 @@ import * as V from "@workspace/api-zod";
 import { context, requireRole, canSeePerson, HttpError, type Context } from "../lib/lume-context";
 import { id, mustPerson } from "../lib/lume-data";
 import { canMentor } from "../lib/lume-followup";
+import { pendingMentoria } from "../lib/lume-mentoria";
 
 const router = Router();
 async function activeMentors(c: Context) {
@@ -61,6 +62,7 @@ router.put("/participants/:id/attention", async (req, res): Promise<void> => {
   });
   res.json(V.SetParticipantAttentionResponse.parse(await attentionDto(c, key)));
 });
+const MENTORIA_NOTICE_ID = "mentoria-pendente";
 router.get("/notifications", async (_req, res): Promise<void> => {
   const c = context(res);
   requireRole(c, "admin", "mentor", "operational", "participant");
@@ -112,12 +114,32 @@ router.get("/notifications", async (_req, res): Promise<void> => {
     claimedByName: null,
     claimedAt: null,
   })));
+  if ((c.role === "admin" || c.role === "mentor") && !c.demo) {
+    // Computed from what is still waiting: it leaves the bell by itself when the mentor decides.
+    const waiting = await pendingMentoria(c.scope, c.userId);
+    if (waiting.since) output.unshift({
+      id: MENTORIA_NOTICE_ID,
+      title: waiting.ready || waiting.failed ? "Mentorias para revisar" : "Mentoria: falta dizer quem estava",
+      kind: "mentoria" as const,
+      createdAt: waiting.since.toISOString(),
+      readAt: null,
+      participantId: null,
+      whatsappStatus: "configuration_pending" as const,
+      careStatus: null,
+      claimedByName: null,
+      claimedAt: null,
+    });
+  }
   output.sort((a, b) => Number(b.kind === "care_urgent" && b.careStatus === "open") - Number(a.kind === "care_urgent" && a.careStatus === "open"));
   res.json(V.ListLumeNotificationsResponse.parse(output));
 });
 router.post("/notifications/:id/read", async (req, res): Promise<void> => {
   const c = context(res); requireRole(c, "admin", "mentor", "operational", "participant");
   const { id: key } = V.ReadLumeNotificationParams.parse(req.params);
+  if (key === MENTORIA_NOTICE_ID) {
+    res.json(V.ReadLumeNotificationResponse.parse({ ok: true }));
+    return;
+  }
   if (key.startsWith("lua-reminder:")) {
     const reminderId = key.slice("lua-reminder:".length);
     const [reminder] = await db.update(lumePersonalReminders).set({ readAt: sql`coalesce(${lumePersonalReminders.readAt}, now())` })

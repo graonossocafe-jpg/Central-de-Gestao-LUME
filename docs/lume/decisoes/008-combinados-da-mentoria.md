@@ -1,6 +1,6 @@
 # 008 — Combinados da mentoria (Google Meet → aprovação → Entrada do Iluminado)
 
-**Data:** 21/12/2026 · **Estado:** aprovado pelo Vitor; construído. O teste real com uma mentoria vem depois de o Google Cloud estar configurado.
+**Data:** 21/12/2026, ampliada em 22/12 (grupo e terça às 8h) · **Estado:** individual testado pelo Vitor em uma mentoria real; grupo construído, ainda sem teste com a IA real nem com uma reunião real.
 
 ## Contexto
 O Vitor marca as mentorias direto no Google Agenda, com Meet, e o Workspace dele já gera transcrições.
@@ -18,13 +18,14 @@ O Vitor marca as mentorias direto no Google Agenda, com Meet, e o Workspace dele
 - **API REST do Meet, só leitura** (escopo `meetings.space.readonly`, classificado como *sensível*). O Drive não foi usado porque ler o documento da transcrição exige escopo *restrito*, e o Google cobra uma avaliação de segurança para isso.
 - **Conexão opcional, só para mentor e admin:** botão "Conectar transcrições do Meet" na página Iluminados. Ele usa o mesmo login Google da Agenda, com a permissão a mais. A conexão de Agenda de quem não pediu não muda.
 - **Como a Lua sabe quem é o Iluminado:** pelo código da reunião, ela acha o evento no Google Agenda do mentor; pelos convidados do evento, acha o Iluminado pelo e-mail.
-  - Se reconhecer um Iluminado só, a transcrição é lida.
-  - Se não reconhecer nenhum, ou reconhecer mais de um, o mentor escolhe na tela, e **só então** a transcrição é lida.
+  - A lista de quem entrou na reunião confirma se é individual ou em grupo (ver "Mentoria em grupo").
+  - Se todos forem reconhecidos com certeza, a transcrição é lida.
+  - Se houver dúvida sobre alguém, o mentor responde na tela, e **só então** a transcrição é lida.
 - **Consentimento:** está coberto pelo contrato que o Iluminado assina com a LUME (decisão do Vitor, 21/12). Não há aceite no app.
 - **Leitura na memória:**
   - o texto vai para a OpenAI com `store: false`;
-  - sem o nome do Iluminado (trocado por "Iluminado") e sem e-mail, telefone ou CPF;
-  - quem fala aparece como "Mentor" ou "Iluminado".
+  - com os nomes cadastrados trocados por códigos ("Iluminado", "Iluminado 2", "Mentor") e sem e-mail, telefone ou CPF;
+  - quem fala também aparece só pelo código.
 - **O que a IA devolve:** só os combinados (título, responsável, prazo, observação curta).
 - **Filtros no servidor**, antes de qualquer coisa ser guardada:
   - saúde, remédios, diagnósticos, crises e dados pessoais saem;
@@ -38,6 +39,7 @@ O Vitor marca as mentorias direto no Google Agenda, com Meet, e o Workspace dele
 | Onde | O quê | Por quanto tempo |
 |---|---|---|
 | `lume_mentoria_transcripts` | qual transcrição já foi lida, de qual Iluminado, a data e o título do evento (até 80 caracteres) e a situação | permanente: é o que impede ler de novo |
+| `lume_mentoria_transcripts.speakers` | os nomes que apareceram no Meet, só quando é preciso reconhecer quem estava | apagados depois da leitura, do descarte ou em 14 dias |
 | `lume_mentoria_proposals` | título, responsável, prazo e observação de cada combinado | até a decisão; as pendentes somem em 14 dias |
 | `lume_ai_usage` | só tokens, na finalidade "mentoria" | como os demais usos |
 
@@ -49,10 +51,10 @@ O Vitor marca as mentorias direto no Google Agenda, com Meet, e o Workspace dele
 3. **Se já existe uma tarefa aberta parecida** no quadro do Iluminado, o combinado aparece marcado "parece já existir" e vem desmarcado.
 
 ## Agendador e estabilidade
-- **Varredura automática:** a função `lua-mentoria-transcricoes`, nos minutos 4 e 34 de cada hora, das 7h às 23h. Ela só fica registrada no Inngest com `LUME_MENTORIA_TRANSCRICOES=on`.
+- **Toda terça às 8h:** a função `lua-mentoria-transcricoes` começa às 7h30, lê as mentorias da semana, uma por etapa, e às 8h manda **um** aviso. Sem nada para revisar, não avisa. O aviso não tem nome nem combinado, porque aparece na tela bloqueada; o sininho mostra o item até a revisão. Ela só fica registrada no Inngest com `LUME_MENTORIA_TRANSCRICOES=on`.
 - **A prova de 7 dias continua com as mesmas 4 funções.** Ligar a chave só depois do veredito de 02/01.
 - **Até lá:** o botão "Buscar combinados agora" faz o mesmo trabalho.
-- **Limites de cada busca:** no máximo 5 transcrições, mentorias dos últimos 3 dias e cerca de 40 mil tokens por transcrição.
+- **Limites de cada busca:** mentorias dos últimos 8 dias; 5 transcrições por clique e 40 na terça. Quando o fim de uma reunião longa não é lido, a tela avisa.
 
 ## Custo
 - Cerca de 15 mil tokens de entrada por mentoria de uma hora, no modelo da conversa, dá **~US$0,15 a 0,25 por mentoria**.
@@ -71,15 +73,25 @@ O projeto é o "My First Project". Ele não está em uma organização, então o
 
 **Se a busca for recusada pelo Google**, a Central diz o motivo: API desativada no Google Cloud, permissão que faltou marcar ou excesso de consultas. O registro do servidor guarda só o código da recusa.
 
-## Próxima etapa: mentoria em grupo — meta 10/01/2027
-Data definida pelo Vitor em 22/12; pode mudar, mas sempre há uma data. Se sobrar tempo antes, adiantamos.
+## Mentoria em grupo (meta 10/01/2027)
+**Decisões do Vitor em 22/12:** o grupo é na segunda, com convites mistos (evento e link); combinado da turma toda vira uma tarefa para cada um que estava; tudo, grupo e individual, fica pronto na terça às 8h.
 
-**Hoje a leitura assume um Iluminado por reunião.** Em grupo, combinados podem cair na pessoa errada, e o nome dos outros não é trocado antes de ir para a IA. Até lá, **não ligar a transcrição em reuniões de grupo**.
+**Quem estava,** nesta ordem:
+1. conta Google já conectada à Central: certeza;
+2. nome único entre todos os Iluminados **e** convidado do evento: certeza;
+3. nome parecido, sem convite ou repetido: só sugestão. O mentor confirma, e só então a conversa é lida.
 
-O que precisa mudar:
-- reconhecer cada Iluminado que falou e trocar o nome de todos antes da IA;
-- separar os combinados por pessoa, com um "não sei de quem é" para o mentor decidir;
-- cada Iluminado recebe só o que é dele, depois da aprovação.
+**De quem é cada combinado:** a IA só pode responder com um dos presentes, "todos", "mentor" ou "não sei". "Não sei" não pode ser aprovado sem o mentor escolher a pessoa. O servidor confere de novo se ela estava na reunião. "Todos" cria uma tarefa por presente, com a chave `mentoria:<id>:<iluminado>`.
+
+**Critério antes do primeiro grupo real:** o ensaio `pnpm --filter @workspace/api-server run mentoria:ensaio` (reunião inventada, IA real, 3 rodadas) sem nenhum combinado na pessoa errada e sem saúde. Depois, uma reunião de teste com a equipe. **Até lá, não ligar a transcrição em reuniões de grupo.**
+
+**Custo estimado:** US$ 0,30 a 0,60 por mentoria em grupo. O valor real aparece no painel "Custo da IA".
+
+**Limites:**
+- várias pessoas no mesmo aparelho aparecem como uma só;
+- apelido que não está no cadastro pode chegar à IA;
+- quem faltou não recebe os combinados de "Todos";
+- um combinado de quarta "para sexta" chega vencido na terça. A tela marca "prazo já passou"; para esses casos, usar o botão no mesmo dia.
 
 ## Riscos conhecidos
 - **Reunião sem transcrição ligada:** não aparece nada.

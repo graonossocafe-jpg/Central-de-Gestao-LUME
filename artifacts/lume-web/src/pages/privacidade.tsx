@@ -31,7 +31,7 @@ export default function Privacidade() {
         <p>A conexão com o Google é opcional e feita pela própria pessoa. Com ela, a Central usa somente:</p>
         <ul className="list-disc space-y-1 pl-5">
           <li><strong>Google Agenda</strong>: criar, atualizar e ler os eventos dos encontros da LUME, com os convidados, para manter a agenda da Central e a do Google iguais.</li>
-          <li><strong>Google Meet (só leitura, apenas para a equipe de mentoria)</strong>: depois que uma mentoria termina, a transcrição da reunião é lida para preparar uma lista de combinados (o que fazer, quem faz e até quando). A lista só vira tarefa com a aprovação do mentor.</li>
+          <li><strong>Google Meet (só leitura, apenas para a equipe de mentoria)</strong>: depois que uma mentoria termina, a lista de quem participou e a transcrição da reunião são lidas para preparar uma lista de combinados (o que fazer, quem faz e até quando). Em uma mentoria em grupo, cada participante recebe só os combinados dele. A lista só vira tarefa com a aprovação do mentor.</li>
           <li><strong>E-mail da conta</strong>: para mostrar qual conta Google está conectada.</li>
         </ul>
       </Section>
@@ -40,13 +40,14 @@ export default function Privacidade() {
         <ul className="list-disc space-y-1 pl-5">
           <li>O texto das transcrições do Meet <strong>não é guardado</strong>: ele é lido na hora, sem ir para o banco de dados nem para os registros do sistema.</li>
           <li>Ficam guardados apenas os combinados propostos, até o mentor aprovar ou descartar (no máximo 14 dias), e a indicação de que aquela reunião já foi lida, para não ler de novo.</li>
+          <li>Os nomes que aparecem no Meet só ficam guardados se o mentor precisar confirmar quem participou. Eles são apagados depois da leitura ou em até 14 dias.</li>
           <li>A autorização do Google fica guardada de forma cifrada e serve só para as funções acima.</li>
           <li>Assuntos de saúde, medicamentos, diagnósticos e dados pessoais não viram tarefas.</li>
         </ul>
       </Section>
 
       <Section title="Com quem compartilhamos">
-        <p>Não vendemos dados nem os usamos para publicidade. Para preparar os combinados, o texto da transcrição é enviado à OpenAI pela sua API, sem o nome do participante e com a opção de não armazenamento ativada. Os dados não são usados para treinar modelos de IA.</p>
+        <p>Não vendemos dados nem os usamos para publicidade. Para preparar os combinados, o texto da transcrição é enviado à OpenAI pela sua API, com os nomes dos participantes cadastrados trocados por códigos e com a opção de não armazenamento ativada. Os dados não são usados para treinar modelos de IA.</p>
         <p>O uso de dados recebidos das APIs do Google segue a Política de Dados do Usuário dos Serviços de API do Google, incluindo os requisitos de uso limitado.</p>
       </Section>
 

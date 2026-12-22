@@ -2,7 +2,8 @@ import { inngest, EVENT_DELIVERY_CANCELLED, EVENT_DELIVERY_SCHEDULED, type Deliv
 import { deliverApproach, scanAgenda, scanRetomada } from "../proactive";
 import { HEARTBEAT_CRON, heartbeatKey, heartbeatSlot, isHeartbeatSlot } from "./proof";
 import { recordSchedulerRun } from "./runs";
-import { mentoriaAutomaticEnabled, scanMentoria } from "../lume-mentoria";
+import { mentoriaAutomaticEnabled } from "../lume-mentoria";
+import { MENTORIA_WEEK_CRON, runMentoriaWeek, type WeekStep } from "../lume-mentoria-week";
 
 export const HEARTBEAT_SCOPE = "live";
 
@@ -61,20 +62,18 @@ const retomadaScan = inngest.createFunction(
   async ({ step }) => step.run("varrer-retomada", () => scanRetomada(HEARTBEAT_SCOPE, new Date())),
 );
 
-/** Combinados da mentoria: transcrições prontas, a cada 30 min das 7h às 23h. */
-export const MENTORIA_SCAN_CRON = "TZ=America/Sao_Paulo 4,34 7-23 * * *";
-
-const mentoriaScan = inngest.createFunction(
-  { id: "lua-mentoria-transcricoes", name: "Lua · combinados da mentoria", triggers: [{ cron: MENTORIA_SCAN_CRON }], retries: 1 },
-  async ({ step }) => step.run("ler-transcricoes", () => scanMentoria(HEARTBEAT_SCOPE, new Date())),
+/** Combinados da mentoria: toda terça, tudo lido e um aviso às 8h. */
+const mentoriaWeek = inngest.createFunction(
+  { id: "lua-mentoria-transcricoes", name: "Lua · combinados da mentoria", triggers: [{ cron: MENTORIA_WEEK_CRON }], retries: 2 },
+  async ({ step }) => runMentoriaWeek(step as unknown as WeekStep, HEARTBEAT_SCOPE),
 );
 
 /**
- * The mentoring scan is registered only with LUME_MENTORIA_TRANSCRICOES=on, so the scheduler proof
+ * The weekly mentoring search is registered only with LUME_MENTORIA_TRANSCRICOES=on, so the scheduler proof
  * (25/12–01/01) runs with exactly the functions it started with. Until then the "buscar agora" button works.
  */
 export function buildSchedulerFunctions(env: NodeJS.ProcessEnv = process.env) {
-  return [heartbeat, proactiveDelivery, agendaScan, retomadaScan, ...(mentoriaAutomaticEnabled(env) ? [mentoriaScan] : [])];
+  return [heartbeat, proactiveDelivery, agendaScan, retomadaScan, ...(mentoriaAutomaticEnabled(env) ? [mentoriaWeek] : [])];
 }
 
 export const schedulerFunctions = buildSchedulerFunctions();

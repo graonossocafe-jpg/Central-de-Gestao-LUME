@@ -2416,20 +2416,31 @@ components:
       type: object
       properties:
         participantId: { type: string }
+        speakers:
+          type: array
+          maxItems: 250
+          items:
+            type: object
+            required: [key, role]
+            properties:
+              key: { type: string }
+              role: { type: string, enum: [mentor, equipe, iluminado, convidado] }
+              participantId: { type: [string, "null"] }
     MentoriaApprovalInput:
       type: object
       required: [items]
       properties:
         items:
           type: array
-          maxItems: 15
+          maxItems: 40
           items:
             type: object
             required: [id, title, owner]
             properties:
               id: { type: string }
               title: { type: string, minLength: 1, maxLength: 140 }
-              owner: { type: string, enum: [iluminado, mentor] }
+              owner: { type: string, enum: [iluminado, mentor, todos] }
+              participantId: { type: [string, "null"] }
               dueDate: { type: [string, "null"], pattern: '^\d{4}-\d{2}-\d{2}$' }
     MentoriaStatus:
       type: object
@@ -2443,17 +2454,18 @@ components:
         automatic: { type: boolean }
     MentoriaProposal:
       type: object
-      required: [id, owner, title, dueDate, note, likelyDuplicate]
+      required: [id, owner, participantId, title, dueDate, note, likelyDuplicate]
       properties:
         id: { type: string }
-        owner: { type: string, enum: [iluminado, mentor] }
+        owner: { type: string, enum: [iluminado, mentor, todos, indefinido] }
+        participantId: { type: [string, "null"] }
         title: { type: string }
         dueDate: { type: [string, "null"] }
         note: { type: string }
         likelyDuplicate: { type: boolean }
     MentoriaTranscript:
       type: object
-      required: [id, meetingStartedAt, meetingTitle, status, errorKind, participantId, participantName, candidates, proposals]
+      required: [id, meetingStartedAt, meetingTitle, status, errorKind, participantId, participantName, group, people, truncated, speakers, candidates, proposals]
       properties:
         id: { type: string }
         meetingStartedAt: { type: string, format: date-time }
@@ -2462,6 +2474,27 @@ components:
         errorKind: { type: [string, "null"] }
         participantId: { type: [string, "null"] }
         participantName: { type: [string, "null"] }
+        group: { type: boolean }
+        people:
+          type: array
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id: { type: string }
+              name: { type: string }
+        truncated: { type: boolean }
+        speakers:
+          type: array
+          items:
+            type: object
+            required: [key, name, role, participantId, sure]
+            properties:
+              key: { type: string }
+              name: { type: string }
+              role: { type: [string, "null"], enum: [mentor, equipe, iluminado, convidado, null] }
+              participantId: { type: [string, "null"] }
+              sure: { type: boolean }
         candidates:
           type: array
           items:
@@ -2556,7 +2589,7 @@ components:
       properties:
         id: { type: string }
         title: { type: string }
-        kind: { type: string, enum: [attention, floor_checkin, care_urgent, reminder] }
+        kind: { type: string, enum: [attention, floor_checkin, care_urgent, reminder, mentoria] }
         createdAt: { type: string }
         readAt: { type: [string, "null"] }
         participantId: { type: [string, "null"] }

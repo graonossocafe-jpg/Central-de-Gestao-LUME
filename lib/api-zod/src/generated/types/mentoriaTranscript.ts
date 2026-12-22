@@ -7,6 +7,8 @@
  */
 import type { MentoriaProposal } from './mentoriaProposal';
 import type { MentoriaTranscriptCandidatesItem } from './mentoriaTranscriptCandidatesItem';
+import type { MentoriaTranscriptPeopleItem } from './mentoriaTranscriptPeopleItem';
+import type { MentoriaTranscriptSpeakersItem } from './mentoriaTranscriptSpeakersItem';
 import type { MentoriaTranscriptStatus } from './mentoriaTranscriptStatus';
 
 export interface MentoriaTranscript {
@@ -20,6 +22,10 @@ export interface MentoriaTranscript {
   participantId: string | null;
   /** @nullable */
   participantName: string | null;
+  group: boolean;
+  people: MentoriaTranscriptPeopleItem[];
+  truncated: boolean;
+  speakers: MentoriaTranscriptSpeakersItem[];
   candidates: MentoriaTranscriptCandidatesItem[];
   proposals: MentoriaProposal[];
 }

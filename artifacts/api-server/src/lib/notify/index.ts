@@ -63,7 +63,8 @@ export async function countSubscriptions(scope: string, userId: string) {
   return row?.count ?? 0;
 }
 
-export type Notice = { title: string; body: string; url: string; tag: string };
+/** `ttlSeconds`: how long the push service keeps trying a phone that is off. One hour unless told otherwise. */
+export type Notice = { title: string; body: string; url: string; tag: string; ttlSeconds?: number };
 type Sender = (subscription: { endpoint: string; keys: { p256dh: string; auth: string } }, payload: string) => Promise<unknown>;
 
 let senderForTests: Sender | null = null;
@@ -72,13 +73,13 @@ export function setPushSenderForTests(sender: Sender | null) {
 }
 
 /** Sends a short notice to every browser the person allowed. Never throws: a failed notice only means "see it in the app". */
-export async function avisar(scope: string, userId: string, notice: Notice) {
+export async function avisar(scope: string, userId: string, { ttlSeconds, ...notice }: Notice) {
   const config = notifyConfig();
   if (!senderForTests && !config.enabled) return { sent: 0, skipped: "nao_configurado" as const };
   const rows = await db.select().from(lumePushSubscriptions)
     .where(and(eq(lumePushSubscriptions.scope, scope), eq(lumePushSubscriptions.userId, userId)));
   const send: Sender = senderForTests ?? ((subscription, payload) => webpush.sendNotification(subscription, payload, {
-    TTL: 60 * 60,
+    TTL: ttlSeconds ?? 60 * 60,
     urgency: "normal",
     topic: notice.tag.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32) || undefined,
     vapidDetails: { subject: config.subject, publicKey: config.publicKey!, privateKey: config.privateKey! },

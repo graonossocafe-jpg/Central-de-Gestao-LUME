@@ -8,6 +8,6 @@
 import type { MentoriaApprovalInputItemsItem } from './mentoriaApprovalInputItemsItem';
 
 export interface MentoriaApprovalInput {
-  /** @maxItems 15 */
+  /** @maxItems 40 */
   items: MentoriaApprovalInputItemsItem[];
 }
