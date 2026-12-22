@@ -7,6 +7,7 @@
 - O custo aparece em duas linhas: **Ligação de voz** (o que a Lua ouve, pensa e fala) e **Entender a fala na ligação** (`gpt-realtime-whisper`, cobrado por minuto falado).
 - `LUME_VOICE_DAILY_LIMIT_MINUTES` configura o limite diário por pessoa; o padrão é 5 minutos (decisão 012) e o intervalo aceito é de 1 a 60.
 - Administração e operação selecionam até dez Iluminados com conta criada (sem exigir aprovação ou matrícula) em **Configurações → Voz beta com a Lua**. Desmarcar alguém encerra a ligação ativa. Mentores não administram essa lista.
+- O botão **+10 min hoje**, na mesma lista, dá mais tempo a uma pessoa só: soma 10 minutos por toque, até 60 no dia, e volta sozinho ao limite geral à meia-noite. Vale na próxima ligação e não passa por cima da trava do mês (decisão 012).
 - Cada ligação termina em até dez minutos e o servidor encerra a sessão ao atingir o limite.
 
 ## Privacidade e protocolo de cuidado

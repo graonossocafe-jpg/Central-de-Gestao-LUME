@@ -24,11 +24,14 @@ import { betaParticipantHash } from "../lib/lume-beta-metrics";
 import { getLuaApiKey } from "../lib/lume-lua-provider";
 import { aiPersonLevelOf, chosenAiModel, recordAiUsage, runWithAiActor, usageFromOpenAI } from "../lib/ai";
 import {
+  LUA_VOICE_EXTRA_STEP_MINUTES,
   LUA_VOICE_MAX_BETA_PARTICIPANTS,
   LUA_VOICE_MAX_CALL_SECONDS,
+  LUA_VOICE_MAX_DAILY_MINUTES,
   LuaVoiceRuntime,
   luaVoiceDailyLimitMinutes,
   luaVoiceFeatureEnabled,
+  luaVoicePersonLimitMinutes,
   summarizeLuaVoiceCall,
 } from "../lib/lume-voice-runtime";
 import {
@@ -72,6 +75,8 @@ async function participantEligible(scope: string, participantId: string) {
   const [row] = await db.select({
     eligible: lumeVoiceEligibility.eligible,
     consentedAt: lumeVoiceEligibility.consentedAt,
+    extraDate: lumeVoiceEligibility.extraDate,
+    extraMinutes: lumeVoiceEligibility.extraMinutes,
   }).from(lumeVoiceEligibility).where(and(
     eq(lumeVoiceEligibility.scope, scope),
     eq(lumeVoiceEligibility.participantId, participantId),
@@ -90,9 +95,8 @@ async function usedSeconds(scope: string, participantHash: string, day: string) 
   return Number(row?.total ?? 0);
 }
 
-async function remainingVoiceSeconds(scope: string, participantHash: string, day = businessDate()) {
-  const dailySeconds = luaVoiceDailyLimitMinutes() * 60;
-  return Math.max(0, dailySeconds - await usedSeconds(scope, participantHash, day));
+async function remainingVoiceSeconds(scope: string, participantHash: string, limitMinutes: number, day = businessDate()) {
+  return Math.max(0, limitMinutes * 60 - await usedSeconds(scope, participantHash, day));
 }
 
 export function voiceInstructions(input: {
@@ -178,12 +182,11 @@ async function finalizeExpiredReservation(row: typeof lumeVoiceActiveCalls.$infe
 
 router.get("/lua/voice/status", async (_req, res): Promise<void> => {
   const c = context(res);
-  const dailyLimitMinutes = luaVoiceDailyLimitMinutes();
   const unavailable = () => {
     res.json(V.GetLuaVoiceStatusResponse.parse({
       available: false,
       consentAccepted: false,
-      dailyLimitMinutes,
+      dailyLimitMinutes: luaVoiceDailyLimitMinutes(),
       remainingSeconds: 0,
       monthlyLimitReached: false,
     }));
@@ -198,7 +201,8 @@ router.get("/lua/voice/status", async (_req, res): Promise<void> => {
   const available = Boolean(access?.eligible);
   const hash = betaParticipantHash(c.scope, c.participantId);
   const monthlyLimitReached = available && await aiPersonLevelOf(c.scope, c.userId) !== "normal";
-  const remainingSeconds = available && !monthlyLimitReached ? await remainingVoiceSeconds(c.scope, hash, day) : 0;
+  const dailyLimitMinutes = luaVoicePersonLimitMinutes(access, day);
+  const remainingSeconds = available && !monthlyLimitReached ? await remainingVoiceSeconds(c.scope, hash, dailyLimitMinutes, day) : 0;
   res.json(V.GetLuaVoiceStatusResponse.parse({
     available,
     consentAccepted: Boolean(access?.consentedAt),
@@ -228,11 +232,13 @@ router.post("/lua/voice/consent", async (req, res): Promise<void> => {
   }
   const hash = betaParticipantHash(c.scope, participantId);
   const monthlyLimitReached = await aiPersonLevelOf(c.scope, c.userId) !== "normal";
+  const day = businessDate();
+  const dailyLimitMinutes = luaVoicePersonLimitMinutes(access, day);
   res.json(V.AcceptLuaVoiceConsentResponse.parse({
     available: true,
     consentAccepted: true,
-    dailyLimitMinutes: luaVoiceDailyLimitMinutes(),
-    remainingSeconds: monthlyLimitReached ? 0 : await remainingVoiceSeconds(c.scope, hash),
+    dailyLimitMinutes,
+    remainingSeconds: monthlyLimitReached ? 0 : await remainingVoiceSeconds(c.scope, hash, dailyLimitMinutes, day),
     monthlyLimitReached,
   }));
 });
@@ -246,6 +252,8 @@ router.get("/lua/voice/eligibility", async (_req, res): Promise<void> => {
     name: lumeParticipants.name,
     eligible: lumeVoiceEligibility.eligible,
     consentedAt: lumeVoiceEligibility.consentedAt,
+    extraDate: lumeVoiceEligibility.extraDate,
+    extraMinutes: lumeVoiceEligibility.extraMinutes,
   }).from(lumeParticipants)
     .leftJoin(lumeVoiceEligibility, and(
       eq(lumeVoiceEligibility.scope, c.scope),
@@ -255,11 +263,13 @@ router.get("/lua/voice/eligibility", async (_req, res): Promise<void> => {
     .orderBy(lumeParticipants.name);
   const unique = new Map<string, (typeof rows)[number]>();
   for (const row of rows) if (!unique.has(row.participantId)) unique.set(row.participantId, row);
+  const day = businessDate();
   const participants = [...unique.values()].map((row) => ({
     participantId: row.participantId,
     name: row.name,
     eligible: Boolean(row.eligible),
     consentAccepted: Boolean(row.consentedAt),
+    dailyLimitMinutes: luaVoicePersonLimitMinutes(row, day),
   }));
   const eligibleCount = participants.filter((person) => person.eligible).length;
   res.json(V.ListLuaVoiceEligibilityResponse.parse({
@@ -330,6 +340,47 @@ router.patch("/lua/voice/eligibility/:participantId", async (req, res): Promise<
     name: person?.name ?? "Participante",
     eligible: saved.eligible,
     consentAccepted: Boolean(saved.consentedAt),
+    dailyLimitMinutes: luaVoicePersonLimitMinutes(saved, businessDate()),
+  }));
+});
+
+/** Ten more minutes of call for one person, only today. The monthly limit of decision 012 still wins. */
+router.post("/lua/voice/eligibility/:participantId/extra", async (req, res): Promise<void> => {
+  const c = context(res);
+  requireRole(c, "admin", "operational");
+  const participantId = V.AddLuaVoiceExtraMinutesParams.parse(req.params).participantId;
+  const [person] = await db.select({ name: lumeParticipants.name, ownerId: lumeParticipants.ownerId }).from(lumeParticipants).where(and(
+    eq(lumeParticipants.scope, c.scope),
+    eq(lumeParticipants.id, participantId),
+    isNotNull(lumeParticipants.ownerId),
+  )).limit(1);
+  if (!person?.ownerId) throw new HttpError(404, "Iluminado com conta não encontrado.");
+  if (await aiPersonLevelOf(c.scope, person.ownerId) !== "normal") {
+    throw new HttpError(409, "Esta pessoa já usou o limite de ligação do mês. A voz volta no dia 1º; o chat continua.");
+  }
+  const saved = await db.transaction(async (tx) => {
+    const mine = and(eq(lumeVoiceEligibility.scope, c.scope), eq(lumeVoiceEligibility.participantId, participantId));
+    // The lock makes two taps at the same time add up instead of overwriting each other.
+    const [current] = await tx.select().from(lumeVoiceEligibility).where(mine).for("update").limit(1);
+    if (!current?.eligible) throw new HttpError(409, "Libere a voz desta pessoa antes de dar mais tempo.");
+    const day = businessDate();
+    if (luaVoicePersonLimitMinutes(current, day) >= LUA_VOICE_MAX_DAILY_MINUTES) {
+      throw new HttpError(409, `Esta pessoa já está no máximo de ${LUA_VOICE_MAX_DAILY_MINUTES} minutos por dia.`);
+    }
+    const [row] = await tx.update(lumeVoiceEligibility).set({
+      extraDate: day,
+      extraMinutes: (current.extraDate === day ? current.extraMinutes : 0) + LUA_VOICE_EXTRA_STEP_MINUTES,
+      updatedBy: c.userId,
+      updatedAt: new Date(),
+    }).where(mine).returning();
+    return row!;
+  });
+  res.json(V.AddLuaVoiceExtraMinutesResponse.parse({
+    participantId,
+    name: person.name,
+    eligible: saved.eligible,
+    consentAccepted: Boolean(saved.consentedAt),
+    dailyLimitMinutes: luaVoicePersonLimitMinutes(saved, businessDate()),
   }));
 });
 
@@ -373,7 +424,7 @@ router.post("/lua/voice/calls", async (req, res): Promise<void> => {
       eq(lumeVoiceCallMetrics.participantHash, participantHash),
       eq(lumeVoiceCallMetrics.callDate, day),
     ));
-    const remaining = Math.max(0, luaVoiceDailyLimitMinutes() * 60 - Number(usage?.total ?? 0));
+    const remaining = Math.max(0, luaVoicePersonLimitMinutes(access, day) * 60 - Number(usage?.total ?? 0));
     const allowedSeconds = Math.min(LUA_VOICE_MAX_CALL_SECONDS, remaining);
     if (allowedSeconds < 1) throw new HttpError(429, "Você chegou ao limite de minutos de voz de hoje. A Lua continua disponível pelo chat.");
     const callId = randomUUID();
@@ -558,7 +609,8 @@ router.post("/lua/voice/calls/:callId/end", async (req, res): Promise<void> => {
   if (!active && !metric) throw new HttpError(403, "Esta ligação não está disponível para sua conta.");
   const result = active ? await runtime.end(callId, "participant") : runtime.getFinished(callId);
   const summary = result?.summary ?? null;
-  const dailyRemaining = await remainingVoiceSeconds(c.scope, hash);
+  const day = businessDate();
+  const dailyRemaining = await remainingVoiceSeconds(c.scope, hash, luaVoicePersonLimitMinutes(await participantEligible(c.scope, participantId), day), day);
   res.json(V.EndLuaVoiceCallResponse.parse({
     summary,
     suggestOrganizeDay: Boolean(result?.suggestOrganizeDay),

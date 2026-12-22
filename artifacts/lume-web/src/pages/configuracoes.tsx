@@ -19,6 +19,7 @@ import {
   useRevokeMcpCredential,
   useRevokeMcpOAuthConnection,
   useSetLuaVoiceEligibility,
+  useAddLuaVoiceExtraMinutes,
   useUpdateSettings,
 } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
@@ -62,6 +63,11 @@ export default function Configuracoes() {
           ? 'O grupo beta de voz já atingiu o limite de dez participantes.'
           : 'Não foi possível atualizar o acesso à voz beta. Tente novamente.');
       },
+    },
+  });
+  const addVoiceMinutes = useAddLuaVoiceExtraMinutes({
+    mutation: {
+      onSuccess: () => qc.invalidateQueries({ queryKey: getListLuaVoiceEligibilityQueryKey() }),
     },
   });
   const update = useUpdateSettings();
@@ -331,7 +337,7 @@ export default function Configuracoes() {
         {canManageVoiceBeta && <Section title="Voz beta com a Lua" aside={voiceEligibility.data ? <Pill tone={voiceEligibility.data.enabled ? 'ok' : 'muted'}>{voiceEligibility.data.enabled ? `${voiceEligibility.data.eligibleCount} / ${voiceEligibility.data.maxEligible} liberados` : 'desligada no ambiente'}</Pill> : null}>
           <div className="space-y-3" data-testid="section-lua-voice-eligibility">
             <p className="text-sm text-muted-foreground">
-              Escolha até dez pessoas com conta criada para testar a ligação de voz ao vivo com a Lua. Não precisa de aprovação nem matrícula. Desmarcar alguém encerra a ligação ativa.
+              Escolha até dez pessoas com conta criada para testar a ligação de voz ao vivo com a Lua. Não precisa de aprovação nem matrícula. Desmarcar alguém encerra a ligação ativa. O botão <strong>+10 min hoje</strong> dá mais tempo só para aquela pessoa e só até meia-noite.
             </p>
             {voiceEligibility.isLoading ? <p className="text-xs text-muted-foreground">Carregando participantes vigentes…</p>
               : voiceEligibility.isError ? <Button type="button" variant="outline" size="sm" onClick={() => void voiceEligibility.refetch()}>Tentar carregar novamente</Button>
@@ -344,8 +350,23 @@ export default function Configuracoes() {
                           <span className="text-sm font-medium">{person.name}</span>
                           <Pill tone={person.eligible ? 'ok' : 'muted'}>{person.eligible ? 'voz liberada' : 'sem voz'}</Pill>
                           {person.consentAccepted && <Pill tone="muted">consentimento aceito</Pill>}
+                          {person.eligible && <Pill tone="muted">{person.dailyLimitMinutes} min hoje</Pill>}
                         </div>
+                        {addVoiceMinutes.variables?.participantId === person.participantId && !addVoiceMinutes.isPending && (addVoiceMinutes.isError
+                          ? <p role="alert" className="mt-1.5 text-xs text-destructive">{(addVoiceMinutes.error as { data?: { error?: string } | null }).data?.error ?? 'Não foi possível liberar mais tempo. Tente novamente.'}</p>
+                          : <p role="status" className="mt-1.5 text-xs text-muted-foreground">Tempo liberado. Vale na próxima ligação, até meia-noite.</p>)}
                       </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                      {person.eligible && <Button
+                        type="button"
+                        size="sm"
+                        disabled={addVoiceMinutes.isPending || person.dailyLimitMinutes >= 60}
+                        data-testid={`button-voice-extra-${person.participantId}`}
+                        aria-label={`Liberar mais 10 minutos de ligação hoje para ${person.name}`}
+                        onClick={() => addVoiceMinutes.mutate({ participantId: person.participantId })}
+                      >
+                        {person.dailyLimitMinutes >= 60 ? 'Máximo de hoje' : '+10 min hoje'}
+                      </Button>}
                       <Button
                         type="button"
                         variant={person.eligible ? 'outline' : 'default'}
@@ -357,6 +378,7 @@ export default function Configuracoes() {
                         <Phone className="mr-1.5 h-3.5 w-3.5" />
                         {person.eligible ? 'Remover acesso' : 'Liberar voz'}
                       </Button>
+                      </div>
                     </div>;
                   })}
                 </div> : <p className="text-xs text-muted-foreground">Nenhum Iluminado com conta criada ainda.</p>}

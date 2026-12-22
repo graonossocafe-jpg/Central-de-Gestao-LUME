@@ -2763,6 +2763,12 @@ export interface LuaVoiceEligibilityItem {
   name: string;
   eligible: boolean;
   consentAccepted: boolean;
+  /**
+     * Minutes of call this person has today
+     * @minimum 1
+     * @maximum 60
+     */
+  dailyLimitMinutes: number;
 }
 
 export type LuaVoiceEligibilityListMaxEligible = typeof LuaVoiceEligibilityListMaxEligible[keyof typeof LuaVoiceEligibilityListMaxEligible];

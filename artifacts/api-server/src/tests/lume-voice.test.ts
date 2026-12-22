@@ -593,3 +593,48 @@ test("limite diário no servidor bloqueia nova ligação com 429 e mensagem proi
   const blocked = await request("participant", "/lua/voice/calls", "POST");
   assert.equal(blocked.status, 429);
 });
+
+test("+10 min hoje: reabre a ligação de uma pessoa só, vale só no dia, soma toques, para em 60 e respeita o teto do mês", async () => {
+  process.env.LUME_VOICE_DAILY_LIMIT_MINUTES = "5";
+  const path = `/lua/voice/eligibility/${participantId}/extra`;
+  const hash = betaParticipantHash(scope, participantId);
+  const mine = and(eq(lumeVoiceEligibility.scope, scope), eq(lumeVoiceEligibility.participantId, participantId));
+  await db.delete(lumeVoiceCallMetrics).where(eq(lumeVoiceCallMetrics.scope, scope));
+  await db.insert(lumeVoiceCallMetrics).values({ id: randomUUID(), scope, participantHash: hash, callDate: today, durationSeconds: 300, alertTriggered: false });
+  assert.equal((await request("participant", "/lua/voice/calls", "POST")).status, 429);
+
+  for (const who of ["mentor", "participant"]) assert.equal((await request(who, path, "POST")).status, 403, who);
+  assert.equal((await request("admin", `/lua/voice/eligibility/${otherParticipantId}/extra`, "POST")).status, 409, "sem voz liberada não há tempo a mais");
+
+  await db.update(lumeVoiceEligibility).set({ extraDate: "2020-01-01", extraMinutes: 40 }).where(mine);
+  assert.equal((await request("participant", "/lua/voice/status")).data.dailyLimitMinutes, 5, "o tempo de outro dia não vale hoje");
+
+  const first = await request("operational", path, "POST");
+  assert.deepEqual([first.status, first.data.dailyLimitMinutes], [200, 15]);
+  const status = await request("participant", "/lua/voice/status");
+  assert.deepEqual([status.data.dailyLimitMinutes, status.data.remainingSeconds], [15, 600]);
+  const started = await request("participant", "/lua/voice/calls", "POST");
+  assert.deepEqual([started.status, started.data.allowedSeconds], [201, 600]);
+  const ended = await request("participant", `/lua/voice/calls/${started.data.callId}/end`, "POST");
+  assert.equal(ended.status, 200);
+  assert.ok(ended.data.remainingSeconds > 500);
+  const list = (await request("admin", "/lua/voice/eligibility")).data.participants as Array<{ participantId: string; dailyLimitMinutes: number }>;
+  assert.ok(list.every((person) => person.dailyLimitMinutes === (person.participantId === participantId ? 15 : 5)), "as outras pessoas continuam com 5");
+
+  await Promise.all([request("admin", path, "POST"), request("operational", path, "POST")]);
+  assert.equal((await request("participant", "/lua/voice/status")).data.dailyLimitMinutes, 35, "dois toques juntos somam 20");
+  for (const expected of [45, 55, 60]) assert.equal((await request("admin", path, "POST")).data.dailyLimitMinutes, expected);
+  const over = await request("admin", path, "POST");
+  assert.equal(over.status, 409);
+  assert.match(over.data.error, /máximo de 60/);
+
+  await db.update(lumeVoiceEligibility).set({ extraDate: null, extraMinutes: 0 }).where(mine);
+  const [spent] = await db.insert(lumeAiUsage).values({
+    id: randomUUID(), scope, eventDate: saoPauloToday(), purpose: "voz", provider: "openai", model: "gpt-realtime-2.1-mini",
+    actorHash: aiActorHash(scope, `owner:${participantId}`), ok: true, outputTokens: 360_000, audioOutputTokens: 360_000,
+  }).returning({ id: lumeAiUsage.id });
+  const capped = await request("admin", path, "POST");
+  assert.equal(capped.status, 409);
+  assert.match(capped.data.error, /dia 1º/);
+  await db.delete(lumeAiUsage).where(eq(lumeAiUsage.id, spent!.id));
+});

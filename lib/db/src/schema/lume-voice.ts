@@ -7,6 +7,9 @@ export const lumeVoiceEligibility = pgTable("lume_voice_eligibility", {
   participantId: text("participant_id").notNull().references(() => lumeParticipants.id),
   eligible: boolean("eligible").notNull().default(false),
   consentedAt: timestamp("consented_at", { withTimezone: true }),
+  /** Extra minutes the team released for one day only; on any other day they count as zero. */
+  extraDate: date("extra_date", { mode: "string" }),
+  extraMinutes: integer("extra_minutes").notNull().default(0),
   updatedBy: text("updated_by").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

@@ -3422,6 +3422,74 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getSetLuaVoiceEligibilityMutationOptions(options), queryClient);
     }
 
+export const getAddLuaVoiceExtraMinutesUrl = (participantId: string,) => {
+
+
+
+
+  return `/api/lume/lua/voice/eligibility/${participantId}/extra`
+}
+
+export const addLuaVoiceExtraMinutes = async (participantId: string, options?: Parameters<typeof customFetch>[1]): Promise<LuaVoiceEligibilityItem> => {
+
+  return customFetch<LuaVoiceEligibilityItem>(getAddLuaVoiceExtraMinutesUrl(participantId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getAddLuaVoiceExtraMinutesMutationKey = () => ['addLuaVoiceExtraMinutes'] as const;
+
+export const getAddLuaVoiceExtraMinutesMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addLuaVoiceExtraMinutes>>, TError,AddLuaVoiceExtraMinutesMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof addLuaVoiceExtraMinutes>>, TError,AddLuaVoiceExtraMinutesMutationVariables, TContext> => {
+
+const mutationKey = getAddLuaVoiceExtraMinutesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof addLuaVoiceExtraMinutes>>, AddLuaVoiceExtraMinutesMutationVariables> = (props) => {
+          const {participantId} = props ?? {};
+
+          return  addLuaVoiceExtraMinutes(participantId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AddLuaVoiceExtraMinutesMutationResult = NonNullable<Awaited<ReturnType<typeof addLuaVoiceExtraMinutes>>>
+
+    export type AddLuaVoiceExtraMinutesMutationError = ErrorType<void>
+    export type AddLuaVoiceExtraMinutesMutationVariables = {participantId: string}
+
+    export const useAddLuaVoiceExtraMinutes = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addLuaVoiceExtraMinutes>>, TError,AddLuaVoiceExtraMinutesMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof addLuaVoiceExtraMinutes>>,
+        TError,
+        AddLuaVoiceExtraMinutesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAddLuaVoiceExtraMinutesMutationOptions(options), queryClient);
+    }
+
 export const getStartLuaVoiceCallUrl = () => {
 
 
