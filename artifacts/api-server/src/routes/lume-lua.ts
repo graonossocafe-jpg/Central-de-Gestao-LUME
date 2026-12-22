@@ -25,8 +25,9 @@ import { cleanupExpiredLuaImages, deleteLuaImageUploads, getLuaImageInputs } fro
 import { betaActorHash, betaParticipantHash } from "../lib/lume-beta-metrics";
 import { requireBetaConsent } from "../lib/lume-consent";
 import { logger } from "../lib/logger";
-import { executeLuaImmediateTool, executeLuaReadTool, listLuaUndoActions, luaActionExplicitlyRequested, undoLuaAction } from "../lib/lume-lua-executor";
-import { LUA_TOOL_REGISTRY, luaToolDefinitions, parseLuaToolArguments, type LuaChoicesInput, type LuaDocumentInput, type LuaStepsInput, type LuaToolName } from "../lib/lume-lua-tools";
+import { executeLuaImmediateTool, executeLuaReadTool, listLuaUndoActions, luaActionExplicitlyRequested, taskWhen, undoLuaAction } from "../lib/lume-lua-executor";
+import { hasDate, mentionedRange, mentionedTimes, mondayOf, oneItemOnly, onlyDate, orderAcrossTurns, settleTime, shiftDate } from "../lib/lua-when";
+import { LUA_EDIT_TOOLS, LUA_TOOL_REGISTRY, luaToolDefinitions, parseLuaToolArguments, type LuaChoicesInput, type LuaDocumentInput, type LuaStepsInput, type LuaToolName } from "../lib/lume-lua-tools";
 import {
   clearEpisodes,
   deleteEpisode,
@@ -50,7 +51,7 @@ import {
   luaVariantUsesPersonalContext, type LuaVariant,
 } from "../lib/lua-variants";
 import {
-  collectLuaSources, createLuaLinkStripper, LUA_WEB_SEARCH_EXHAUSTED_INSTRUCTION, LUA_WEB_SEARCH_INSTRUCTION, LUA_WEB_SEARCH_TIMEOUT_MS,
+  collectLuaSources, createLuaLinkStripper, LUA_WEB_SEARCH_EXHAUSTED_INSTRUCTION, LUA_WEB_SEARCH_INSTRUCTION, LUA_WEB_SEARCH_OFF_INSTRUCTION, LUA_WEB_SEARCH_TIMEOUT_MS,
   LUA_WEB_SEARCH_TOOL, LUA_WEB_SEARCHES_PER_MESSAGE, luaWebSearchAllowed, luaWebSearchesLeftToday, stripLuaLinks, type LuaSource,
 } from "../lib/lua-web-search";
 import { loadLuaPersonContext } from "../lib/lume-lua-person";
@@ -77,7 +78,7 @@ const toolArgs = z.object({
   dueTime: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/).nullable(),
   priority: z.enum(["low", "medium", "high"]).nullable(),
   status: z.enum(["later", "week", "progress", "done", "not_done"]).nullable(),
-}).strict().refine((value) => !value.dueTime || Boolean(value.dueDate), "Horário precisa de data.");
+}).strict().refine((value) => value.kind !== "create" || !value.dueTime || Boolean(value.dueDate), "Horário precisa de data.");
 
 type LuaActionTask = {
   title: string;
@@ -109,6 +110,8 @@ type Proposal = {
   status: "later" | "week" | "progress" | "done" | "not_done" | null;
   tasks: LuaActionTask[];
   completed?: boolean;
+  /** Which date of the task dueDate/dueTime stand for; without it, the deadline. */
+  dateField?: "agenda" | "planned" | "due";
 };
 
 type VisibleBoardSection = {
@@ -129,80 +132,41 @@ function enabledFor(c: ReturnType<typeof context>) {
   return !c.demo && Boolean(openAIKey());
 }
 
-function shiftDate(date: string, days: number) {
-  const value = new Date(`${date}T12:00:00Z`);
-  value.setUTCDate(value.getUTCDate() + days);
-  return value.toISOString().slice(0, 10);
-}
-
-function mondayOf(date: string) {
-  const value = new Date(`${date}T12:00:00Z`);
-  value.setUTCDate(value.getUTCDate() - ((value.getUTCDay() + 6) % 7));
-  return value.toISOString().slice(0, 10);
-}
-
-function serverResolvedDate(message: string): string | null {
-  const text = message.toLocaleLowerCase("pt-BR");
-  const iso = text.match(/\b(20\d{2}-\d{2}-\d{2})\b/)?.[1];
-  const br = text.match(/\b(\d{1,2})\/(\d{1,2})\/(20\d{2})\b/);
-  const direct = iso ?? (br ? `${br[3]}-${br[2].padStart(2, "0")}-${br[1].padStart(2, "0")}` : null);
-  if (direct) {
-    const parsed = new Date(`${direct}T12:00:00.000Z`);
-    if (Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === direct) return direct;
-  }
-  const today = todayInSaoPaulo();
-  if (/\bhoje\b/.test(text)) return today;
-  if (/(?:^|\s)amanh[ãa](?:$|\s|[,.!?])/.test(text)) return shiftDate(today, 1);
-  if (/\bpr[oó]xima semana\b/.test(text)) return shiftDate(mondayOf(today), 7);
-  if (/\b(?:esta|essa) semana\b/.test(text)) return mondayOf(today);
-  const weekdays: Array<[RegExp, number]> = [
-    [/\bsegunda(?:-feira)?\b/, 1], [/\bter[cç]a(?:-feira)?\b/, 2], [/\bquarta(?:-feira)?\b/, 3],
-    [/\bquinta(?:-feira)?\b/, 4], [/\bsexta(?:-feira)?\b/, 5], [/\bs[áa]bado\b/, 6], [/\bdomingo\b/, 0],
-  ];
-  const match = weekdays.find(([pattern]) => pattern.test(text));
-  if (!match) return null;
-  const todayDate = new Date(`${today}T12:00:00Z`);
-  const dayOffset = (match[1] - todayDate.getUTCDay() + 7) % 7 || 7;
-  todayDate.setUTCDate(todayDate.getUTCDate() + dayOffset);
-  return todayDate.toISOString().slice(0, 10);
-}
-
-function serverResolvedTimes(message: string) {
-  const text = message.toLocaleLowerCase("pt-BR");
-  const clock = String.raw`(\d{1,2})(?::([0-5]\d))?\s*(?:h|horas)?`;
-  const range = new RegExp(`(?:^|\\s)das?\\s+${clock}\\s+às?\\s+${clock}\\b`).exec(text);
-  const toValue = (hour: string, minute?: string) => `${hour.padStart(2, "0")}:${minute ?? "00"}`;
-  if (range) return { inicio: toValue(range[1], range[2]), fim: toValue(range[3], range[4]) };
-  const one = new RegExp(`(?:^|\\s)às?\\s+${clock}\\b`).exec(text);
-  return one ? { horario: toValue(one[1], one[2]) } : {};
-}
-
+/** The message corrects the date or time the Lua chose. When editing, or with several items, it never adds one she left out. */
 function normalizeToolDates(name: LuaToolName, raw: unknown, message: string) {
   const parsed = parseLuaToolArguments(name, raw) as Record<string, unknown>;
-  const requestedDate = serverResolvedDate(message);
-  if (requestedDate && "dataInicial" in parsed && "dataFinal" in parsed) {
-    const text = message.toLocaleLowerCase("pt-BR");
-    if (/\bpr[oó]xima semana\b/.test(text)) {
-      parsed.dataInicial = shiftDate(mondayOf(todayInSaoPaulo()), 7);
-      parsed.dataFinal = shiftDate(String(parsed.dataInicial), 6);
-    } else if (/\b(?:esta|essa) semana\b/.test(text)) {
-      parsed.dataInicial = mondayOf(todayInSaoPaulo());
-      parsed.dataFinal = shiftDate(String(parsed.dataInicial), 6);
-    } else {
+  const editing = LUA_EDIT_TOOLS.includes(name);
+  // "Academia às 8 e o médico amanhã": each item keeps what the Lua separated for it.
+  const single = oneItemOnly(message);
+  if (editing && !single) return parsed;
+  const keepsEmpty = editing || !single;
+  const text = message.toLocaleLowerCase("pt-BR");
+  const today = todayInSaoPaulo();
+  const requestedDate = onlyDate(message);
+  if ("dataInicial" in parsed && "dataFinal" in parsed) {
+    const week = /\bpr[oó]xima semana\b/.test(text) ? shiftDate(mondayOf(today), 7)
+      : /\b(?:esta|essa) semana\b/.test(text) ? mondayOf(today) : null;
+    if (week) {
+      parsed.dataInicial = week;
+      parsed.dataFinal = shiftDate(week, 6);
+    } else if (requestedDate) {
       parsed.dataInicial = requestedDate;
       parsed.dataFinal = requestedDate;
     }
   } else if (requestedDate) {
-    for (const key of ["data", "dataInicial", "dataFinal"] as const) {
-      if (key in parsed) parsed[key] = requestedDate;
-    }
+    if ("data" in parsed && !(keepsEmpty && parsed.data === null)) parsed.data = requestedDate;
     if (Array.isArray(parsed.tarefas)) {
-      parsed.tarefas = parsed.tarefas.map((task) => task && typeof task === "object" ? { ...task, data: requestedDate } : task);
+      parsed.tarefas = parsed.tarefas.map((task) => task && typeof task === "object" && !(keepsEmpty && !(task as { data?: unknown }).data) ? { ...task, data: requestedDate } : task);
     }
   }
-  const times = serverResolvedTimes(message);
-  for (const key of ["horario", "inicio", "fim"] as const) {
-    if (key in times && key in parsed) parsed[key] = times[key];
+  const range = mentionedRange(message);
+  const times = mentionedTimes(message);
+  if (range) {
+    if ("inicio" in parsed) parsed.inicio = settleTime(parsed.inicio, range.inicio);
+    if ("fim" in parsed) parsed.fim = settleTime(parsed.fim, range.fim);
+  } else if (times.length === 1) {
+    const key = "horario" in parsed ? "horario" : editing && "inicio" in parsed ? "inicio" : null;
+    if (key && !(keepsEmpty && parsed[key] === null)) parsed[key] = settleTime(parsed[key], times[0]!);
   }
   return parsed;
 }
@@ -289,6 +253,7 @@ async function prepareProposal(c: ReturnType<typeof context>, raw: unknown): Pro
   const [ownTask] = await listTasksFor(c, { taskId: args.taskId, ownerOnly: true });
   if (!ownTask) throw new HttpError(404, "Essa tarefa não está disponível no seu espaço.");
   const sameTitle = (await listTasksFor(c, { ownerOnly: true })).filter((task) =>
+    (task.id === ownTask.id || !task.completed) &&
     task.title.trim().toLocaleLowerCase("pt-BR") === ownTask.title.trim().toLocaleLowerCase("pt-BR"),
   );
   if (sameTitle.length > 1) throw new HttpError(409, "Encontrei tarefas com o mesmo título. Pergunte qual delas a pessoa quer alterar.");
@@ -311,39 +276,42 @@ async function prepareProposal(c: ReturnType<typeof context>, raw: unknown): Pro
       tasks: [],
     };
   }
-  if ((!current.boardId || !current.sectionId) && args.kind !== "move") {
-    throw new HttpError(400, "Organize primeiro esta tarefa da Entrada pelo fluxo “Mover para…”.");
-  }
   const [delivery] = await db.select().from(taskDeliveries).where(and(
     eq(taskDeliveries.scope, c.scope),
     eq(taskDeliveries.taskId, current.id),
   ));
-  if (delivery?.state === "inbox" && args.kind === "move") {
-    throw new HttpError(400, "Organize esta tarefa recebida pelo fluxo “Mover para…”.");
+  if (delivery?.state === "inbox") {
+    throw new HttpError(400, "Esta tarefa foi enviada pela equipe e ainda está na Entrada. A pessoa organiza primeiro pela tela, em “Mover para…”.");
   }
+  const inInbox = args.kind === "update" && !(current.boardId && current.sectionId);
 
   const boardId = args.kind === "move" ? args.boardId : current.boardId;
   const sectionId = args.kind === "move" ? args.sectionId : current.sectionId;
-  if (!boardId || !sectionId) throw new HttpError(400, "Escolha um quadro e uma coluna de destino.");
+  if ((!boardId || !sectionId) && !inInbox) throw new HttpError(400, "Escolha um quadro e uma coluna de destino.");
   if (args.kind === "update" && (boardId !== current.boardId || sectionId !== current.sectionId)) {
     throw new HttpError(400, "Para mudar de quadro ou coluna, prepare uma movimentação.");
   }
-  const placement = await resolveTaskPlacement(c, boardId, sectionId, args.kind === "move" ? args.status : current.status);
-  if (!placement.sectionId) throw new HttpError(409, "A sessão escolhida não está mais disponível.");
-  if (placement.boardId !== current.boardId) {
+  const placement = inInbox ? null
+    : await resolveTaskPlacement(c, boardId!, sectionId!, args.kind === "move" ? args.status : current.status);
+  if (placement && !placement.sectionId) throw new HttpError(409, "A sessão escolhida não está mais disponível.");
+  if (placement && placement.boardId !== current.boardId) {
     const collaboration = await getBoardCollaboration(c, placement.boardId);
     if (!collaboration.canContribute) throw new HttpError(403, "Você não pode mover tarefas para este quadro.");
   }
-  const target = await destinationFor(c, placement.boardId, placement.sectionId);
+  const target = placement
+    ? await destinationFor(c, placement.boardId, placement.sectionId!)
+    : { boardId: null, boardName: "Entrada", sectionId: null, sectionName: "Entrada" };
   const title = args.title?.trim() || current.title;
   const description = args.description ?? current.description;
-  const dueDate = args.dueDate ?? taskDate(current.dueDate);
-  const dueTime = args.dueTime ?? current.dueTime;
+  const when = taskWhen(current);
+  const dueDate = args.dueDate ?? when.date;
+  const dueTime = args.dueTime ?? when.time;
+  if (dueTime && !dueDate) throw new HttpError(400, "Essa tarefa ainda não tem dia. Pergunte para que dia é esse horário.");
   const priority = args.priority ?? current.priority;
-  const status = placement.status;
+  const status = placement?.status ?? current.status;
   const summary = args.kind === "move"
     ? `Mover “${current.title}” para ${target.boardName} · ${target.sectionName}.`
-    : `Atualizar “${current.title}” em ${target.boardName} · ${target.sectionName}.`;
+    : `Atualizar “${current.title}”${placement ? ` em ${target.boardName} · ${target.sectionName}` : " na Entrada"}.`;
   return {
     id: id(),
     kind: args.kind,
@@ -355,6 +323,7 @@ async function prepareProposal(c: ReturnType<typeof context>, raw: unknown): Pro
     description,
     dueDate,
     dueTime,
+    dateField: when.field,
     priority: priority as Proposal["priority"],
     status: status as Proposal["status"],
     tasks: [],
@@ -459,25 +428,28 @@ async function luaMethodInstructions(scope: string) {
   return entry;
 }
 
+/** The road before the tools (decision 013): what the person is talking about comes first. Chat and voice share it. */
+export const LUA_ROTA = "Antes de tudo, entenda do que a pessoa está falando agora. Conversa (futebol, curiosidade, notícia, opinião, qualquer assunto da vida): converse como parceira, sem ferramenta da Central e sem puxar para tarefa, organização ou método. Desabafo: escute primeiro. Pedido sobre tarefa, agenda, lembrete, quadro ou documento: aí sim, a ferramenta certa. \"Hoje\", \"ontem\" e \"amanhã\" sozinhos não indicam tarefa: \"como foi o jogo de ontem?\" é sobre o jogo. Se ela mudar de assunto, vá junto. Só na dúvida real, faça uma pergunta curta.";
+
 function toolInstructions() {
   return [
     ...luaAlma(),
-    "sobreAPessoa traz o que a própria pessoa já registrou na LUME (ponto A e B, piso, compromisso da semana, retorno). Use para personalizar e reconhecer conquistas reais, com leveza: não recite tudo, não transforme em cobrança e não comente o que não ajuda agora. Se sobreAPessoa for nulo, converse sem esses dados.",
-    "Use as ferramentas para buscar somente dados da própria conta. Nunca peça nem consulte dados de participantes quando a conta for mentor ou administração.",
-    "Leia os filtros e resultados antes de responder. Se faltar um dia, horário, tarefa ou houver duas opções parecidas, faça uma pergunta; não chute.",
-    "Crie tarefa, lembrete, compromisso ou conclua tarefa sem proposta somente quando a pessoa pediu explicitamente. Repita o título e os campos de data por extenso que o servidor retornar (dataPorExtenso ou quando), sem recalcular, e informe que pode desfazer em até 24 horas.",
-    "Mover tarefa com pedido claro (\"manda o dentista pro quadro pessoal\", \"coloca isso em fazendo\") é feito na hora com mover_tarefa e pode ser desfeito. Diga para onde foi. Para tirar de um quadro e voltar para a caixa de entrada, use quadroId e colunaId nulos.",
-    "Atualizar, arquivar, organizar o dia e mover sem pedido claro geram proposta que a pessoa precisa confirmar. Não diga que essas alterações já foram feitas.",
-    "telaAtual diz onde a pessoa está. Se quadroAtual existir, \"aqui\", \"neste quadro\" e pedidos sem destino valem para ele: crie e mova nele, usando as colunas de quadroAtual (por exemplo, \"em feito\" é a coluna com status done). Fora de um quadro, tarefas novas vão para a caixa de entrada; não escolha quadro sozinha. Destino dito pela pessoa sempre vence.",
-    "Quando a pessoa despejar várias coisas de uma vez (esvaziar a cabeça), crie uma tarefa curta por item, com verbo no início, sem juntar itens. No fim, diga quantas criou e ofereça ajuda para escolher a primeira, sem cobrar.",
-    "Para mandar uma tarefa para a coluna de feito, prefira mover_tarefa; se o servidor disser que a tarefa se repete, use concluir_tarefa.",
-    "Quando telaAtual for dia, resuma o dia em até quatro frases curtas, usando todayContext: um próximo passo pequeno para começar agora, o que tem hoje com horário, e o que ficou de ontem, sem culpa e sem cobrança. Não crie nem altere nada sem pedido.",
-    "selectedTask é o cartão que a pessoa abriu (ou a Determinante ativa): leia título, descrição e checklist antes de sugerir, parta do que já está feito e não repita passos marcados como feitos.",
+    LUA_ROTA,
+    "sobreAPessoa traz o que a própria pessoa já registrou na LUME (ponto A e B, piso, compromisso da semana, retorno). Use para personalizar e reconhecer conquistas reais, com leveza, sem recitar tudo nem cobrar. Se for nulo, converse sem esses dados.",
+    "As ferramentas leem e mudam somente a conta desta pessoa. Nunca peça nem consulte dados de participantes quando a conta for mentor ou administração.",
+    "Se faltar um dia, horário ou tarefa, ou houver duas opções parecidas, faça uma pergunta; não chute.",
+    "Com pedido claro, faça na hora: criar tarefa, lembrete ou compromisso, concluir, mover (\"manda o dentista pro quadro pessoal\") e mudar dia ou horário (\"passa a academia para as 8\"). Se forem vários itens, uma chamada para cada. Use o id que estiver no contexto, sem buscar de novo. Repita o título e a data por extenso que o servidor retornar (dataPorExtenso ou quando), sem recalcular, diga para onde foi se moveu, e que dá para desfazer em 24 horas.",
+    "Mudar título, descrição ou prioridade, arquivar, organizar o dia, tarefa que se repete e qualquer mudança sem pedido claro viram proposta que a pessoa confirma com um toque. Não diga que já foram feitas.",
+    "telaAtual diz onde a pessoa está. Se quadroAtual existir, \"aqui\", \"neste quadro\" e pedidos sem destino valem para ele: crie e mova nele, usando as colunas de quadroAtual (\"em feito\" é a coluna com status done). Fora de um quadro, tarefas novas vão para a caixa de entrada; não escolha quadro sozinha. Destino dito pela pessoa sempre vence.",
+    "Quando a pessoa despejar várias coisas de uma vez (esvaziar a cabeça), crie uma tarefa curta por item, com verbo no início. No fim, diga quantas criou e ofereça ajuda para escolher a primeira, sem cobrar.",
+    "Para mandar uma tarefa para a coluna de feito, prefira mover_tarefa; se o servidor disser que ela se repete, use concluir_tarefa.",
+    "Quando telaAtual for dia, resuma o dia em até quatro frases curtas, usando todayContext: um próximo passo pequeno para agora, o que tem hoje com horário, e o que ficou de ontem, sem culpa. Não crie nem altere nada sem pedido.",
+    "selectedTask é o cartão que a pessoa abriu (ou a Determinante ativa): leia título, descrição e checklist antes de sugerir e não repita passos já feitos.",
     "todayContext traz as tarefas de hoje e as que ficaram para trás, as de amanhã (tomorrowTasks), os próximos compromissos e a próxima sessão.",
-    "Quando a pessoa pedir ou aceitar algo para levar ou usar (pauta de reunião, checklist do que separar, roteiro, rascunho de mensagem, resumo, plano) ou pedir PDF, use preparar_documento com o conteúdo completo: seções curtas, itens concretos e acionáveis, nada genérico. Depois responda só em uma ou duas frases, sem repetir o documento no texto. Pedido de PDF nunca é recusado: o cartão da conversa baixa o PDF.",
+    "Quando a pessoa pedir ou aceitar algo para levar ou usar (pauta, checklist, roteiro, rascunho de mensagem, resumo, plano) ou pedir PDF, use preparar_documento, com itens concretos, e responda só em uma ou duas frases. Pedido de PDF nunca é recusado: o cartão da conversa baixa o PDF.",
     "Use `{{PRIMEIRO_NOME}}` quando chamar a pessoa pelo nome; o servidor substitui esse marcador depois da resposta. Nunca tente inferir ou perguntar o nome.",
-    "Interprete datas e horários em America/Sao_Paulo usando a data e o horário atuais fornecidos no contexto. Se a pessoa disser hoje, amanhã, um dia da semana ou próxima semana, deixe o servidor resolver a data.",
-    "Não invente tarefas, quadros, colunas, prazos, links nem resultados. Preserve campos existentes que não foram solicitados para alteração.",
+    "Interprete datas e horários em America/Sao_Paulo a partir de dataHoje, diaDaSemana e horarioAtual.",
+    "Não invente quadros, colunas, prazos nem links.",
     "Se a pessoa enviar uma imagem, descreva o que aparece e ajude a organizar. Não diagnostique nem comente a aparência física.",
     "Se perceber sofrimento intenso, responda com acolhimento e sem conteúdo operacional.",
   ].join("\n");
@@ -487,16 +459,6 @@ function toolInstructions() {
 export async function luaCurrentInstructions(scope: string) {
   const method = await luaMethodInstructions(scope);
   return method.text ? `${toolInstructions()}\n${method.text}` : toolInstructions();
-}
-
-/** A move runs at once only on a clear order that changes nothing but the place; a new date still asks first. */
-function explicitMove(message: string, raw: unknown) {
-  let args = raw;
-  if (typeof raw === "string") {
-    try { args = JSON.parse(raw); } catch { return false; }
-  }
-  const date = args && typeof args === "object" ? (args as Record<string, unknown>).data : null;
-  return !date && luaActionExplicitlyRequested(message, "move");
 }
 
 /** Only a short, direct command goes to the fast model; any conversation gets the full Lua. */
@@ -634,28 +596,25 @@ export async function loadLuaTodayContext(c: ReturnType<typeof context>) {
   ]);
   const tomorrow = shiftDate(today, 1);
   const openTasks = tasks.filter((task) => !(task.completed || task.status === "done" || task.status === "not_done"));
-  const taskDate = (task: (typeof tasks)[number]) => task.agendaConfigured ? task.agendaDate : task.plannedDate ?? task.dueDate;
-  const taskTime = (task: (typeof tasks)[number]) =>
-    (task.agendaConfigured ? task.agendaTime : task.plannedTime ?? task.dueTime) ?? null;
   // What is coming tomorrow lets the Lua offer to prepare it today (the gym bag, the material).
-  const tomorrowTasks = openTasks.filter((task) => taskDate(task) === tomorrow)
-    .map((task) => ({ title: task.title.slice(0, 180), time: taskTime(task) }))
+  const tomorrowTasks = openTasks.filter((task) => taskWhen(task).date === tomorrow)
+    .map((task) => ({ id: task.id, title: task.title.slice(0, 180), time: taskWhen(task).time }))
     .sort((a, b) => (a.time ?? "99").localeCompare(b.time ?? "99")).slice(0, 5);
   const ownTasks = openTasks.flatMap((task) => {
-    const date = taskDate(task);
+    const { date, time } = taskWhen(task);
     if (!date || date > today) return [];
-    return [{
-      title: task.title.slice(0, 180),
-      date,
-      time: taskTime(task),
-    }];
+    return [{ id: task.id, title: task.title.slice(0, 180), date, time }];
   }).sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? "").localeCompare(b.time ?? "")).slice(0, 10);
   const agendaItems = (agenda.compromissos ?? []).filter((item) => item.tipo !== "tarefa");
   const appointments = agendaItems.flatMap((item) => {
     const startsAt = typeof item.inicio === "string" ? item.inicio : typeof item.dataHora === "string" ? item.dataHora : null;
     const endsAt = typeof item.fim === "string" ? item.fim : startsAt;
     if (!startsAt || !endsAt || new Date(startsAt).getTime() < Date.now()) return [];
-    return [{ title: String(item.titulo ?? "Compromisso").slice(0, 180), startsAt, endsAt }];
+    return [{
+      // Only what was created in the Central can be moved from here, so only that carries an id.
+      ...(item.tipo === "compromisso" && typeof item.id === "string" ? { id: item.id } : {}),
+      title: String(item.titulo ?? "Compromisso").slice(0, 180), startsAt, endsAt,
+    }];
   }).filter((item) => !agendaItems.some((candidate) =>
     candidate.tipo === "sessao" && candidate.dataHora === item.startsAt))
     .sort((a, b) => a.startsAt.localeCompare(b.startsAt)).slice(0, 3);
@@ -810,6 +769,8 @@ async function answerLuaChat(
   } : null;
   const contextBoardId = input.screen === "esvaziar" ? null : currentBoard?.id ?? null;
   // Tapping "Esvaziar a cabeça" is itself the order to write things down: each item lands in the caixa de entrada.
+  // "Muda a academia" → "para que horas?" → "8h": the answer completes the order from the message before.
+  const order = orderAcrossTurns([...(input.history ?? []), { role: "user", content: message }]);
   const explicitCreate = input.screen === "esvaziar" || luaActionExplicitlyRequested(message, "create");
   const boardMap = new Map(boardSections.map((entry) => [entry.boardId, entry.boardName]));
   const sectionMap = new Map(boardSections.map((entry) => [entry.sectionId, entry.sectionName]));
@@ -826,6 +787,7 @@ async function answerLuaChat(
       section: determinant.sectionId ? sectionMap.get(determinant.sectionId) ?? null : null,
     } : null,
     dataHoje: todayInSaoPaulo(),
+    diaDaSemana: new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long" }).format(new Date()),
     horarioAtual: new Intl.DateTimeFormat("pt-BR", {
       timeZone: "America/Sao_Paulo",
       hour: "2-digit",
@@ -834,7 +796,7 @@ async function answerLuaChat(
     }).format(new Date()),
     selectedTask: task ? {
       id: task.id, title: task.title, description: task.description.slice(0, 1200),
-      dueDate: task.dueDate, priority: task.priority, status: task.status,
+      dueDate: taskWhen(task).date, dueTime: taskWhen(task).time, priority: task.priority, status: task.status,
       isDeterminant: task.isDeterminant, board: task.boardId ? boardMap.get(task.boardId) ?? null : "Entrada",
       section: task.sectionId ? sectionMap.get(task.sectionId) ?? null : "Entrada",
       checklist: taskChecklist,
@@ -869,10 +831,13 @@ async function answerLuaChat(
     content: (role === "assistant" && namePattern ? content.replace(namePattern, marker) : content).slice(0, mechanics.historyChars),
   })).filter(({ content }) => content.trim());
   const purpose: AiTextPurpose = isSimpleLuaRequest(message) ? "rapido" : "conversa";
-  // Web search (decision 007). Without it, the call below is exactly the one from before.
+  // Near the person's monthly limit (decision 012) the cheapest model answers, in the format it already uses.
+  const saver = purpose === "conversa" && c.role === "participant" && await aiPersonLevelOf(c.scope, c.userId) === "economico";
+  if (saver) answerWithSaverModel();
+  // Web search (decisions 007 and 013). Without it, the Lua is told so, to say plainly what she cannot see.
   let webSearchesLeft = 0;
-  let webInstruction = "";
-  if (purpose === "conversa" && luaWebSearchAllowed(c)) {
+  let webInstruction = purpose === "conversa" ? LUA_WEB_SEARCH_OFF_INSTRUCTION : "";
+  if (purpose === "conversa" && !saver && luaWebSearchAllowed(c)) {
     // The care check finishes before anything can be searched; if it fails, this turn has no search.
     const careCheck = classifierPromise ? await classifierPromise : false;
     if (careCheck === true) return careReply();
@@ -899,9 +864,6 @@ async function answerLuaChat(
   const callOptions = { timeoutMs: webSearchOn ? Math.max(mechanics.timeoutMs, LUA_WEB_SEARCH_TIMEOUT_MS) : mechanics.timeoutMs };
   // Decision 011: the same texts, with the ones that never change first and marked, so OpenAI charges less to read
   // them again. Only the current Lua (A) in a real conversation; a refusal sends this message the usual way.
-  // Near the person's monthly limit (decision 012) the cheapest model answers, in the format it already uses.
-  const saver = purpose === "conversa" && c.role === "participant" && await aiPersonLevelOf(c.scope, c.userId) === "economico";
-  if (saver) answerWithSaverModel();
   let stored = !saver && variant === "A" && purpose === "conversa" && await economyOn(c.scope);
   const userContent = [
     { type: "input_text", text: message },
@@ -1029,8 +991,9 @@ async function answerLuaChat(
             continue;
           }
         }
-        const proposalTools = ["atualizar_tarefa", "arquivar_tarefa", "organizar_dia"].includes(toolCall.name) ||
-          (toolCall.name === "mover_tarefa" && !explicitMove(message, toolCall.arguments)) ||
+        const proposalTools = ["arquivar_tarefa", "organizar_dia"].includes(toolCall.name) ||
+          (toolCall.name === "atualizar_tarefa" && !luaActionExplicitlyRequested(order, "reschedule")) ||
+          (toolCall.name === "mover_tarefa" && !luaActionExplicitlyRequested(message, "move")) ||
           (toolCall.name === "criar_tarefa" && !explicitCreate) ||
           (toolCall.name === "criar_lembrete" && !luaActionExplicitlyRequested(message, "reminder")) ||
           (toolCall.name === "criar_compromisso" && !luaActionExplicitlyRequested(message, "commitment")) ||
@@ -1052,7 +1015,7 @@ async function answerLuaChat(
             optimisticAction = { tempId: `lua-pending-${toolCall.call_id}`, taskId, actionKind: "complete" };
             onEvent?.({ type: "action_started", tempId: optimisticAction.tempId, actionKind: "complete", taskId });
           }
-        } else if (toolCall.name === "mover_tarefa" && explicitMove(message, toolCall.arguments) && args && typeof args === "object") {
+        } else if (toolCall.name === "mover_tarefa" && luaActionExplicitlyRequested(message, "move") && args && typeof args === "object") {
           const taskId = String((args as Record<string, unknown>).tarefaId ?? "");
           if (taskId) {
             optimisticAction = { tempId: `lua-pending-${toolCall.call_id}`, taskId, actionKind: "move" };
@@ -1062,7 +1025,7 @@ async function answerLuaChat(
         const actionStartedAt = performance.now();
         const resultForTool = await dispatchLuaTool(c, toolCall.name as LuaToolName, args, {
           toolCallId: toolCall.call_id,
-          message,
+          message: LUA_EDIT_TOOLS.includes(toolCall.name) ? order : message,
           contextBoardId,
           contextTaskId: input.contextTaskId ?? null,
           explicitCreate,
@@ -1076,7 +1039,8 @@ async function answerLuaChat(
         }
         if (resultForTool.choices) choices = resultForTool.choices.map((choice) => choice.replaceAll(marker, serverName));
         if (resultForTool.proposal) {
-          if (proposal) throw new HttpError(409, "Prepare uma alteração por vez.");
+          // Two repeating tasks in one message: only one card fits, so the Lua hears that the other one waits.
+          if (proposal) throw new HttpError(409, "Só cabe uma confirmação por mensagem. Diga à pessoa que a outra mudança fica para a próxima mensagem.");
           proposal = resultForTool.proposal;
         }
         if (resultForTool.action) {
@@ -1182,6 +1146,23 @@ async function prepareAndRecord(c: ReturnType<typeof context>, proposal: Proposa
   return proposal;
 }
 
+/** Everything about a card that is not only its day and time, and a task that repeats, waits for a tap. */
+async function prepareTaskUpdate(c: ReturnType<typeof context>, args: Record<string, unknown>) {
+  const proposal = await prepareAndRecord(c, await prepareProposal(c, {
+    kind: "update",
+    taskId: args.tarefaId,
+    boardId: null,
+    sectionId: null,
+    title: args.titulo,
+    description: args.descricao,
+    dueDate: args.data,
+    dueTime: args.horario,
+    priority: args.prioridade,
+    status: null,
+  }));
+  return { output: { prepared: true, summary: proposal.summary }, proposal };
+}
+
 async function dispatchLuaTool(
   c: ReturnType<typeof context>,
   name: LuaToolName,
@@ -1191,6 +1172,11 @@ async function dispatchLuaTool(
   requireRole(c, "admin", "mentor", "participant");
   await requireBetaConsent(c);
   const args = normalizeToolDates(name, raw, input.message);
+  // "Passa a academia para amanhã" is a new day, never a trip to the caixa de entrada.
+  if (name === "mover_tarefa" && !args.quadroId && !args.colunaId && !/\b(caixa|entrada|quadro)\b/i.test(input.message) &&
+    (hasDate(input.message) || mentionedTimes(input.message).length)) {
+    throw new HttpError(400, "Para mudar o dia ou o horário, use atualizar_tarefa com a nova data ou horário.");
+  }
   if (["buscar_tarefas", "ver_quadro", "ver_agenda", "ver_sessoes", "ver_piso_e_semana"].includes(name)) {
     return { output: await executeLuaReadTool(c, name, args) };
   }
@@ -1241,17 +1227,20 @@ async function dispatchLuaTool(
     return { output: kept ? { guardado: true } : { guardado: false, motivo: "Isso não fica no caderno (saúde, crise, contato ou documento)." } };
   }
 
-  const immediateMove = name === "mover_tarefa" && explicitMove(input.message, args);
-  if (["criar_tarefa", "criar_lembrete", "criar_compromisso", "concluir_tarefa"].includes(name) || immediateMove) {
+  const immediateMove = name === "mover_tarefa" && luaActionExplicitlyRequested(input.message, "move");
+  if (["criar_tarefa", "criar_lembrete", "criar_compromisso", "concluir_tarefa", "atualizar_tarefa", "remarcar_compromisso"].includes(name) || immediateMove) {
     if (name === "criar_lembrete" &&
-      (!serverResolvedDate(input.message) || !("horario" in serverResolvedTimes(input.message)))) {
+      (!hasDate(input.message) || !mentionedTimes(input.message).length)) {
       return { output: { needsClarification: true, question: "Pergunte qual é o dia e o horário do lembrete antes de gravar." } };
     }
     if (name === "criar_compromisso" &&
-      (!serverResolvedDate(input.message) || !("inicio" in serverResolvedTimes(input.message)) || !("fim" in serverResolvedTimes(input.message)))) {
+      (!hasDate(input.message) || !(mentionedRange(input.message) || mentionedTimes(input.message).length >= 2))) {
       return { output: { needsClarification: true, question: "Pergunte o dia e o horário de início e fim antes de criar o compromisso." } };
     }
     const result = await executeLuaImmediateTool(c, name, args, input);
+    if (result && "confirmationRequired" in result && name === "atualizar_tarefa") {
+      return prepareTaskUpdate(c, args);
+    }
     if (result && "confirmationRequired" in result) {
       if (name === "criar_tarefa" || name === "criar_lembrete") {
         const placement = await ownDefaultPlacement(c).catch(() => null);
@@ -1310,23 +1299,6 @@ async function dispatchLuaTool(
     return { output: result };
   }
 
-  if (name === "atualizar_tarefa") {
-    const proposal = await prepareProposal(c, {
-      kind: "update",
-      taskId: args.tarefaId,
-      boardId: null,
-      sectionId: null,
-      title: args.titulo,
-      description: args.descricao,
-      dueDate: args.data,
-      dueTime: args.horario,
-      priority: args.prioridade,
-      status: null,
-    });
-    await recordLuaProposal(c, proposal);
-    return { output: { prepared: true, summary: proposal.summary }, proposal };
-  }
-
   if (name === "mover_tarefa") {
     const proposal = await prepareProposal(c, {
       kind: "move",
@@ -1335,7 +1307,7 @@ async function dispatchLuaTool(
       sectionId: args.colunaId,
       title: null,
       description: null,
-      dueDate: args.data,
+      dueDate: null,
       dueTime: null,
       priority: null,
       status: null,

@@ -1,6 +1,6 @@
 # 001 — Agendador da proatividade: Inngest
 
-**Data:** 21/12/2026 · **Decisão de:** Vitor (fundador), com recomendação técnica do Claude · **Estado:** em validação (prova de 7 dias, 25/12 → 01/01)
+**Data:** 21/12/2026 · **Decisão de:** Vitor (fundador), com recomendação técnica do Claude · **Estado:** em validação (prova de 7 dias, 31/12 → 07/01; adiada pelo Vitor em 22/12, antes era 25/12)
 
 ## Contexto
 A Lua precisa agir no momento certo, sem a pessoa abrir o app: check-in no horário combinado, reunião chegando na agenda, retomada de algo parado. Isso exige um agendador confiável.
@@ -37,7 +37,7 @@ Se o horário mudar, o evento antigo é cancelado (`cancelOn` pelo id do episód
 - Depois: a cada 15 min no mesmo horário.
 - Cada execução grava atraso (previsto × executado), resultado e tentativas em `lume_scheduler_runs`; o painel de saúde mostra isso para admin.
 
-## Critério de aceite (02/01)
+## Critério de aceite (08/01)
 Em 7 dias: **≥99%** das execuções em até 5 min do horário previsto, **zero duplicadas**, custo medido.
 
 ## Estimativa de consumo (hipótese a validar)
@@ -54,7 +54,7 @@ Em 7 dias: **≥99%** das execuções em até 5 min do horário previsto, **zero
 - A lógica dos gatilhos fica em `lib/` da Central, independente do Inngest — trocar o "relógio" não muda as regras.
 
 ## Relação com a Reserved VM
-O agendador **não depende** da Reserved VM. A VM continua recomendada por velocidade (sem "acordar"), estabilidade da ligação de voz e custo previsível — decisão separada, em 02/01.
+O agendador **não depende** da Reserved VM. A VM continua recomendada por velocidade (sem "acordar"), estabilidade da ligação de voz e custo previsível — decisão separada, em 08/01.
 
 ## Como está implementado (21/12)
 - `artifacts/api-server/src/lib/scheduler/`: `client.ts` (Inngest), `functions.ts` (batimento e entrega), `deliveries.ts` (chave única e entrega conferida no banco), `runs.ts` (registro da prova), `proof.ts` (regras puras), `index.ts` (interface `agendar` / `cancelar`, a troca de fornecedor muda só aqui).

@@ -11,7 +11,7 @@ import { saoPauloToday } from "../lib/ai/usage";
 import { currentBetaTermVersion } from "../lib/lume-consent";
 import type { Context } from "../lib/lume-context";
 import {
-  collectLuaSources, createLuaLinkStripper, LUA_WEB_SEARCH_EXHAUSTED_INSTRUCTION, LUA_WEB_SEARCH_INSTRUCTION,
+  collectLuaSources, createLuaLinkStripper, LUA_WEB_SEARCH_EXHAUSTED_INSTRUCTION, LUA_WEB_SEARCH_INSTRUCTION, LUA_WEB_SEARCH_OFF_INSTRUCTION,
   luaWebSearchAllowed, luaWebSearchDailyLimit, stripLuaLinks,
 } from "../lib/lua-web-search";
 import { processLuaChat } from "../routes/lume-lua";
@@ -106,17 +106,20 @@ after(async () => {
   }
 });
 
-test("quem pode pesquisar: por padrão só a conta dona; valor desconhecido desliga", () => {
+test("quem pode pesquisar: por padrão todos, o Iluminado 3 por dia; valor desconhecido desliga", () => {
   const env = (mode?: string) => ({ LUME_INITIAL_ADMIN_EMAIL: ownerEmail, ...(mode === undefined ? {} : { LUME_LUA_WEB_SEARCH: mode }) }) as NodeJS.ProcessEnv;
-  assert.equal(luaWebSearchAllowed(owner, env()), true);
-  assert.equal(luaWebSearchAllowed(otherAdmin, env()), false);
-  assert.equal(luaWebSearchAllowed(participant, env()), false);
+  assert.equal(luaWebSearchAllowed(participant, env()), true);
   assert.equal(luaWebSearchAllowed(participant, env("all")), true);
+  assert.equal(luaWebSearchAllowed(owner, env("owner")), true);
+  assert.equal(luaWebSearchAllowed(otherAdmin, env("owner")), false);
+  assert.equal(luaWebSearchAllowed(participant, env("owner")), false);
   assert.equal(luaWebSearchAllowed({ ...participant, demo: true }, env("all")), false);
   for (const mode of ["off", "alll", "true"]) assert.equal(luaWebSearchAllowed(owner, env(mode)), false, mode);
-  assert.equal(luaWebSearchDailyLimit({} as NodeJS.ProcessEnv), 20);
-  assert.equal(luaWebSearchDailyLimit({ LUME_LUA_WEB_SEARCH_DAILY: "0" } as NodeJS.ProcessEnv), 0);
-  assert.equal(luaWebSearchDailyLimit({ LUME_LUA_WEB_SEARCH_DAILY: "muitas" } as NodeJS.ProcessEnv), 20);
+  assert.equal(luaWebSearchDailyLimit("admin", {} as NodeJS.ProcessEnv), 20);
+  assert.equal(luaWebSearchDailyLimit("participant", {} as NodeJS.ProcessEnv), 3);
+  assert.equal(luaWebSearchDailyLimit("participant", { LUME_LUA_WEB_SEARCH_DAILY: "5" } as NodeJS.ProcessEnv), 5);
+  assert.equal(luaWebSearchDailyLimit("admin", { LUME_LUA_WEB_SEARCH_DAILY: "0" } as NodeJS.ProcessEnv), 0);
+  assert.equal(luaWebSearchDailyLimit("admin", { LUME_LUA_WEB_SEARCH_DAILY: "muitas" } as NodeJS.ProcessEnv), 20);
 });
 
 test("fontes: só https, sem repetir, no máximo cinco", () => {
@@ -150,19 +153,20 @@ test("o texto sai sem links, inteiro ou em pedaços de qualquer tamanho", () => 
   assert.ok(performance.now() - started < 1500, "texto estranho não trava o servidor");
 });
 
-test("outra conta, chave desligada e comando curto: nada de busca na chamada", async () => {
+test("outra conta, chave desligada e comando curto: nada de busca na chamada, e a Lua sabe que não pesquisa", async () => {
+  process.env.LUME_LUA_WEB_SEARCH = "owner";
   await chat(otherAdmin, "Que horas o banco abre amanhã?");
   const plain = mainBodies()[0]!;
   assert.equal(hasSearch(plain), false);
   assert.equal("max_tool_calls" in plain, false);
-  assert.equal(plain.instructions?.includes("Busca na internet"), false);
+  assert.ok(plain.instructions?.endsWith(LUA_WEB_SEARCH_OFF_INSTRUCTION));
 
   bodies = [];
   await chat(owner, "Que horas o banco abre amanhã?");
   const searching = mainBodies()[0]!;
   assert.equal(hasSearch(searching), true);
   // Apart from the search itself, the call is the very same one.
-  assert.equal(searching.instructions, `${plain.instructions}\n${LUA_WEB_SEARCH_INSTRUCTION}`);
+  assert.equal(searching.instructions, plain.instructions!.replace(LUA_WEB_SEARCH_OFF_INSTRUCTION, LUA_WEB_SEARCH_INSTRUCTION));
   assert.deepEqual(searching.tools!.slice(0, -1), plain.tools);
   assert.deepEqual(Object.keys(searching).filter((key) => key !== "max_tool_calls").sort(), Object.keys(plain).sort());
 
@@ -175,6 +179,29 @@ test("outra conta, chave desligada e comando curto: nada de busca na chamada", a
   delete process.env.LUME_LUA_WEB_SEARCH;
   await chat(owner, "Anota comprar pão");
   assert.equal(hasSearch(mainBodies()[0]), false);
+});
+
+test("Iluminado: três buscas por dia e nenhuma perto do teto do mês", async () => {
+  const used = (values: Partial<typeof lumeAiUsage.$inferInsert>) => db.insert(lumeAiUsage).values({
+    id: randomUUID(), scope, eventDate: saoPauloToday(), purpose: "conversa", provider: "openai", model: "gpt-6.2-sol",
+    actorHash: aiActorHash(scope, participant.userId), ok: true, ...values,
+  });
+  await used({ toolCalls: { web_search: 2 } });
+  await chat(participant, "Como ficou o jogo de ontem?");
+  assert.equal(mainBodies()[0]?.max_tool_calls, 1);
+
+  bodies = [];
+  await used({ toolCalls: { web_search: 1 } });
+  await chat(participant, "Como ficou o jogo de ontem?");
+  assert.equal(hasSearch(mainBodies()[0]), false);
+  assert.ok(mainBodies()[0]?.instructions?.endsWith(LUA_WEB_SEARCH_EXHAUSTED_INSTRUCTION));
+
+  bodies = [];
+  await db.delete(lumeAiUsage).where(eq(lumeAiUsage.scope, scope));
+  await used({ outputTokens: 2_000_000 });
+  await chat(participant, "Como ficou o jogo de ontem?");
+  assert.equal(hasSearch(mainBodies()[0]), false, "no modo econômico a busca desliga");
+  assert.ok(mainBodies()[0]?.instructions?.endsWith(LUA_WEB_SEARCH_OFF_INSTRUCTION));
 });
 
 test("a conta dona recebe a resposta sem links e as fontes à parte, também ao vivo", async () => {

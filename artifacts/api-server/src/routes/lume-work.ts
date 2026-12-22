@@ -456,7 +456,7 @@ router.patch("/tasks/:id", async (req, res) => {
       agendaUnit: nextAgenda.unit,
       agendaWeekdays: nextAgenda.weekdays,
       agendaStartDate: nextAgenda.frequency === "none" ? null
-        : (agendaDate !== undefined || agendaFrequency !== undefined || agendaInterval !== undefined || agendaUnit !== undefined ||
+        : ((agendaDate !== undefined && nextAgenda.date !== before.agendaDate) || agendaFrequency !== undefined || agendaInterval !== undefined || agendaUnit !== undefined ||
           agendaWeekdays !== undefined || !before.agendaStartDate ? nextAgenda.date : before.agendaStartDate),
     } : {}),
     ...(safeCustomFieldValues !== undefined ? { customFieldValues: safeCustomFieldValues } : {}),

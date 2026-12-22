@@ -13,7 +13,8 @@
     "provision-access": "tsx src/scripts/provision-access.ts",
     "lua:comparar": "tsx src/scripts/lua-compare.ts",
     "mentoria:ensaio": "tsx src/scripts/mentoria-ensaio.ts",
-    "lua:economia": "tsx src/scripts/lua-economia.ts"
+    "lua:economia": "tsx src/scripts/lua-economia.ts",
+    "lua:rota": "tsx src/scripts/lua-rota.ts"
   },
   "dependencies": {
     "@clerk/express": "^2.1.96",

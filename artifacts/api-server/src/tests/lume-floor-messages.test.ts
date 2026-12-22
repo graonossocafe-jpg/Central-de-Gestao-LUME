@@ -285,7 +285,7 @@ test("organizar o dia valida até cinco destinos e propostas de arquivo respeita
 
   nextLuaToolCall = {
     name: "mover_tarefa",
-    arguments: { tarefaId: luaAdminTaskId, quadroId: luaBoardId, colunaId: luaSectionLaterId, data: null },
+    arguments: { tarefaId: luaAdminTaskId, quadroId: luaBoardId, colunaId: luaSectionLaterId },
     callId: "move-task-proposal",
   };
   const move = await request("admin", "/lua/chat", "POST", { message: "Acho que essa tarefa ficaria melhor em Depois." });
@@ -796,7 +796,7 @@ test("Lua move na hora quando o pedido é claro, desfaz e respeita o quadro aber
   classifierRisk = false;
   nextLuaToolCall = {
     name: "mover_tarefa",
-    arguments: { tarefaId: luaAdminTaskId, quadroId: luaBoardId, colunaId: luaSectionLaterId, data: null },
+    arguments: { tarefaId: luaAdminTaskId, quadroId: luaBoardId, colunaId: luaSectionLaterId },
     callId: "move-task-now",
   };
   const moved = await request("admin", "/lua/chat", "POST", { message: "Manda essa tarefa pra coluna Depois." });
@@ -815,7 +815,7 @@ test("Lua move na hora quando o pedido é claro, desfaz e respeita o quadro aber
 
   nextLuaToolCall = {
     name: "mover_tarefa",
-    arguments: { tarefaId: luaAdminTaskId, quadroId: null, colunaId: null, data: null },
+    arguments: { tarefaId: luaAdminTaskId, quadroId: null, colunaId: null },
     callId: "move-task-inbox",
   };
   const inbox = await request("admin", "/lua/chat", "POST", { message: "Tira isso do quadro e joga na caixa de entrada." });
@@ -829,7 +829,7 @@ test("Lua move na hora quando o pedido é claro, desfaz e respeita o quadro aber
 
   nextLuaToolCall = {
     name: "mover_tarefa",
-    arguments: { tarefaId: luaAdminTaskId, quadroId: luaBoardId, colunaId: luaSectionLaterId, data: null },
+    arguments: { tarefaId: luaAdminTaskId, quadroId: luaBoardId, colunaId: luaSectionLaterId },
     callId: "move-other-account",
   };
   const foreign = await request("participant", "/lua/chat", "POST", { message: "Manda essa tarefa pra coluna Depois." });

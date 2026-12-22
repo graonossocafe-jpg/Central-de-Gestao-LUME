@@ -2872,6 +2872,18 @@ export const LuaActionProposalStatus = {
   not_done: 'not_done',
 } as const;
 
+/**
+ * Which date of the task dueDate and dueTime stand for; without it, the deadline.
+ */
+export type LuaActionProposalDateField = typeof LuaActionProposalDateField[keyof typeof LuaActionProposalDateField];
+
+
+export const LuaActionProposalDateField = {
+  agenda: 'agenda',
+  planned: 'planned',
+  due: 'due',
+} as const;
+
 export type LuaActionTaskPriority = typeof LuaActionTaskPriority[keyof typeof LuaActionTaskPriority];
 
 
@@ -2963,6 +2975,8 @@ export interface LuaActionProposal {
   status: LuaActionProposalStatus;
   /** @nullable */
   completed?: boolean | null;
+  /** Which date of the task dueDate and dueTime stand for; without it, the deadline. */
+  dateField?: LuaActionProposalDateField;
   /** @maxItems 5 */
   tasks: LuaActionTask[];
 }

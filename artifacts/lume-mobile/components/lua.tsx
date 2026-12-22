@@ -356,8 +356,13 @@ function ProposalCard({ proposal, onOpenTask }: { proposal: LuaActionProposal; o
               version: proposal.version,
               ...(proposal.title !== null ? { title: proposal.title } : {}),
               ...(proposal.description !== null ? { description: proposal.description } : {}),
-              ...(proposal.dueDate !== null ? { dueDate: proposal.dueDate } : {}),
-              ...(proposal.dueTime !== null ? { dueTime: proposal.dueTime } : {}),
+              // The Lua changes the date that shows on the card, which is not always the deadline.
+              ...(proposal.dateField === "agenda" ? { agendaDate: proposal.dueDate, agendaTime: proposal.dueTime }
+                : proposal.dateField === "planned" ? { plannedDate: proposal.dueDate, plannedTime: proposal.dueTime }
+                  : {
+                    ...(proposal.dueDate !== null ? { dueDate: proposal.dueDate } : {}),
+                    ...(proposal.dueTime !== null ? { dueTime: proposal.dueTime } : {}),
+                  }),
               ...(proposal.priority !== null ? { priority: proposal.priority } : {}),
               ...(proposal.status !== null ? { status: proposal.status } : {}),
               ...(proposal.completed === true ? { completed: true } : {}),

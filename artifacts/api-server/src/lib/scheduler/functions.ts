@@ -70,7 +70,7 @@ const mentoriaWeek = inngest.createFunction(
 
 /**
  * The weekly mentoring search is registered only with LUME_MENTORIA_TRANSCRICOES=on, so the scheduler proof
- * (25/12–01/01) runs with exactly the functions it started with. Until then the "buscar agora" button works.
+ * (31/12–07/01) runs with exactly the functions it started with. Until then the "buscar agora" button works.
  */
 export function buildSchedulerFunctions(env: NodeJS.ProcessEnv = process.env) {
   return [heartbeat, proactiveDelivery, agendaScan, retomadaScan, ...(mentoriaAutomaticEnabled(env) ? [mentoriaWeek] : [])];

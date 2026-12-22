@@ -4,8 +4,8 @@
  * 15 min depois dela. Critério: ≥99% no horário (até 5 min) e zero duplicados.
  */
 export const SCHEDULER_TIME_ZONE = "America/Sao_Paulo";
-export const PROOF_START = "2026-12-25";
-export const PROOF_END = "2027-01-01";
+export const PROOF_START = "2026-12-31";
+export const PROOF_END = "2027-01-07";
 export const HEARTBEAT_FIRST_HOUR = 7;
 export const HEARTBEAT_LAST_HOUR = 22; // último batimento às 22h55
 export const HEARTBEAT_CRON = `TZ=${SCHEDULER_TIME_ZONE} */5 ${HEARTBEAT_FIRST_HOUR}-${HEARTBEAT_LAST_HOUR} * * *`;

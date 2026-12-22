@@ -80,11 +80,16 @@ const updateTask = z.object({
   horario: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/).nullable(),
   prioridade: z.enum(["low", "medium", "high"]).nullable(),
 }).strict();
+const moveCommitment = z.object({
+  compromissoId: z.string().min(1).max(120),
+  data: nullableDate,
+  inicio: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/).nullable(),
+  fim: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/).nullable(),
+}).strict();
 const moveTask = z.object({
   tarefaId: z.string().min(1).max(120),
   quadroId: z.string().max(120).nullable(),
   colunaId: z.string().max(120).nullable(),
-  data: nullableDate,
 }).strict();
 const taskReference = z.object({ tarefaId: z.string().min(1).max(120) }).strict();
 
@@ -170,10 +175,12 @@ export const LUA_TOOL_REGISTRY = [
     properties({ titulo: { type: "string" }, descricao: { type: "string" }, data: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" }, horario: { type: "string", pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" } })),
   tool("criar_compromisso", "Cria um bloco privado na agenda e no Google Calendar pessoal quando conectado.", createCommitment,
     properties({ titulo: { type: "string" }, descricao: { type: "string" }, data: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" }, inicio: { type: "string", pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }, fim: { type: "string", pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" } })),
-  tool("atualizar_tarefa", "Prepara uma proposta para editar tarefa própria; exige toque para aplicar.", updateTask,
+  tool("atualizar_tarefa", "Muda dia ou horário de tarefa própria na hora, com Desfazer; título, descrição ou prioridade viram proposta. O que não muda vai nulo. Uma chamada por tarefa.", updateTask,
     properties({ tarefaId: { type: "string" }, titulo: nullableText, descricao: nullableText, data: dateValue, horario: timeValue, prioridade: { type: ["string", "null"], enum: ["low", "medium", "high", null] } })),
-  tool("mover_tarefa", "Move tarefa própria para uma coluna dos quadros da pessoa (quadroId e colunaId nulos = volta para a caixa de entrada). Com pedido claro de mover, aplica na hora com Desfazer; sem pedido claro ou com data nova, vira proposta.", moveTask,
-    properties({ tarefaId: { type: "string" }, quadroId: nullableText, colunaId: nullableText, data: dateValue })),
+  tool("remarcar_compromisso", "Muda o dia ou o horário de um compromisso criado na Central, com Desfazer. Sem fim, mantém a duração.", moveCommitment,
+    properties({ compromissoId: { type: "string" }, data: dateValue, inicio: timeValue, fim: timeValue })),
+  tool("mover_tarefa", "Move tarefa própria para outra coluna ou quadro da pessoa (quadroId e colunaId nulos = caixa de entrada). Dia ou horário é com atualizar_tarefa.", moveTask,
+    properties({ tarefaId: { type: "string" }, quadroId: nullableText, colunaId: nullableText })),
   tool("concluir_tarefa", "Conclui uma tarefa própria após pedido explícito; caso contrário, prepara proposta.", taskReference,
     properties({ tarefaId: { type: "string" } })),
   tool("arquivar_tarefa", "Prepara uma proposta para arquivar tarefa própria; exige toque para aplicar.", taskReference,
@@ -192,9 +199,9 @@ export const LUA_TOOL_REGISTRY = [
         }),
       },
     })),
-  tool("lembrar", "Guarda no caderno da Lua uma lembrança curta desta pessoa: um fato duradouro, o resumo de uma conversa ou uma conquista (algo que ela fez e deu certo, com o que ajudou). Sem o nome dela, remédios, diagnósticos, crises ou contatos. A pessoa vê e apaga tudo em \"O que a Lua lembra\".", remember,
+  tool("lembrar", "Guarda no caderno da Lua uma lembrança curta desta pessoa: um fato duradouro, o resumo de uma conversa ou uma conquista (algo que ela fez e deu certo, com o que ajudou). Sem o nome dela, remédios, diagnósticos, crises ou contatos.", remember,
     properties({ texto: { type: "string" }, tipo: { type: "string", enum: ["fato", "resumo", "conquista"] } })),
-  tool("preparar_documento", "Prepara um documento pronto para a pessoa usar: pauta de reunião, checklist, roteiro, mensagem, resumo ou plano. Aparece na conversa como um cartão com botão para baixar em PDF. Não grava nada na Central e não envia para ninguém. Escreva o conteúdo completo e útil, nas palavras dela, sem dados de saúde, senhas ou contatos.", prepareDocument,
+  tool("preparar_documento", "Prepara um documento pronto para a pessoa usar: pauta de reunião, checklist, roteiro, mensagem, resumo ou plano. Aparece na conversa como um cartão com botão para baixar em PDF. Escreva o conteúdo completo e útil, nas palavras dela, sem dados de saúde, senhas ou contatos.", prepareDocument,
     properties({
       titulo: { type: "string" },
       tipo: { type: "string", enum: [...LUA_DOCUMENT_TYPES] },
@@ -209,7 +216,7 @@ export const LUA_TOOL_REGISTRY = [
         }),
       },
     })),
-  tool("registrar_intencao", "Abre um episódio no Motor de Ascensão quando a pessoa se compromete com um próximo passo concreto (\"vou começar pela cama agora\"). Registra a intenção nas palavras dela, o obstáculo provável (hipótese sua), o que ela disse que trava, a estratégia do catálogo e, se ela aceitou, quando você volta para perguntar. Sem nome, saúde, crises ou contatos. Não peça licença: é um registro automático que a pessoa autorizou e pode desligar.", registerIntention,
+  tool("registrar_intencao", "Abre um episódio no Motor de Ascensão quando a pessoa se compromete com um próximo passo concreto (\"vou começar pela cama agora\"), com a intenção nas palavras dela e, se ela aceitou, quando você volta para perguntar. Sem nome, saúde, crises ou contatos.", registerIntention,
     properties({
       intencao: { type: "string" },
       tarefaId: nullableText,
@@ -220,7 +227,7 @@ export const LUA_TOOL_REGISTRY = [
       checkinData: dateValue,
       checkinHorario: timeValue,
     })),
-  tool("atualizar_episodio", "Atualiza um episódio aberto (use o id de episodios.abertos): começou (iniciada), fez (realizada), fez uma parte (parcial), não rolou (nao_realizada), pausou, ou sem informação. Registre o resultado nas palavras dela e a próxima decisão (repetir, adaptar, outra estratégia, pedir ajuda). Quando ela disser que fez, use estado realizada: a conquista vai para o caderno sozinha, não use lembrar para ela.", updateEpisodeArgs,
+  tool("atualizar_episodio", "Atualiza um episódio aberto (use o id de episodios.abertos): começou (iniciada), fez (realizada), fez uma parte (parcial), não rolou (nao_realizada), pausou, ou sem informação. Registre o resultado nas palavras dela e a próxima decisão (repetir, adaptar, outra estratégia, pedir ajuda).", updateEpisodeArgs,
     properties({
       episodioId: { type: "string" },
       estado: { type: ["string", "null"], enum: [...episodeStates, null] },
@@ -229,7 +236,7 @@ export const LUA_TOOL_REGISTRY = [
       estrategia: { type: ["integer", "null"] },
       proximoPasso: nullableText,
     })),
-  tool("mostrar_passos", "Mostra na conversa os passos de uma tarefa como uma lista que a pessoa toca para marcar Feito. Use sempre que quebrar algo em passos (Escada de Ascensão, Destrava): de três a seis passos, cada um uma ação concreta de dois a dez minutos com avanço visível, nunca gestos minúsculos. Com fazerJunto verdadeiro, o cartão oferece \"Começar 15 min comigo\". Passe o episodioId quando houver episódio aberto: tocar em Feito conta como começou. Depois responda em uma ou duas frases, sem repetir os passos no texto.", showSteps,
+  tool("mostrar_passos", "Mostra na conversa os passos de uma tarefa como uma lista que a pessoa toca para marcar Feito. Use sempre que quebrar algo em passos: de três a seis, cada um uma ação concreta de dois a dez minutos. Com fazerJunto verdadeiro, o cartão oferece \"Começar 15 min comigo\". Passe o episodioId quando houver episódio aberto: tocar em Feito conta como começou. Depois responda em uma ou duas frases, sem repetir os passos no texto.", showSteps,
     properties({
       titulo: { type: "string" },
       passos: { type: "array", minItems: 1, maxItems: 8, items: { type: "string" } },
@@ -244,6 +251,9 @@ export const LUA_TOOL_REGISTRY = [
 
 /** Tools that only make sense where there is a screen to show their result. */
 const SCREEN_ONLY_TOOLS = new Set<string>(["preparar_documento", "mostrar_passos", "oferecer_opcoes"]);
+
+/** They change something that already exists, so the order may come from the message before. */
+export const LUA_EDIT_TOOLS: string[] = ["atualizar_tarefa", "remarcar_compromisso"];
 
 export type LuaToolName = typeof LUA_TOOL_REGISTRY[number]["name"];
 

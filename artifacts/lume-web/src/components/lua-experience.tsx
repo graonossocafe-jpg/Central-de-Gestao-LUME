@@ -1536,8 +1536,10 @@ function RealLua({ open, inline = false, request, mode, screen, boardId, onCareC
               version: current.version,
               title: current.title ?? undefined,
               description: current.description ?? undefined,
-              dueDate: current.dueDate,
-              dueTime: current.dueTime,
+              // The Lua changes the date that shows on the card, which is not always the deadline.
+              ...(current.dateField === 'agenda' ? { agendaDate: current.dueDate, agendaTime: current.dueTime }
+                : current.dateField === 'planned' ? { plannedDate: current.dueDate, plannedTime: current.dueTime }
+                  : { dueDate: current.dueDate, dueTime: current.dueTime }),
               priority: current.priority ?? undefined,
               status: current.status ?? undefined,
               completed: current.completed ?? undefined,

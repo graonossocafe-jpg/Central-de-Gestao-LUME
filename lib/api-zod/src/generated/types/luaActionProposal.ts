@@ -5,6 +5,7 @@
  * Serviços compartilhados da Central LUME para web e mobile.
  * OpenAPI spec version: 0.1.0
  */
+import type { LuaActionProposalDateField } from './luaActionProposalDateField';
 import type { LuaActionProposalKind } from './luaActionProposalKind';
 import type { LuaActionProposalPriority } from './luaActionProposalPriority';
 import type { LuaActionProposalStatus } from './luaActionProposalStatus';
@@ -58,6 +59,8 @@ export interface LuaActionProposal {
   status: LuaActionProposalStatus;
   /** @nullable */
   completed?: boolean | null;
+  /** Which date of the task dueDate and dueTime stand for; without it, the deadline. */
+  dateField?: LuaActionProposalDateField;
   /** @maxItems 5 */
   tasks: LuaActionTask[];
 }

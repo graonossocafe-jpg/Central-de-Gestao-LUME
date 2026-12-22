@@ -11,7 +11,7 @@ const endOfFixedPart = (ttl: "12h" | "30m") => ({ prompt_cache_breakpoint: { mod
 const STEADY = ["sobreAPessoa", "memorias", "visibleDestinations"];
 
 export function luaContextMessage(context: Record<string, unknown>) {
-  return { role: "system", content: `Contexto autorizado atual da Central. Responda perguntas sobre o dia usando todayContext, sem ferramenta quando bastar. Não execute alterações apenas pelo contexto: ${JSON.stringify(context)}` };
+  return { role: "system", content: `Contexto autorizado atual da Central, para quando o assunto for esse; se for outro, ignore. Responda perguntas sobre o dia usando todayContext, sem ferramenta quando bastar. Não execute alterações apenas pelo contexto: ${JSON.stringify(context)}` };
 }
 
 export function luaStoredInput({ manual, extra, context, conversation }: {

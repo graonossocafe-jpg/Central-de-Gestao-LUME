@@ -84,6 +84,25 @@ export async function cancelGoogleCalendarBlockForUser(c: Context, eventId: stri
   }
 }
 
+/** Moves the person's own block; one that no longer exists in Google changes nothing there. */
+export async function moveGoogleCalendarBlockForUser(c: Context, eventId: string | null, startsAt: Date, endsAt: Date) {
+  if (!eventId) return;
+  const connection = await connectionFor(c.scope, c.userId);
+  if (!connection) return;
+  try {
+    await googleCalendarRequest<GoogleCalendarEvent>(
+      connection.refreshTokenCiphertext,
+      `${eventPath(connection.calendarId, eventId)}?sendUpdates=none`,
+      { method: "PATCH", body: {
+        start: { dateTime: startsAt.toISOString(), timeZone: "America/Sao_Paulo" },
+        end: { dateTime: endsAt.toISOString(), timeZone: "America/Sao_Paulo" },
+      } },
+    );
+  } catch (error) {
+    if (!(error instanceof HttpError) || error.status !== 404) throw error;
+  }
+}
+
 async function meetingWithEmail(scope: string, meetingId: string): Promise<MeetingWithEmail | null> {
   const [row] = await db.select({ meeting: meetings, participantName: people.name, participantEmail: people.email })
     .from(meetings).innerJoin(people, eq(meetings.participantId, people.id))
