@@ -182,6 +182,11 @@ function CostContent({ data }: { data: AiCostSummary }) {
   );
 }
 
+/** Right after publishing, the previous server can still answer for a moment, without the newer fields. */
+function isCurrentAnswer(data: Partial<AiCostSummary>) {
+  return [data.byKind, data.readParts, data.comparison, data.simulations].every(Array.isArray);
+}
+
 export function AiCostsSection() {
   const [period, setPeriod] = useState<CostPeriod>('month');
   const costs = useGetAiCostSummary({ period }, { query: { queryKey: getGetAiCostSummaryQueryKey({ period }) } });
@@ -202,7 +207,16 @@ export function AiCostsSection() {
         ? <Skeleton className="h-40 w-full rounded-2xl bg-secondary/60" />
         : costs.isError || !costs.data
           ? <p className="text-sm text-muted-foreground">Não foi possível carregar os custos agora.</p>
-          : <CostContent data={costs.data} />}
+          : isCurrentAnswer(costs.data)
+            ? <CostContent data={costs.data} />
+            : (
+              <div role="status" data-testid="ai-cost-updating">
+                <p className="text-sm text-muted-foreground">A Central está terminando de atualizar. Tente de novo em um minuto.</p>
+                <button type="button" disabled={costs.isFetching} onClick={() => void costs.refetch()} className="mt-3 min-h-10 rounded-lg border border-border px-3 text-xs font-semibold hover:bg-secondary/60 disabled:opacity-45">
+                  {costs.isFetching ? 'Buscando…' : 'Tentar de novo'}
+                </button>
+              </div>
+            )}
     </Section>
   );
 }
