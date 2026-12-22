@@ -3,7 +3,8 @@
 ## Interruptores e limites
 
 - A voz fica desligada por padrão. Para habilitá-la no desenvolvimento, configure `LUME_VOICE_ENABLED=true` e mantenha `LUME_AI_ENABLED=true` com a chave Lua já usada pelo servidor.
-- `LUME_VOICE_MODEL` aceita `gpt-realtime-2.1` (padrão) ou `gpt-realtime-2.1-mini`.
+- `LUME_VOICE_MODEL` aceita `gpt-realtime-2.1-mini` (padrão) ou `gpt-realtime-2.1`. A escolha em **Beta → Custo da IA** vale mais que este Secret.
+- O custo aparece em duas linhas: **Ligação de voz** (o que a Lua ouve, pensa e fala) e **Entender a fala na ligação** (`gpt-realtime-whisper`, cobrado por minuto falado).
 - `LUME_VOICE_DAILY_LIMIT_MINUTES` configura o limite diário por pessoa; o padrão é 15 minutos e o intervalo aceito é de 1 a 60.
 - Administração e operação selecionam até dez Iluminados com conta criada (sem exigir aprovação ou matrícula) em **Configurações → Voz beta com a Lua**. Desmarcar alguém encerra a ligação ativa. Mentores não administram essa lista.
 - Cada ligação termina em até dez minutos e o servidor encerra a sessão ao atingir o limite.

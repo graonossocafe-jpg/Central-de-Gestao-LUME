@@ -23,7 +23,7 @@ Com os mesmos tokens, o Sol custa **um quarto** do Astra. Falta saber se a Lua c
 - **modelos lado a lado** no mesmo uso: custo médio, tempo e falhas.
 
 **Trocar o modelo da Lua**, na mesma tela, só pela conta dona da Central:
-- *Testar só comigo* ou *Usar para todos*, com confirmação; vale em até um minuto, sem publicar;
+- *Testar só comigo* ou *Usar para todos*, com confirmação; vale em até um minuto, sem publicar. Na voz só existe *Usar para todos*, porque a conta dona não faz ligações;
 - mostra quanto o uso do período custaria no outro modelo, com os mesmos tokens;
 - guarda o histórico das trocas e volta ao padrão quando quiser.
 
@@ -39,7 +39,8 @@ Com os mesmos tokens, o Sol custa **um quarto** do Astra. Falta saber se a Lua c
 ## O que falta
 1. **Teste às cegas:** as mesmas conversas fictícias em cada modelo, com a personalidade da versão A. O Vitor escolhe sem saber qual é qual.
 2. **Economia sem trocar de modelo:** feita na decisão [011](011-economia-da-lua.md).
-3. **Outros fornecedores**, se fizer sentido depois do beta.
+3. **Voz:** decidida em 22/12/2026. O Vitor ouviu a **2.1 mini** em duas ligações e ela virou o padrão. As duas custaram US$ 0,056; na 2.1, com os mesmos tokens, seriam cerca de US$ 0,23. Fora isso, entender a fala custa US$ 0,017 por minuto falado e passou a ser medido.
+4. **Outros fornecedores**, se fizer sentido depois do beta.
 
 ## Regras
 - **Quem decide é o Vitor**, pela tela. Recomendação: testar na própria conta antes de usar para todos.

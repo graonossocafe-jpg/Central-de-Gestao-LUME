@@ -9,6 +9,7 @@ import { clerkClient } from "@clerk/express";
 import {
   db,
   pool,
+  lumeAiUsage,
   lumeAssignments,
   lumeBetaLuaUsage,
   lumeCareIncidents,
@@ -26,6 +27,7 @@ import type { Context } from "../lib/lume-context";
 import { HttpError } from "../lib/lume-context";
 import { businessDate } from "../lib/lume-catalog";
 import { betaParticipantHash } from "../lib/lume-beta-metrics";
+import { flushAiUsage } from "../lib/ai";
 import { luaVoiceSocketGateway } from "../lib/lume-voice-socket";
 import type { RealtimeEvent, VoiceSideband } from "../lib/lume-voice-provider";
 import voiceRoutes, { setLuaVoiceConnectionFactoryForTests } from "../routes/lume-voice";
@@ -419,6 +421,18 @@ test("consentimento único, ticket temporário de uso único, resposta segura e 
   ));
   assert.equal(latencyRows.length, 1, "latência da primeira fala registrada");
   assert.ok((latencyRows[0]!.durationMs ?? -1) >= 0);
+
+  // The minutes heard are billed apart from the voice: what OpenAI reports, or else the audio that was sent.
+  for (let chunk = 0; chunk < 12; chunk++) ws.send(JSON.stringify({ type: "audio", audio: Buffer.alloc(12_000).toString("base64") }));
+  ws.send(JSON.stringify({ type: "commit" }));
+  await new Promise((r) => setTimeout(r, 60));
+  lastSideband!.emit({ type: "conversation.item.input_audio_transcription.completed", item_id: "i2", transcript: "Vou começar pela pia" });
+  lastSideband!.emit({ type: "conversation.item.input_audio_transcription.completed", item_id: "i3", transcript: "Certo", usage: { type: "duration", seconds: 7 } });
+  await new Promise((r) => setTimeout(r, 60));
+  await flushAiUsage();
+  const heard = (await db.select().from(lumeAiUsage).where(eq(lumeAiUsage.scope, scope))).filter((row) => row.purpose === "voz_escuta");
+  assert.deepEqual(heard.map((row) => row.audioSeconds).sort(), [0, 3, 7]);
+  assert.equal(JSON.stringify(heard).includes("pia"), false, "só os segundos são guardados");
 
   // End call and verify summary + transcript cleared
   const ended = await request("participant", `/lua/voice/calls/${started.data.callId}/end`, "POST");

@@ -15,7 +15,7 @@ export const AI_TEXT_PURPOSES = [
   "resumo_voz",
   "mentoria",
 ] as const;
-export const AI_PURPOSES = [...AI_TEXT_PURPOSES, "voz", "ditado"] as const;
+export const AI_PURPOSES = [...AI_TEXT_PURPOSES, "voz", "voz_escuta", "ditado"] as const;
 
 export type AiTextPurpose = typeof AI_TEXT_PURPOSES[number];
 export type AiPurpose = typeof AI_PURPOSES[number];
