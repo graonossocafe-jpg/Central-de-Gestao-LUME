@@ -1,6 +1,6 @@
 # 014: A Lua sabe, mas não puxa assunto
 
-**Situação:** construída em 22/12/2026, por decisão do Vitor. Falta o ensaio `lua:rota` e a publicação.
+**Situação:** construída em 22/12/2026, por decisão do Vitor. Ensaio `lua:rota` de 22/12: Sol 15 de 15, Luna 15 de 15. Falta publicar.
 
 ## O pedido
 "Uma coisa é ela puxar para conversa, outra coisa é ela saber." A Lua não deve ficar engessada: precisa lembrar do que a pessoa contou, inclusive da saúde, sem trazer isso do nada nem cobrar.

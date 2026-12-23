@@ -24,16 +24,19 @@ const PRICES: Record<string, AiModelPrice> = {
   // Priced by audio minute only.
   "gpt-realtime-whisper": { input: 0, cachedInput: 0, output: 0, perAudioMinute: 0.017 },
   "gpt-transcribe": { input: 0, cachedInput: 0, output: 0, audioInput: 0, perAudioMinute: 0.0045 },
+  // The search service of the call (decision 015): billed per search, in AI_TOOL_CALL_PRICES.
+  "parallel-fast": { input: 0, cachedInput: 0, output: 0 },
   "gpt-4o-transcribe": { input: 2.5, cachedInput: 2.5, output: 10, audioInput: 6, perAudioMinute: 0.006 },
 };
 
 /** Cache writes cost more than plain input: 30 minutes 1.25×, 12 hours 2.5× the input price. */
 export const CACHE_WRITE_MULTIPLIER = { ttl30m: 1.25, ttl12h: 2.5 } as const;
 
-/** Native OpenAI tools are billed per call, on top of the tokens they read. */
+/** Billed per call: OpenAI's native tools (on top of the tokens they read) and the search service of the call. */
 export const AI_TOOL_CALL_PRICES: Record<string, number> = {
   web_search: 0.01,
   file_search: 0.0025,
+  parallel_search: 0.001,
 };
 
 /** Modelo sem preço conhecido usa o mais caro de texto: melhor superestimar. */

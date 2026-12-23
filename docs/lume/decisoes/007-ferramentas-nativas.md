@@ -46,7 +46,7 @@ A Lua só sabia o que está na Central. Para "que horas abre", "quanto custa" ou
 `LUME_LUA_WEB_SEARCH=off` nos Secrets e republicar. Nada fica guardado além da contagem de buscas.
 
 ## Fora desta entrega
-Busca na ligação de voz.
+Busca na ligação de voz. Veio depois, com outro buscador: [decisão 015](015-busca-na-ligacao.md).
 
 ## Próximas ferramentas, por caso de uso
 1. **File Search:** a biblioteca metodológica da LUME, separada da memória pessoal.

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { LUA_NA_VOZ, luaAlma, luaMotor } from "../lib/lua-alma";
 import { loadLuaPersonContext, type LuaPersonContext } from "../lib/lume-lua-person";
-import { loadLuaMemories, saveLuaMemory } from "../lib/lume-lua-memory";
+import { CALL_SUMMARY_PREFIX, lastLuaCall, loadLuaMemories, saveLuaMemory } from "../lib/lume-lua-memory";
 import { loadLuaEpisodesContext } from "../lib/ascension/episodes";
 import { and, desc, eq, isNotNull, lte, sql } from "drizzle-orm";
 import { Router } from "express";
@@ -44,6 +44,7 @@ import {
   voiceFailureReason,
 } from "../lib/lume-voice-provider";
 import { logger } from "../lib/logger";
+import { LUA_VOICE_SEARCH_INSTRUCTIONS, LUA_VOICE_SEARCH_NAME, luaVoiceSearchState, searchForCall, type LuaVoiceSearch } from "../lib/lua-web-search";
 import { recordLuaLatency } from "../lib/lume-lua-latency";
 import { luaVoiceSocketGateway } from "../lib/lume-voice-socket";
 import type { VoiceSideband } from "../lib/lume-voice-provider";
@@ -100,6 +101,17 @@ async function remainingVoiceSeconds(scope: string, participantHash: string, lim
   return Math.max(0, limitMinutes * 60 - await usedSeconds(scope, participantHash, day));
 }
 
+/** "há 5 minutos", "hoje às 09:10", "ontem", "há 4 dias": how a person would place the last call. */
+export function timeSince(at: Date, now = new Date()): string {
+  const minutes = Math.floor((now.getTime() - at.getTime()) / 60_000);
+  if (minutes < 2) return "agora há pouco";
+  if (minutes < 60) return `há ${minutes} minutos`;
+  const days = Math.round((Date.parse(saoPauloDateFromInstant(now)) - Date.parse(saoPauloDateFromInstant(at))) / 86_400_000);
+  if (days > 1) return `há ${days} dias`;
+  const time = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(at);
+  return `${days === 1 ? "ontem" : "hoje"} às ${time}`;
+}
+
 export function voiceInstructions(input: {
   floorItems: Array<{ behavior: string; pillar: string }>;
   weeklyCommitment: string | null;
@@ -112,7 +124,14 @@ export function voiceInstructions(input: {
   today?: unknown;
   memories?: unknown[];
   episodes?: unknown;
+  lastCall?: { at: Date; text: string } | null;
+  search?: LuaVoiceSearch;
+  now?: Date;
 }) {
+  // The last call has its own place, at the end: anywhere else it would be read twice.
+  const lastCall = input.lastCall ? { when: timeSince(input.lastCall.at, input.now), text: input.lastCall.text.slice(CALL_SUMMARY_PREFIX.length) } : null;
+  const isLastCall = (text: unknown) => Boolean(lastCall && typeof text === "string" && text.includes(lastCall.text.slice(0, 120)));
+  const memories = (input.memories ?? []).filter((memory) => !isLastCall((memory as { texto?: unknown } | null)?.texto));
   // What the person already shared with the LUME, the same picture the text chat has.
   const sobreAPessoa = input.about ?? {
     piso: input.floorItems.map(({ behavior, pillar }) => ({ comportamento: behavior.slice(0, 180), pilar: pillar })),
@@ -120,7 +139,7 @@ export function voiceInstructions(input: {
     pontoB: input.pointB?.slice(0, 500) ?? null,
   };
   const firstName = input.firstName?.trim().split(/\s+/)[0]?.slice(0, 40) || null;
-  const history = (input.history ?? []).slice(-10).map(({ role, content }) => ({
+  const history = (input.history ?? []).filter(({ content }) => !isLastCall(content)).slice(-10).map(({ role, content }) => ({
     quem: role === "user" ? "pessoa" : "Lua",
     fala: content.slice(0, 900),
   }));
@@ -128,7 +147,7 @@ export function voiceInstructions(input: {
     ...luaAlma(),
     ...LUA_NA_VOZ,
     LUA_ROTA,
-    "Na ligação você não pesquisa na internet: se perguntarem algo atual (placar, notícia, preço), diga em uma frase que aqui não consegue ver e siga no assunto dela.",
+    LUA_VOICE_SEARCH_INSTRUCTIONS[input.search ?? "off"],
     "Use as ferramentas para agir somente no espaço próprio da pessoa. Leia apenas o mínimo necessário. Nunca consulte dados de participantes para contas de equipe.",
     "Crie tarefa, lembrete e compromisso, conclua tarefa e mude dia ou horário sem pedir toque somente quando a pessoa pediu explicitamente. Repita o título e o campo quando/dataPorExtenso que o servidor fornecer, sem recalcular, e avise que pode desfazer em 24 horas.",
     "Mudar título ou descrição, arquivar, organizar o dia e tarefa que se repete viram proposta com toque. A proposta deve aparecer na tela da ligação.",
@@ -147,15 +166,19 @@ export function voiceInstructions(input: {
       "hojeEPendencias traz as tarefas de hoje e as que ficaram para trás, as tarefas de amanhã (tomorrowTasks), os próximos compromissos e a próxima sessão. Use para responder sobre o dia sem precisar buscar; para outras tarefas e quadros, use as ferramentas de leitura.",
       `hojeEPendencias: ${JSON.stringify(input.today)}`,
     ] : []),
-    "Se a pessoa perguntar se você lembra do que conversavam, responda com o assunto concreto: procure primeiro em conversaRecente, depois nas memorias, da mais nova para a mais antiga (as que começam com \"Ligação:\" são das ligações de vocês). Só diga que não lembra se não houver nada ali, e então peça um pedacinho do assunto. Nunca invente uma lembrança.",
+    "Se a pessoa perguntar se você lembra do que conversavam, responda com o assunto concreto: procure primeiro em ultimaLigacao, depois em conversaRecente e nas memorias, da mais nova para a mais antiga (as que começam com \"Ligação:\" são de ligações mais antigas). Só diga que não lembra se não houver nada ali, e então peça um pedacinho do assunto. Nunca invente uma lembrança.",
     "Uma fala sua que aparece cortada foi interrompida: a pessoa só ouviu até ali. Responda ao que ela disse agora e, se ainda fizer sentido, retome o ponto em uma frase.",
-    `memorias: ${JSON.stringify(input.memories ?? [])}`,
+    `memorias: ${JSON.stringify(memories)}`,
     // The Motor works on the call too; the tappable cards only exist on screen.
     ...luaMotor().filter((line) => !line.includes("mostrar_passos")),
     `episodios: ${JSON.stringify(input.episodes ?? null)}`,
     ...(history.length ? [
-      "A ligação continua a conversa do chat de texto abaixo. Retome dela com naturalidade, sem repetir o que já foi dito nem resumir em voz alta.",
+      "conversaRecente é o que vocês escreveram no chat há pouco, e a ligação continua dali. Não recapitule por conta própria; se ela perguntar do assunto, conte.",
       `conversaRecente: ${JSON.stringify(history)}`,
+    ] : []),
+    ...(lastCall ? [
+      "ultimaLigacao é o que vocês conversaram na ligação anterior, e você se lembra dela. Se a pessoa perguntar se você lembra, do que falavam ou onde pararam, conte o assunto na hora, com os detalhes que estão aqui: nunca diga que não lembra e não pergunte qual era. Se ela só cumprimentar ou vier com outro assunto, siga com ela: não recapitule nem toque em saúde por conta própria.",
+      `ultimaLigacao (${lastCall.when}): ${JSON.stringify(lastCall.text)}`,
     ] : []),
   ].join(" ");
 }
@@ -445,7 +468,7 @@ router.post("/lua/voice/calls", async (req, res): Promise<void> => {
 
   try {
     const body = V.StartLuaVoiceCallBody.safeParse(req.body ?? {});
-    const [person, floorItems, [commitment], personContext, todayContext, memories, episodes] = await Promise.all([
+    const [person, floorItems, [commitment], personContext, todayContext, memories, episodes, lastCall, search] = await Promise.all([
       db.select({ pointB: lumeParticipants.pointB }).from(lumeParticipants).where(and(
         eq(lumeParticipants.scope, c.scope),
         eq(lumeParticipants.id, participantId),
@@ -464,6 +487,8 @@ router.post("/lua/voice/calls", async (req, res): Promise<void> => {
       loadLuaTodayContext(c).catch(() => null),
       loadLuaMemories(c).catch(() => []),
       loadLuaEpisodesContext(c).catch(() => null),
+      lastLuaCall(c).catch(() => null),
+      luaVoiceSearchState(c),
     ]);
     const instructions = voiceInstructions({
       floorItems,
@@ -475,6 +500,9 @@ router.post("/lua/voice/calls", async (req, res): Promise<void> => {
       today: todayContext,
       memories,
       episodes,
+      lastCall,
+      search,
+      now,
       currentDate: day,
       currentTime: new Intl.DateTimeFormat("pt-BR", {
         timeZone: "America/Sao_Paulo",
@@ -486,7 +514,7 @@ router.post("/lua/voice/calls", async (req, res): Promise<void> => {
     const sideband = await voiceConnectionFactory({
       apiKey,
       safetyIdentifier: participantHash,
-      session: luaVoiceSessionConfig({ model, instructions }),
+      session: luaVoiceSessionConfig({ model, instructions, webSearch: search === "on" }),
     });
     const aiActor = { scope: c.scope, userId: c.userId };
     runtime.addCall({
@@ -500,8 +528,11 @@ router.post("/lua/voice/calls", async (req, res): Promise<void> => {
       callbacks: {
         // Voice events arrive outside the HTTP request, so AI usage names the caller explicitly.
         classifyRisk: (transcript) => runWithAiActor(aiActor, () => classifyCareRisk(apiKey, transcript, "")),
-        executeTool: (name, args, toolCallId, message) =>
-          executeLuaToolForContext(c, name, args, toolCallId, message),
+        executeTool: async (name, args, toolCallId, message) => {
+          if (name !== LUA_VOICE_SEARCH_NAME) return executeLuaToolForContext(c, name, args, toolCallId, message);
+          await requireBetaConsent(c);
+          return runWithAiActor(aiActor, () => searchForCall(c, apiKey, args));
+        },
         onRisk: async () => {
           const incident = await createCareUrgentIncident(c, participantId, businessDate());
           const notified = Boolean(incident?.recipientCount);
@@ -511,7 +542,7 @@ router.post("/lua/voice/calls", async (req, res): Promise<void> => {
           const result = await runWithAiActor(aiActor, () => summarizeLuaVoiceCall(apiKey, turns));
           // The call's summary goes into the Lua's notebook (never for care calls: those are not summarized).
           if (turns.some((turn) => turn.role === "user") && result.summary !== LUA_VOICE_GENERIC_SUMMARY) {
-            await saveLuaMemory(c, { kind: "resumo", source: "voz", text: `Ligação: ${result.summary}` })
+            await saveLuaMemory(c, { kind: "resumo", source: "voz", text: `${CALL_SUMMARY_PREFIX}${result.summary}` })
               .catch(() => logger.warn("Lua voice summary could not be kept in memory"));
           }
           return result;

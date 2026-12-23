@@ -14,7 +14,8 @@
     "lua:comparar": "tsx src/scripts/lua-compare.ts",
     "mentoria:ensaio": "tsx src/scripts/mentoria-ensaio.ts",
     "lua:economia": "tsx src/scripts/lua-economia.ts",
-    "lua:rota": "tsx src/scripts/lua-rota.ts"
+    "lua:rota": "tsx src/scripts/lua-rota.ts",
+    "lua:voz": "tsx src/scripts/lua-voz.ts"
   },
   "dependencies": {
     "@clerk/express": "^2.1.96",

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, like } from "drizzle-orm";
 import { db, lumeLuaMemories, lumeParticipants } from "@workspace/db";
 import type { Context } from "./lume-context";
 import { HttpError } from "./lume-context";
@@ -11,6 +11,8 @@ const MEMORIES_READ = 30;
 const ACHIEVEMENTS_READ = 10;
 const MEMORIES_KEPT = 300;
 const CALL_SUMMARY_LENGTH = 720;
+/** How the summary of a call starts in the notebook. */
+export const CALL_SUMMARY_PREFIX = "Ligação: ";
 const NAME_MARKER = /\{\{PRIMEIRO_NOME\}\}/g;
 /** Durable facts ("tem TDAH", "a filha se chama Ana") that newer conversations must not push out of reach. */
 const FACTS_READ = 25;
@@ -110,6 +112,22 @@ export async function loadLuaMemories(c: Context) {
     onde: row.source,
     texto: row.text,
   }));
+}
+
+const CALL_REMEMBERED_DAYS = 30;
+
+/** What the last call was about, to open the next one from there. */
+export async function lastLuaCall(c: Context): Promise<{ at: Date; text: string } | null> {
+  if (c.demo) return null;
+  const [row] = await db.select({ at: lumeLuaMemories.createdAt, text: lumeLuaMemories.text }).from(lumeLuaMemories).where(and(
+    eq(lumeLuaMemories.scope, c.scope),
+    eq(lumeLuaMemories.ownerId, c.userId),
+    eq(lumeLuaMemories.source, "voz"),
+    eq(lumeLuaMemories.kind, "resumo"),
+    like(lumeLuaMemories.text, `${CALL_SUMMARY_PREFIX}%`),
+    gte(lumeLuaMemories.createdAt, new Date(Date.now() - CALL_REMEMBERED_DAYS * 86_400_000)),
+  )).orderBy(desc(lumeLuaMemories.createdAt)).limit(1);
+  return row ?? null;
 }
 
 /** Everything in the account's notebook, newest first, for "O que a Lua lembra". */

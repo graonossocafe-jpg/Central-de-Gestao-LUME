@@ -24,6 +24,8 @@
 - Toda queda registra uma palavra com o motivo no log (`Lua voice call dropped`, campo `cause`), sem conteúdo: `provider_closed`, `browser_closed_…`, `transcription_failed` etc.
 - O resumo privado traz o assunto, os detalhes, o que ficou em aberto e o próximo passo (até 700 caracteres). Ligação que cai também é resumida; ligação com protocolo de cuidado, nunca.
 - O resumo guarda a saúde que a pessoa contar ([decisão 014](decisoes/014-memoria-de-saude.md)). Senha e fala sobre se machucar saem sozinhas, sem apagar o assunto inteiro. A transcrição continua sendo apagada ao encerrar.
+- **A próxima ligação começa sabendo da última** ([decisão 015](decisoes/015-busca-na-ligacao.md)): o resumo mais recente, de até 30 dias, vai no fim das instruções com o tempo que passou. Se a pessoa perguntar, a Lua conta; se ela só cumprimentar, a Lua não recapitula. Se o resumo falhar, o motivo aparece no log, sem o que foi dito.
+- **Pesquisa na internet:** a Lua avisa que vai olhar, a tela mostra "Pesquisando na internet…" e depois as fontes. O limite do dia soma chat e ligação. Ensaio: `pnpm --filter @workspace/api-server run lua:voz`.
 
 ## Privacidade e protocolo de cuidado
 
