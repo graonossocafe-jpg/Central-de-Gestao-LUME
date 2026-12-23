@@ -9,6 +9,7 @@ import type { MentoriaProcessInputSpeakersItem } from './mentoriaProcessInputSpe
 
 export interface MentoriaProcessInput {
   participantId?: string;
+  onlyMe?: boolean;
   /** @maxItems 250 */
   speakers?: MentoriaProcessInputSpeakersItem[];
 }

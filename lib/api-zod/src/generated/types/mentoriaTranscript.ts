@@ -23,6 +23,7 @@ export interface MentoriaTranscript {
   /** @nullable */
   participantName: string | null;
   group: boolean;
+  onlyMe: boolean;
   people: MentoriaTranscriptPeopleItem[];
   truncated: boolean;
   speakers: MentoriaTranscriptSpeakersItem[];

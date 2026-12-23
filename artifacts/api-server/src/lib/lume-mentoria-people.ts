@@ -114,6 +114,12 @@ const NOT_NAMES = new Set([
   "eu", "meu", "minha", "dra", "dr", "sr", "sra",
 ]);
 
+/** What to call someone in the mentor's own notes: the first name, or all of it when it is "iPhone da Ju". */
+export function shownFirstName(name: string) {
+  const first = name.trim().split(/\s+/)[0] ?? "";
+  return (NOT_NAMES.has(normalizeForMatch(first)) ? name.trim() : first).slice(0, 40);
+}
+
 type NameRule = { labels: Set<string>; first: boolean };
 
 /** Someone who was not in the room but may be mentioned. */

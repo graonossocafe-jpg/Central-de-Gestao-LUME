@@ -2153,12 +2153,18 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [connected, found, processed, awaiting]
+                required: [connected, meetings, withoutTranscript, found, awaiting, toRead, failed, withoutCalendar, problem, unfinished]
                 properties:
                   connected: { type: boolean }
+                  meetings: { type: integer }
+                  withoutTranscript: { type: integer }
                   found: { type: integer }
-                  processed: { type: integer }
                   awaiting: { type: integer }
+                  toRead: { type: array, items: { type: string } }
+                  failed: { type: integer }
+                  withoutCalendar: { type: integer }
+                  problem: { type: [string, "null"] }
+                  unfinished: { type: boolean }
   /lume/mentoria/transcricoes:
     get:
       operationId: listMentoriaTranscripts
@@ -2460,6 +2466,7 @@ components:
       type: object
       properties:
         participantId: { type: string }
+        onlyMe: { type: boolean }
         speakers:
           type: array
           maxItems: 250
@@ -2483,7 +2490,8 @@ components:
             properties:
               id: { type: string }
               title: { type: string, minLength: 1, maxLength: 140 }
-              owner: { type: string, enum: [iluminado, mentor, todos] }
+              owner: { type: string, enum: [iluminado, mentor, todos, acompanhar] }
+              alsoMe: { type: boolean }
               participantId: { type: [string, "null"] }
               dueDate: { type: [string, "null"], pattern: '^\d{4}-\d{2}-\d{2}$' }
     MentoriaStatus:
@@ -2501,7 +2509,7 @@ components:
       required: [id, owner, participantId, title, dueDate, note, likelyDuplicate]
       properties:
         id: { type: string }
-        owner: { type: string, enum: [iluminado, mentor, todos, indefinido] }
+        owner: { type: string, enum: [iluminado, mentor, todos, indefinido, acompanhar] }
         participantId: { type: [string, "null"] }
         title: { type: string }
         dueDate: { type: [string, "null"] }
@@ -2509,16 +2517,17 @@ components:
         likelyDuplicate: { type: boolean }
     MentoriaTranscript:
       type: object
-      required: [id, meetingStartedAt, meetingTitle, status, errorKind, participantId, participantName, group, people, truncated, speakers, candidates, proposals]
+      required: [id, meetingStartedAt, meetingTitle, status, errorKind, participantId, participantName, group, onlyMe, people, truncated, speakers, candidates, proposals]
       properties:
         id: { type: string }
         meetingStartedAt: { type: string, format: date-time }
         meetingTitle: { type: string }
-        status: { type: string, enum: [awaiting_participant, processing, ready, no_items, error] }
+        status: { type: string, enum: [awaiting_participant, queued, processing, ready, no_items, error] }
         errorKind: { type: [string, "null"] }
         participantId: { type: [string, "null"] }
         participantName: { type: [string, "null"] }
         group: { type: boolean }
+        onlyMe: { type: boolean }
         people:
           type: array
           items:

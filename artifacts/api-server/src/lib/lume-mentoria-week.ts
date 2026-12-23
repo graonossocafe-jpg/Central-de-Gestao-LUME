@@ -28,45 +28,48 @@ export function noticeTime(now: Date) {
 }
 
 /** Generic on purpose: it shows on the lock screen, so no name and no agreement. */
-export function weekNotice(pending: { ready: number; toConfirm: number; failed: number }, googleOk: boolean) {
+export function weekNotice(pending: { ready: number; toConfirm: number; failed: number }, googleOk: boolean, missing = false) {
   if (!googleOk) return "A conexão com o Google caiu, e a Lua não conseguiu buscar as mentorias. Abra para conectar de novo.";
   if (pending.ready && pending.toConfirm) return "As mentorias da semana estão prontas para você revisar. Em alguma, falta você dizer quem estava.";
   if (pending.ready) return "As mentorias da semana estão prontas para você revisar.";
   if (pending.toConfirm) return "Falta você dizer quem estava na mentoria para a Lua preparar os combinados.";
   if (pending.failed) return "A Lua não conseguiu ler uma mentoria. Abra para tentar de novo.";
+  if (missing) return "O Google não entregou uma das reuniões da semana. Abra para buscar de novo.";
   return null;
 }
 
 async function find(scope: string, mentorUserId: string) {
   try {
-    const { toRead } = await discoverMentoria(scope, mentorUserId);
-    return { ok: true, toRead: [...toRead, ...await retryableMentoria(scope, mentorUserId)] };
+    const { toRead, failed } = await discoverMentoria(scope, mentorUserId);
+    return { ok: true, missing: failed > 0, toRead: [...toRead, ...await retryableMentoria(scope, mentorUserId)] };
   } catch (error) {
     logger.warn({ errorName: error instanceof Error ? error.name : "UnknownError" }, "Weekly mentoria search failed for one mentor");
-    return { ok: false, toRead: [] as string[] };
+    return { ok: false, missing: false, toRead: [] as string[] };
   }
 }
 
 export async function runMentoriaWeek(step: WeekStep, scope: string) {
   const start = await step.run("comecar", async () => ({ at: noticeTime(new Date()).toISOString(), mentors: await mentorsWithMeet(scope) })) as { at: string; mentors: string[] };
-  const results: Array<{ mentor: string; ok: boolean }> = [];
+  const results: Array<{ mentor: string; ok: boolean; missing: boolean }> = [];
   for (const [index, mentor] of start.mentors.entries()) {
     let found = await step.run(`buscar-${index}`, () => find(scope, mentor)) as Awaited<ReturnType<typeof find>>;
-    if (!found.ok) {
+    if (!found.ok || found.missing) {
       await step.sleep(`esperar-${index}`, "5m");
-      found = await step.run(`buscar-de-novo-${index}`, () => find(scope, mentor)) as Awaited<ReturnType<typeof find>>;
+      const again = await step.run(`buscar-de-novo-${index}`, () => find(scope, mentor)) as Awaited<ReturnType<typeof find>>;
+      // What the first search found is still waiting to be read.
+      found = { ok: found.ok || again.ok, missing: again.ok ? again.missing : found.missing, toRead: [...found.toRead, ...again.toRead] };
     }
     for (const rowId of found.toRead) {
       await step.run(`ler-${rowId}`, async () => { await processMentoriaTranscript(scope, rowId); return null; });
     }
-    results.push({ mentor, ok: found.ok });
+    results.push({ mentor, ok: found.ok, missing: found.missing });
   }
   await step.sleepUntil("oito-horas", new Date(start.at));
-  for (const [index, { mentor, ok }] of results.entries()) {
+  for (const [index, { mentor, ok, missing }] of results.entries()) {
     await step.run(`avisar-${index}`, async () => {
       // A reading that got stuck becomes an error here, so the notice mentions it instead of staying silent.
       await expireMentoria(scope);
-      const body = weekNotice(await pendingMentoria(scope, mentor), ok);
+      const body = weekNotice(await pendingMentoria(scope, mentor), ok, missing);
       if (body) await avisar(scope, mentor, { title: "Mentorias da semana", body, url: "/app/iluminados", tag: "mentoria", ttlSeconds: NOTICE_TTL_SECONDS });
       return Boolean(body);
     });

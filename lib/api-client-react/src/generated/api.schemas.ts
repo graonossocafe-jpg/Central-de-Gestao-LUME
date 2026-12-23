@@ -24,6 +24,7 @@ export type MentoriaProcessInputSpeakersItem = {
 
 export interface MentoriaProcessInput {
   participantId?: string;
+  onlyMe?: boolean;
   /** @maxItems 250 */
   speakers?: MentoriaProcessInputSpeakersItem[];
 }
@@ -35,6 +36,7 @@ export const MentoriaApprovalInputItemsItemOwner = {
   iluminado: 'iluminado',
   mentor: 'mentor',
   todos: 'todos',
+  acompanhar: 'acompanhar',
 } as const;
 
 export type MentoriaApprovalInputItemsItem = {
@@ -45,6 +47,7 @@ export type MentoriaApprovalInputItemsItem = {
      */
   title: string;
   owner: MentoriaApprovalInputItemsItemOwner;
+  alsoMe?: boolean;
   /** @nullable */
   participantId?: string | null;
   /**
@@ -77,6 +80,7 @@ export const MentoriaProposalOwner = {
   mentor: 'mentor',
   todos: 'todos',
   indefinido: 'indefinido',
+  acompanhar: 'acompanhar',
 } as const;
 
 export interface MentoriaProposal {
@@ -96,6 +100,7 @@ export type MentoriaTranscriptStatus = typeof MentoriaTranscriptStatus[keyof typ
 
 export const MentoriaTranscriptStatus = {
   awaiting_participant: 'awaiting_participant',
+  queued: 'queued',
   processing: 'processing',
   ready: 'ready',
   no_items: 'no_items',
@@ -147,6 +152,7 @@ export interface MentoriaTranscript {
   /** @nullable */
   participantName: string | null;
   group: boolean;
+  onlyMe: boolean;
   people: MentoriaTranscriptPeopleItem[];
   truncated: boolean;
   speakers: MentoriaTranscriptSpeakersItem[];
@@ -5137,9 +5143,16 @@ export type StartMentoriaMeetOAuth200 = {
 
 export type RunMentoriaNow200 = {
   connected: boolean;
+  meetings: number;
+  withoutTranscript: number;
   found: number;
-  processed: number;
   awaiting: number;
+  toRead: string[];
+  failed: number;
+  withoutCalendar: number;
+  /** @nullable */
+  problem: string | null;
+  unfinished: boolean;
 };
 
 export type ListMentoriaTranscriptsParams = {

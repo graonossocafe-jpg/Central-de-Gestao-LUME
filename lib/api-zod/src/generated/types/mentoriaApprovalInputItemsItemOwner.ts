@@ -13,4 +13,5 @@ export const MentoriaApprovalInputItemsItemOwner = {
   iluminado: 'iluminado',
   mentor: 'mentor',
   todos: 'todos',
+  acompanhar: 'acompanhar',
 } as const;

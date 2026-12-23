@@ -8,7 +8,14 @@
 
 export type RunMentoriaNow200 = {
   connected: boolean;
+  meetings: number;
+  withoutTranscript: number;
   found: number;
-  processed: number;
   awaiting: number;
+  toRead: string[];
+  failed: number;
+  withoutCalendar: number;
+  /** @nullable */
+  problem: string | null;
+  unfinished: boolean;
 };

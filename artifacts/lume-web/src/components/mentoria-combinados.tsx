@@ -28,6 +28,7 @@ import { useToast } from '@/hooks/use-toast';
 /**
  * Combinados da mentoria (decisão 008): a Lua lê a transcrição do Meet e propõe os combinados;
  * nada chega ao Iluminado sem a aprovação do mentor. Em grupo, cada um recebe só o que é dele.
+ * Reunião sem Iluminado só é lida se o mentor pedir, e fica só com ele.
  */
 export function MentoriaCombinados() {
   const queryClient = useQueryClient();
@@ -60,20 +61,45 @@ export function MentoriaCombinados() {
       onError: (error) => toast({ title: 'Não foi possível iniciar a conexão', description: errMsg(error), variant: 'destructive' }),
     },
   });
-  const run = useRunMentoriaNow({
-    mutation: {
-      onSuccess: (result) => {
+  const run = useRunMentoriaNow();
+  const read = useProcessMentoriaTranscript();
+  const [reading, setReading] = useState<{ at: number; total: number } | null>(null);
+  const [lastProblem, setLastProblem] = useState('');
+
+  /** Finds first, then asks for one reading at a time, so a long meeting never holds the others. */
+  const search = async () => {
+    setLastProblem('');
+    try {
+      const found = await run.mutateAsync(undefined);
+      refresh();
+      for (const [index, id] of found.toRead.entries()) {
+        setReading({ at: index + 1, total: found.toRead.length });
+        // A reading that fails shows its reason on its own card; the next one goes on.
+        await read.mutateAsync({ id, data: {} }).catch(() => undefined);
         refresh();
-        toast({
-          title: result.found ? 'Mentorias encontradas' : 'Nada novo por enquanto',
-          description: result.found
-            ? `${result.processed} lida(s) pela Lua${result.awaiting ? `, ${result.awaiting} esperando você dizer quem estava` : ''}.${result.found >= 5 ? ' Pode haver mais: busque de novo.' : ''}`
-            : 'Nenhuma mentoria dos últimos 8 dias com transcrição pronta que ainda não tenha sido lida. O Google pode levar alguns minutos depois do fim da reunião.',
-        });
-      },
-      onError: (error) => toast({ title: 'Não foi possível buscar', description: errMsg(error), variant: 'destructive' }),
-    },
-  });
+      }
+      const missing = found.failed ? `${found.failed === 1 ? 'Uma reunião o Google não entregou' : `${found.failed} reuniões o Google não entregou`}. ${found.problem ?? ''}`
+        : found.withoutCalendar ? `Não consegui conferir os convidados na Agenda, então posso perguntar quem estava. ${found.problem ?? ''}` : '';
+      setLastProblem(missing.trim());
+      const done = found.toRead.length;
+      toast({
+        title: done || found.awaiting ? 'Reuniões encontradas' : found.failed ? 'O Google não entregou tudo' : 'Nada novo por enquanto',
+        description: done || found.awaiting
+          ? [done ? `${done} ${done === 1 ? 'passou' : 'passaram'} pela Lua.` : '', found.awaiting ? `${found.awaiting} esperando você dizer quem estava.` : '', found.unfinished ? 'Pode haver mais: busque de novo.' : ''].filter(Boolean).join(' ')
+          : found.failed ? found.problem ?? 'Tente de novo em alguns minutos.'
+            : !found.meetings ? 'O Google não mostrou nenhuma reunião encerrada nos últimos 8 dias nesta conta.'
+              : found.withoutTranscript === found.meetings ? `Achei ${found.meetings} ${found.meetings === 1 ? 'reunião' : 'reuniões'} dos últimos 8 dias, mas sem transcrição pronta. O Google pode levar alguns minutos depois do fim.`
+                : 'As reuniões dos últimos 8 dias com transcrição já passaram por aqui.',
+        ...(found.failed && !done && !found.awaiting ? { variant: 'destructive' as const } : {}),
+      });
+    } catch (error) {
+      setLastProblem(errMsg(error));
+      toast({ title: 'Não foi possível buscar', description: errMsg(error), variant: 'destructive' });
+    } finally {
+      setReading(null);
+    }
+  };
+  const searching = run.isPending || Boolean(reading);
 
   if (!status || !status.configured) return null;
   const pending = transcripts ?? [];
@@ -87,18 +113,23 @@ export function MentoriaCombinados() {
             <p className="text-xs font-medium text-foreground">Combinados da mentoria</p>
             <p className="mt-0.5 text-[11px] text-muted-foreground">
               {meetOn
-                ? `A Lua lê a transcrição do Meet das mentorias encerradas e prepara os combinados. Nada vai para o Iluminado sem a sua aprovação.${status.automatic ? ' Toda terça, às 8h, ela deixa tudo pronto e avisa você.' : ''}`
+                ? `A Lua lê a transcrição das mentorias encerradas no Meet e prepara os combinados. Reunião sem Iluminado, só se você pedir. Nada vai para ninguém sem a sua aprovação.${status.automatic ? ' Toda terça, às 8h, ela deixa tudo pronto e avisa você.' : ''}`
                 : 'Conecte as transcrições do Meet para a Lua preparar os combinados de cada mentoria. O texto da conversa não fica guardado.'}
               {meetOn && !status.aiEnabled && ' A IA está desligada neste ambiente.'}
             </p>
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {meetOn ? (
-            <Button data-testid="button-mentoria-run" size="sm" variant="outline" disabled={run.isPending} onClick={() => run.mutate(undefined)}>
-              {run.isPending ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-1.5 h-4 w-4" />}
-              Buscar combinados agora
-            </Button>
+            <>
+              <Button data-testid="button-mentoria-run" size="sm" variant="outline" disabled={searching} onClick={() => void search()}>
+                {searching ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-1.5 h-4 w-4" />}
+                {reading ? `Lendo ${reading.at} de ${reading.total}…` : run.isPending ? 'Buscando…' : 'Buscar combinados agora'}
+              </Button>
+              <Button data-testid="button-mentoria-reconnect" size="sm" variant="ghost" disabled={connect.isPending || searching} onClick={() => connect.mutate(undefined)}>
+                Conectar de novo
+              </Button>
+            </>
           ) : (
             <Button data-testid="button-mentoria-connect" size="sm" disabled={connect.isPending} onClick={() => connect.mutate(undefined)}>
               {connect.isPending ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Video className="mr-1.5 h-4 w-4" />}
@@ -107,6 +138,9 @@ export function MentoriaCombinados() {
           )}
         </div>
       </div>
+      {meetOn && lastProblem && !searching && (
+        <p className="mt-3 rounded-md border border-[hsl(var(--amber)/.4)] bg-[hsl(var(--amber)/.08)] px-2.5 py-1.5 text-xs" role="status" data-testid="mentoria-problem">{lastProblem}</p>
+      )}
       {meetOn && pending.length > 0 && (
         <div className="mt-3 space-y-3">
           {pending.map((row) => <TranscriptCard key={row.id} row={row} onChanged={refresh} />)}
@@ -116,17 +150,27 @@ export function MentoriaCombinados() {
   );
 }
 
-type Draft = { selected: boolean; title: string; to: string; dueDate: string };
+type Draft = { selected: boolean; title: string; to: string; dueDate: string; alsoMe: boolean };
 type Person = { id: string; name: string };
 
 /** Who receives it, as one choice: 'mentor', 'todos', '' (nobody knows yet) or the Iluminado's id. */
 const EVERYONE = 'todos';
 const MENTOR = 'mentor';
+/** In a meeting read only for the mentor: something someone else will do. */
+const FOLLOW = 'acompanhar';
 const targetOf = (row: MentoriaTranscript, item: MentoriaProposal) => item.owner === 'mentor' ? MENTOR
-  : item.owner === 'todos' ? EVERYONE
+  : item.owner === 'acompanhar' ? FOLLOW : item.owner === 'todos' ? EVERYONE
     : item.owner === 'indefinido' ? ''
       : item.participantId ?? row.participantId ?? '';
 const todayISO = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+function readingProblem(errorKind: string | null) {
+  if (errorKind === 'ia_desligada') return 'A IA está desligada, então a reunião não foi lida.';
+  if (errorKind === 'google_desconectado') return 'A conexão com o Google caiu. Use "Conectar de novo", aqui em cima.';
+  if (errorKind === 'interrompida') return 'A leitura parou no meio.';
+  if (errorKind?.startsWith('google:')) return `O Google não entregou a transcrição (código ${errorKind.slice(7)}).`;
+  if (errorKind === 'google') return 'O Google não entregou a transcrição.';
+  return 'Não deu para ler esta reunião.';
+}
 const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name;
 
 function TranscriptCard({ row, onChanged }: { row: MentoriaTranscript; onChanged: () => void }) {
@@ -135,7 +179,7 @@ function TranscriptCard({ row, onChanged }: { row: MentoriaTranscript; onChanged
   useEffect(() => {
     setDrafts(Object.fromEntries(row.proposals.map((item) => [item.id, {
       // Nobody knows whose it is: it only goes after the mentor chooses.
-      selected: !item.likelyDuplicate && item.owner !== 'indefinido', title: item.title, to: targetOf(row, item), dueDate: item.dueDate ?? '',
+      selected: !item.likelyDuplicate && item.owner !== 'indefinido', title: item.title, to: targetOf(row, item), dueDate: item.dueDate ?? '', alsoMe: false,
     }])));
   }, [row.id, row.proposals.length]);
 
@@ -146,7 +190,7 @@ function TranscriptCard({ row, onChanged }: { row: MentoriaTranscript; onChanged
     mutation: {
       onSuccess: (result) => {
         onChanged();
-        toast({ title: 'Combinados aprovados', description: `${result.tasks} na Entrada ${row.group ? 'dos Iluminados' : 'do Iluminado'} e ${result.notes} na sua caixa de entrada.` });
+        toast({ title: 'Combinados aprovados', description: row.onlyMe ? `${result.notes} na sua caixa de entrada.` : `${result.tasks} na Entrada ${row.group ? 'dos Iluminados' : 'do Iluminado'} e ${result.notes} na sua caixa de entrada.` });
       },
       onError: (error) => toast({ title: 'Não foi possível aprovar', description: errMsg(error), variant: 'destructive' }),
     },
@@ -155,7 +199,7 @@ function TranscriptCard({ row, onChanged }: { row: MentoriaTranscript; onChanged
     mutation: { onSuccess: onChanged, onError: (error) => toast({ title: 'Não foi possível descartar', description: errMsg(error), variant: 'destructive' }) },
   });
   const busy = process.isPending || approve.isPending || dismiss.isPending;
-  const heading = row.group ? row.meetingTitle || 'Mentoria em grupo' : row.participantName ? `Mentoria com ${row.participantName}` : row.meetingTitle || 'Mentoria';
+  const heading = row.onlyMe ? row.meetingTitle || 'Reunião' : row.group ? row.meetingTitle || 'Mentoria em grupo' : row.participantName ? `Mentoria com ${row.participantName}` : row.meetingTitle || 'Reunião';
 
   const selected = row.proposals.filter((item) => drafts[item.id]?.selected);
   const missingTarget = selected.filter((item) => !drafts[item.id]?.to).length;
@@ -164,8 +208,11 @@ function TranscriptCard({ row, onChanged }: { row: MentoriaTranscript; onChanged
     data: {
       items: selected.map((item) => {
         const draft = drafts[item.id]!;
-        const owner = draft.to === MENTOR || draft.to === EVERYONE ? draft.to : 'iluminado' as const;
-        return { id: item.id, title: draft.title.trim(), owner, participantId: owner === 'iluminado' ? draft.to : null, dueDate: draft.dueDate || null };
+        const owner = draft.to === MENTOR || draft.to === EVERYONE || draft.to === FOLLOW ? draft.to : 'iluminado' as const;
+        return {
+          id: item.id, title: draft.title.trim(), owner, participantId: owner === 'iluminado' ? draft.to : null, dueDate: draft.dueDate || null,
+          alsoMe: draft.alsoMe && owner !== MENTOR && owner !== FOLLOW,
+        };
       }),
     },
   });
@@ -178,7 +225,7 @@ function TranscriptCard({ row, onChanged }: { row: MentoriaTranscript; onChanged
       { key: MENTOR, title: 'Eu faço', hint: '' },
     ].map((section) => ({ ...section, items: row.proposals.filter((item) => targetOf(row, item) === section.key) })).filter((section) => section.items.length)
     : [{ key: 'um', title: '', hint: '', items: row.proposals }];
-  const targets = row.group
+  const targets: Record<string, string> = row.onlyMe ? { [MENTOR]: 'Eu faço', [FOLLOW]: 'Acompanhar' } : row.group
     ? { [EVERYONE]: 'Todos', ...Object.fromEntries(row.people.map((person) => [person.id, person.name])), [MENTOR]: 'Eu faço' }
     : { [row.participantId ?? '']: 'Iluminado faz', [MENTOR]: 'Eu faço' };
 
@@ -190,11 +237,19 @@ function TranscriptCard({ row, onChanged }: { row: MentoriaTranscript; onChanged
       </div>
       {row.group && <p className="mt-0.5 text-[11px] text-muted-foreground">Estavam: {row.people.map((person) => firstName(person.name)).join(', ')}</p>}
 
+      {row.onlyMe && <p className="mt-0.5 text-[11px] text-muted-foreground">Só para você. Nada vai para as outras pessoas.</p>}
+
+      {row.status === 'queued' && (
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <span>Na fila para a Lua ler.</span>
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => process.mutate({ id: row.id, data: {} })}>Ler agora</Button>
+        </div>
+      )}
       {row.status === 'processing' && <p className="mt-2 flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" />A Lua está lendo a transcrição…</p>}
-      {row.status === 'no_items' && <p className="mt-2 text-xs text-muted-foreground">A Lua não encontrou combinados nesta mentoria.</p>}
+      {row.status === 'no_items' && <p className="mt-2 text-xs text-muted-foreground">A Lua não encontrou combinados nesta reunião.</p>}
       {row.status === 'error' && (
         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          <span>{row.errorKind === 'ia_desligada' ? 'A IA está desligada, então a mentoria não foi lida.' : row.errorKind === 'google_desconectado' ? 'A conexão com o Google caiu. Conecte de novo.' : row.errorKind === 'interrompida' ? 'A leitura parou no meio.' : 'Não deu para ler esta mentoria.'}</span>
+          <span>{readingProblem(row.errorKind)}</span>
           <Button size="sm" variant="outline" disabled={busy} onClick={() => process.mutate({ id: row.id, data: {} })}>Tentar de novo</Button>
         </div>
       )}
@@ -240,6 +295,12 @@ function TranscriptCard({ row, onChanged }: { row: MentoriaTranscript; onChanged
                             <Sel testId={`select-mentoria-target-${item.id}`} value={draft.to} placeholder="De quem é?" options={targets} onChange={(to) => update({ to, ...(draft.to ? {} : { selected: true }) })} />
                           </div>
                           <Input type="date" value={draft.dueDate} onChange={(event) => update({ dueDate: event.target.value })} className="h-8 w-[150px] bg-card text-xs" aria-label="Prazo" />
+                          {!row.onlyMe && draft.to !== MENTOR && (
+                            <label className="flex min-h-8 cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
+                              <Checkbox data-testid={`check-mentoria-also-me-${item.id}`} checked={draft.alsoMe} onCheckedChange={(value) => update({ alsoMe: value === true })} />
+                              Também para mim
+                            </label>
+                          )}
                           {late && <Pill tone="amber">prazo já passou</Pill>}
                           {item.likelyDuplicate && <Pill tone="amber">parece já existir no quadro</Pill>}
                         </div>
@@ -253,12 +314,14 @@ function TranscriptCard({ row, onChanged }: { row: MentoriaTranscript; onChanged
           ))}
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <p className="text-[11px] text-muted-foreground">
-              {row.group
+              {row.onlyMe
+                ? 'Tudo vai para a sua caixa de entrada. "Acompanhar" é o que outra pessoa ficou de fazer.'
+                : row.group
                 ? 'Cada Iluminado recebe só os dele, na Entrada, e escolhe onde cada um entra no quadro. Os seus vão para a sua caixa de entrada.'
                 : 'Os do Iluminado vão para a Entrada dele, e ele escolhe onde cada um entra no quadro. Os seus vão para a sua caixa de entrada.'}
             </p>
             <div className="flex items-center gap-2">
-              <Button size="sm" variant="ghost" disabled={busy} onClick={() => { if (window.confirm('Descartar os combinados desta mentoria?')) dismiss.mutate({ id: row.id }); }}>Descartar</Button>
+              <Button size="sm" variant="ghost" disabled={busy} onClick={() => { if (window.confirm('Descartar os combinados desta reunião?')) dismiss.mutate({ id: row.id }); }}>Descartar</Button>
               <Button data-testid={`button-mentoria-approve-${row.id}`} size="sm" disabled={busy || !selected.length || missingTarget > 0 || selected.some((item) => !drafts[item.id]?.title.trim())} onClick={submit}>
                 {approve.isPending ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-1.5 h-4 w-4" />}
                 Aprovar {selected.length} selecionado{selected.length === 1 ? '' : 's'}
@@ -280,7 +343,7 @@ function WhoWasThere({ row, busy, reading, onRead, onDismiss }: {
   row: MentoriaTranscript;
   busy: boolean;
   reading: boolean;
-  onRead: (data: { participantId?: string; speakers?: { key: string; role: 'mentor' | 'equipe' | 'iluminado' | 'convidado'; participantId: string | null }[] }) => void;
+  onRead: (data: { participantId?: string; onlyMe?: boolean; speakers?: { key: string; role: 'mentor' | 'equipe' | 'iluminado' | 'convidado'; participantId: string | null }[] }) => void;
   onDismiss: () => void;
 }) {
   const { data: everyone } = useListParticipants({}, { query: { queryKey: getListParticipantsQueryKey({}) } });
@@ -289,13 +352,13 @@ function WhoWasThere({ row, busy, reading, onRead, onDismiss }: {
   // The invited ones come first: most of the time the answer is there.
   const people: Person[] = [...row.candidates, ...(everyone ?? []).filter((person) => !row.candidates.some((item) => item.id === person.id))];
   const names = Object.fromEntries(people.map((person) => [person.id, person.name]));
-  const dismissButton = <Button size="sm" variant="ghost" disabled={busy} onClick={onDismiss}>Não é mentoria</Button>;
+  const dismissButton = <Button size="sm" variant="ghost" disabled={busy} onClick={onDismiss}>Não quero ler</Button>;
   const spinner = reading && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />;
 
   if (!row.speakers.length) {
     return (
       <div className="mt-2 space-y-2">
-        <p className="text-xs text-muted-foreground">Não reconheci o Iluminado pelos convidados do evento. Quem estava nesta mentoria? A transcrição só é lida depois da sua escolha.</p>
+        <p className="text-xs text-muted-foreground">Não reconheci o Iluminado pelos convidados do evento. Quem estava nesta reunião? A transcrição só é lida depois da sua escolha.</p>
         <div className="flex flex-wrap items-center gap-2">
           <div className="min-w-[200px]"><Sel testId={`select-mentoria-participant-${row.id}`} value={chosen} onChange={setChosen} options={names} placeholder="Escolha o Iluminado" /></div>
           <Button size="sm" disabled={busy || !chosen} onClick={() => onRead({ participantId: chosen })}>{spinner}Ler esta mentoria</Button>
@@ -310,6 +373,8 @@ function WhoWasThere({ row, busy, reading, onRead, onDismiss }: {
   const options = { ...names, [TEAM]: 'Equipe da LUME', [GUEST]: 'Convidado (não é Iluminado)', [MENTOR]: 'Sou eu' };
   const values = row.speakers.map((speaker) => choices[speaker.key] ?? '');
   const hasIluminado = values.some((value) => value && ![TEAM, GUEST, MENTOR].includes(value));
+  // Whoever has no answer is treated as a guest: their name still stays out of what the AI reads.
+  const canReadForMe = !hasIluminado && values.includes(MENTOR);
   const roleOf = (value: string) => value === TEAM || value === GUEST || value === MENTOR ? value as 'equipe' | 'convidado' | 'mentor' : 'iluminado' as const;
   const line = (speaker: MentoriaTranscriptSpeakersItem) => (
     <li key={speaker.key} className="grid items-center gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,16rem)]">
@@ -329,17 +394,30 @@ function WhoWasThere({ row, busy, reading, onRead, onDismiss }: {
           <ul className="mt-2 space-y-2.5 text-foreground">{sure.map(line)}</ul>
         </details>
       )}
+      {!hasIluminado && (
+        <p className="text-xs text-muted-foreground">
+          Foi uma reunião sem Iluminado? {canReadForMe ? 'A Lua pode ler só para você: nada vai para as outras pessoas.' : 'Marque qual dessas pessoas é você para a Lua ler só para você.'}
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-2">
-        <Button
+        {!hasIluminado && (
+          <Button
+            size="sm"
+            data-testid={`button-mentoria-only-me-${row.id}`}
+            disabled={busy || !canReadForMe}
+            onClick={() => onRead({ onlyMe: true, speakers: row.speakers.map((speaker) => ({ key: speaker.key, role: roleOf(choices[speaker.key] || GUEST), participantId: null })) })}
+          >{spinner}Ler só para mim</Button>
+        )}
+        {hasIluminado && <Button
           size="sm"
           data-testid={`button-mentoria-confirm-${row.id}`}
-          disabled={busy || values.some((value) => !value) || !hasIluminado}
+          disabled={busy || values.some((value) => !value)}
           onClick={() => onRead({ speakers: row.speakers.map((speaker) => {
             const value = choices[speaker.key]!;
             const role = roleOf(value);
             return { key: speaker.key, role, participantId: role === 'iluminado' ? value : null };
           }) })}
-        >{spinner}Confirmar e ler</Button>
+        >{spinner}Confirmar e ler</Button>}
         {dismissButton}
       </div>
     </div>

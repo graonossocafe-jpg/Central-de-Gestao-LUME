@@ -10,6 +10,9 @@
  *  5. com a aprovação do mentor, entrega as tarefas na Entrada do Iluminado (o caminho que já
  *     existe para o mentor mandar tarefas) e anota as do mentor na caixa de entrada dele.
  *
+ * Reunião sem Iluminado (equipe, parceiro, cliente): nunca é lida sozinha. O mentor pode pedir para
+ * ler "só para mim", e então tudo fica na caixa de entrada dele; nada vai para as outras pessoas.
+ *
  * O texto da transcrição nunca vai para o banco, para os logs ou para o armazenamento da OpenAI
  * (store: false). Uma transcrição é processada uma vez só; aprovar duas vezes não duplica nada.
  */
@@ -29,6 +32,7 @@ import {
 import { aiGenerate } from "./ai";
 import {
   GOOGLE_MEET_SCOPE,
+  GoogleApiError,
   googleApiRequest,
   googleCalendarConfigured,
   hasGoogleMeetScope,
@@ -48,6 +52,7 @@ import {
   planReading,
   redactContacts,
   resolveSpeakers,
+  shownFirstName,
   type KnownAccounts,
   type MeetPerson,
   type MentoriaSpeaker,
@@ -63,10 +68,12 @@ const DAY = 24 * 60 * 60_000;
 export const MENTORIA_LOOKBACK_DAYS = 8;
 /** Proposals nobody decided on disappear after 14 days. */
 export const MENTORIA_PROPOSAL_TTL_DAYS = 14;
-/** One click never reads more than this many transcripts: the person is waiting for the answer. */
-const MAX_TRANSCRIPTS_PER_CLICK = 5;
-/** The weekly search reads one transcript per step, so the ceiling only protects the cost. */
-const MAX_TRANSCRIPTS_PER_WEEK = 40;
+/** Each transcript is read in its own request or step, so the ceiling only protects the cost. */
+const MAX_TRANSCRIPTS_PER_SEARCH = 40;
+/** After this many meetings met an unstable Google, the search stops insisting on each call. */
+const MAX_PATIENCE = 3;
+/** Someone is waiting on the screen: past this, the search answers with what it already has. */
+const CLICK_BUDGET_MS = 60_000;
 const MAX_ITEMS = 15;
 const MAX_GROUP_ITEMS = 40;
 /** ~40k tokens: a long mentoring session fits. A group talks more. Beyond this the mentor is told the end was left out. */
@@ -98,12 +105,13 @@ type MeetParticipant = {
 
 const RESOURCE_NAME = /^[A-Za-z0-9_\-/]{3,300}$/;
 function resource(name: string | undefined) {
-  if (!name || !RESOURCE_NAME.test(name) || name.includes("..")) throw new Error("Unexpected Meet resource name.");
+  if (!name || !RESOURCE_NAME.test(name) || name.includes("..")) throw new GoogleApiError(502, "O Google Meet devolveu um endereço inesperado.", "meet", "endereco", false);
   return name;
 }
 
-type Google = { token: string; refresh: string };
-const get = <T>(google: Google, url: string) => googleApiRequest<T>(google.refresh, url, { accessToken: google.token });
+/** `attempts` drops to 1 when Google is clearly unstable, so one search does not take minutes. */
+type Google = { token: string; refresh: string; attempts?: number };
+const get = <T>(google: Google, url: string) => googleApiRequest<T>(google.refresh, url, { accessToken: google.token, attempts: google.attempts });
 
 async function listEndedRecords(google: Google, since: Date) {
   const records: ConferenceRecord[] = [];
@@ -279,14 +287,21 @@ export function renderRoom(entries: TranscriptEntry[], speakers: MentoriaSpeaker
     roleOf: labelOfKey, redact: buildNameRedactor(named), startedAt,
     maxChars: labelOfPerson.size > 1 ? MAX_GROUP_TRANSCRIPT_CHARS : MAX_TRANSCRIPT_CHARS,
   });
-  return { ...rendered, labelOfPerson };
+  // Who each label is, for the notes that stay with the mentor. A label shared by two people names nobody.
+  const nameOfLabel = new Map<string, string>();
+  for (const speaker of speakers) {
+    const label = labelOfKey.get(speaker.key)!;
+    if (speaker.role === "equipe" || speaker.role === "convidado") nameOfLabel.set(label, nameOfLabel.has(label) ? "" : shownFirstName(speaker.name));
+  }
+  return { ...rendered, labelOfPerson, nameOfLabel };
 }
 
 // ---------------------------------------------------------------------------------------------
 // Extraction
 // ---------------------------------------------------------------------------------------------
 
-export type ProposalOwner = "iluminado" | "mentor" | "todos" | "indefinido";
+/** `acompanhar`: in a meeting read only for the mentor, something someone else will do. */
+export type ProposalOwner = "iluminado" | "mentor" | "todos" | "indefinido" | "acompanhar";
 export type ExtractedItem = { title: string; owner: "iluminado" | "mentor"; dueDate: string | null; note: string };
 export type GroupItem = { title: string; owner: ProposalOwner; participantId: string | null; dueDate: string | null; note: string };
 
@@ -371,6 +386,37 @@ export function sanitizeGroupExtracted(raw: unknown, meetingDay: string, labelOf
   return result;
 }
 
+/**
+ * A meeting read only for the mentor. The note stays with the mentor, so the first name comes back
+ * ("Gean: enviar o contrato"); the model only ever saw "Convidado 1".
+ */
+export function sanitizeOwnExtracted(raw: unknown, meetingDay: string, nameOfLabel: Map<string, string>): GroupItem[] {
+  const nameOf = new Map([...nameOfLabel].map(([label, name]) => [ownerCode(label), name]));
+  const withNames = (value: string) => value.replace(/\b(?:convidado(?:\s+\d+)?|equipe)\b/gi, (label) => nameOf.get(ownerCode(label)) || label);
+  const result: GroupItem[] = [];
+  const seen = new Set<string>();
+  for (const value of rawItems(raw)) {
+    const base = cleanText(value.titulo, 140);
+    if (base.length < 3) continue;
+    const mine = value.responsavel === "mentor";
+    const who = mine ? "" : nameOf.get(String(value.responsavel)) ?? "";
+    const candidate = {
+      title: `${who ? `${who}: ` : ""}${withNames(base)}`.slice(0, 140),
+      owner: mine ? "mentor" as const : "acompanhar" as const,
+      participantId: null,
+      dueDate: validDate(value.prazo, meetingDay),
+      note: withNames(cleanText(value.observacao, 280)).slice(0, 280),
+    };
+    if (isSensitiveItem(candidate)) continue;
+    const key = `${candidate.owner}:${normalizeForMatch(candidate.title)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(candidate);
+    if (result.length >= MAX_GROUP_ITEMS) break;
+  }
+  return result;
+}
+
 const WEEKDAYS = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
 
 function saoPauloDay(at: Date) {
@@ -381,7 +427,7 @@ const AGREEMENT_RULES = {
   what: "Liste somente os combinados: ações concretas que alguém se comprometeu a fazer depois da conversa.",
   not: "Não liste ideias soltas, conselhos gerais, reflexões ou coisas que já foram feitas.",
   title: "Título: verbo no infinitivo, curto e concreto, como uma tarefa (ex.: \"Enviar o orçamento para o cliente\"). No máximo 12 palavras.",
-  due: (meetingDay: string) => `prazo: data AAAA-MM-DD só quando um prazo foi dito. A mentoria foi em ${meetingDay} (${WEEKDAYS[new Date(`${meetingDay}T12:00:00Z`).getUTCDay()]}); resolva "sexta", "semana que vem", "até o fim do mês" a partir dessa data. Sem prazo dito, use "".`,
+  due: (meetingDay: string, what = "mentoria") => `prazo: data AAAA-MM-DD só quando um prazo foi dito. A ${what} foi em ${meetingDay} (${WEEKDAYS[new Date(`${meetingDay}T12:00:00Z`).getUTCDay()]}); resolva "sexta", "semana que vem", "até o fim do mês" a partir dessa data. Sem prazo dito, use "".`,
   note: "observacao: no máximo uma frase com o detalhe que ajuda a fazer (como, onde, primeiro passo). Pode ser \"\".",
   sensitive: "Nunca inclua saúde, remédios, doses, diagnósticos, crises, terapia, dados pessoais, senhas, documentos ou contatos, nem como observação.",
   empty: "Não invente nomes. Se não houver combinados, devolva a lista vazia.",
@@ -480,6 +526,31 @@ export async function extractGroupAgreements(apiKey: string, transcriptText: str
   return sanitizeGroupExtracted(raw, meetingDay, labelOfPerson);
 }
 
+/** Read only for the mentor: the meeting is not a mentoring session, and nothing leaves their inbox. */
+export async function extractOwnAgreements(apiKey: string, transcriptText: string, meetingDay: string, nameOfLabel: Map<string, string>) {
+  const labels = [...nameOfLabel.keys()];
+  const raw = await askForAgreements(apiKey, {
+    instructions: [
+      "Você lê a transcrição de uma reunião do Mentor da LUME com outras pessoas (equipe, parceiros ou clientes). Não é uma mentoria.",
+      "Cada linha começa com quem falou. As pessoas aparecem como \"Convidado 1\", \"Equipe\" e assim por diante, no lugar do nome.",
+      AGREEMENT_RULES.what,
+      AGREEMENT_RULES.not,
+      AGREEMENT_RULES.title,
+      "responsavel é quem vai FAZER, não quem falou: \"mentor\" quando é o Mentor; o código da pessoa quando é outra; \"nao_sei\" quando houver dúvida. Nunca adivinhe.",
+      AGREEMENT_RULES.due(meetingDay, "reunião"),
+      AGREEMENT_RULES.note,
+      AGREEMENT_RULES.sensitive,
+      AGREEMENT_RULES.empty,
+      AGREEMENT_RULES.data,
+    ],
+    input: `Pessoas na sala: Mentor${labels.map((label) => `, ${label}`).join("")}.\n\nTranscrição da reunião:\n\n${transcriptText}`,
+    owners: ["mentor", ...labels.map(ownerCode), "nao_sei"],
+    timeoutMs: 150_000,
+    maxOutputTokens: 4000,
+  });
+  return sanitizeOwnExtracted(raw, meetingDay, nameOfLabel);
+}
+
 // ---------------------------------------------------------------------------------------------
 // Duplicates: an open task that already says the same thing
 // ---------------------------------------------------------------------------------------------
@@ -537,7 +608,7 @@ export async function expireMentoria(scope: string, now = new Date()) {
   ));
   await db.update(transcripts).set({ status: "expired", speakers: [], updatedAt: now }).where(and(
     eq(transcripts.scope, scope),
-    inArray(transcripts.status, ["ready", "awaiting_participant", "error"]),
+    inArray(transcripts.status, ["ready", "awaiting_participant", "error", "queued"]),
     lt(transcripts.updatedAt, new Date(now.getTime() - MENTORIA_PROPOSAL_TTL_DAYS * DAY)),
   ));
 }
@@ -573,70 +644,122 @@ async function knownAccounts(scope: string, mentorUserId: string, rows: Array<{ 
   return accounts;
 }
 
-export type MentoriaDiscovery = { connected: boolean; found: number; awaiting: number; toRead: string[] };
+export type MentoriaDiscovery = {
+  connected: boolean;
+  /** Ended meetings Google listed, and how many of them have no transcript ready. */
+  meetings: number;
+  withoutTranscript: number;
+  found: number;
+  awaiting: number;
+  toRead: string[];
+  /** Meetings Google did not deliver; the next search tries them again. */
+  failed: number;
+  /** The invitation could not be checked, so the mentor may be asked who was there. */
+  withoutCalendar: number;
+  /** What Google said the first time something failed, ready to show. Never names or content. */
+  problem: string | null;
+  /** The search ran out of time before the last meeting. */
+  unfinished: boolean;
+};
 
 /**
  * Finds transcripts that are ready and not yet seen and decides, by the attendance list, whether each
  * one can be read or the mentor has to say who was there. The conversation is not read here.
+ * One meeting Google does not deliver never stops the others.
  * Safe to run twice at the same time: the unique transcript row decides who works.
  */
-export async function discoverMentoria(
-  scope: string, mentorUserId: string, now = new Date(), limit = MAX_TRANSCRIPTS_PER_WEEK, googleIn?: Awaited<ReturnType<typeof googleFor>>,
-): Promise<MentoriaDiscovery> {
+export async function discoverMentoria(scope: string, mentorUserId: string, now = new Date(), options: {
+  /** "queued" when the screen reads one by one; "processing" when the caller reads right away. */
+  readAs?: "queued" | "processing"; budgetMs?: number;
+} = {}): Promise<MentoriaDiscovery> {
   await expireMentoria(scope, now);
-  const access = googleIn ?? await googleFor(scope, mentorUserId);
-  const result: MentoriaDiscovery = { connected: Boolean(access), found: 0, awaiting: 0, toRead: [] };
+  const access = await googleFor(scope, mentorUserId);
+  const result: MentoriaDiscovery = {
+    connected: Boolean(access), meetings: 0, withoutTranscript: 0, found: 0, awaiting: 0, toRead: [],
+    failed: 0, withoutCalendar: 0, problem: null, unfinished: false,
+  };
   if (!access) return result;
   const { google } = access;
+  const deadline = options.budgetMs ? Date.now() + options.budgetMs : Infinity;
   const records = await listEndedRecords(google, new Date(now.getTime() - MENTORIA_LOOKBACK_DAYS * DAY));
+  result.meetings = records.length;
+  let unstable = 0;
+  const note = (error: unknown) => {
+    // Anything that is not Google's answer (the database, a bug) is not hidden here.
+    if (!(error instanceof GoogleApiError)) throw error;
+    result.problem ??= error.message;
+    if (error.passing && (unstable += 1) >= MAX_PATIENCE) google.attempts = 1;
+  };
+  /** The invitation only helps to recognise people: without it the mentor is asked. */
+  const invitation = async (record: ConferenceRecord, startedAt: Date) => {
+    try {
+      const code = await meetingCodeOf(google, record.space);
+      return code ? await findCalendarEvent(google, access.calendarId, code, startedAt) : null;
+    } catch (error) {
+      note(error);
+      result.withoutCalendar += 1;
+      return null;
+    }
+  };
   let known: { rows: Awaited<ReturnType<typeof peopleOf>>["rows"]; mentorName: string; accounts: Awaited<ReturnType<typeof knownAccounts>> } | null = null;
   for (const record of records) {
-    if (result.found >= limit) break;
-    for (const transcript of await listTranscripts(google, record.name!)) {
-      const [seen] = await db.select({ id: transcripts.id }).from(transcripts)
-        .where(and(eq(transcripts.scope, scope), eq(transcripts.transcriptName, transcript.name!)));
-      if (seen) continue;
-      const startedAt = new Date(record.startTime!);
-      const code = await meetingCodeOf(google, record.space);
-      const event = code ? await findCalendarEvent(google, access.calendarId, code, startedAt) : null;
-      const invitedIds = await candidatesFromAttendees(scope, event, access.email);
-      if (!known) {
-        const { rows, mentorName } = await peopleOf(scope, mentorUserId);
-        known = { rows, mentorName, accounts: await knownAccounts(scope, mentorUserId, rows) };
+    if (result.found >= MAX_TRANSCRIPTS_PER_SEARCH || Date.now() > deadline) {
+      result.unfinished = true;
+      break;
+    }
+    try {
+      const ready = await listTranscripts(google, record.name!);
+      if (!ready.length) result.withoutTranscript += 1;
+      for (const transcript of ready) {
+        const [seen] = await db.select({ id: transcripts.id }).from(transcripts)
+          .where(and(eq(transcripts.scope, scope), eq(transcripts.transcriptName, transcript.name!)));
+        if (seen) continue;
+        const startedAt = new Date(record.startTime!);
+        const room = await readRoom(google, record.name!);
+        const event = await invitation(record, startedAt);
+        const invitedIds = await candidatesFromAttendees(scope, event, access.email);
+        if (!known) {
+          const { rows, mentorName } = await peopleOf(scope, mentorUserId);
+          known = { rows, mentorName, accounts: await knownAccounts(scope, mentorUserId, rows) };
+        }
+        const plan = planReading(resolveSpeakers(room, { accounts: known.accounts, mentorName: known.mentorName, invitedIds, people: known.rows }), invitedIds);
+        const rowId = id();
+        const inserted = await db.insert(transcripts).values({
+          id: rowId,
+          scope,
+          mentorUserId,
+          transcriptName: transcript.name!,
+          meetingStartedAt: startedAt,
+          meetingTitle: (event?.summary ?? "").replace(/\s+/g, " ").trim().slice(0, 80),
+          participantId: plan.kind === "um" ? plan.participantId : null,
+          participantIds: plan.kind === "grupo" ? plan.participantIds : [],
+          speakers: plan.speakers,
+          candidateIds: plan.kind === "perguntar" ? invitedIds.slice(0, 50) : [],
+          status: plan.kind === "perguntar" ? "awaiting_participant" : options.readAs ?? "processing",
+        }).onConflictDoNothing().returning({ id: transcripts.id });
+        if (!inserted.length) continue;
+        result.found += 1;
+        if (plan.kind === "perguntar") result.awaiting += 1;
+        else result.toRead.push(rowId);
       }
-      const room = await readRoom(google, record.name!);
-      const plan = planReading(resolveSpeakers(room, { accounts: known.accounts, mentorName: known.mentorName, invitedIds, people: known.rows }), invitedIds);
-      const rowId = id();
-      const inserted = await db.insert(transcripts).values({
-        id: rowId,
-        scope,
-        mentorUserId,
-        transcriptName: transcript.name!,
-        meetingStartedAt: startedAt,
-        meetingTitle: (event?.summary ?? "").replace(/\s+/g, " ").trim().slice(0, 80),
-        participantId: plan.kind === "um" ? plan.participantId : null,
-        participantIds: plan.kind === "grupo" ? plan.participantIds : [],
-        speakers: plan.speakers,
-        candidateIds: plan.kind === "perguntar" ? invitedIds.slice(0, 50) : [],
-        status: plan.kind === "perguntar" ? "awaiting_participant" : "processing",
-      }).onConflictDoNothing().returning({ id: transcripts.id });
-      if (!inserted.length) continue;
-      result.found += 1;
-      if (plan.kind === "perguntar") result.awaiting += 1;
-      else result.toRead.push(rowId);
+    } catch (error) {
+      note(error);
+      result.failed += 1;
     }
   }
   return result;
 }
 
-export type MentoriaRunResult = { connected: boolean; found: number; processed: number; awaiting: number };
-
-/** The "buscar agora" button: finds and reads right away, a few at a time. */
-export async function runMentoriaForMentor(scope: string, mentorUserId: string, now = new Date()): Promise<MentoriaRunResult> {
-  const access = await googleFor(scope, mentorUserId);
-  const { connected, found, awaiting, toRead } = await discoverMentoria(scope, mentorUserId, now, MAX_TRANSCRIPTS_PER_CLICK, access);
-  for (const rowId of toRead) await processMentoriaTranscript(scope, rowId, access?.google);
-  return { connected, found, processed: toRead.length, awaiting };
+/**
+ * The "buscar agora" button: only finds. The screen then asks for each reading on its own, so a long
+ * meeting never holds the others. What was left in line by an interrupted visit comes back here.
+ */
+export async function runMentoriaForMentor(scope: string, mentorUserId: string, now = new Date()): Promise<MentoriaDiscovery> {
+  const result = await discoverMentoria(scope, mentorUserId, now, { readAs: "queued", budgetMs: CLICK_BUDGET_MS });
+  const line = await db.select({ id: transcripts.id }).from(transcripts)
+    .where(and(eq(transcripts.scope, scope), eq(transcripts.mentorUserId, mentorUserId), eq(transcripts.status, "queued")))
+    .orderBy(transcripts.meetingStartedAt);
+  return { ...result, toRead: line.map((row) => row.id) };
 }
 
 /** Readings of the week that failed and can be tried once more. */
@@ -644,11 +767,17 @@ export async function retryableMentoria(scope: string, mentorUserId: string, now
   const rows = await db.update(transcripts).set({ status: "processing", errorKind: null, updatedAt: now }).where(and(
     eq(transcripts.scope, scope),
     eq(transcripts.mentorUserId, mentorUserId),
-    eq(transcripts.status, "error"),
+    // Left in line by someone who closed the page counts too.
+    inArray(transcripts.status, ["error", "queued"]),
     gt(transcripts.meetingStartedAt, new Date(now.getTime() - MENTORIA_LOOKBACK_DAYS * DAY)),
     or(isNotNull(transcripts.participantId), sql`jsonb_array_length(${transcripts.participantIds}) > 0`),
   )).returning({ id: transcripts.id });
   return rows.map((row) => row.id);
+}
+
+/** Read (or being read) with no Iluminado: only `processWithParticipant` puts a meeting in this state. */
+function isOnlyMine(row: Pick<typeof transcripts.$inferSelect, "status" | "participantId" | "participantIds">) {
+  return row.status !== "awaiting_participant" && !row.participantId && !row.participantIds.length;
 }
 
 /** Reads one transcript in memory and stores only the proposed agreements. Never throws. */
@@ -657,7 +786,9 @@ export async function processMentoriaTranscript(scope: string, transcriptId: str
   if (row?.status !== "processing") return;
   const isGroup = row.participantIds.length > 1;
   const ids = isGroup ? row.participantIds : row.participantId ? [row.participantId] : [];
-  if (!ids.length) return;
+  // Nobody from the mentoring side: the mentor asked to read it only for themselves.
+  const onlyMe = isOnlyMine(row);
+  if (!ids.length && !onlyMe) return;
   const fail = async (errorKind: string) => {
     await db.update(transcripts).set({ status: "error", errorKind, updatedAt: new Date() }).where(eq(transcripts.id, row.id));
   };
@@ -677,8 +808,11 @@ export async function processMentoriaTranscript(scope: string, transcriptId: str
       const room = renderRoom(entries, row.speakers, book, row.meetingStartedAt);
       truncated = room.truncated;
       items = room.text.length < 40 ? []
+        : onlyMe ? await extractOwnAgreements(apiKey, room.text, meetingDay, room.nameOfLabel)
         : isGroup ? await extractGroupAgreements(apiKey, room.text, meetingDay, room.labelOfPerson)
           : (await extractAgreements(apiKey, room.text, meetingDay)).map((item) => ({ ...item, participantId: row.participantId }));
+    } else if (onlyMe) {
+      return await fail("processamento");
     } else {
       const names = new Map((await readRoom(google, recordName)).map((person) => [person.key, person.name]));
       const talk = renderOneToOne(entries, names, everyone.find((person) => person.id === row.participantId)!.name, row.meetingStartedAt);
@@ -715,7 +849,7 @@ export async function processMentoriaTranscript(scope: string, transcriptId: str
   } catch (error) {
     // Only the kind of failure is logged: never the transcript or the agreements.
     logger.warn({ errorName: error instanceof Error ? error.name : "UnknownError" }, "Mentoria transcript could not be processed");
-    await fail(error instanceof HttpError ? "google" : "processamento");
+    await fail(error instanceof GoogleApiError ? `google:${error.googleCode}` : error instanceof HttpError ? "google" : "processamento");
   }
 }
 
@@ -773,7 +907,7 @@ export async function listMentoria(c: Context, participantId?: string) {
     eq(transcripts.scope, c.scope),
     eq(transcripts.mentorUserId, c.userId),
     or(
-      inArray(transcripts.status, ["awaiting_participant", "ready", "error", "processing"]),
+      inArray(transcripts.status, ["awaiting_participant", "ready", "error", "processing", "queued"]),
       and(eq(transcripts.status, "no_items"), sql`${transcripts.updatedAt} > now() - interval '3 days'`),
     ),
     participantId ? or(eq(transcripts.participantId, participantId), sql`${transcripts.participantIds} @> ${JSON.stringify([participantId])}::jsonb`) : undefined,
@@ -800,6 +934,7 @@ export async function listMentoria(c: Context, participantId?: string) {
     participantId: row.participantId,
     participantName: row.participantId ? names.get(row.participantId) ?? null : null,
     group: row.participantIds.length > 1,
+    onlyMe: isOnlyMine(row),
     people: named(row.participantIds),
     truncated: row.truncated,
     // The names shown by the Meet only matter while the mentor is saying who is who.
@@ -835,7 +970,7 @@ async function mustOwnTranscript(c: Context, transcriptId: string, query: typeof
 export type SpeakerChoice = { key: string; role: SpeakerRole; participantId?: string | null };
 
 /** What the mentor confirmed about each person the Meet showed. Everyone needs an answer. */
-async function confirmedSpeakers(c: Context, current: MentoriaSpeaker[], choices: SpeakerChoice[]) {
+async function confirmedSpeakers(c: Context, current: MentoriaSpeaker[], choices: SpeakerChoice[], onlyMe: boolean) {
   const byKey = new Map(choices.map((choice) => [choice.key, choice]));
   if (byKey.size !== choices.length || choices.some((choice) => !current.some((speaker) => speaker.key === choice.key))) {
     throw new HttpError(400, "Uma das pessoas não faz parte desta reunião. Atualize a página.");
@@ -848,22 +983,27 @@ async function confirmedSpeakers(c: Context, current: MentoriaSpeaker[], choices
     return { ...speaker, role: choice.role, participantId, sure: true };
   });
   const ids = [...new Set(speakers.flatMap((speaker) => speaker.participantId ? [speaker.participantId] : []))];
-  if (!ids.length) throw new HttpError(400, "Escolha pelo menos um Iluminado desta mentoria.");
+  if (onlyMe) {
+    if (ids.length) throw new HttpError(400, "Com um Iluminado na sala, leia como mentoria.");
+    if (!speakers.some((speaker) => speaker.role === "mentor")) throw new HttpError(400, "Diga qual dessas pessoas é você.");
+  } else if (!ids.length) throw new HttpError(400, "Escolha pelo menos um Iluminado desta mentoria.");
   for (const personId of ids) await mustPerson(c, personId);
   return { speakers, ids };
 }
 
 /** The mentor says who was there (or asks again after an error); the transcript is read only now. */
-export async function processWithParticipant(c: Context, transcriptId: string, participantId: string | undefined, choices?: SpeakerChoice[]) {
+export async function processWithParticipant(c: Context, transcriptId: string, participantId: string | undefined, choices?: SpeakerChoice[], onlyMe = false) {
   requireMentor(c);
   const row = await mustOwnTranscript(c, transcriptId);
-  if (!["awaiting_participant", "error"].includes(row.status)) throw new HttpError(409, "Esta mentoria já foi lida.");
+  if (!["awaiting_participant", "error", "queued"].includes(row.status)) throw new HttpError(409, "Esta mentoria já foi lida.");
+  if (onlyMe && !choices?.length) throw new HttpError(400, "Diga quem estava na reunião antes de ler.");
   let change: Partial<typeof transcripts.$inferInsert>;
   if (choices?.length) {
     if (row.status !== "awaiting_participant") throw new HttpError(409, "Esta mentoria já foi confirmada.");
-    const { speakers, ids } = await confirmedSpeakers(c, row.speakers, choices);
+    const { speakers, ids } = await confirmedSpeakers(c, row.speakers, choices, onlyMe);
     change = { speakers, participantId: ids.length === 1 ? ids[0]! : null, participantIds: ids.length > 1 ? ids : [] };
-  } else if (row.status === "error" && row.participantIds.length > 1) {
+  } else if (row.status !== "awaiting_participant" && !participantId && (row.participantIds.length > 1 || isOnlyMine(row))) {
+    // Already decided who was there: it only has to be read (again).
     change = {};
   } else {
     const chosen = participantId ?? row.participantId;
@@ -873,13 +1013,17 @@ export async function processWithParticipant(c: Context, transcriptId: string, p
     change = { participantId: chosen, ...(row.participantId === chosen ? {} : { speakers: [] }) };
   }
   const updated = await db.update(transcripts).set({ ...change, status: "processing", errorKind: null, updatedAt: new Date() })
-    .where(and(eq(transcripts.id, row.id), inArray(transcripts.status, ["awaiting_participant", "error"])))
+    .where(and(eq(transcripts.id, row.id), inArray(transcripts.status, ["awaiting_participant", "error", "queued"])))
     .returning({ id: transcripts.id });
   if (!updated.length) throw new HttpError(409, "Esta mentoria já está sendo lida.");
   await processMentoriaTranscript(c.scope, row.id);
 }
 
-export type ApprovalItem = { id: string; title: string; owner: "iluminado" | "mentor" | "todos"; participantId?: string | null; dueDate: string | null };
+export type ApprovalItem = {
+  id: string; title: string; owner: "iluminado" | "mentor" | "todos" | "acompanhar"; participantId?: string | null; dueDate: string | null;
+  /** Goes to the Iluminado and also to the mentor's own inbox. */
+  alsoMe?: boolean;
+};
 
 function shortDate(value: string) {
   return `${value.slice(8, 10)}/${value.slice(5, 7)}`;
@@ -888,7 +1032,7 @@ function shortDate(value: string) {
 /**
  * Approves the chosen agreements: each Iluminado's go to their own Entrada (they decide where each one
  * lives on their board), one for everyone becomes one task per person who was there, and the mentor's
- * become cards in the mentor's own inbox. Everything else of this meeting is discarded. Repeating the
+ * become cards in the mentor's own inbox (also the ones marked "também para mim"). Everything else of this meeting is discarded. Repeating the
  * call creates nothing new.
  */
 export async function approveMentoria(c: Context, transcriptId: string, selected: ApprovalItem[]) {
@@ -899,9 +1043,12 @@ export async function approveMentoria(c: Context, transcriptId: string, selected
   }
   const row = await mustOwnTranscript(c, transcriptId);
   const isGroup = row.participantIds.length > 1;
-  if (!isGroup && !row.participantId) throw new HttpError(409, "Escolha o Iluminado antes de aprovar.");
+  if (row.status === "awaiting_participant") throw new HttpError(409, "Diga quem estava na reunião antes de aprovar.");
+  const onlyMe = isOnlyMine(row);
   const recipientsOf = (item: ApprovalItem) => {
     if (item.owner === "mentor") return [];
+    if (onlyMe !== (item.owner === "acompanhar")) throw new HttpError(400, "Este destino não vale para esta reunião.");
+    if (onlyMe) return [];
     if (!isGroup) return [row.participantId!];
     if (item.owner === "todos") return row.participantIds;
     if (!item.participantId) throw new HttpError(400, "Diga de quem é cada combinado antes de aprovar.");
@@ -912,7 +1059,7 @@ export async function approveMentoria(c: Context, transcriptId: string, selected
   const [person] = row.participantId
     ? await db.select({ name: people.name }).from(people).where(and(eq(people.scope, c.scope), eq(people.id, row.participantId)))
     : [];
-  const source = isGroup ? "mentoria em grupo" : `mentoria com ${person?.name.trim().split(/\s+/)[0] ?? "Iluminado"}`;
+  const source = onlyMe ? `reunião de ${shortDate(saoPauloDay(row.meetingStartedAt))}` : isGroup ? "mentoria em grupo" : `mentoria com ${person?.name.trim().split(/\s+/)[0] ?? "Iluminado"}`;
   const outcome = await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`${c.scope}:mentoria:${row.id}`}))`);
     const current = await mustOwnTranscript(c, transcriptId, tx);
@@ -951,12 +1098,12 @@ export async function approveMentoria(c: Context, transcriptId: string, selected
           createdFor.set(recipientId, (createdFor.get(recipientId) ?? 0) + 1);
         }
       }
-      if (item.owner === "mentor") {
+      if (item.owner === "mentor" || item.owner === "acompanhar" || item.alsoMe) {
         await tx.insert(inboxItems).values({
           id: `mentoria-${proposal.id}`,
           scope: c.scope,
           ownerId: c.userId,
-          title: `${title} (${source}${item.dueDate ? `, até ${shortDate(item.dueDate)}` : ""})`.slice(0, 200),
+          title: `${item.owner === "acompanhar" ? "Acompanhar: " : ""}${title} (${source}${item.dueDate ? `, até ${shortDate(item.dueDate)}` : ""})`.slice(0, 200),
         }).onConflictDoNothing();
         createdNotes += 1;
       }
@@ -965,7 +1112,9 @@ export async function approveMentoria(c: Context, transcriptId: string, selected
     await tx.delete(proposals).where(and(eq(proposals.scope, c.scope), eq(proposals.transcriptId, row.id)));
     await tx.update(transcripts).set({ status: "approved", itemCount: createdTasks + createdNotes, updatedAt: new Date() })
       .where(eq(transcripts.id, row.id));
-    if (isGroup) {
+    if (onlyMe) {
+      await audit(tx, c, { title: "Combinados de uma reunião anotados", kind: "task", description: `${createdNotes} na caixa de entrada do mentor`, visibility: "private" });
+    } else if (isGroup) {
       // One record per person, each only about that person: nobody reads what the others agreed.
       for (const [recipientId, count] of createdFor) {
         await audit(tx, c, {

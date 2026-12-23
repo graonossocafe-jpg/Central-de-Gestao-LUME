@@ -15,6 +15,7 @@ export type MentoriaApprovalInputItemsItem = {
      */
   title: string;
   owner: MentoriaApprovalInputItemsItemOwner;
+  alsoMe?: boolean;
   /** @nullable */
   participantId?: string | null;
   /**

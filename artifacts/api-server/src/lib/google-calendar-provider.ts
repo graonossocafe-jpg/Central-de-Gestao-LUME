@@ -112,8 +112,27 @@ export function decryptGoogleRefreshToken(value: string) {
   ]).toString("utf8");
 }
 
+/**
+ * A failure that says which Google service answered and with which code. Only codes: never the
+ * message, the account or the address that was read.
+ */
+export class GoogleApiError extends HttpError {
+  constructor(
+    status: number,
+    message: string,
+    public readonly service: "meet" | "agenda",
+    /** What Google answered: an HTTP number, or "tempo" / "rede" when there was no answer. */
+    public readonly googleCode: string,
+    /** Worth trying again: Google was unstable, slow or asked for a pause. */
+    public readonly passing: boolean,
+  ) { super(status, message); }
+}
+
+const serviceOf = (host: string) => host === "meet.googleapis.com" ? "meet" as const : "agenda" as const;
+const RATE_REASONS = ["rateLimitExceeded", "userRateLimitExceeded", "quotaExceeded", "RATE_LIMIT_EXCEEDED", "RESOURCE_EXHAUSTED"];
+
 /** Google says why it refused (API off, missing permission); the person needs to hear that, not a generic error. */
-async function googleRefusal(response: Response, host: string) {
+async function googleFailure(response: Response, host: string) {
   let reasons: string[] = [];
   try {
     const body = await response.json() as { error?: { status?: unknown; errors?: Array<{ reason?: unknown }>; details?: Array<{ reason?: unknown }> } };
@@ -123,32 +142,44 @@ async function googleRefusal(response: Response, host: string) {
   } catch {
     // Without a readable reason, the generic message below is used.
   }
+  const { status } = response;
   // Only codes: never the message, the account or the address that was read.
-  logger.warn({ googleHost: host, googleStatus: response.status, googleReasons: reasons.slice(0, 5) }, "Google refused an API call");
+  logger.warn({ googleHost: host, googleStatus: status, googleReasons: reasons.slice(0, 5) }, "Google refused an API call");
   const has = (...codes: string[]) => reasons.some((reason) => codes.includes(reason));
-  const service = host === "meet.googleapis.com" ? "Google Meet REST API" : "Google Calendar API";
-  if (has("SERVICE_DISABLED", "accessNotConfigured")) {
-    return new HttpError(502, `A ${service} está desativada no Google Cloud. Ative essa API, espere uns minutos e tente de novo.`);
+  const service = serviceOf(host);
+  const isMeet = service === "meet";
+  const fail = (httpStatus: number, message: string, passing = false) => new GoogleApiError(httpStatus, message, service, String(status), passing);
+  if (status === 429 || ((status === 401 || status === 403) && has(...RATE_REASONS))) {
+    return fail(502, "O Google pediu um tempo por excesso de consultas. Tente de novo em alguns minutos.", true);
   }
-  if (has("ACCESS_TOKEN_SCOPE_INSUFFICIENT", "insufficientPermissions")) {
-    return new HttpError(502, `Falta a permissão ${service === "Google Calendar API" ? "da Agenda" : "do Meet"} na sua conta Google. Desconecte em Agenda, conecte de novo e marque todas as caixinhas.`);
+  if (status === 401 || status === 403) {
+    const api = isMeet ? "Google Meet REST API" : "Google Calendar API";
+    if (has("SERVICE_DISABLED", "accessNotConfigured")) {
+      return fail(502, `A ${api} está desativada no Google Cloud. Ative essa API, espere uns minutos e tente de novo.`);
+    }
+    if (has("ACCESS_TOKEN_SCOPE_INSUFFICIENT", "insufficientPermissions")) {
+      return fail(502, `Falta a permissão ${isMeet ? "do Meet" : "da Agenda"} na sua conta Google. Desconecte em Agenda, conecte de novo e marque todas as caixinhas.`);
+    }
+    const code = reasons[0] ? ` (código do Google: ${reasons[0]})` : "";
+    return fail(502, `O Google recusou a consulta ${isMeet ? "ao Meet" : "à Agenda"}${code}. Reconecte sua conta e tente novamente.`);
   }
-  if (has("rateLimitExceeded", "userRateLimitExceeded", "quotaExceeded", "RATE_LIMIT_EXCEEDED")) {
-    return new HttpError(502, "O Google pediu um tempo por excesso de consultas. Tente de novo em alguns minutos.");
+  if (status === 404 || status === 410) {
+    return fail(404, isMeet ? "O Google Meet não encontrou esta reunião." : "O encontro não foi encontrado na Agenda Google.");
   }
-  const code = reasons[0] ? ` (código do Google: ${reasons[0]})` : "";
-  return new HttpError(502, `O Google recusou a consulta ${service === "Google Calendar API" ? "à Agenda" : "ao Meet"}${code}. Reconecte sua conta e tente novamente.`);
+  if (status === 409) return fail(409, "O evento já existe na Agenda Google.");
+  const name = isMeet ? "O Google Meet" : "A Agenda Google";
+  if (status >= 500) return fail(502, `${name} está fora do ar por um momento (código ${status}). Tente de novo em alguns minutos.`, true);
+  return fail(502, `${name} não aceitou a consulta (código ${[status, reasons[0]].filter(Boolean).join(" ")}).`);
 }
 
-async function parseGoogleResponse<T>(response: Response, host: string): Promise<T> {
-  if (!response.ok) {
-    if (response.status === 401 || response.status === 403) throw await googleRefusal(response, host);
-    if (response.status === 404 || response.status === 410) throw new HttpError(404, "O encontro não foi encontrado na Agenda Google.");
-    if (response.status === 409) throw new HttpError(409, "O evento já existe na Agenda Google.");
-    throw new HttpError(502, "Não foi possível sincronizar com o Google Agenda.");
-  }
-  if (response.status === 204) return undefined as T;
-  return response.json() as Promise<T>;
+/** No answer at all: Google took too long or the connection fell. */
+function googleSilence(error: unknown, host: string) {
+  const slow = error instanceof Error && error.name === "TimeoutError";
+  const service = serviceOf(host);
+  logger.warn({ googleHost: host, errorName: error instanceof Error ? error.name : "UnknownError" }, "Google did not answer an API call");
+  const name = service === "meet" ? "O Google Meet" : "A Agenda Google";
+  return new GoogleApiError(502, slow ? `${name} demorou demais para responder. Tente de novo em alguns minutos.` : `${name} não respondeu. Tente de novo em alguns minutos.`,
+    service, slow ? "tempo" : "rede", true);
 }
 
 export async function exchangeGoogleAuthorizationCode(code: string, redirectUri: string): Promise<TokenResponse> {
@@ -183,7 +214,7 @@ export async function getGoogleAccount(accessToken: string) {
 export async function refreshGoogleAccessToken(encryptedRefreshToken: string) {
   const { clientId, clientSecret } = clientCredentials();
   const refreshToken = decryptGoogleRefreshToken(encryptedRefreshToken);
-  const response = await fetch(GOOGLE_TOKEN_URL, {
+  const ask = () => fetch(GOOGLE_TOKEN_URL, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     signal: AbortSignal.timeout(GOOGLE_REQUEST_TIMEOUT_MS),
@@ -194,7 +225,19 @@ export async function refreshGoogleAccessToken(encryptedRefreshToken: string) {
       grant_type: "refresh_token",
     }),
   });
-  if (!response.ok) throw new HttpError(502, "A autorização do Google expirou. Reconecte sua conta.");
+  let response = await ask();
+  if (response.status === 429 || response.status >= 500) {
+    await pause(retryDelay(1));
+    response = await ask();
+  }
+  if (!response.ok) {
+    logger.warn({ googleStatus: response.status }, "Google did not renew an authorization");
+    // Only a refusal means the authorization is gone; an unstable Google comes back by itself.
+    if (response.status === 429 || response.status >= 500) {
+      throw new HttpError(502, `O Google não respondeu ao confirmar a sua conexão (código ${response.status}). Tente de novo em alguns minutos.`);
+    }
+    throw new HttpError(502, "A autorização do Google expirou. Reconecte sua conta.");
+  }
   const data = await response.json() as TokenResponse;
   if (!data.access_token) throw new HttpError(502, "O Google não retornou uma autorização válida.");
   return data.access_token;
@@ -209,26 +252,50 @@ export async function googleCalendarRequest<T>(
 }
 
 const GOOGLE_API_HOSTS = new Set(["www.googleapis.com", "meet.googleapis.com"]);
+const MAX_READ_ATTEMPTS = 3;
+let retryBaseMs = 600;
+/** Tests do not wait for real pauses. */
+export function setGoogleRetryDelayForTests(ms: number | null) { retryBaseMs = ms ?? 600; }
 
-/** Calls a Google API on behalf of a connected account. Only Google's own API hosts are allowed. */
+const pause = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
+/** Each wait is three times the previous one, with a little chance so many calls do not return together. */
+const retryDelay = (attempt: number) => retryBaseMs * 3 ** (attempt - 1) * (1 + Math.random() / 3);
+
+/**
+ * Calls a Google API on behalf of a connected account. Only Google's own API hosts are allowed.
+ * A read that met an unstable Google is tried again; a write never is, so nothing is done twice.
+ */
 export async function googleApiRequest<T>(
   encryptedRefreshToken: string,
   url: string,
-  options: { method?: string; body?: unknown; accessToken?: string } = {},
+  options: { method?: string; body?: unknown; accessToken?: string; attempts?: number } = {},
 ): Promise<T> {
   const target = new URL(url);
   if (target.protocol !== "https:" || !GOOGLE_API_HOSTS.has(target.hostname)) throw new Error("Google API host not allowed.");
   const accessToken = options.accessToken ?? await refreshGoogleAccessToken(encryptedRefreshToken);
-  const response = await fetch(target, {
-    method: options.method ?? "GET",
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      ...(options.body ? { "Content-Type": "application/json" } : {}),
-    },
-    signal: AbortSignal.timeout(GOOGLE_REQUEST_TIMEOUT_MS),
-    ...(options.body ? { body: JSON.stringify(options.body) } : {}),
-  });
-  return parseGoogleResponse<T>(response, target.hostname);
+  const method = options.method ?? "GET";
+  const attempts = method === "GET" ? options.attempts ?? MAX_READ_ATTEMPTS : 1;
+  for (let attempt = 1; ; attempt += 1) {
+    let failure: GoogleApiError;
+    try {
+      const response = await fetch(target, {
+        method,
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          ...(options.body ? { "Content-Type": "application/json" } : {}),
+        },
+        signal: AbortSignal.timeout(GOOGLE_REQUEST_TIMEOUT_MS),
+        ...(options.body ? { body: JSON.stringify(options.body) } : {}),
+      });
+      if (response.ok) return response.status === 204 ? undefined as T : await response.json() as T;
+      failure = await googleFailure(response, target.hostname);
+    } catch (error) {
+      failure = googleSilence(error, target.hostname);
+    }
+    // Waiting 15 seconds more than once would keep the person waiting for nothing.
+    if (!failure.passing || failure.googleCode === "tempo" || attempt >= attempts) throw failure;
+    await pause(retryDelay(attempt));
+  }
 }
 
 export async function revokeGoogleRefreshToken(encryptedRefreshToken: string) {

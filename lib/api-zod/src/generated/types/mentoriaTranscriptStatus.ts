@@ -11,6 +11,7 @@ export type MentoriaTranscriptStatus = typeof MentoriaTranscriptStatus[keyof typ
 
 export const MentoriaTranscriptStatus = {
   awaiting_participant: 'awaiting_participant',
+  queued: 'queued',
   processing: 'processing',
   ready: 'ready',
   no_items: 'no_items',

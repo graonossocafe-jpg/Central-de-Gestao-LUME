@@ -14,4 +14,5 @@ export const MentoriaProposalOwner = {
   mentor: 'mentor',
   todos: 'todos',
   indefinido: 'indefinido',
+  acompanhar: 'acompanhar',
 } as const;

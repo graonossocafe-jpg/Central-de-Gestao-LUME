@@ -5,6 +5,8 @@ import {
   decryptGoogleRefreshToken,
   encryptGoogleRefreshToken,
   googleApiRequest,
+  GoogleApiError,
+  setGoogleRetryDelayForTests,
   hashOAuthState,
 } from "../lib/google-calendar-provider";
 
@@ -46,6 +48,61 @@ test("Google authorization requests carry offline access, minimal calendar scope
   }
 });
 
+test("Google instável: a leitura insiste, a escrita não, e a mensagem diz quem falhou e o código", async () => {
+  const realFetch = globalThis.fetch;
+  const meet = "https://meet.googleapis.com/v2/conferenceRecords";
+  const calendar = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
+  let calls = 0;
+  const answers = (...list: Array<number | Error>) => {
+    calls = 0;
+    globalThis.fetch = (async () => {
+      const next = list[Math.min(calls, list.length - 1)]!;
+      calls += 1;
+      if (next instanceof Error) throw next;
+      return new Response(JSON.stringify(next === 200 ? { ok: true } : { error: { status: "INVALID_ARGUMENT", message: "segredo pessoa@example.invalid" } }), { status: next });
+    }) as typeof fetch;
+  };
+  const failure = async (url: string, options: { method?: string } = {}) => {
+    try { await googleApiRequest("unused", url, { accessToken: "test-only", ...options }); } catch (error) { return error as GoogleApiError; }
+    throw new Error("deveria falhar");
+  };
+  setGoogleRetryDelayForTests(0);
+  try {
+    answers(503, 429, 200);
+    assert.deepEqual(await googleApiRequest("unused", meet, { accessToken: "test-only" }), { ok: true });
+    assert.equal(calls, 3);
+
+    answers(503);
+    const down = await failure(meet);
+    assert.equal(calls, 3, "desiste depois de três tentativas");
+    assert.match(down.message, /Google Meet está fora do ar.*503/);
+    assert.deepEqual([down.service, down.googleCode, down.passing], ["meet", "503", true]);
+
+    answers(400);
+    const refused = await failure(calendar);
+    assert.equal(calls, 1, "um pedido recusado não melhora tentando de novo");
+    assert.match(refused.message, /A Agenda Google não aceitou a consulta \(código 400 INVALID_ARGUMENT\)/);
+    assert.equal(refused.message.includes("segredo"), false);
+
+    answers(503);
+    await failure(calendar, { method: "POST" });
+    assert.equal(calls, 1, "uma escrita nunca é repetida");
+
+    answers(new TypeError("fetch failed"), 200);
+    assert.deepEqual(await googleApiRequest("unused", meet, { accessToken: "test-only" }), { ok: true });
+    answers(new DOMException("slow", "TimeoutError"));
+    assert.match((await failure(meet)).message, /demorou demais/);
+    assert.equal(calls, 1, "não espera 15 segundos três vezes");
+    answers(404);
+    const missing = await failure(meet);
+    assert.equal(missing.status, 404);
+    assert.doesNotMatch(missing.message, /Agenda/);
+  } finally {
+    globalThis.fetch = realFetch;
+    setGoogleRetryDelayForTests(null);
+  }
+});
+
 test("uma recusa do Google diz o que falta, sem repetir dados da resposta", async () => {
   const realFetch = globalThis.fetch;
   const refusal = async (url: string, status: number, body: unknown) => {
@@ -59,6 +116,7 @@ test("uma recusa do Google diz o que falta, sem repetir dados da resposta", asyn
   };
   const calendar = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
   const meet = "https://meet.googleapis.com/v2/conferenceRecords";
+  setGoogleRetryDelayForTests(0);
   try {
     assert.match(await refusal(calendar, 403, { error: { status: "PERMISSION_DENIED", errors: [{ reason: "accessNotConfigured" }] } }), /Google Calendar API está desativada/);
     assert.match(await refusal(meet, 403, { error: { status: "PERMISSION_DENIED", details: [{ reason: "SERVICE_DISABLED" }] } }), /Google Meet REST API está desativada/);
@@ -70,5 +128,6 @@ test("uma recusa do Google diz o que falta, sem repetir dados da resposta", asyn
     assert.match(await refusal(meet, 401, "<html>"), /Reconecte sua conta/);
   } finally {
     globalThis.fetch = realFetch;
+    setGoogleRetryDelayForTests(null);
   }
 });

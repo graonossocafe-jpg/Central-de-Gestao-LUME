@@ -18,7 +18,7 @@ import {
   lumeTasks,
 } from "@workspace/db";
 import { HttpError, type Context } from "../lib/lume-context";
-import { encryptGoogleRefreshToken, GOOGLE_MEET_SCOPE } from "../lib/google-calendar-provider";
+import { encryptGoogleRefreshToken, GOOGLE_MEET_SCOPE, setGoogleRetryDelayForTests } from "../lib/google-calendar-provider";
 import { flushAiUsage } from "../lib/ai";
 import {
   buildTranscriptText,
@@ -64,6 +64,12 @@ let server: ReturnType<ReturnType<typeof express>["listen"]>;
 let base = "";
 
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { "Content-Type": "application/json" } });
+/** The screen: finds, then asks for one reading at a time. */
+const searchAndRead = async (who: string) => {
+  const { data, status } = await call(who, "POST", "/mentoria/buscar");
+  for (const id of data?.toRead ?? []) assert.equal((await call(who, "POST", `/mentoria/transcricoes/${id}/processar`, {})).status, 204);
+  return { status, data: { found: data.found, read: data.toRead.length, awaiting: data.awaiting, failed: data.failed, problem: data.problem } };
+};
 const call = async (who: string, method: string, path: string, body?: unknown) => {
   const response = await fetch(`${base}${path}`, {
     method,
@@ -76,6 +82,7 @@ const call = async (who: string, method: string, path: string, body?: unknown) =
 
 before(async () => {
   process.env.LUME_AI_ENABLED = "true";
+  setGoogleRetryDelayForTests(0);
   process.env.LUME_OPENAI_API_KEY = "test-only-placeholder";
   process.env.GOOGLE_OAUTH_CLIENT_ID = "test-client";
   process.env.GOOGLE_OAUTH_CLIENT_SECRET = "test-secret";
@@ -159,6 +166,7 @@ after(async () => {
   if (server) await new Promise<void>((resolve) => server.close(() => resolve()));
   globalThis.fetch = realFetch;
   setPushSenderForTests(null);
+  setGoogleRetryDelayForTests(null);
   await flushAiUsage();
   for (const key of ["LUME_AI_ENABLED", "LUME_OPENAI_API_KEY", "GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_SECRET", "GOOGLE_OAUTH_REDIRECT_URI"]) {
     if (previousEnv[key] === undefined) delete process.env[key];
@@ -184,9 +192,15 @@ test("buscar lê só a mentoria com Iluminado reconhecido, sem nome nem contato 
     { titulo: "Mandar o material de leitura", responsavel: "mentor", prazo: inDays(2), observacao: "" },
     { titulo: "Prazo impossível", responsavel: "iluminado", prazo: "2020-01-01", observacao: "" },
   ];
-  const run = await call("mentor", "POST", "/mentoria/buscar");
-  assert.equal(run.status, 200);
-  assert.deepEqual(run.data, { connected: true, found: 2, processed: 1, awaiting: 1 });
+  const search = await call("mentor", "POST", "/mentoria/buscar");
+  assert.equal(search.status, 200);
+  assert.equal(openAiBodies.length, 0, "buscar só encontra: a leitura é pedida uma por vez");
+  assert.equal((await call("mentor", "GET", "/mentoria/transcricoes")).data.filter((row: { status: string }) => row.status === "queued").length, 1);
+  // Someone closed the page here: the next search still brings what was left in line.
+  const run = await searchAndRead("mentor");
+  assert.deepEqual(run.data, { found: 0, read: 1, awaiting: 0, failed: 0, problem: null });
+  assert.deepEqual([search.data.found, search.data.awaiting, search.data.meetings], [2, 1, 2]);
+  assert.equal((await call("mentor", "POST", `/mentoria/transcricoes/${search.data.toRead[0]}/processar`, {})).status, 409, "a mesma leitura não acontece duas vezes");
   assert.deepEqual(entryReads, [t1], "a reunião sem Iluminado reconhecido não é lida");
   assert.equal(openAiBodies.length, 1);
   const body = openAiBodies[0]!;
@@ -221,8 +235,8 @@ test("buscar lê só a mentoria com Iluminado reconhecido, sem nome nem contato 
 
 test("buscar de novo não lê nem cobra de novo a mesma transcrição", async () => {
   const before = openAiBodies.length;
-  const run = await call("mentor", "POST", "/mentoria/buscar");
-  assert.deepEqual(run.data, { connected: true, found: 0, processed: 0, awaiting: 0 });
+  const run = await searchAndRead("mentor");
+  assert.deepEqual(run.data, { found: 0, read: 0, awaiting: 0, failed: 0, problem: null });
   assert.equal(openAiBodies.length, before);
   assert.deepEqual(entryReads, [t1]);
 });

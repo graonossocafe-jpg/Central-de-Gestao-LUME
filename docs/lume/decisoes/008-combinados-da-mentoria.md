@@ -1,6 +1,6 @@
 # 008 — Combinados da mentoria (Google Meet → aprovação → Entrada do Iluminado)
 
-**Data:** 21/12/2026, ampliada em 22/12 (grupo e terça às 8h) · **Estado:** individual testado pelo Vitor em uma mentoria real; grupo construído e aprovado no ensaio com a IA real; falta uma reunião de teste com a equipe.
+**Data:** 21/12/2026, ampliada em 22/12 (grupo e terça às 8h) e em 23/12 (busca resistente e qualquer reunião) · **Estado:** individual testado pelo Vitor em uma mentoria real; grupo construído e aprovado no ensaio com a IA real; falta uma reunião de teste com a equipe.
 
 ## Contexto
 O Vitor marca as mentorias direto no Google Agenda, com Meet, e o Workspace dele já gera transcrições.
@@ -54,7 +54,7 @@ O Vitor marca as mentorias direto no Google Agenda, com Meet, e o Workspace dele
 - **Toda terça às 8h:** a função `lua-mentoria-transcricoes` começa às 7h30, lê as mentorias da semana, uma por etapa, e às 8h manda **um** aviso. Sem nada para revisar, não avisa. O aviso não tem nome nem combinado, porque aparece na tela bloqueada; o sininho mostra o item até a revisão. Ela só fica registrada no Inngest com `LUME_MENTORIA_TRANSCRICOES=on`.
 - **A prova de 7 dias continua com as mesmas 4 funções.** Ligar a chave só depois do veredito de 08/01.
 - **Até lá:** o botão "Buscar combinados agora" faz o mesmo trabalho.
-- **Limites de cada busca:** mentorias dos últimos 8 dias; 5 transcrições por clique e 40 na terça. Quando o fim de uma reunião longa não é lido, a tela avisa.
+- **Limites de cada busca:** reuniões dos últimos 8 dias e no máximo 40 por busca, no botão e na terça. No botão, a busca só encontra; a tela pede a leitura de uma reunião por vez. Quando o fim de uma reunião longa não é lido, a tela avisa.
 
 ## Custo
 - Cerca de 15 mil tokens de entrada por mentoria de uma hora, no modelo da conversa, dá **~US$0,15 a 0,25 por mentoria**.
@@ -95,7 +95,25 @@ O projeto é o "My First Project". Ele não está em uma organização, então o
 - quem faltou não recebe os combinados de "Todos";
 - um combinado de quarta "para sexta" chega vencido na terça. A tela marca "prazo já passou"; para esses casos, usar o botão no mesmo dia.
 
+## Qualquer reunião e combinados para o mentor (23/12)
+**Pedido do Vitor:** ler qualquer encontro, não só os chamados "mentoria", e poder mandar combinados para ele mesmo. O nome da reunião nunca importou; o que decide é quem estava.
+- **Reunião sem Iluminado** (equipe, parceiro, cliente): aparece na lista e **nunca é lida sozinha**, porque o contrato cobre os Iluminados, não as outras pessoas. O mentor toca em "Ler só para mim" ou "Não quero ler".
+- **Tudo fica com o mentor:** cada item vira "Eu faço" ou "Acompanhar" na caixa de entrada dele. O servidor recusa qualquer outro destino.
+- **Nomes:** a IA lê "Convidado 1" e "Equipe". O primeiro nome volta só na anotação do mentor ("Rogério: Enviar o contrato"), depois da leitura.
+- **"Também para mim":** em cada combinado de mentoria, manda para o Iluminado e anota na caixa do mentor, uma vez só.
+
+## Quando o Google falha (23/12)
+**O que aconteceu:** a busca parou com "Não foi possível sincronizar com o Google Agenda". A conexão estava viva; uma das consultas foi recusada, derrubou a busca inteira, e o código se perdeu. **Não sabemos qual consulta falhou.**
+- **Leituras** que encontram o Google instável (429 e 5xx) são tentadas até 3 vezes, com pausa crescente. Escritas nunca são repetidas.
+- **Uma reunião que falha não para as outras.** Ela não é marcada como vista, então a próxima busca tenta de novo.
+- **Sem a Agenda**, a busca segue e pergunta quem estava.
+- **A tela mostra** se foi o Meet ou a Agenda e o código. O registro guarda só códigos.
+- **"Conectar de novo"** fica sempre no quadro.
+
+**Verificação do Google:** não feita, por escolha. Ela tira o aviso "app não verificado" e o limite de 100 contas, mas não evita quedas. Rever se muitos mentores ou os Iluminados forem conectar o Google.
+
 ## Riscos conhecidos
+- **"Ler só para mim" ainda não foi testado com a IA real**, só com respostas simuladas.
 - **Reunião sem transcrição ligada:** não aparece nada.
 - **Transcrição em português com erros:** a revisão do mentor cobre.
 - **Convidado com e-mail diferente do cadastrado:** o mentor escolhe o Iluminado na tela.

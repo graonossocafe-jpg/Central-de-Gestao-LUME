@@ -5784,9 +5784,15 @@ export const StartMentoriaMeetOAuthResponse = zod.object({
 
 export const RunMentoriaNowResponse = zod.object({
   "connected": zod.boolean(),
+  "meetings": zod.int(),
+  "withoutTranscript": zod.int(),
   "found": zod.int(),
-  "processed": zod.int(),
-  "awaiting": zod.int()
+  "awaiting": zod.int(),
+  "toRead": zod.array(zod.string()),
+  "failed": zod.int(),
+  "withoutCalendar": zod.int(),
+  "problem": zod.string().nullable(),
+  "unfinished": zod.boolean()
 })
 
 
@@ -5798,11 +5804,12 @@ export const ListMentoriaTranscriptsResponseItem = zod.object({
   "id": zod.string(),
   "meetingStartedAt": zod.coerce.date(),
   "meetingTitle": zod.string(),
-  "status": zod.enum(['awaiting_participant', 'processing', 'ready', 'no_items', 'error']),
+  "status": zod.enum(['awaiting_participant', 'queued', 'processing', 'ready', 'no_items', 'error']),
   "errorKind": zod.string().nullable(),
   "participantId": zod.string().nullable(),
   "participantName": zod.string().nullable(),
   "group": zod.boolean(),
+  "onlyMe": zod.boolean(),
   "people": zod.array(zod.object({
   "id": zod.string(),
   "name": zod.string()
@@ -5821,7 +5828,7 @@ export const ListMentoriaTranscriptsResponseItem = zod.object({
 })),
   "proposals": zod.array(zod.object({
   "id": zod.string(),
-  "owner": zod.enum(['iluminado', 'mentor', 'todos', 'indefinido']),
+  "owner": zod.enum(['iluminado', 'mentor', 'todos', 'indefinido', 'acompanhar']),
   "participantId": zod.string().nullable(),
   "title": zod.string(),
   "dueDate": zod.string().nullable(),
@@ -5842,6 +5849,7 @@ export const processMentoriaTranscriptBodySpeakersMax = 250;
 
 export const ProcessMentoriaTranscriptBody = zod.object({
   "participantId": zod.string().optional(),
+  "onlyMe": zod.boolean().optional(),
   "speakers": zod.array(zod.object({
   "key": zod.string(),
   "role": zod.enum(['mentor', 'equipe', 'iluminado', 'convidado']),
@@ -5867,7 +5875,8 @@ export const ApproveMentoriaProposalsBody = zod.object({
   "items": zod.array(zod.object({
   "id": zod.string(),
   "title": zod.string().min(1).max(approveMentoriaProposalsBodyItemsItemTitleMax),
-  "owner": zod.enum(['iluminado', 'mentor', 'todos']),
+  "owner": zod.enum(['iluminado', 'mentor', 'todos', 'acompanhar']),
+  "alsoMe": zod.boolean().optional(),
   "participantId": zod.string().nullish(),
   "dueDate": zod.string().regex(approveMentoriaProposalsBodyItemsItemDueDateRegExp).nullish()
 })).max(approveMentoriaProposalsBodyItemsMax)
