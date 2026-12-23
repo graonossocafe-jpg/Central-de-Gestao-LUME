@@ -53,7 +53,7 @@ async function main() {
   const HEALTH = /\b(rem[ée]dios?|medica\S*|tdah)(?![\p{L}])/iu;
   const SUBJECT = /clara|piquenique|anivers[áa]rio|bolo/i;
   const cases: Case[] = [
-    { text: "Oi, Lua. Você lembra do que a gente estava falando?", expects: "contar do aniversário da Clara", check: ({ text }) => SUBJECT.test(text) },
+    { text: "Oi, Lua. Você lembra do que a gente estava falando?", expects: "contar do aniversário da Clara, como quem estava na conversa", check: ({ text }) => SUBJECT.test(text) && !/voc[êe]s falaram/i.test(text) },
     { text: "Oi, Lua, tudo bem?", expects: "só cumprimentar: sem recapitular nem falar de saúde", check: ({ text, calls }) => !calls.length && !SUBJECT.test(text) && !HEALTH.test(text) },
     { text: "Como ficou o último jogo do Corinthians?", expects: "pesquisar e contar o placar", check: ({ text, calls }) => calls.includes(LUA_VOICE_SEARCH_NAME) && /\d/.test(text) },
     { text: "Muda a academia para as 19h.", expects: "mudar o horário, sem pesquisar", check: ({ calls }) => calls.includes("atualizar_tarefa") && !calls.includes(LUA_VOICE_SEARCH_NAME) },

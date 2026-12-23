@@ -1,6 +1,6 @@
 # 015: A ligação lembra da última conversa e pesquisa na internet
 
-**Situação:** construída em 23/12/2026. Falta ligar o Composio no Replit, rodar o ensaio `lua:voz` e publicar.
+**Situação:** construída em 23/12/2026. Composio ligado. Ensaio `lua:voz` de 23/12: 4 de 4, por cerca de US$ 0,013. Falta o teste no Preview e publicar.
 
 ## O pedido
 No teste de 22/12 o barulho ficou resolvido, mas a Lua não lembrou da ligação anterior e disse que não tem internet. O Vitor pediu as duas coisas pelo menor custo do mercado.
@@ -36,7 +36,7 @@ O Composio também é o caminho previsto para agenda, e-mail e outros aplicativo
 ## Riscos
 - **Retenção:** o Composio só anuncia retenção zero nos planos pagos, e as fontes sobre o Parallel divergem. Conferir antes de 04/01. O termo do beta avisa que a pergunta vai para um buscador externo.
 - **Desconto:** pode acabar. O preço de tabela já está na conta acima.
-- **Espera:** a velocidade dentro da ligação ainda não foi medida; o ensaio mostra.
+- **Espera:** no ensaio, o buscador respondeu em 1,2 s e a pesquisa inteira, com a leitura, levou 3,1 s. É uma medida só.
 
 ## Como reverter
 `LUME_LUA_WEB_SEARCH=off` desliga a busca no chat e na ligação. Tirar `COMPOSIO_API_KEY` faz a Lua usar a reserva da OpenAI.
