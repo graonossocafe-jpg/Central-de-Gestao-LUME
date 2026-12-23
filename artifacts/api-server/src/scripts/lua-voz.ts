@@ -113,6 +113,14 @@ async function main() {
 
   const services = searchServices().map(({ provider }) => provider);
   console.log(`Ligando para a Lua (por texto). Leva cerca de um minuto.\nBuscador configurado: ${services.length ? services.join(", ") : "nenhum (vai usar a busca da OpenAI, a mais cara)"}\n`);
+  // The search service answers on its own first: a wrong key or a switch left off shows here, with the reason.
+  for (const { provider, search } of searchServices()) {
+    const started = performance.now();
+    const result = await search({ objective: "Previsão do tempo para hoje em São Paulo", keywords: "previsão do tempo São Paulo hoje" })
+      .then((pages) => `funcionou: ${pages.length} páginas em ${((performance.now() - started) / 1000).toFixed(1).replace(".", ",")} s`)
+      .catch((error: unknown) => `FALHOU (${(error as { reason?: string }).reason ?? "sem código"}). As pesquisas abaixo vão usar a reserva.`);
+    console.log(`Teste do buscador ${provider}: ${result}\n`);
+  }
   let hits = 0;
   // A demonstration scope keeps these invented conversations out of the cost panel.
   await ai.runWithAiActor({ scope: "demo:voz", userId: "teste" }, async () => {

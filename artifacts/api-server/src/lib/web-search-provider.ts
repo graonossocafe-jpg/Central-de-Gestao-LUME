@@ -36,6 +36,13 @@ export class SearchServiceError extends Error {
   }
 }
 
+/** The service's own error code ("ManagedCredential_NotEnabled"). Its message is left out: it could repeat the question. */
+function codeOf(raw: unknown): string {
+  const body = raw as { slug?: unknown; error?: { slug?: unknown } } | null;
+  const slug = body?.error?.slug ?? body?.slug;
+  return typeof slug === "string" && /^[A-Za-z0-9_]{1,60}$/.test(slug) ? slug : "";
+}
+
 const request = ({ objective, keywords }: SearchInput) => ({
   objective,
   search_queries: [keywords],
@@ -53,7 +60,10 @@ async function post(url: string, key: string, body: unknown, signal?: AbortSigna
       body: JSON.stringify(body),
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     });
-    if (!response.ok) throw new SearchServiceError(`status_${response.status}`);
+    if (!response.ok) {
+      const code = codeOf(await response.json().catch(() => null));
+      throw new SearchServiceError([`status_${response.status}`, code].filter(Boolean).join("_"));
+    }
     return await response.json();
   } catch (error) {
     if (error instanceof SearchServiceError) throw error;
@@ -82,7 +92,9 @@ export function searchServices(env: NodeJS.ProcessEnv = process.env): SearchServ
       const raw = await post("https://backend.composio.dev/api/v3.1/tools/execute/PARALLEL_SEARCH_WEB", composio, {
         user_id: "lume-lua", connected_account_id: "instant_account", arguments: request(input),
       }, signal);
-      return pagesFrom(composioSchema.safeParse(raw).data?.data);
+      const answer = composioSchema.safeParse(raw).data;
+      if (!answer) throw new SearchServiceError(codeOf(raw) || "refused");
+      return pagesFrom(answer.data);
     },
   });
   const parallel = env.LUME_SEARCH_API_KEY?.trim();

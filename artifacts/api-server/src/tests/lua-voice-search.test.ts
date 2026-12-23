@@ -7,6 +7,7 @@ import { aiActorHash, estimateAiCostUsd, flushAiUsage, runWithAiActor } from "..
 import { saoPauloToday } from "../lib/ai/usage";
 import type { Context } from "../lib/lume-context";
 import { cleanSearchText, luaVoiceSearchState, searchForCall } from "../lib/lua-web-search";
+import { searchServices } from "../lib/web-search-provider";
 import { lastLuaCall } from "../lib/lume-lua-memory";
 import { timeSince, voiceInstructions } from "../routes/lume-voice";
 
@@ -88,6 +89,13 @@ test("sem o Composio tenta o Parallel direto e, por último, a busca da OpenAI; 
   process.env.LUME_SEARCH_API_KEY = "p-teste";
   assert.match(String((await ask(c)).output.resposta), /3 a 0/);
   assert.deepEqual(urls(), [COMPOSIO, PARALLEL, OPENAI]);
+
+  const [refused] = searchServices({ COMPOSIO_API_KEY: "ak_teste" });
+  const reasonOf = () => refused!.search({ objective: "x", keywords: "y" }).then(() => "ok", (error: { reason: string }) => error.reason);
+  answers[COMPOSIO] = () => json({ error: { slug: "ManagedCredential_NotEnabled", message: "texto da pergunta" } }, 400);
+  assert.equal(await reasonOf(), "status_400_ManagedCredential_NotEnabled");
+  answers[COMPOSIO] = () => json({ successful: false, error: "texto da pergunta", data: {} });
+  assert.equal(await reasonOf(), "refused");
 
   seen = [];
   delete process.env.LUME_SEARCH_API_KEY;
