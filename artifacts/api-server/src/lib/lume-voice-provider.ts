@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import WebSocket from "ws";
 import { AI_VOICE_MODEL_DEFAULT, AI_VOICE_MODELS } from "./ai/models";
+import { LUA_VOICE_SEARCH_TOOL } from "./lua-web-search";
 import { luaToolDefinitions } from "./lume-lua-tools";
 
 export type RealtimeEvent = Record<string, unknown>;
@@ -48,6 +49,8 @@ export function luaVoiceModel(env: NodeJS.ProcessEnv = process.env, chosen: stri
 export function luaVoiceSessionConfig(input: {
   instructions: string;
   model: string;
+  /** The search tool is only announced to who may search right now. */
+  webSearch?: boolean;
 }) {
   return {
     type: "realtime",
@@ -59,7 +62,10 @@ export function luaVoiceSessionConfig(input: {
     tool_choice: "auto",
     // The Realtime API refuses `strict` (a Responses-only field). Arguments are
     // still validated by each tool's strict schema on this server before running.
-    tools: luaToolDefinitions("voice").map(({ strict: _strict, ...tool }) => tool),
+    tools: [
+      ...luaToolDefinitions("voice").map(({ strict: _strict, ...tool }) => tool),
+      ...(input.webSearch ? [LUA_VOICE_SEARCH_TOOL] : []),
+    ],
     tracing: null,
     audio: {
       input: {

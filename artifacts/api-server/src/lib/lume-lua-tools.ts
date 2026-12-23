@@ -253,6 +253,10 @@ export const LUA_TOOL_REGISTRY = [
 const SCREEN_ONLY_TOOLS = new Set<string>(["preparar_documento", "mostrar_passos", "oferecer_opcoes"]);
 
 /** They change something that already exists, so the order may come from the message before. */
+/** Written without a tap: after reading web pages, these wait for the person to ask in a new message. */
+export const LUA_SILENT_WRITES: string[] = ["lembrar", "registrar_intencao", "atualizar_episodio"];
+export const LUA_SILENT_WRITE_REFUSAL = "Depois de uma pesquisa na internet, só registro algo quando a pessoa pedir em uma nova mensagem. Continue a resposta sem registrar.";
+
 export const LUA_EDIT_TOOLS: string[] = ["atualizar_tarefa", "remarcar_compromisso"];
 
 export type LuaToolName = typeof LUA_TOOL_REGISTRY[number]["name"];

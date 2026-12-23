@@ -10,6 +10,8 @@
  * escolheu, se acertou e quanto custou. A busca na internet acontece de verdade, no máximo uma por frase.
  * Teto de US$ 0,50: antes de cada chamada, o gasto feito mais uma estimativa folgada da próxima precisa caber.
  */
+export {};
+
 for (const key of ["INNGEST_EVENT_KEY", "INNGEST_SIGNING_KEY", "INNGEST_DEV", "INNGEST_BASE_URL"]) delete process.env[key];
 
 const CEILING_USD = 0.5;

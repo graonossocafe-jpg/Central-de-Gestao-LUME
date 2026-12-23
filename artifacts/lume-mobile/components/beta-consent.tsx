@@ -94,7 +94,7 @@ export function BetaConsentScreen({
         <View style={styles.section}>
           <Text accessibilityRole="header" style={[styles.sectionTitle, { color: c.foreground }]}>A Lua e a inteligência artificial</Text>
           <Text style={[styles.body, { color: c.foreground }]}>
-            A Lua usa a tecnologia da OpenAI para conversar com você. Para responder, o que você escreve, as fotos que envia, o que fala nas ligações e nos ditados e as informações do seu espaço que a Lua consulta para te ajudar (suas tarefas, agenda, sessões, piso e as lembranças que ela guardou) passam pelos servidores da OpenAI.
+            A Lua usa a tecnologia da OpenAI para conversar com você. Para responder, o que você escreve, as fotos que envia, o que fala nas ligações e nos ditados e as informações do seu espaço que a Lua consulta para te ajudar (suas tarefas, agenda, sessões, piso e as lembranças que ela guardou) passam pelos servidores da OpenAI. Quando ela pesquisa na internet, a pergunta vai para um buscador externo, e a Lua é orientada a não incluir nada que identifique você.
           </Text>
           <Bullet color={c.foreground} text="Nas mensagens automáticas da Lua, seu nome não é enviado. Nas ligações de voz, ela usa só o seu primeiro nome." />
           <Bullet color={c.foreground} text="As fotos são apagadas depois que a Lua as lê." />

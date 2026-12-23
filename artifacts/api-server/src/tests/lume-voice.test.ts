@@ -73,6 +73,8 @@ type MockSideband = VoiceSideband & {
 let lastSideband: MockSideband | null = null;
 let lastSessionConfig: Record<string, unknown> | null = null;
 let classifierRisk = false;
+let classifierDown = false;
+let webSearches = 0;
 let summaryReply = { summary: "Combinamos começar lavando uma peça de louça por dois minutos.", suggestOrganizeDay: true };
 
 function createMockSideband(): MockSideband {
@@ -197,10 +199,20 @@ before(async () => {
 
   globalThis.fetch = (async (input, init) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    if (url.startsWith("https://backend.composio.dev/")) {
+      webSearches++;
+      return new Response(JSON.stringify({ successful: true, error: null, data: { results: [{ url: "https://exemplo.com/jogo", title: "Placar", excerpts: ["Time A 0 x 3 Time B"] }] } }), { status: 200 });
+    }
     if (url === "https://api.openai.com/v1/responses") {
       const body = typeof init?.body === "string" ? JSON.parse(init.body) as { tools?: Array<{ name?: string }> } : {};
       const toolName = body.tools?.[0]?.name ?? "";
+      if (toolName === "responder_pesquisa") {
+        return new Response(JSON.stringify({
+          output: [{ type: "function_call", name: toolName, arguments: JSON.stringify({ encontrou: true, resposta: "O Corinthians ganhou de 3 a 0.", paginas: [1] }) }],
+        }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
       if (toolName === "classify_care_risk") {
+        if (classifierDown) return new Response("{}", { status: 500 });
         return new Response(JSON.stringify({
           output: [{ type: "function_call", name: toolName, arguments: JSON.stringify({ risk: classifierRisk }) }],
         }), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -654,10 +666,54 @@ test("a ligação que cai é lembrada na próxima, com a saúde que a pessoa con
   assert.match(ended.data.summary, /caminhão no sábado\. A pessoa contou que o TDAH pesa .* Ficou em aberto quem leva o gato/);
   assert.doesNotMatch(ended.data.summary, /machucar/);
   const next = await openCall();
-  assert.match(next.instructions, /Ligação: Vocês falaram da mudança/);
+  assert.match(next.instructions, /ultimaLigacao \(agora há pouco\): "Vocês falaram da mudança/);
   assert.match(next.instructions, /perguntar se você lembra/);
   await request("participant", `/lua/voice/calls/${next.callId}/end`, "POST");
   summaryReply = original;
+});
+
+test("na ligação ela pesquisa: o cuidado vem antes, a tela mostra as fontes e a página não vira anotação", async () => {
+  process.env.COMPOSIO_API_KEY = "ak_teste";
+  const askSearch = (call: Awaited<ReturnType<typeof openCall>>, id: string, name = "pesquisar_internet", args: object = { pergunta: "Como ficou o último jogo do Corinthians?", palavrasChave: "Corinthians último jogo" }) =>
+    call.side.emit({ type: "response.function_call_arguments.done", call_id: id, name, arguments: JSON.stringify(args) });
+  const settle = () => new Promise((r) => setTimeout(r, 250));
+  const outputs = (call: Awaited<ReturnType<typeof openCall>>) => call.sent("conversation.item.create").filter((event) => event.item.type === "function_call_output").map((event) => JSON.parse(event.item.output));
+
+  const call = await openCall();
+  assert.ok((lastSessionConfig as any).tools.some((tool: { name: string }) => tool.name === "pesquisar_internet"));
+  assert.match(call.instructions, /Não diga que não tem internet/);
+  await call.sound("u1", "Como ficou o jogo do Corinthians?");
+  askSearch(call, "s1");
+  await settle();
+  assert.equal(webSearches, 1);
+  assert.match(outputs(call)[0].resposta, /3 a 0/);
+  assert.equal(call.events("searching").length, 1);
+  assert.deepEqual(call.events("sources")[0].sources, [{ title: "Placar", url: "https://exemplo.com/jogo" }]);
+  askSearch(call, "m1", "lembrar", { texto: "Torce para o Corinthians." });
+  await settle();
+  assert.match(JSON.stringify(outputs(call)[1]), /Depois de uma pesquisa/);
+  await request("participant", `/lua/voice/calls/${call.callId}/end`, "POST");
+
+  // Without the care check there is no search, and the call goes on.
+  const careless = await openCall();
+  classifierDown = true;
+  await careless.sound("u1", "E o jogo do Palmeiras?");
+  askSearch(careless, "s2");
+  await settle();
+  classifierDown = false;
+  assert.equal(webSearches, 1);
+  assert.match(JSON.stringify(outputs(careless)[0]), /não pesquisei/);
+  assert.equal(careless.events("searching").length, 0);
+  assert.equal(careless.ws.readyState, WebSocket.OPEN);
+  await request("participant", `/lua/voice/calls/${careless.callId}/end`, "POST");
+
+  process.env.LUME_LUA_WEB_SEARCH = "off";
+  const off = await openCall();
+  assert.equal((lastSessionConfig as any).tools.some((tool: { name: string }) => tool.name === "pesquisar_internet"), false);
+  assert.match(off.instructions, /você não pesquisa na internet/);
+  await request("participant", `/lua/voice/calls/${off.callId}/end`, "POST");
+  delete process.env.LUME_LUA_WEB_SEARCH;
+  delete process.env.COMPOSIO_API_KEY;
 });
 
 test("perto do teto do mês a ligação para até o dia 1º; a trava é de cada pessoa e o mês passado não conta", async () => {

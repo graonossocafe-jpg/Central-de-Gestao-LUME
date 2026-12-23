@@ -13,13 +13,15 @@ export const AI_TEXT_PURPOSES = [
   "mensagem_amigo",
   "sugestao_piso",
   "resumo_voz",
+  "pesquisa_voz",
   "mentoria",
 ] as const;
 export const AI_PURPOSES = [...AI_TEXT_PURPOSES, "voz", "voz_escuta", "ditado"] as const;
 
 export type AiTextPurpose = typeof AI_TEXT_PURPOSES[number];
 export type AiPurpose = typeof AI_PURPOSES[number];
-export type AiProvider = "openai";
+/** "composio" and "parallel" only search pages (decision 015); every model is OpenAI's. */
+export type AiProvider = "openai" | "composio" | "parallel";
 
 /** What the Lua thinks and writes with. Sol since 22/12/2026: a quarter of Astra's price (decision 010). */
 export const LUME_AI_MAIN_MODEL = "gpt-6.2-sol";
@@ -40,6 +42,7 @@ const DEFAULTS: Record<AiTextPurpose, () => PurposeConfig> = {
   mensagem_amigo: () => ({ provider: "openai", model: LUME_AI_MAIN_MODEL, maxOutputTokens: 180 }),
   sugestao_piso: () => ({ provider: "openai", model: LUME_AI_MAIN_MODEL, maxOutputTokens: 300 }),
   resumo_voz: () => ({ provider: "openai", model: LUME_AI_MAIN_MODEL, maxOutputTokens: 150 }),
+  pesquisa_voz: () => ({ provider: "openai", model: fastModel(), maxOutputTokens: 500 }),
   mentoria: () => ({ provider: "openai", model: LUME_AI_MENTORIA_MODEL, maxOutputTokens: 2000 }),
 };
 

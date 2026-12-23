@@ -4,7 +4,8 @@ import { aiGenerate } from "./ai";
 import { containsCareRiskSignal } from "./lume-floor-messages";
 import { logger } from "./logger";
 import type { RealtimeEvent, VoiceSideband } from "./lume-voice-provider";
-import { LUA_EDIT_TOOLS, type LuaToolName } from "./lume-lua-tools";
+import { LUA_VOICE_SEARCH_NAME, type LuaSource } from "./lua-web-search";
+import { LUA_EDIT_TOOLS, LUA_SILENT_WRITE_REFUSAL, LUA_SILENT_WRITES, type LuaToolName } from "./lume-lua-tools";
 import { heardPart, isVoiceNoise } from "./lume-voice-turns";
 
 export const LUA_VOICE_MAX_CALL_SECONDS = 10 * 60;
@@ -36,7 +37,10 @@ export type LuaVoiceEvent = {
     /** What the microphone caught was not for her: she goes on from where she stopped. */
     | "resume"
     /** The person really spoke: what was left of her reply is dropped. */
-    | "interrupted";
+    | "interrupted"
+    /** She is looking on the internet; "sources" closes it, with the pages the answer came from (or none). */
+    | "searching"
+    | "sources";
   text?: string;
   /** Which speech a caption belongs to, so a noise line can leave the screen. */
   itemId?: string;
@@ -47,6 +51,7 @@ export type LuaVoiceEvent = {
   durationSeconds?: number;
   action?: { id: string; action: string; title: string; createdAt: string; expiresAt: string; undone: boolean } | null;
   proposal?: unknown;
+  sources?: LuaSource[];
 };
 
 export { voiceActionMessage, type LuaVoiceTurn };
@@ -118,11 +123,11 @@ export async function summarizeLuaVoiceCall(apiKey: string, turns: LuaVoiceTurn[
 type CallCallbacks = {
   classifyRisk: (transcript: string) => Promise<boolean>;
   executeTool: (
-    name: LuaToolName,
+    name: LuaToolName | typeof LUA_VOICE_SEARCH_NAME,
     args: Record<string, unknown>,
     toolCallId: string,
     message: string,
-  ) => Promise<{ output: unknown; action?: LuaVoiceEvent["action"]; proposal?: unknown }>;
+  ) => Promise<{ output: unknown; action?: LuaVoiceEvent["action"]; proposal?: unknown; sources?: LuaSource[] }>;
   onRisk: () => Promise<{ reply: string; notified: boolean }>;
   summarize: (turns: LuaVoiceTurn[]) => Promise<{ summary: string; suggestOrganizeDay: boolean }>;
   hangup: () => Promise<void>;
@@ -181,6 +186,8 @@ type RuntimeState = ActiveLuaVoiceCall & {
   audioFramesInWindow: number;
   assistantSpeaking: boolean;
   turnToolCalls: number;
+  /** Web pages were read in this turn: nothing is written down on her own account after that. */
+  turnSearched: boolean;
   processedToolCallIds: Set<string>;
   pendingProposal: unknown | null;
   turnStartedAt: number | null;
@@ -245,6 +252,7 @@ export class LuaVoiceRuntime {
       audioFramesInWindow: 0,
       assistantSpeaking: false,
       turnToolCalls: 0,
+      turnSearched: false,
       processedToolCallIds: new Set(),
       pendingProposal: null,
       turnStartedAt: null,
@@ -449,6 +457,7 @@ export class LuaVoiceRuntime {
       state.turns.push({ role: "user", content: transcript });
       state.turnStartedAt = performance.now();
       state.turnToolCalls = 0;
+      state.turnSearched = false;
       state.processedToolCallIds.clear();
       if (containsCareRiskSignal(transcript)) {
         try { state.sideband.send({ type: "response.cancel" }); } catch { /* no response is currently active */ }
@@ -478,6 +487,8 @@ export class LuaVoiceRuntime {
       let output: unknown;
       let action: LuaVoiceEvent["action"];
       let proposal: unknown;
+      let searching = false;
+      let sources: LuaSource[] = [];
       try {
         if (state.turnToolCalls >= 5) {
           throw new Error("A Lua chegou ao limite de cinco ações nesta fala. Continue em outra mensagem.");
@@ -488,17 +499,26 @@ export class LuaVoiceRuntime {
           throw new Error("Não consegui validar os dados desta ação.");
         }
         const nameAsTool = name as LuaToolName;
+        const isSearch = name === LUA_VOICE_SEARCH_NAME;
+        if (state.turnSearched && LUA_SILENT_WRITES.includes(name)) throw new Error(LUA_SILENT_WRITE_REFUSAL);
         const readOnlyTool = ["buscar_tarefas", "ver_quadro", "ver_agenda", "ver_sessoes", "ver_piso_e_semana"].includes(nameAsTool);
         let writeBlocked: string | null = null;
         if (!readOnlyTool && state.riskGate) {
           const risk = await state.riskGate;
           if (risk === true || state.alertTriggered || state.ending) return;
-          if (risk === null) writeBlocked = "Não consegui verificar sua fala com cuidado agora. A alteração não foi feita. Tente novamente.";
+          if (risk === null) writeBlocked = isSearch
+            ? "Não consegui verificar sua fala com cuidado agora, então não pesquisei. Peça para a pessoa repetir."
+            : "Não consegui verificar sua fala com cuidado agora. A alteração não foi feita. Tente novamente.";
         }
         if (writeBlocked) {
           output = { error: writeBlocked };
         } else {
           const actionStartedAt = performance.now();
+          if (isSearch) {
+            state.turnSearched = true;
+            searching = true;
+            this.emit(state, { type: "searching", text: "Pesquisando na internet…" });
+          }
           const result = await state.callbacks.executeTool(
             nameAsTool,
             parsed as Record<string, unknown>,
@@ -507,6 +527,7 @@ export class LuaVoiceRuntime {
           );
           if (state.alertTriggered || state.ending) return;
           output = result.output;
+          sources = result.sources ?? [];
           action = result.action;
           proposal = result.proposal;
           if (action) state.callbacks.onLatency?.("action_completed", performance.now() - actionStartedAt);
@@ -516,6 +537,7 @@ export class LuaVoiceRuntime {
         output = { error: error instanceof Error ? error.message : "Não consegui validar esta ação agora." };
       }
       if (state.ending) return;
+      if (searching) this.emit(state, { type: "sources", sources });
       if (action || proposal) {
         this.emit(state, {
           type: "tool_result",
@@ -742,7 +764,9 @@ export class LuaVoiceRuntime {
         const result = await state.callbacks.summarize(state.turns);
         summary = result.summary;
         suggestOrganizeDay = result.suggestOrganizeDay;
-      } catch {
+      } catch (error) {
+        // Without the summary the next call starts from nothing, so the reason shows in the log (never what was said).
+        logger.warn({ reason: error instanceof Error ? error.message.slice(0, 80) : "unknown" }, "Lua voice call could not be summarized");
         summary = state.turns.length
           ? "A ligação terminou. Você pode continuar pelo chat com o próximo passo."
           : null;

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type React from 'react';
 import { LiveOrb } from '@/components/live-orb';
+import { LuaSources } from '@/components/lua-plan';
 import { LuaVoiceQueue, VoiceEar } from '@/lib/lua-voice-audio';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -26,12 +27,13 @@ import {
   useUndoLuaAction,
   type LuaAction,
   type LuaActionProposal,
+  type LuaSource,
   type LuaVoiceStatus,
 } from '@workspace/api-client-react';
 
 type VoiceEventPayload = {
   sequence: number;
-  type: 'ready' | 'input_caption' | 'output_caption' | 'warning' | 'care_alert' | 'tool_result' | 'ended' | 'error' | 'resume' | 'interrupted';
+  type: 'ready' | 'input_caption' | 'output_caption' | 'warning' | 'care_alert' | 'tool_result' | 'ended' | 'error' | 'resume' | 'interrupted' | 'searching' | 'sources';
   text?: string;
   itemId?: string;
   secondsRemaining?: number;
@@ -41,6 +43,7 @@ type VoiceEventPayload = {
   durationSeconds?: number;
   action?: LuaAction | null;
   proposal?: LuaActionProposal | null;
+  sources?: LuaSource[];
 };
 
 type CaptionLine = {
@@ -275,6 +278,7 @@ export function LuaVoiceCallModal({
   const [proposalPending, setProposalPending] = useState(false);
   const [proposalError, setProposalError] = useState('');
   const [actions, setActions] = useState<LuaAction[]>([]);
+  const [sources, setSources] = useState<LuaSource[]>([]);
   const [secondsRemaining, setSecondsRemaining] = useState<number>(Math.min(600, voiceStatus.remainingSeconds || 600));
   const callDurationLimit = Math.min(600, voiceStatus.remainingSeconds || 600);
   const elapsedSeconds = Math.max(0, callDurationLimit - secondsRemaining);
@@ -414,6 +418,8 @@ export function LuaVoiceCallModal({
         }
         streamRef.current = stream;
 
+        let searching = false;
+        const quietStatus = () => searching ? 'Pesquisando na internet…' : 'Ouvindo você…';
         const ctx = new AudioCtx();
         audioCtxRef.current = ctx;
         if (ctx.state === 'suspended') await ctx.resume().catch(() => undefined);
@@ -435,7 +441,7 @@ export function LuaVoiceCallModal({
           onIdle: () => {
             if (!mountedRef.current) return;
             setAmplitude(0);
-            setStatusText('Ouvindo você…');
+            setStatusText(quietStatus());
           },
         });
         queueRef.current = queue;
@@ -446,7 +452,7 @@ export function LuaVoiceCallModal({
         const goOnIfFree = () => {
           if (awaiting || ear.speaking || finalizedRef.current) return;
           queue.goOn();
-          setStatusText(queue.talking ? 'Falando…' : 'Ouvindo você…');
+          setStatusText(queue.talking ? 'Falando…' : quietStatus());
         };
 
         const recent = history
@@ -562,6 +568,14 @@ export function LuaVoiceCallModal({
               goOnIfFree();
               if (ev.type === 'interrupted' && !awaiting && !ear.speaking) setStatusText('Pensando…');
               else if (ev.text && !queue.talking) setStatusText(ev.text);
+            } else if (ev.type === 'searching') {
+              searching = true;
+              setSources([]);
+              if (!queue.talking && !ear.speaking) setStatusText(quietStatus());
+            } else if (ev.type === 'sources') {
+              searching = false;
+              setSources(ev.sources ?? []);
+              if (!queue.talking && !ear.speaking) setStatusText('Pensando…');
             } else if (ev.type === 'warning') {
               setWarningText(ev.text ?? 'Falta cerca de um minuto para encerrar.');
             } else if (ev.type === 'care_alert') {
@@ -817,6 +831,8 @@ export function LuaVoiceCallModal({
                 </div>
               </section>
             )}
+
+            {sources.length > 0 && <div className="w-full"><LuaSources sources={sources} /></div>}
 
             {captions.length > 0 && (
               <div

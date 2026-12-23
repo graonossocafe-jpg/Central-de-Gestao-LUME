@@ -27,7 +27,7 @@ import { requireBetaConsent } from "../lib/lume-consent";
 import { logger } from "../lib/logger";
 import { executeLuaImmediateTool, executeLuaReadTool, listLuaUndoActions, luaActionExplicitlyRequested, taskWhen, undoLuaAction } from "../lib/lume-lua-executor";
 import { hasDate, mentionedRange, mentionedTimes, mondayOf, oneItemOnly, onlyDate, orderAcrossTurns, settleTime, shiftDate } from "../lib/lua-when";
-import { LUA_EDIT_TOOLS, LUA_TOOL_REGISTRY, luaToolDefinitions, parseLuaToolArguments, type LuaChoicesInput, type LuaDocumentInput, type LuaStepsInput, type LuaToolName } from "../lib/lume-lua-tools";
+import { LUA_EDIT_TOOLS, LUA_SILENT_WRITE_REFUSAL, LUA_SILENT_WRITES, LUA_TOOL_REGISTRY, luaToolDefinitions, parseLuaToolArguments, type LuaChoicesInput, type LuaDocumentInput, type LuaStepsInput, type LuaToolName } from "../lib/lume-lua-tools";
 import {
   clearEpisodes,
   deleteEpisode,
@@ -540,8 +540,6 @@ const LUA_DOCUMENTS_PER_MESSAGE = 3;
 const LUA_PLANS_PER_MESSAGE = 2;
 /** Same ceiling as one message of the history the client sends back (LuaChatMessage). */
 const LUA_REPLY_MAX = 4000;
-/** Written without a tap: after reading web pages, these wait for the person to ask in a new message. */
-const LUA_SILENT_WRITES = ["lembrar", "registrar_intencao", "atualizar_episodio"];
 
 type LuaEvent = {
   type: "status" | "delta" | "replace" | "action_started" | "action_failed" | "action_completed" | "result" | "error";
@@ -973,7 +971,7 @@ async function answerLuaChat(
           throw new HttpError(429, "Já preparei documentos suficientes nesta mensagem.");
         }
         if (webSearched && LUA_SILENT_WRITES.includes(toolCall.name)) {
-          throw new HttpError(409, "Depois de uma pesquisa na internet, só registro algo quando a pessoa pedir em uma nova mensagem. Continue a resposta sem registrar.");
+          throw new HttpError(409, LUA_SILENT_WRITE_REFUSAL);
         }
         if (!isRead && classifierPromise) {
           const careCheck = await classifierPromise;
