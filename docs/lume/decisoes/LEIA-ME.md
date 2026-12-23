@@ -22,7 +22,7 @@ Custos e critérios comportamentais são **hipóteses a validar no beta** (aprov
 | [012](012-trava-por-pessoa.md) | Trava de US$ 9 por Iluminado por mês; ligação de 5 minutos por dia | Construída (22/12) |
 | [013](013-rota-e-liberdade.md) | A Lua com rota e com liberdade: entende o assunto e muda dia e horário na hora | Construída (22/12) — ensaio de 22/12: Sol 12 de 12, Luna 10 de 12 |
 | [014](014-memoria-de-saude.md) | A Lua sabe, mas não puxa assunto: lembra da saúde que a pessoa contar | Construída (22/12) — ensaio: Sol 15 de 15, Luna 15 de 15; falta publicar |
-| [015](015-busca-na-ligacao.md) | A ligação lembra da última conversa e pesquisa na internet pelo menor custo (Parallel, pelo Composio) | Construída (23/12) — falta ligar o Composio, o ensaio `lua:voz` e a publicação |
+| [015](015-busca-na-ligacao.md) | A ligação lembra da última conversa e pesquisa na internet pelo menor custo (Parallel, pelo Composio) | Construída (23/12) — ensaio: 4 de 4; falta o teste no Preview e publicar |
 
 **Beta:** 10 participantes (Revisão 2, 21/12). Toda funcionalidade nova responde: que esforço elimina, se existe tecnologia pronta melhor, e como contribui para o diferencial da Lua.
 

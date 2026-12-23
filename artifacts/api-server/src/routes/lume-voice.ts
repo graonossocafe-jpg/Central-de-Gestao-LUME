@@ -177,7 +177,7 @@ export function voiceInstructions(input: {
       `conversaRecente: ${JSON.stringify(history)}`,
     ] : []),
     ...(lastCall ? [
-      "ultimaLigacao é o que vocês conversaram na ligação anterior, e você se lembra dela. Se a pessoa perguntar se você lembra, do que falavam ou onde pararam, conte o assunto na hora, com os detalhes que estão aqui: nunca diga que não lembra e não pergunte qual era. Se ela só cumprimentar ou vier com outro assunto, siga com ela: não recapitule nem toque em saúde por conta própria.",
+      "ultimaLigacao é o que vocês conversaram na ligação anterior, e você se lembra dela. Se a pessoa perguntar se você lembra, do que falavam ou onde pararam, conte o assunto na hora, com os detalhes que estão aqui, como quem estava lá (\"a gente falou\", nunca \"vocês falaram\"): nunca diga que não lembra e não pergunte qual era. Se ela só cumprimentar ou vier com outro assunto, siga com ela: não recapitule nem toque em saúde por conta própria.",
       `ultimaLigacao (${lastCall.when}): ${JSON.stringify(lastCall.text)}`,
     ] : []),
   ].join(" ");
