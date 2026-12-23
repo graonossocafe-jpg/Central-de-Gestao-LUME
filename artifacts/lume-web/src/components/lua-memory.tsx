@@ -43,7 +43,7 @@ export function LuaMemoryDialog({ onClose }: { onClose: () => void }) {
             <h2 id="lua-memory-title" className="font-display mt-1 text-2xl leading-tight">{tab === 'lembrancas' ? 'O que a Lua lembra' : tab === 'jeito' ? 'Seu jeito que funciona' : 'Quando a Lua vem até você'}</h2>
             <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
               {tab === 'lembrancas'
-                ? 'O que ela guarda das suas conversas para continuar de onde vocês pararam. Só você vê. Apague o que quiser, quando quiser.'
+                ? 'O que ela guarda das suas conversas para continuar de onde vocês pararam, inclusive o que você contar da sua saúde. Só você vê. Apague o que quiser, quando quiser.'
                 : tab === 'jeito'
                   ? 'O que você combinou de fazer, o jeito que tentou e como foi. A Lua usa isso para lembrar o que dá certo pra você. Só você vê, corrige e apaga.'
                   : 'Escolha em que momentos a Lua pode puxar conversa. Desligar vale na hora.'}

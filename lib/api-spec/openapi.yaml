@@ -3797,7 +3797,7 @@ components:
       type: object
       required: [summary, suggestOrganizeDay, durationSeconds, remainingSeconds]
       properties:
-        summary: { type: [string, "null"], maxLength: 400 }
+        summary: { type: [string, "null"], maxLength: 700 }
         suggestOrganizeDay: { type: boolean }
         durationSeconds: { type: integer, minimum: 0, maximum: 600 }
         remainingSeconds: { type: integer, minimum: 0, maximum: 3600 }

@@ -199,7 +199,7 @@ export const LUA_TOOL_REGISTRY = [
         }),
       },
     })),
-  tool("lembrar", "Guarda no caderno da Lua uma lembrança curta desta pessoa: um fato duradouro, o resumo de uma conversa ou uma conquista (algo que ela fez e deu certo, com o que ajudou). Sem o nome dela, remédios, diagnósticos, crises ou contatos.", remember,
+  tool("lembrar", "Guarda no caderno da Lua uma lembrança curta. Sem nome nem contatos.", remember,
     properties({ texto: { type: "string" }, tipo: { type: "string", enum: ["fato", "resumo", "conquista"] } })),
   tool("preparar_documento", "Prepara um documento pronto para a pessoa usar: pauta de reunião, checklist, roteiro, mensagem, resumo ou plano. Aparece na conversa como um cartão com botão para baixar em PDF. Escreva o conteúdo completo e útil, nas palavras dela, sem dados de saúde, senhas ou contatos.", prepareDocument,
     properties({

@@ -1848,7 +1848,7 @@ export const EndLuaVoiceCallParams = zod.object({
   "callId": zod.coerce.string().min(endLuaVoiceCallPathCallIdMin).max(endLuaVoiceCallPathCallIdMax)
 })
 
-export const endLuaVoiceCallResponseSummaryMax = 400;
+export const endLuaVoiceCallResponseSummaryMax = 700;
 
 export const endLuaVoiceCallResponseDurationSecondsMin = 0;
 export const endLuaVoiceCallResponseDurationSecondsMax = 600;

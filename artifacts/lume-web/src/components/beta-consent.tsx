@@ -54,10 +54,26 @@ export function BetaConsentText({ term }: { term: TermFields }) {
           <li>Nas mensagens automáticas da Lua, seu nome não é enviado. Nas ligações de voz, ela usa só o seu primeiro nome.</li>
           <li>As fotos são apagadas depois que a Lua as lê.</li>
           <li>As ligações de voz não são gravadas. Ao final, a Lua guarda um resumo curto do que vocês conversaram, que você pode ver e apagar.</li>
-          <li>A Lua guarda lembranças curtas das conversas para te conhecer melhor. Ela não guarda remédios, diagnósticos, crises, senhas, documentos nem contatos. Você vê e apaga tudo na Central, em “O que a Lua lembra”.</li>
+          <li>A Lua guarda lembranças curtas das conversas para te conhecer melhor. Ela não guarda senhas, documentos nem contatos. Você vê e apaga tudo na Central, em “O que a Lua lembra”.</li>
           <li>Quando você combina um próximo passo com a Lua, ela anota a intenção, o jeito que você tentou e como foi, para aprender o que funciona para você. Isso é só seu: você vê, corrige, apaga e pode desligar em “Seu jeito que funciona”, ao lado de “O que a Lua lembra”. A equipe LUME vê só números somados do grupo (quantos combinados começaram e terminaram), sem nome e sem o que você escreveu.</li>
           <li>Quando você pede algo claro, como criar uma tarefa, a Lua faz na hora e você pode desfazer em até 24 horas. Para arquivar, editar ou reorganizar seu dia, e para o que ela mesma sugerir, ela sempre pede o seu toque.</li>
         </ul>
+      </section>
+
+      <section aria-labelledby="beta-health-title" data-testid="beta-consent-health" className="space-y-3 rounded-2xl border border-[hsl(var(--amber)/.28)] bg-[hsl(var(--amber)/.055)] p-4 sm:p-5">
+        <h2 id="beta-health-title" className="font-display text-xl text-foreground">Se você falar da sua saúde</h2>
+        <p className="text-foreground/90">
+          Se você contar para a Lua algo da sua saúde, como TDAH, um remédio ou uma crise, ela pode guardar isso como lembrança. Serve só para ela te entender e conversar melhor com você.
+        </p>
+        <p className="text-foreground/90">
+          Ela é orientada a não puxar esse assunto nem te cobrar: a ideia é só falar disso se você falar. Seu mentor e a equipe LUME não veem essas lembranças.
+        </p>
+        <p className="text-foreground/90">
+          Contar é escolha sua. O que você não quiser que ela lembre, você apaga em “O que a Lua lembra”.
+        </p>
+        <p className="font-medium text-foreground">
+          Ao participar, você autoriza a Lua a guardar e usar essas informações para isso, e só para isso.
+        </p>
       </section>
 
       <section aria-labelledby="beta-care-title" className="space-y-3 rounded-2xl border border-[hsl(var(--amber)/.28)] bg-[hsl(var(--amber)/.055)] p-4 sm:p-5">

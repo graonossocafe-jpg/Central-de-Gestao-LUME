@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type React from 'react';
 import { LiveOrb } from '@/components/live-orb';
+import { LuaVoiceQueue, VoiceEar } from '@/lib/lua-voice-audio';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   HeartHandshake,
@@ -30,8 +31,9 @@ import {
 
 type VoiceEventPayload = {
   sequence: number;
-  type: 'ready' | 'input_caption' | 'output_caption' | 'warning' | 'care_alert' | 'tool_result' | 'ended' | 'error';
+  type: 'ready' | 'input_caption' | 'output_caption' | 'warning' | 'care_alert' | 'tool_result' | 'ended' | 'error' | 'resume' | 'interrupted';
   text?: string;
+  itemId?: string;
   secondsRemaining?: number;
   careUrgent?: boolean;
   summary?: string | null;
@@ -45,6 +47,9 @@ type CaptionLine = {
   id: string;
   speaker: 'Você' | 'Lua';
   text: string;
+  /** The last speech added to this line, and where it starts, so noise can leave the screen. */
+  itemId?: string;
+  before?: string;
 };
 
 export type LuaVoiceCallSummary = {
@@ -55,8 +60,12 @@ export type LuaVoiceCallSummary = {
 };
 
 const TARGET_SAMPLE_RATE = 24_000;
-const SPEECH_RMS_THRESHOLD = 0.018;
-const SILENCE_COMMIT_MS = 550;
+/** Sound kept from just before the speech was noticed, so the first word is not cut. */
+const PRE_ROLL_FRAMES = 5;
+/** Largest piece of sound per message (the server refuses bigger ones). */
+const MAX_SAMPLES_PER_MESSAGE = 4_096;
+/** If no answer comes about what was heard, the Lua does not stay on hold. */
+const VERDICT_TIMEOUT_MS = 8_000;
 
 function resampleFloat32ToInt16(input: Float32Array, inputRate: number, outputRate: number): Int16Array {
   if (inputRate === outputRate) {
@@ -279,10 +288,7 @@ export function LuaVoiceCallModal({
   const streamRef = useRef<MediaStream | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const processorRef = useRef<ScriptProcessorNode | null>(null);
-  const activeSourcesRef = useRef<Set<AudioBufferSourceNode>>(new Set());
-  const playbackCursorRef = useRef(0);
-  const speakingRef = useRef(false);
-  const silenceSinceRef = useRef<number | null>(null);
+  const queueRef = useRef<LuaVoiceQueue | null>(null);
   const finalizedRef = useRef(false);
   const mountedRef = useRef(true);
   const expiresAtRef = useRef<number | null>(null);
@@ -297,18 +303,9 @@ export function LuaVoiceCallModal({
     return () => media.removeEventListener('change', onChange);
   }, []);
 
-  const stopPlayback = useCallback(() => {
-    for (const source of activeSourcesRef.current) {
-      try { source.stop(); } catch { /* already stopped */ }
-    }
-    activeSourcesRef.current.clear();
-    if (audioCtxRef.current) {
-      playbackCursorRef.current = audioCtxRef.current.currentTime;
-    }
-  }, []);
-
   const cleanupMedia = useCallback(() => {
-    stopPlayback();
+    queueRef.current?.drop();
+    queueRef.current = null;
     try { processorRef.current?.disconnect(); } catch { /* noop */ }
     processorRef.current = null;
     if (streamRef.current) {
@@ -327,47 +324,34 @@ export function LuaVoiceCallModal({
       } catch { /* noop */ }
       wsRef.current = null;
     }
-  }, [stopPlayback]);
+  }, []);
 
-  const appendCaption = useCallback((speaker: 'Você' | 'Lua', delta: string) => {
+  const appendCaption = useCallback((speaker: 'Você' | 'Lua', delta: string, itemId?: string) => {
     if (!delta) return;
     setCaptions((current) => {
       const last = current[current.length - 1];
       if (last && last.speaker === speaker) {
-        return [...current.slice(0, -1), { ...last, text: (last.text + delta).slice(-4000) }];
+        const continued = last.itemId === itemId;
+        const text = continued ? last.text + delta : `${last.text.trimEnd()} ${delta.trimStart()}`;
+        return [...current.slice(0, -1), { ...last, text: text.slice(-4000), itemId, before: continued ? last.before : last.text }];
       }
-      return [...current.slice(-59), { id: `${Date.now()}-${Math.random()}`, speaker, text: delta }];
+      return [...current.slice(-59), { id: `${Date.now()}-${Math.random()}`, speaker, text: delta, itemId, before: '' }];
     });
   }, []);
 
-  const playAssistantAudio = useCallback((base64: string, sampleRate: number) => {
+  /** What turned out to be noise does not stay on screen as something the person said. */
+  const removeCaption = useCallback((itemId: string | undefined) => {
+    if (!itemId) return;
+    setCaptions((current) => current.flatMap((line) => line.speaker !== 'Você' || line.itemId !== itemId ? [line]
+      : line.before ? [{ ...line, text: line.before, itemId: undefined }] : []));
+  }, []);
+
+  const playAssistantAudio = useCallback((base64: string, sampleRate: number, itemId: string) => {
     const ctx = audioCtxRef.current;
     if (!ctx || ctx.state === 'closed') return;
     if (ctx.state === 'suspended') void ctx.resume().catch(() => undefined);
     try {
-      const samples = base64Pcm16ToFloat32(base64);
-      if (!samples.length) return;
-      let sum = 0;
-      for (let i = 0; i < samples.length; i += 4) sum += (samples[i] ?? 0) * (samples[i] ?? 0);
-      const rms = Math.sqrt(sum / Math.max(1, samples.length / 4));
-      setAmplitude(Math.min(1, rms * 4.5));
-
-      const buffer = ctx.createBuffer(1, samples.length, sampleRate || TARGET_SAMPLE_RATE);
-      buffer.copyToChannel(samples, 0);
-      const source = ctx.createBufferSource();
-      source.buffer = buffer;
-      source.connect(ctx.destination);
-      const startAt = Math.max(ctx.currentTime + 0.01, playbackCursorRef.current);
-      playbackCursorRef.current = startAt + buffer.duration;
-      activeSourcesRef.current.add(source);
-      source.onended = () => {
-        activeSourcesRef.current.delete(source);
-        if (activeSourcesRef.current.size === 0 && mountedRef.current) {
-          setAmplitude(0);
-          setStatusText('Ouvindo você…');
-        }
-      };
-      source.start(startAt);
+      queueRef.current?.add(itemId, base64Pcm16ToFloat32(base64), sampleRate || TARGET_SAMPLE_RATE);
     } catch {
       // Ignore malformed audio chunk without crashing the call screen.
     }
@@ -433,7 +417,37 @@ export function LuaVoiceCallModal({
         const ctx = new AudioCtx();
         audioCtxRef.current = ctx;
         if (ctx.state === 'suspended') await ctx.resume().catch(() => undefined);
-        playbackCursorRef.current = ctx.currentTime;
+        const queue = new LuaVoiceQueue({
+          now: () => ctx.currentTime,
+          play: (samples, rate, at, onEnded) => {
+            let sum = 0;
+            for (let i = 0; i < samples.length; i += 4) sum += (samples[i] ?? 0) * (samples[i] ?? 0);
+            setAmplitude(Math.min(1, Math.sqrt(sum / Math.max(1, samples.length / 4)) * 4.5));
+            const buffer = ctx.createBuffer(1, samples.length, rate);
+            buffer.copyToChannel(samples, 0);
+            const source = ctx.createBufferSource();
+            source.buffer = buffer;
+            source.connect(ctx.destination);
+            source.onended = onEnded;
+            source.start(at);
+            return () => { try { source.stop(); } catch { /* already stopped */ } };
+          },
+          onIdle: () => {
+            if (!mountedRef.current) return;
+            setAmplitude(0);
+            setStatusText('Ouvindo você…');
+          },
+        });
+        queueRef.current = queue;
+        const ear = new VoiceEar();
+        // Speeches sent and still being understood; the Lua waits for all of them.
+        let awaiting = 0;
+        let verdictTimer: number | undefined;
+        const goOnIfFree = () => {
+          if (awaiting || ear.speaking || finalizedRef.current) return;
+          queue.goOn();
+          setStatusText(queue.talking ? 'Falando…' : 'Ouvindo você…');
+        };
 
         const recent = history
           .filter((line) => line.content.trim())
@@ -465,43 +479,54 @@ export function LuaVoiceCallModal({
           const silentGain = ctx.createGain();
           silentGain.gain.value = 0;
 
+          const send = (message: object) => {
+            try { ws.send(JSON.stringify(message)); } catch { /* socket closed */ }
+          };
+          const sendSound = (pcm: Int16Array) => {
+            for (let from = 0; from < pcm.length; from += MAX_SAMPLES_PER_MESSAGE) {
+              send({ type: 'audio', audio: int16ToBase64(pcm.subarray(from, from + MAX_SAMPLES_PER_MESSAGE)) });
+            }
+          };
+          const endOfSpeech = () => {
+            awaiting += 1;
+            window.clearTimeout(verdictTimer);
+            verdictTimer = window.setTimeout(() => { awaiting = 0; goOnIfFree(); }, VERDICT_TIMEOUT_MS);
+            setAmplitude(0);
+            setStatusText('Pensando…');
+            const heard = queue.heard();
+            send(heard ? { type: 'commit', heard } : { type: 'commit' });
+          };
+          let preRoll: Int16Array[] = [];
+
           processor.onaudioprocess = (audioEvent) => {
-            if (mutedRef.current || ws.readyState !== WebSocket.OPEN || finalizedRef.current) return;
+            if (ws.readyState !== WebSocket.OPEN || finalizedRef.current) return;
+            if (mutedRef.current) {
+              // Muting in the middle of a sentence closes it; otherwise the Lua would wait forever.
+              preRoll = [];
+              if (ear.speaking) endOfSpeech();
+              ear.reset();
+              return;
+            }
             const channel = audioEvent.inputBuffer.getChannelData(0);
             let sum = 0;
             for (let i = 0; i < channel.length; i += 2) sum += (channel[i] ?? 0) * (channel[i] ?? 0);
             const rms = Math.sqrt(sum / Math.max(1, channel.length / 2));
-
-            const now = Date.now();
-            if (rms >= SPEECH_RMS_THRESHOLD) {
-              setStatusText('Ouvindo você…');
-              if (!speakingRef.current && activeSourcesRef.current.size > 0) {
-                stopPlayback();
-              }
-              speakingRef.current = true;
-              silenceSinceRef.current = null;
-              setAmplitude((prev) => Math.max(prev * 0.6, Math.min(1, rms * 6)));
-              const pcm = resampleFloat32ToInt16(channel, ctx.sampleRate, TARGET_SAMPLE_RATE);
-              try {
-                ws.send(JSON.stringify({ type: 'audio', audio: int16ToBase64(pcm) }));
-              } catch { /* socket closed */ }
-            } else if (speakingRef.current) {
-              const pcm = resampleFloat32ToInt16(channel, ctx.sampleRate, TARGET_SAMPLE_RATE);
-              try {
-                ws.send(JSON.stringify({ type: 'audio', audio: int16ToBase64(pcm) }));
-              } catch { /* socket closed */ }
-              if (silenceSinceRef.current === null) {
-                silenceSinceRef.current = now;
-              } else if (now - silenceSinceRef.current >= SILENCE_COMMIT_MS) {
-                speakingRef.current = false;
-                silenceSinceRef.current = null;
-                setAmplitude(0);
-                setStatusText('Pensando…');
-                try {
-                  ws.send(JSON.stringify({ type: 'commit' }));
-                } catch { /* socket closed */ }
-              }
+            const pcm = resampleFloat32ToInt16(channel, ctx.sampleRate, TARGET_SAMPLE_RATE);
+            const state = ear.hear(rms, channel.length / ctx.sampleRate * 1_000, queue.talking);
+            if (state === 'quiet') {
+              preRoll = [...preRoll.slice(1 - PRE_ROLL_FRAMES), pcm];
+              return;
             }
+            if (state === 'start') {
+              // She only waits here. The server says whether it was speech or noise.
+              queue.hold();
+              setStatusText('Ouvindo você…');
+              for (const earlier of preRoll) sendSound(earlier);
+              preRoll = [];
+            }
+            sendSound(pcm);
+            if (state === 'end') endOfSpeech();
+            else setAmplitude((prev) => Math.max(prev * 0.6, Math.min(1, rms * 6)));
           };
 
           source.connect(processor);
@@ -511,15 +536,15 @@ export function LuaVoiceCallModal({
 
         ws.onmessage = (messageEvent) => {
           if (cancelled || !mountedRef.current) return;
-          let payload: { type?: string; audio?: string; sampleRate?: number; event?: VoiceEventPayload };
+          let payload: { type?: string; audio?: string; sampleRate?: number; itemId?: string; event?: VoiceEventPayload };
           try {
             payload = JSON.parse(String(messageEvent.data)) as typeof payload;
           } catch {
             return;
           }
           if (payload.type === 'audio' && typeof payload.audio === 'string') {
-            setStatusText('Falando…');
-            playAssistantAudio(payload.audio, payload.sampleRate ?? TARGET_SAMPLE_RATE);
+            playAssistantAudio(payload.audio, payload.sampleRate ?? TARGET_SAMPLE_RATE, payload.itemId ?? 'current');
+            if (queue.talking) setStatusText('Falando…');
             return;
           }
           if (payload.type === 'event' && payload.event) {
@@ -527,9 +552,16 @@ export function LuaVoiceCallModal({
             if (ev.type === 'ready' && ev.text) {
               setStatusText(ev.text);
             } else if (ev.type === 'input_caption' && ev.text) {
-              appendCaption('Você', ev.text);
+              appendCaption('Você', ev.text, ev.itemId);
             } else if (ev.type === 'output_caption' && ev.text) {
-              appendCaption('Lua', ev.text);
+              appendCaption('Lua', ev.text, ev.itemId);
+            } else if (ev.type === 'resume' || ev.type === 'interrupted') {
+              awaiting = Math.max(0, awaiting - 1);
+              if (ev.type === 'interrupted') queue.drop();
+              else removeCaption(ev.itemId);
+              goOnIfFree();
+              if (ev.type === 'interrupted' && !awaiting && !ear.speaking) setStatusText('Pensando…');
+              else if (ev.text && !queue.talking) setStatusText(ev.text);
             } else if (ev.type === 'warning') {
               setWarningText(ev.text ?? 'Falta cerca de um minuto para encerrar.');
             } else if (ev.type === 'care_alert') {
@@ -554,6 +586,10 @@ export function LuaVoiceCallModal({
               cleanupMedia();
               setErrorText(ev.text ?? 'A conexão caiu. Você pode continuar pelo chat de texto.');
               setPhase('error');
+              // The subject of a dropped call also goes to the chat, so it can be picked up from there.
+              void endCall.mutateAsync({ callId: call.callId }).then((ended) => {
+                if (ended.summary) onCallEnded({ ...ended, pendingProposal: ended.pendingProposal ?? null });
+              }).catch(() => undefined);
               void qc.invalidateQueries({ queryKey: getGetLuaVoiceStatusQueryKey() });
             } else if (ev.type === 'ended') {
               void finishCall({

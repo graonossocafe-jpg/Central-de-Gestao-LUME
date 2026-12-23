@@ -3005,7 +3005,7 @@ export interface LuaVoiceEvent {
 
 export interface LuaVoiceCallEnd {
   /**
-     * @maxLength 400
+     * @maxLength 700
      * @nullable
      */
   summary: string | null;

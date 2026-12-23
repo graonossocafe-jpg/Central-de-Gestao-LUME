@@ -127,6 +127,10 @@ export function createOpenAIRealtimeConnection(input: {
             reject(new VoiceProviderError("connect_failed", `session not accepted (turn_detection=${JSON.stringify(session?.audio?.input?.turn_detection ?? "ausente")}, transcription=${session?.audio?.input?.transcription?.model ?? "ausente"})`));
             return;
           }
+          const keepAlive = setInterval(() => {
+            if (socket.readyState === WebSocket.OPEN) socket.ping();
+          }, 20_000);
+          socket.once("close", () => clearInterval(keepAlive));
           resolve({
             send(message) {
               if (socket.readyState !== WebSocket.OPEN) throw new VoiceProviderError("connect_failed");
