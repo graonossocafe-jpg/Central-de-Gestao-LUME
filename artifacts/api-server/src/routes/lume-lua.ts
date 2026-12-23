@@ -18,7 +18,7 @@ import { canViewBoard } from "../lib/lume-board-access";
 import { getBoardCollaboration } from "../lib/lume-collaboration-access";
 import { resolveTaskPlacement } from "./lume-boards";
 import { getLuaApiKey, LuaProviderError } from "../lib/lume-lua-provider";
-import { aiGenerate, aiGenerateStream, aiPersonLevelOf, economyOn, nativeToolCallsFrom, runWithAiMessage, answerWithSaverModel, type AiCallOptions, type AiTextPurpose } from "../lib/ai";
+import { aiGenerate, aiGenerateStream, aiPersonLevelOf, currentAiMessage, economyOn, nativeToolCallsFrom, runWithAiMessage, answerWithSaverModel, type AiCallOptions, type AiTextPurpose } from "../lib/ai";
 import { careUrgentReply, careUrgentReplyWithoutTeam, classifyCareRisk, containsCareRiskSignal } from "../lib/lume-floor-messages";
 import { createCareUrgentIncident } from "../lib/lume-care-alerts";
 import { cleanupExpiredLuaImages, deleteLuaImageUploads, getLuaImageInputs } from "../lib/lume-lua-images";
@@ -43,7 +43,7 @@ import {
   type UpdateEpisodeInput,
 } from "../lib/ascension/episodes";
 import { cacheLuaTodayContext, getCachedLuaTodayContext, invalidateLuaTodayContext } from "../lib/lume-lua-context-cache";
-import { recordLuaLatency } from "../lib/lume-lua-latency";
+import { recordLuaLatency, recordLuaLatencySamples, type LuaLatencyMetric, type LuaLatencySample } from "../lib/lume-lua-latency";
 import { luaAlma, luaMotor } from "../lib/lua-alma";
 import { luaContextMessage, luaStoredInput } from "../lib/lume-lua-economy";
 import {
@@ -57,6 +57,7 @@ import {
 import { loadLuaPersonContext } from "../lib/lume-lua-person";
 import { clearLuaMemories, deleteLuaMemory, listLuaMemories, loadLuaMemories, saveLuaMemory } from "../lib/lume-lua-memory";
 import { LUA_DICTATION_MAX_BYTES, LuaTranscribeError, transcribeLuaAudio } from "../lib/lume-lua-transcribe";
+import { safeStackFrames } from "../lib/error-stack";
 
 let transcribeFetch: typeof fetch = (...args) => fetch(...args);
 export function setLuaTranscribeFetchForTests(value: typeof fetch | null) {
@@ -581,6 +582,8 @@ export type LuaChatRunOptions = {
   trace?: { rounds: number; tools: string[]; forcedFinalText: boolean; careTriggered?: boolean };
   /** false only in the comparison script (fictitious account): the care reply still happens, the team is not alerted. */
   careAlert?: boolean;
+  traceId?: string;
+  recordStage?: (metricName: LuaLatencyMetric, durationMs: number) => void;
 };
 
 /** Today's own tasks (and what is late), upcoming appointments and the next session: shared by chat and voice. */
@@ -633,8 +636,19 @@ export async function loadLuaTodayContext(c: ReturnType<typeof context>) {
 
 /** Every AI call made for one message shares an id, so the cost panel sees the whole message (decision 010). */
 export function processLuaChat(...args: Parameters<typeof answerLuaChat>): ReturnType<typeof answerLuaChat> {
-  const [c, input] = args;
-  return runWithAiMessage(c.scope, input.conversationId, () => answerLuaChat(...args));
+  const [c, input, onEvent, signal, runOptions = {}] = args;
+  return runWithAiMessage(c.scope, input.conversationId, () => {
+    const traceId = currentAiMessage()?.id ?? id();
+    const samples: LuaLatencySample[] = [];
+    const recordStage = (metricName: LuaLatencyMetric, durationMs: number) => {
+      if (Number.isFinite(durationMs) && durationMs >= 0) samples.push({ metricName, durationMs });
+    };
+    const startedAt = performance.now();
+    return answerLuaChat(c, input, onEvent, signal, { ...runOptions, traceId, recordStage }).finally(() => {
+      recordStage("text_total_response", performance.now() - startedAt);
+      void recordLuaLatencySamples(c, samples, traceId);
+    });
+  });
 }
 
 async function answerLuaChat(
@@ -648,11 +662,22 @@ async function answerLuaChat(
   const mechanics = luaVariantMechanics(variant);
   const personal = luaVariantUsesPersonalContext(variant);
   const requestStartedAt = performance.now();
+  const recordStage = runOptions.recordStage ?? (() => undefined);
+  const timed = async <T>(metricName: LuaLatencyMetric, work: () => Promise<T>): Promise<T> => {
+    const startedAt = performance.now();
+    try {
+      return await work();
+    } finally {
+      recordStage(metricName, performance.now() - startedAt);
+    }
+  };
   let firstTextRecorded = false;
+  let firstDeltaRecorded = false;
   const recordFirstText = () => {
     if (firstTextRecorded) return;
     firstTextRecorded = true;
-    void recordLuaLatency(c, "chat_first_text", performance.now() - requestStartedAt);
+    const durationMs = performance.now() - requestStartedAt;
+    void recordLuaLatency(c, "chat_first_text", durationMs, runOptions.traceId);
   };
   requireRole(c, "admin", "mentor", "participant");
   if (c.demo) throw new HttpError(403, "Use a demonstração fictícia da Lua.");
@@ -695,8 +720,9 @@ async function answerLuaChat(
       // wakes the real team; every HTTP route keeps it on. The care reply itself is the same.
       const alert = runOptions.careAlert === false ? null : await createCareUrgentIncident(c, c.participantId, todayInSaoPaulo());
       teamNotified = Boolean(alert?.recipientCount);
-    } catch {
+    } catch (error) {
       // Preserve the immediate care reply if alert recording is unavailable.
+      logger.warn({ stack: safeStackFrames(error) }, "Lua care incident could not be recorded");
     }
     const reply = teamNotified ? careUrgentReply : careUrgentReplyWithoutTeam;
     await deleteLuaImageUploads(c, imageIds);
@@ -712,51 +738,56 @@ async function answerLuaChat(
     )).limit(1);
     if (!participant) throw new HttpError(403, "A conta não tem um perfil participante disponível.");
     if (containsCareRiskSignal(message)) return careReply();
+    const classifierStartedAt = performance.now();
     classifierPromise = classifyCareRisk(apiKey, message, "").then((risk) => {
       if (risk) responseAbort.abort();
       return risk;
     }).catch((error) => {
       logger.warn({
         errorName: error instanceof Error ? error.name : "unknown",
+        stack: safeStackFrames(error),
       }, "Lua care classifier failed; write tools are blocked for this turn");
       return null;
+    }).finally(() => {
+      recordStage("text_care_classifier", performance.now() - classifierStartedAt);
     });
   }
 
   onEvent?.({ type: "status", message: "Estou pensando com cuidado…" });
   if (imageIds.length) await cleanupExpiredLuaImages(c.scope);
+  const contextAssemblyStartedAt = performance.now();
   const [tasks, boardSections, selectedTask, images, person, memorias, method] = await Promise.all([
-    listTasksFor(c, { ownerOnly: true }),
-    visibleBoardSections(c),
-    input.contextTaskId ? (async () => {
+    timed("text_context_tasks", () => listTasksFor(c, { ownerOnly: true })),
+    timed("text_context_board", () => visibleBoardSections(c)),
+    timed("text_context_selected_task", () => input.contextTaskId ? (async () => {
       // A card the person opened but does not own (a shared board) is simply not read: nothing leaks, nothing breaks.
       const [ownTask] = await listTasksFor(c, { taskId: input.contextTaskId, ownerOnly: true });
       return ownTask ? mustTask(c, input.contextTaskId!) : null;
-    })() : Promise.resolve(null),
-    getLuaImageInputs(c, imageIds),
-    loadLuaPersonContext(c).catch(() => {
-      logger.warn("Lua person context could not be loaded; continuing without it");
+    })() : Promise.resolve(null)),
+    timed("text_context_images", () => getLuaImageInputs(c, imageIds)),
+    timed("text_context_person", () => loadLuaPersonContext(c).catch((error) => {
+      logger.warn({ stack: safeStackFrames(error) }, "Lua person context could not be loaded; continuing without it");
       return null;
-    }),
+    })),
     // Version B of the experiment reads no notebook; the person context still loads for the name marker.
-    (personal ? loadLuaMemories(c) : Promise.resolve([])).catch(() => {
-      logger.warn("Lua memories could not be loaded; continuing without them");
+    timed("text_context_memories", () => (personal ? loadLuaMemories(c) : Promise.resolve([])).catch((error) => {
+      logger.warn({ stack: safeStackFrames(error) }, "Lua memories could not be loaded; continuing without them");
       return [];
-    }),
-    luaMethodInstructions(c.scope).catch(() => {
-      logger.warn("The strategy catalog could not be loaded; continuing without it");
+    })),
+    timed("text_context_method", () => luaMethodInstructions(c.scope).catch((error) => {
+      logger.warn({ stack: safeStackFrames(error) }, "The strategy catalog could not be loaded; continuing without it");
       return { text: "", catalog: "" };
-    }),
+    })),
   ]);
   const determinant = sortDeterminants(tasks)[0] ?? null;
   const task = selectedTask ?? determinant;
   // The card's checklist, so the Lua sees what is already done and what is left.
-  const taskChecklist = task ? (await db.select({
+  const taskChecklist = task ? (await timed("text_context_checklist", () => db.select({
     titulo: lumeTaskChecklistItems.title,
     feito: lumeTaskChecklistItems.completed,
   }).from(lumeTaskChecklistItems).where(and(
     eq(lumeTaskChecklistItems.scope, c.scope), eq(lumeTaskChecklistItems.taskId, task.id),
-  )).orderBy(asc(lumeTaskChecklistItems.position)).limit(15).catch(() => []))
+  )).orderBy(asc(lumeTaskChecklistItems.position)).limit(15).catch(() => [])))
     .map((item) => ({ titulo: item.titulo.slice(0, 160), feito: item.feito })) : [];
   // The board on screen only counts when it is one of the person's own boards; anything else is ignored.
   const currentBoardSections = input.boardId ? boardSections.filter((entry) => entry.boardId === input.boardId) : [];
@@ -774,8 +805,10 @@ async function answerLuaChat(
   const sectionMap = new Map(boardSections.map((entry) => [entry.sectionId, entry.sectionName]));
   let todayContext = getCachedLuaTodayContext(c.scope, c.userId, input.todayContextId)?.value ?? null;
   if (!todayContext) {
-    todayContext = await loadLuaTodayContext(c);
+    todayContext = await timed("text_context_today", () => loadLuaTodayContext(c));
     cacheLuaTodayContext(c.scope, c.userId, todayContext);
+  } else {
+    recordStage("text_context_today", 0);
   }
   const authorizedContext = {
     todayContext,
@@ -806,13 +839,13 @@ async function answerLuaChat(
     quadroAtual: currentBoard,
     sobreAPessoa: personal ? person?.about ?? null : null,
     ...(personal ? { memorias } : {}),
-    episodios: await loadLuaEpisodesContext(c, {
+    episodios: await timed("text_context_episodes", () => loadLuaEpisodesContext(c, {
       taskId: task?.id ?? null,
       text: `${message} ${task?.title ?? ""}`,
-    }).then((episodes) => episodes && !personal ? { ...episodes, parecidos: [] } : episodes).catch(() => {
-      logger.warn("Lua episodes could not be loaded; continuing without them");
+    }).then((episodes) => episodes && !personal ? { ...episodes, parecidos: [] } : episodes).catch((error) => {
+      logger.warn({ stack: safeStackFrames(error) }, "Lua episodes could not be loaded; continuing without them");
       return null;
-    }),
+    })),
   };
   const marker = "{{PRIMEIRO_NOME}}";
   const serverName = c.name.trim().split(/\s+/)[0] || "você";
@@ -890,6 +923,10 @@ async function answerLuaChat(
       output += pendingStreamText.slice(0, pendingStreamText.length - held);
       pendingStreamText = pendingStreamText.slice(pendingStreamText.length - held);
       if (output) {
+        if (!firstDeltaRecorded) {
+          firstDeltaRecorded = true;
+          recordStage("text_first_delta", performance.now() - requestStartedAt);
+        }
         recordFirstText();
         onEvent?.({ type: "delta", text: output });
       }
@@ -932,6 +969,7 @@ async function answerLuaChat(
     ...recentHistory,
     { role: "user", content: userContent },
   ];
+  recordStage("text_context_total", performance.now() - contextAssemblyStartedAt);
   let result = await call({
     instructions,
     input: baseInput,
@@ -956,6 +994,7 @@ async function answerLuaChat(
     const functionOutputs = [];
     for (const toolCall of calls) {
       if (!toolCall.name || !toolCall.call_id || typeof toolCall.arguments !== "string") continue;
+      const toolStartedAt = performance.now();
       runOptions.trace?.tools.push(toolCall.name);
       let outputValue: unknown;
       let optimisticAction: { tempId: string; taskId?: string; actionKind: "create" | "complete" | "move" } | null = null;
@@ -974,7 +1013,9 @@ async function answerLuaChat(
           throw new HttpError(409, LUA_SILENT_WRITE_REFUSAL);
         }
         if (!isRead && classifierPromise) {
+          const careWaitStartedAt = performance.now();
           const careCheck = await classifierPromise;
+          recordStage("text_care_write_wait", performance.now() - careWaitStartedAt);
           if (careCheck === true) {
             careInterruption = true;
             break;
@@ -1044,7 +1085,8 @@ async function answerLuaChat(
         if (resultForTool.action) {
           actions.push(resultForTool.action);
           invalidateLuaTodayContext(c.scope, c.userId);
-          void recordLuaLatency(c, "action_completed", performance.now() - actionStartedAt);
+          const durationMs = performance.now() - actionStartedAt;
+          void recordLuaLatency(c, "action_completed", durationMs, runOptions.traceId);
           const resultOutput = resultForTool.output && typeof resultForTool.output === "object"
             ? resultForTool.output as Record<string, unknown>
             : {};
@@ -1063,7 +1105,17 @@ async function answerLuaChat(
         outputValue = resultForTool.output;
       } catch (error) {
         if (optimisticAction) onEvent?.({ type: "action_failed", tempId: optimisticAction.tempId, taskId: optimisticAction.taskId });
+        if (!(error instanceof HttpError)) {
+          logger.warn({
+            toolName: toolCall.name,
+            errorName: error instanceof Error ? error.name : "unknown",
+            stack: safeStackFrames(error),
+          }, "Lua tool execution failed");
+        }
         outputValue = { error: error instanceof HttpError ? error.message : "Não foi possível validar essa ação." };
+      } finally {
+        const safeToolName = LUA_TOOL_REGISTRY.some((tool) => tool.name === toolCall.name) ? toolCall.name : "unknown";
+        recordStage(`text_tool_${safeToolName}_round_${round + 1}`, performance.now() - toolStartedAt);
       }
       functionOutputs.push({
         type: "function_call_output",
@@ -1379,6 +1431,8 @@ router.post(
     if (!apiKey) throw new HttpError(503, "A transcrição não está disponível agora.");
     const audio = req.body as unknown;
     if (!Buffer.isBuffer(audio) || audio.length < 800) throw new HttpError(400, "Não ouvi nada para transcrever.");
+    const traceId = id();
+    const transcriptionStartedAt = performance.now();
     try {
       const text = await transcribeLuaAudio(apiKey, audio, String(req.headers["content-type"] ?? ""), transcribeFetch);
       res.json({ text });
@@ -1386,10 +1440,12 @@ router.post(
       if (error instanceof LuaTranscribeError) {
         if (error.kind === "format") throw new HttpError(415, "Formato de áudio não aceito.");
         if (error.kind === "empty") throw new HttpError(422, "Não consegui entender o áudio.");
-        logger.warn("Lua dictation could not be transcribed by the provider");
+        logger.warn({ stack: safeStackFrames(error) }, "Lua dictation could not be transcribed by the provider");
         throw new HttpError(503, "A transcrição não respondeu agora.");
       }
       throw error;
+    } finally {
+      void recordLuaLatency(c, "dictation_transcription", performance.now() - transcriptionStartedAt, traceId);
     }
   },
 );
@@ -1512,6 +1568,10 @@ router.post("/lua/chat/stream", async (req, res) => {
     if (!res.writableEnded) res.end();
   } catch (error) {
     if (!started) throw error;
+    (req.log ?? logger).error({
+      errorName: error instanceof Error ? error.name : "UnknownError",
+      stack: safeStackFrames(error),
+    }, "Lua streaming response failed");
     if (!controller.signal.aborted && !res.writableEnded) {
       emit({ type: "error", message: error instanceof HttpError ? error.message : "A Lua não conseguiu concluir agora." });
       res.end();

@@ -7,6 +7,7 @@
  */
 import type { BetaSuggestionActionMetrics } from './betaSuggestionActionMetrics';
 import type { LuaLatencyMetrics } from './luaLatencyMetrics';
+import type { LuaLatencyStage } from './luaLatencyStage';
 
 export interface BetaPeriodMetrics {
   /** @minimum 0 */
@@ -97,6 +98,7 @@ export interface BetaPeriodMetrics {
   /** @minimum 0 */
   luaTaskProposalsCancelled: number;
   luaLatency: LuaLatencyMetrics;
+  luaLatencyStages: LuaLatencyStage[];
   /** @minimum 0 */
   voiceCalls: number;
   /** @minimum 0 */

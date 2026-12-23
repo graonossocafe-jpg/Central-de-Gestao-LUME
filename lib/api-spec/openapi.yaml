@@ -2897,9 +2897,17 @@ components:
         chatFirstText: { $ref: "#/components/schemas/LuaLatencySummary" }
         voiceFirstSpeech: { $ref: "#/components/schemas/LuaLatencySummary" }
         actionCompleted: { $ref: "#/components/schemas/LuaLatencySummary" }
+    LuaLatencyStage:
+      type: object
+      required: [metricName, p50Ms, p90Ms, samples]
+      properties:
+        metricName: { type: string }
+        p50Ms: { type: integer, minimum: 0 }
+        p90Ms: { type: integer, minimum: 0 }
+        samples: { type: integer, minimum: 1 }
     BetaPeriodMetrics:
       type: object
-      required: [activeParticipants, possibleDays, daysWithCheckin, checkinPercent, daysWithFloorCompleted, floorCompletedPercent, returns, averageReturnDays, friendMessages, friendMessagesResponded, friendMessageResponsePercent, friendResponseDone, friendResponseNotYet, friendResponseWantToTalk, floorSuggestions, floorSuggestionsAccepted, floorSuggestionsDeclined, floorSuggestionAcceptancePercent, floorSuggestionDeclinePercent, lighterSuggestions, nextStepSuggestions, wantToTalkRequests, difficultCheckins, totalSupportRequests, urgentCareAlerts, careClaimMedianMinutes, careClaimMaxMinutes, luaConversationsStarted, luaTaskProposalsConfirmed, luaTaskProposalsCancelled, luaLatency, voiceCalls, voiceMinutes]
+      required: [activeParticipants, possibleDays, daysWithCheckin, checkinPercent, daysWithFloorCompleted, floorCompletedPercent, returns, averageReturnDays, friendMessages, friendMessagesResponded, friendMessageResponsePercent, friendResponseDone, friendResponseNotYet, friendResponseWantToTalk, floorSuggestions, floorSuggestionsAccepted, floorSuggestionsDeclined, floorSuggestionAcceptancePercent, floorSuggestionDeclinePercent, lighterSuggestions, nextStepSuggestions, wantToTalkRequests, difficultCheckins, totalSupportRequests, urgentCareAlerts, careClaimMedianMinutes, careClaimMaxMinutes, luaConversationsStarted, luaTaskProposalsConfirmed, luaTaskProposalsCancelled, luaLatency, luaLatencyStages, voiceCalls, voiceMinutes]
       properties:
         activeParticipants: { type: integer, minimum: 0 }
         possibleDays: { type: integer, minimum: 0 }
@@ -2932,6 +2940,9 @@ components:
         luaTaskProposalsConfirmed: { type: integer, minimum: 0 }
         luaTaskProposalsCancelled: { type: integer, minimum: 0 }
         luaLatency: { $ref: "#/components/schemas/LuaLatencyMetrics" }
+        luaLatencyStages:
+          type: array
+          items: { $ref: "#/components/schemas/LuaLatencyStage" }
         voiceCalls: { type: integer, minimum: 0 }
         voiceMinutes: { type: number, minimum: 0 }
     SchedulerRunSummary:

@@ -3,7 +3,32 @@ import { date, index, integer, pgTable, text, timestamp, uniqueIndex } from "dri
 export type LumeBetaUsageKind = "conversation_started" | "task_proposal" | "latency";
 export type LumeBetaProposalKind = "create" | "update" | "move" | "archive" | "organize_day";
 export type LumeBetaProposalOutcome = "started" | "pending" | "confirmed" | "cancelled";
-export type LumeBetaLatencyMetric = "chat_first_text" | "voice_first_speech" | "action_completed";
+export type LumeBetaLatencyMetric =
+  | "chat_first_text"
+  | "voice_first_speech"
+  | "action_completed"
+  | "text_context_total"
+  | "text_context_tasks"
+  | "text_context_board"
+  | "text_context_selected_task"
+  | "text_context_images"
+  | "text_context_person"
+  | "text_context_memories"
+  | "text_context_method"
+  | "text_context_checklist"
+  | "text_context_today"
+  | "text_context_episodes"
+  | "text_care_classifier"
+  | "text_care_write_wait"
+  | "text_first_delta"
+  | "text_total_response"
+  | `text_tool_${string}_round_${number}`
+  | "voice_transcription"
+  | "voice_first_audio"
+  | "voice_turn_total"
+  | "voice_care_write_wait"
+  | `voice_tool_${string}`
+  | "dictation_transcription";
 
 /**
  * Privacy-minimal Lua telemetry for the beta dashboard. It intentionally stores

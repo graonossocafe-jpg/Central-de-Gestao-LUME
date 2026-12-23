@@ -426,16 +426,30 @@ test("consentimento único, ticket temporário de uso único, resposta segura e 
   );
   assert.ok(toolOutput, "Realtime function output is sent by the server");
   assert.match(String((toolOutput!.item as { output: string }).output), /piso/);
+  lastSideband!.emit({ type: "response.done", response: { status: "completed", output: [{ type: "function_call" }] } });
 
-  // A primeira fala da Lua vira amostra de latência no painel do beta.
+  // Transcrição, ferramenta e primeira fala ficam correlacionadas no painel do beta.
   lastSideband!.emit({ type: "response.output_audio.delta", delta: Buffer.alloc(32).toString("base64") });
+  lastSideband!.emit({ type: "response.done", response: { status: "completed", output: [] } });
   await new Promise((r) => setTimeout(r, 60));
   const latencyRows = await db.select().from(lumeBetaLuaUsage).where(and(
     eq(lumeBetaLuaUsage.scope, scope),
-    eq(lumeBetaLuaUsage.metricName, "voice_first_speech"),
   ));
-  assert.equal(latencyRows.length, 1, "latência da primeira fala registrada");
-  assert.ok((latencyRows[0]!.durationMs ?? -1) >= 0);
+  const voiceStages = latencyRows.filter((row) => [
+    "voice_first_speech",
+    "voice_first_audio",
+    "voice_transcription",
+    "voice_tool_ver_piso_e_semana",
+    "voice_turn_total",
+  ].includes(row.metricName ?? ""));
+  assert.deepEqual(new Set(voiceStages.map((row) => row.metricName)), new Set([
+    "voice_first_speech",
+    "voice_first_audio",
+    "voice_transcription",
+    "voice_tool_ver_piso_e_semana",
+    "voice_turn_total",
+  ]), "tempos de transcrição, ferramenta, primeiro áudio e turno são registrados");
+  assert.ok(voiceStages.every((row) => (row.durationMs ?? -1) >= 0));
 
   // The minutes heard are billed apart from the voice: what OpenAI reports, or else the audio that was sent.
   for (let chunk = 0; chunk < 12; chunk++) ws.send(JSON.stringify({ type: "audio", audio: Buffer.alloc(12_000).toString("base64") }));

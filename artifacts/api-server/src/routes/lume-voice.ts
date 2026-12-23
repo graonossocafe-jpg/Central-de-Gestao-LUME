@@ -46,6 +46,7 @@ import {
 import { logger } from "../lib/logger";
 import { LUA_VOICE_SEARCH_INSTRUCTIONS, LUA_VOICE_SEARCH_NAME, luaVoiceSearchState, searchForCall, type LuaVoiceSearch } from "../lib/lua-web-search";
 import { recordLuaLatency } from "../lib/lume-lua-latency";
+import { safeStackFrames } from "../lib/error-stack";
 import { luaVoiceSocketGateway } from "../lib/lume-voice-socket";
 import type { VoiceSideband } from "../lib/lume-voice-provider";
 import { hasAcceptedBetaConsent, requireBetaConsent } from "../lib/lume-consent";
@@ -548,7 +549,7 @@ router.post("/lua/voice/calls", async (req, res): Promise<void> => {
           return result;
         },
         // Feeds the beta panel: first spoken reply and finished actions, same table as the chat.
-        onLatency: (metric, durationMs) => { void recordLuaLatency(c, metric, durationMs); },
+        onLatency: (metric, durationMs, traceId) => { void recordLuaLatency(c, metric, durationMs, traceId); },
         onUsage: (usage) => {
           void recordAiUsage({ purpose: "voz", provider: "openai", model, usage: usageFromOpenAI(usage), latencyMs: null, ok: true, actor: aiActor });
         },
@@ -575,7 +576,7 @@ router.post("/lua/voice/calls", async (req, res): Promise<void> => {
       eq(lumeVoiceActiveCalls.id, reservation.callId),
     ));
     if (error instanceof VoiceProviderError) {
-      logger.warn({ detail: error.detail, model }, "Lua voice call could not connect to the provider");
+      logger.warn({ detail: error.detail, model, stack: safeStackFrames(error) }, "Lua voice call could not connect to the provider");
       throw new HttpError(503, `Não consegui conectar a ligação agora: ${voiceFailureReason(error.detail)}.`);
     }
     throw error;

@@ -18,6 +18,7 @@ import {
   type BetaParticipantWindow,
 } from "../lib/lume-beta-metrics";
 import { saoPauloDateFromInstant } from "../lib/lume-floor-logic";
+import { recordLuaLatencySamples } from "../lib/lume-lua-latency";
 import betaRoutes from "../routes/lume-beta";
 import luaRoutes from "../routes/lume-lua";
 
@@ -154,6 +155,9 @@ test("painel agrega tendências sem devolver identidades e calcula pedidos, reto
     { participantHash: windows[0]!.participantHash, date: "2027-01-20", kind: "task_proposal", proposalKind: "create", outcome: "confirmed" },
     { participantHash: windows[1]!.participantHash, date: "2027-01-20", kind: "task_proposal", proposalKind: "move", outcome: "cancelled" },
     { participantHash: null, date: "2027-01-20", kind: "conversation_started", proposalKind: null, outcome: "started" },
+    { participantHash: windows[0]!.participantHash, date: "2027-01-20", kind: "latency", proposalKind: null, outcome: "started", metricName: "text_context_today", durationMs: 50 },
+    { participantHash: windows[1]!.participantHash, date: "2027-01-20", kind: "latency", proposalKind: null, outcome: "started", metricName: "text_context_today", durationMs: 100 },
+    { participantHash: windows[2]!.participantHash, date: "2027-01-20", kind: "latency", proposalKind: null, outcome: "started", metricName: "text_context_today", durationMs: 300 },
   );
   input.voiceCalls.push(
     { participantHash: windows[0]!.participantHash, date: "2027-01-20", durationSeconds: 120 },
@@ -187,6 +191,9 @@ test("painel agrega tendências sem devolver identidades e calcula pedidos, reto
   assert.equal(result.current.luaConversationsStarted, 2);
   assert.equal(result.current.luaTaskProposalsConfirmed, 1);
   assert.equal(result.current.luaTaskProposalsCancelled, 1);
+  assert.deepEqual(result.current.luaLatencyStages, [
+    { metricName: "text_context_today", p50Ms: 100, p90Ms: 300, samples: 3 },
+  ]);
   assert.equal(result.current.voiceCalls, 2);
   assert.equal(result.current.voiceMinutes, 3.5);
   assert.equal(result.current.daysWithCheckin, 3, "eventos anteriores não alteram o total da semana corrente");
@@ -197,6 +204,24 @@ test("painel agrega tendências sem devolver identidades e calcula pedidos, reto
   assert.equal(result.previous?.voiceMinutes, 0.5);
   assert.equal("participants" in result, false);
   assert.equal(JSON.stringify(result).includes("participant-fixture"), false);
+});
+
+test("registra etapas com correlação opaca no mesmo armazenamento de latência", async () => {
+  const traceId = `trace-${randomUUID()}`;
+  await recordLuaLatencySamples(actors.participant!, [
+    { metricName: "text_context_total", durationMs: 31.4 },
+    { metricName: "text_tool_ver_agenda_round_1", durationMs: 12.8 },
+  ], traceId);
+  const rows = await db.select().from(lumeBetaLuaUsage).where(and(
+    eq(lumeBetaLuaUsage.scope, scope),
+    eq(lumeBetaLuaUsage.kind, "latency"),
+  ));
+  const recorded = rows.filter((row) => row.referenceId.startsWith(`lua-latency:${traceId}:`));
+  assert.deepEqual(recorded.map((row) => row.metricName).sort(), [
+    "text_context_total",
+    "text_tool_ver_agenda_round_1",
+  ]);
+  assert.deepEqual(recorded.map((row) => row.durationMs).sort((a, b) => (a ?? 0) - (b ?? 0)), [13, 31]);
 });
 
 test("percentuais ficam como dados insuficientes com menos de três participantes", () => {

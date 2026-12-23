@@ -7,6 +7,8 @@ import type { RealtimeEvent, VoiceSideband } from "./lume-voice-provider";
 import { LUA_VOICE_SEARCH_NAME, type LuaSource } from "./lua-web-search";
 import { LUA_EDIT_TOOLS, LUA_SILENT_WRITE_REFUSAL, LUA_SILENT_WRITES, type LuaToolName } from "./lume-lua-tools";
 import { heardPart, isVoiceNoise } from "./lume-voice-turns";
+import { safeStackFrames } from "./error-stack";
+import type { LuaLatencyMetric } from "./lume-lua-latency";
 
 export const LUA_VOICE_MAX_CALL_SECONDS = 10 * 60;
 export const LUA_VOICE_MAX_BETA_PARTICIPANTS = 10;
@@ -132,7 +134,7 @@ type CallCallbacks = {
   summarize: (turns: LuaVoiceTurn[]) => Promise<{ summary: string; suggestOrganizeDay: boolean }>;
   hangup: () => Promise<void>;
   persist: (callId: string, startedAt: Date, alertTriggered: boolean) => Promise<number>;
-  onLatency?: (metric: "voice_first_speech" | "action_completed", durationMs: number) => void;
+  onLatency?: (metric: LuaLatencyMetric, durationMs: number, traceId?: string) => void;
   /** Token counters of each finished spoken reply (no content). */
   onUsage?: (usage: unknown) => void;
   /** How long the person spoke in each turn; turning it into text is billed by the minute. */
@@ -152,7 +154,13 @@ export type ActiveLuaVoiceCall = {
 };
 
 /** `heard` is where the person's own speaker stopped; `spokenMs`, what had been sent to her by then. */
-type SentTurn = { seconds: number; heard: { itemId: string; ms: number } | null; spokenMs: Map<string, number> };
+type SentTurn = {
+  seconds: number;
+  heard: { itemId: string; ms: number } | null;
+  spokenMs: Map<string, number>;
+  traceId: string;
+  startedAt: number;
+};
 
 type RuntimeState = ActiveLuaVoiceCall & {
   sequence: number;
@@ -186,12 +194,17 @@ type RuntimeState = ActiveLuaVoiceCall & {
   audioFramesInWindow: number;
   assistantSpeaking: boolean;
   turnToolCalls: number;
+  responseHasToolCall: boolean;
   /** Web pages were read in this turn: nothing is written down on her own account after that. */
   turnSearched: boolean;
   processedToolCallIds: Set<string>;
   pendingProposal: unknown | null;
   turnStartedAt: number | null;
   firstSpeechRecorded: boolean;
+  firstAudioRecorded: boolean;
+  turnSequence: number;
+  activeTurnTraceId: string | null;
+  turnTotalStartedAt: number | null;
   careResponsePending: boolean;
   riskGate: Promise<boolean | null> | null;
 };
@@ -252,11 +265,16 @@ export class LuaVoiceRuntime {
       audioFramesInWindow: 0,
       assistantSpeaking: false,
       turnToolCalls: 0,
+      responseHasToolCall: false,
       turnSearched: false,
       processedToolCallIds: new Set(),
       pendingProposal: null,
       turnStartedAt: null,
       firstSpeechRecorded: false,
+      firstAudioRecorded: false,
+      turnSequence: 0,
+      activeTurnTraceId: null,
+      turnTotalStartedAt: null,
       careResponsePending: false,
       riskGate: null,
     };
@@ -305,7 +323,11 @@ export class LuaVoiceRuntime {
       state.spoken.set(itemId, spoken);
       if (!state.firstSpeechRecorded && state.turnStartedAt !== null) {
         state.firstSpeechRecorded = true;
-        state.callbacks.onLatency?.("voice_first_speech", performance.now() - state.turnStartedAt);
+        state.callbacks.onLatency?.("voice_first_speech", performance.now() - state.turnStartedAt, state.activeTurnTraceId ?? undefined);
+      }
+      if (!state.firstAudioRecorded && state.turnTotalStartedAt !== null) {
+        state.firstAudioRecorded = true;
+        state.callbacks.onLatency?.("voice_first_audio", performance.now() - state.turnTotalStartedAt, state.activeTurnTraceId ?? undefined);
       }
       try { client.send(JSON.stringify({ type: "audio", audio: event.delta, sampleRate: 24_000, itemId })); } catch { /* closed client */ }
     });
@@ -376,10 +398,13 @@ export class LuaVoiceRuntime {
         return;
       }
       state.inputBufferHasAudio = false;
+      const turnSequence = ++state.turnSequence;
       state.sentTurns.push({
         seconds: state.turnBytes / PCM_BYTES_PER_SECOND,
         heard,
         spokenMs: new Map([...state.spoken].map(([itemId, { ms }]) => [itemId, ms])),
+        traceId: `${state.callId}:turn:${turnSequence}`,
+        startedAt: performance.now(),
       });
       state.turnBytes = 0;
       try { state.sideband.send({ type: "input_audio_buffer.commit" }); }
@@ -443,7 +468,14 @@ export class LuaVoiceRuntime {
       const itemId = typeof event.item_id === "string" ? event.item_id : "current";
       const transcript = (typeof event.transcript === "string" ? event.transcript : state.partialInputs.get(itemId) ?? "").trim();
       state.partialInputs.delete(itemId);
-      const sent = state.sentTurns.shift() ?? { seconds: 0, heard: null, spokenMs: new Map() };
+      const sent = state.sentTurns.shift() ?? {
+        seconds: 0,
+        heard: null,
+        spokenMs: new Map(),
+        traceId: `${state.callId}:turn:unknown`,
+        startedAt: performance.now(),
+      };
+      state.callbacks.onLatency?.("voice_transcription", performance.now() - sent.startedAt, sent.traceId);
       const billed = event.usage as { type?: unknown; seconds?: unknown } | null | undefined;
       const seconds = billed?.type === "duration" && typeof billed.seconds === "number" ? billed.seconds : sent.seconds;
       try { state.callbacks.onHeard?.(seconds); } catch { /* usage is telemetry only */ }
@@ -456,6 +488,10 @@ export class LuaVoiceRuntime {
       this.interrupt(state, sent);
       state.turns.push({ role: "user", content: transcript });
       state.turnStartedAt = performance.now();
+      state.turnTotalStartedAt = sent.startedAt;
+      state.activeTurnTraceId = sent.traceId;
+      state.firstSpeechRecorded = false;
+      state.firstAudioRecorded = false;
       state.turnToolCalls = 0;
       state.turnSearched = false;
       state.processedToolCallIds.clear();
@@ -472,6 +508,7 @@ export class LuaVoiceRuntime {
       }).catch((error) => {
         logger.warn({
           errorName: error instanceof Error ? error.name : "unknown",
+          stack: safeStackFrames(error),
         }, "Lua voice care classifier failed; write tools are blocked for this turn");
         return null;
       });
@@ -483,7 +520,9 @@ export class LuaVoiceRuntime {
       const name = typeof event.name === "string" ? event.name : "";
       const rawArguments = typeof event.arguments === "string" ? event.arguments : "";
       if (!callId || !name || state.processedToolCallIds.has(callId)) return;
+      const toolStartedAt = performance.now();
       state.processedToolCallIds.add(callId);
+      state.responseHasToolCall = true;
       let output: unknown;
       let action: LuaVoiceEvent["action"];
       let proposal: unknown;
@@ -504,7 +543,9 @@ export class LuaVoiceRuntime {
         const readOnlyTool = ["buscar_tarefas", "ver_quadro", "ver_agenda", "ver_sessoes", "ver_piso_e_semana"].includes(nameAsTool);
         let writeBlocked: string | null = null;
         if (!readOnlyTool && state.riskGate) {
+          const riskWaitStartedAt = performance.now();
           const risk = await state.riskGate;
+          state.callbacks.onLatency?.("voice_care_write_wait", performance.now() - riskWaitStartedAt, state.activeTurnTraceId ?? undefined);
           if (risk === true || state.alertTriggered || state.ending) return;
           if (risk === null) writeBlocked = isSearch
             ? "Não consegui verificar sua fala com cuidado agora, então não pesquisei. Peça para a pessoa repetir."
@@ -534,7 +575,15 @@ export class LuaVoiceRuntime {
           if (proposal) state.pendingProposal = proposal;
         }
       } catch (error) {
+        logger.warn({
+          toolName: name,
+          errorName: error instanceof Error ? error.name : "unknown",
+          stack: safeStackFrames(error),
+        }, "Lua voice tool execution failed");
         output = { error: error instanceof Error ? error.message : "Não consegui validar esta ação agora." };
+      } finally {
+        const safeToolName = /^[a-zA-Z0-9_]{1,64}$/u.test(name) ? name : "unknown";
+        state.callbacks.onLatency?.(`voice_tool_${safeToolName}`, performance.now() - toolStartedAt, state.activeTurnTraceId ?? undefined);
       }
       if (state.ending) return;
       if (searching) this.emit(state, { type: "sources", sources });
@@ -598,6 +647,7 @@ export class LuaVoiceRuntime {
     }
     if (event.type === "response.created") {
       state.assistantSpeaking = true;
+      state.responseHasToolCall = false;
       return;
     }
     if (event.type === "response.done" || event.type === "response.cancelled") {
@@ -610,6 +660,18 @@ export class LuaVoiceRuntime {
         if (usage) {
           try { state.callbacks.onUsage?.(usage); } catch { /* usage is telemetry only */ }
         }
+      }
+      const responseOutput = event.response && typeof event.response === "object"
+        ? (event.response as { output?: unknown }).output
+        : undefined;
+      const hasMoreTools = state.responseHasToolCall || (Array.isArray(responseOutput) && responseOutput.some((item) =>
+        Boolean(item && typeof item === "object" && (item as { type?: unknown }).type === "function_call")));
+      state.responseHasToolCall = false;
+      if (event.type === "response.done" && responseStatus !== "cancelled" && !hasMoreTools &&
+          state.activeTurnTraceId && state.turnTotalStartedAt !== null) {
+        state.callbacks.onLatency?.("voice_turn_total", performance.now() - state.turnTotalStartedAt, state.activeTurnTraceId);
+        state.activeTurnTraceId = null;
+        state.turnTotalStartedAt = null;
       }
       // A canceled normal reply also arrives as response.done; only the spoken care reply may end the call.
       if (state.careResponsePending && event.type === "response.done" && responseStatus !== "cancelled") {
@@ -766,7 +828,10 @@ export class LuaVoiceRuntime {
         suggestOrganizeDay = result.suggestOrganizeDay;
       } catch (error) {
         // Without the summary the next call starts from nothing, so the reason shows in the log (never what was said).
-        logger.warn({ reason: error instanceof Error ? error.message.slice(0, 80) : "unknown" }, "Lua voice call could not be summarized");
+        logger.warn({
+          reason: error instanceof Error ? error.message.slice(0, 80) : "unknown",
+          stack: safeStackFrames(error),
+        }, "Lua voice call could not be summarized");
         summary = state.turns.length
           ? "A ligação terminou. Você pode continuar pelo chat com o próximo passo."
           : null;
