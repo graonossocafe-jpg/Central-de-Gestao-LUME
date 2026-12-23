@@ -231,6 +231,7 @@ export * from './luaImageInput';
 export * from './luaImageInputContentType';
 export * from './luaImageUpload';
 export * from './luaLatencyMetrics';
+export * from './luaLatencyStage';
 export * from './luaLatencySummary';
 export * from './luaMemory';
 export * from './luaMemoryKind';

@@ -110,7 +110,7 @@ O projeto é o "My First Project". Ele não está em uma organização, então o
 - **A tela mostra** se foi o Meet ou a Agenda e o código. O registro guarda só códigos.
 - **"Conectar de novo"** fica sempre no quadro.
 
-**Verificação do Google:** não feita, por escolha. Ela tira o aviso "app não verificado" e o limite de 100 contas, mas não evita quedas. Rever se muitos mentores ou os Iluminados forem conectar o Google.
+**Verificação do Google:** não feita, por escolha. O app está "Em produção" (conferido pelo Vitor em 23/12), então a conexão não cai a cada 7 dias. Ela tira o aviso "app não verificado" e o limite de 100 contas, mas não evita quedas. Rever se muitos mentores ou os Iluminados forem conectar o Google.
 
 ## Riscos conhecidos
 - **"Ler só para mim" ainda não foi testado com a IA real**, só com respostas simuladas.

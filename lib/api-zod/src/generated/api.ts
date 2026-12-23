@@ -847,6 +847,11 @@ export const getBetaDashboardResponseCurrentLuaLatencyActionCompletedAverageMsMi
 
 export const getBetaDashboardResponseCurrentLuaLatencyActionCompletedP90MsMin = 0;
 
+export const getBetaDashboardResponseCurrentLuaLatencyStagesItemP50MsMin = 0;
+
+export const getBetaDashboardResponseCurrentLuaLatencyStagesItemP90MsMin = 0;
+
+
 export const getBetaDashboardResponseCurrentVoiceCallsMin = 0;
 
 export const getBetaDashboardResponseCurrentVoiceMinutesMin = 0;
@@ -948,6 +953,11 @@ export const getBetaDashboardResponsePreviousOneLuaLatencyActionCompletedAverage
 
 export const getBetaDashboardResponsePreviousOneLuaLatencyActionCompletedP90MsMin = 0;
 
+export const getBetaDashboardResponsePreviousOneLuaLatencyStagesItemP50MsMin = 0;
+
+export const getBetaDashboardResponsePreviousOneLuaLatencyStagesItemP90MsMin = 0;
+
+
 export const getBetaDashboardResponsePreviousOneVoiceCallsMin = 0;
 
 export const getBetaDashboardResponsePreviousOneVoiceMinutesMin = 0;
@@ -1019,6 +1029,12 @@ export const GetBetaDashboardResponse = zod.object({
   "p90Ms": zod.int().min(getBetaDashboardResponseCurrentLuaLatencyActionCompletedP90MsMin).nullable()
 })
 }),
+  "luaLatencyStages": zod.array(zod.object({
+  "metricName": zod.string(),
+  "p50Ms": zod.int().min(getBetaDashboardResponseCurrentLuaLatencyStagesItemP50MsMin),
+  "p90Ms": zod.int().min(getBetaDashboardResponseCurrentLuaLatencyStagesItemP90MsMin),
+  "samples": zod.int().min(1)
+})),
   "voiceCalls": zod.int().min(getBetaDashboardResponseCurrentVoiceCallsMin),
   "voiceMinutes": zod.number().min(getBetaDashboardResponseCurrentVoiceMinutesMin)
 }),
@@ -1079,6 +1095,12 @@ export const GetBetaDashboardResponse = zod.object({
   "p90Ms": zod.int().min(getBetaDashboardResponsePreviousOneLuaLatencyActionCompletedP90MsMin).nullable()
 })
 }),
+  "luaLatencyStages": zod.array(zod.object({
+  "metricName": zod.string(),
+  "p50Ms": zod.int().min(getBetaDashboardResponsePreviousOneLuaLatencyStagesItemP50MsMin),
+  "p90Ms": zod.int().min(getBetaDashboardResponsePreviousOneLuaLatencyStagesItemP90MsMin),
+  "samples": zod.int().min(1)
+})),
   "voiceCalls": zod.int().min(getBetaDashboardResponsePreviousOneVoiceCallsMin),
   "voiceMinutes": zod.number().min(getBetaDashboardResponsePreviousOneVoiceMinutesMin)
 }),zod.null()])

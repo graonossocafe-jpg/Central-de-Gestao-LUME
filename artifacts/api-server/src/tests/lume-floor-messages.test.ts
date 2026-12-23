@@ -72,10 +72,13 @@ let providerCalls = 0;
 let providerDelayMs = 0;
 let streamProviderFails = false;
 let nextLuaToolCall: { name: string; arguments: unknown; callId?: string } | null = null;
+let nextLuaToolCalls: Array<{ name: string; arguments: unknown; callId: string }> | null = null;
 let friendCandidate: unknown = { message: "{primeiro_nome}, {compromisso}, como foi?", usesCommitment: true };
 let classifierRisk = true;
 const providerInputs: string[] = [];
 const providerTools: string[] = [];
+const providerFunctionOutputOrder: string[] = [];
+const providerFunctionOutputBodies: Array<{ callId: string; output: string }> = [];
 
 const request = async (which: string, path: string, method = "GET", body?: unknown) => {
   const response = await fetch(`${base}${path}`, {
@@ -158,6 +161,16 @@ before(async () => {
       providerCalls += 1;
       const body = typeof init?.body === "string" ? JSON.parse(init.body) as { input?: unknown; tools?: Array<{ name?: string }>; stream?: boolean } : {};
       providerInputs.push(typeof body.input === "string" ? body.input : JSON.stringify(body.input));
+      if (Array.isArray(body.input)) {
+        for (const item of body.input) {
+          if (!item || typeof item !== "object" || (item as { type?: unknown }).type !== "function_call_output" ||
+              typeof (item as { call_id?: unknown }).call_id !== "string" ||
+              typeof (item as { output?: unknown }).output !== "string") continue;
+          const callId = (item as { call_id: string }).call_id;
+          providerFunctionOutputOrder.push(callId);
+          providerFunctionOutputBodies.push({ callId, output: (item as { output: string }).output });
+        }
+      }
       const toolName = body.tools?.[0]?.name ?? "";
       providerTools.push(toolName);
       if (providerDelayMs) await new Promise((resolve) => setTimeout(resolve, providerDelayMs));
@@ -184,6 +197,16 @@ before(async () => {
         return new Response(JSON.stringify({ id: "lua-tools-fixture", output: [{
           type: "function_call", call_id: action.callId ?? "lua-fixture-call", name: action.name, arguments: JSON.stringify(action.arguments),
         }] }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      if (nextLuaToolCalls) {
+        const actions = nextLuaToolCalls;
+        nextLuaToolCalls = null;
+        return new Response(JSON.stringify({ id: "lua-tools-batch-fixture", output: actions.map((action) => ({
+          type: "function_call",
+          call_id: action.callId,
+          name: action.name,
+          arguments: JSON.stringify(action.arguments),
+        })) }), { status: 200, headers: { "Content-Type": "application/json" } });
       }
       return new Response(JSON.stringify({ output_text: "Vamos por partes." }), {
         status: 200, headers: { "Content-Type": "application/json" },
@@ -316,6 +339,35 @@ test("organizar o dia valida até cinco destinos e propostas de arquivo respeita
   assert.equal(privateTask.status, 200);
   assert.equal(privateTask.data.proposal, null);
   assert.doesNotMatch(privateTask.data.message, /Tarefa fictícia privada/);
+});
+
+test("leituras da mesma rodada isolam falhas e devolvem resultados na ordem do modelo", async () => {
+  providerFunctionOutputOrder.length = 0;
+  providerFunctionOutputBodies.length = 0;
+  nextLuaToolCall = null;
+  nextLuaToolCalls = [
+    {
+      name: "ver_quadro",
+      arguments: { boardId: "quadro-inexistente" },
+      callId: "batch-board",
+    },
+    {
+      name: "buscar_tarefas",
+      arguments: {
+        texto: null, status: null, periodo: "todas", coluna: null,
+        atrasadas: false, hoje: false, semana: false,
+      },
+      callId: "batch-search",
+    },
+  ];
+  const response = await request("admin", "/lua/chat", "POST", {
+    message: "Veja minhas tarefas e meu quadro.",
+  });
+  assert.equal(response.status, 200, JSON.stringify(response.data));
+  assert.deepEqual(providerFunctionOutputOrder.slice(-2), ["batch-board", "batch-search"]);
+  const batchOutputs = providerFunctionOutputBodies.slice(-2);
+  assert.match(batchOutputs[0]!.output, /Esse quadro não está disponível/);
+  assert.match(batchOutputs[1]!.output, /tarefas/);
 });
 
 test("ações Lua explícitas são idempotentes, podem ser desfeitas e não atravessam contas", async () => {

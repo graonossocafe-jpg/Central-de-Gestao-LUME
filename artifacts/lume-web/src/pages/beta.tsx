@@ -43,6 +43,38 @@ function metricText(value: unknown, format: MetricFormat): string {
   return numberFormat.format(value);
 }
 
+const latencyStageNames: Record<string, string> = {
+  text_context_total: 'Texto · montagem total do contexto',
+  text_context_tasks: 'Texto · tarefas',
+  text_context_board: 'Texto · quadro',
+  text_context_selected_task: 'Texto · tarefa selecionada',
+  text_context_images: 'Texto · imagens',
+  text_context_person: 'Texto · contexto da pessoa',
+  text_context_memories: 'Texto · memórias',
+  text_context_method: 'Texto · metodologia',
+  text_context_checklist: 'Texto · checklist',
+  text_context_today: 'Texto · contexto do dia',
+  text_context_episodes: 'Texto · episódios',
+  text_care_classifier: 'Texto · classificador de cuidado',
+  text_care_write_wait: 'Texto · espera antes de escrita',
+  text_first_delta: 'Texto · primeiras palavras',
+  text_total_response: 'Texto · resposta total',
+  voice_transcription: 'Voz · transcrição',
+  voice_first_audio: 'Voz · primeiro áudio',
+  voice_turn_total: 'Voz · turno total',
+  voice_care_write_wait: 'Voz · espera antes de escrita',
+  dictation_transcription: 'Ditado · transcrição do arquivo',
+};
+
+function latencyStageLabel(metricName: string): string {
+  if (latencyStageNames[metricName]) return latencyStageNames[metricName]!;
+  const textTool = /^text_tool_(.+)_round_(\d+)$/u.exec(metricName);
+  if (textTool) return `Texto · ferramenta ${textTool[1]} · rodada ${textTool[2]}`;
+  const voiceTool = /^voice_tool_(.+)$/u.exec(metricName);
+  if (voiceTool) return `Voz · ferramenta ${voiceTool[1]}`;
+  return metricName.replaceAll('_', ' ');
+}
+
 function validDate(value: unknown): value is string {
   return typeof value === 'string'
     && /^\d{4}-\d{2}-\d{2}$/.test(value)
@@ -328,6 +360,33 @@ function DashboardContent({ data, period, onPeriodChange }: { data: BetaDashboar
             />,
           ])}
         </div>
+        {current.luaLatencyStages.length > 0 && (
+          <details className="mt-4 rounded-xl border border-border/70">
+            <summary className="cursor-pointer px-3 py-3 text-sm text-muted-foreground">Ver o tempo de cada etapa (detalhe técnico)</summary>
+            <div className="overflow-x-auto border-t border-border/60">
+            <table className="w-full min-w-[620px] text-left text-sm">
+              <thead className="bg-card/70 text-xs text-muted-foreground">
+                <tr>
+                  <th className="px-3 py-2 font-medium">Etapa</th>
+                  <th className="px-3 py-2 font-medium">Metade das vezes até</th>
+                  <th className="px-3 py-2 font-medium">90% das vezes até</th>
+                  <th className="px-3 py-2 text-right font-medium">Amostras</th>
+                </tr>
+              </thead>
+              <tbody>
+                {current.luaLatencyStages.map((stage) => (
+                  <tr key={stage.metricName} className="border-t border-border/60">
+                    <th className="px-3 py-2 font-normal">{latencyStageLabel(stage.metricName)}</th>
+                    <td className="px-3 py-2 font-mono tabular-nums">{metricText(stage.p50Ms, 'milliseconds')}</td>
+                    <td className="px-3 py-2 font-mono tabular-nums">{metricText(stage.p90Ms, 'milliseconds')}</td>
+                    <td className="px-3 py-2 text-right font-mono tabular-nums">{numberFormat.format(stage.samples)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            </div>
+          </details>
+        )}
       </Section>
 
       <BetaPanel title="Saúde do agendador" path={getGetSchedulerHealthQueryKey()[0]}>

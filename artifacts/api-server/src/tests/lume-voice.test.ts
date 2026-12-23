@@ -12,6 +12,7 @@ import {
   lumeAiUsage,
   lumeAssignments,
   lumeBetaLuaUsage,
+  lumeLuaMemories,
   lumeCareIncidents,
   lumeConsents,
   lumeEnrollments,
@@ -418,24 +419,56 @@ test("consentimento único, ticket temporário de uso único, resposta segura e 
     name: "ver_piso_e_semana",
     arguments: "{}",
   });
-  await new Promise((r) => setTimeout(r, 80));
-  const toolOutput = lastSideband!.sent.find((event) =>
+  lastSideband!.emit({
+    type: "response.function_call_arguments.done",
+    call_id: "voice-agenda-tool-call",
+    name: "ver_agenda",
+    arguments: JSON.stringify({ dataInicial: today, dataFinal: today }),
+  });
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(lastSideband!.sent.some((event) =>
     event.type === "conversation.item.create" &&
-    (event.item as { type?: string; call_id?: string } | undefined)?.type === "function_call_output" &&
-    (event.item as { call_id?: string } | undefined)?.call_id === "voice-read-tool-call",
+    (event.item as { type?: string } | undefined)?.type === "function_call_output",
+  ), false, "as chamadas ficam em lote até response.done");
+  lastSideband!.emit({
+    type: "response.done",
+    response: { status: "completed", output: [{ type: "function_call" }, { type: "function_call" }] },
+  });
+  await new Promise((r) => setTimeout(r, 80));
+  const toolOutputs = lastSideband!.sent.filter((event) =>
+    event.type === "conversation.item.create" &&
+    (event.item as { type?: string } | undefined)?.type === "function_call_output",
   );
-  assert.ok(toolOutput, "Realtime function output is sent by the server");
-  assert.match(String((toolOutput!.item as { output: string }).output), /piso/);
+  assert.deepEqual(toolOutputs.map((event) => (event.item as { call_id: string }).call_id), [
+    "voice-read-tool-call",
+    "voice-agenda-tool-call",
+  ], "outputs simultâneos preservam a ordem original");
+  assert.match(String((toolOutputs[0]!.item as { output: string }).output), /piso/);
 
-  // A primeira fala da Lua vira amostra de latência no painel do beta.
+  // Transcrição, ferramenta e primeira fala ficam correlacionadas no painel do beta.
   lastSideband!.emit({ type: "response.output_audio.delta", delta: Buffer.alloc(32).toString("base64") });
+  lastSideband!.emit({ type: "response.done", response: { status: "completed", output: [] } });
   await new Promise((r) => setTimeout(r, 60));
   const latencyRows = await db.select().from(lumeBetaLuaUsage).where(and(
     eq(lumeBetaLuaUsage.scope, scope),
-    eq(lumeBetaLuaUsage.metricName, "voice_first_speech"),
   ));
-  assert.equal(latencyRows.length, 1, "latência da primeira fala registrada");
-  assert.ok((latencyRows[0]!.durationMs ?? -1) >= 0);
+  const voiceStages = latencyRows.filter((row) => [
+    "voice_first_speech",
+    "voice_first_audio",
+    "voice_transcription",
+    "voice_tool_ver_piso_e_semana",
+    "voice_tool_ver_agenda",
+    "voice_turn_total",
+  ].includes(row.metricName ?? ""));
+  assert.deepEqual(new Set(voiceStages.map((row) => row.metricName)), new Set([
+    "voice_first_speech",
+    "voice_first_audio",
+    "voice_transcription",
+    "voice_tool_ver_piso_e_semana",
+    "voice_tool_ver_agenda",
+    "voice_turn_total",
+  ]), "tempos de transcrição, ferramenta, primeiro áudio e turno são registrados");
+  assert.ok(voiceStages.every((row) => (row.durationMs ?? -1) >= 0));
 
   // The minutes heard are billed apart from the voice: what OpenAI reports, or else the audio that was sent.
   for (let chunk = 0; chunk < 12; chunk++) ws.send(JSON.stringify({ type: "audio", audio: Buffer.alloc(12_000).toString("base64") }));
@@ -630,6 +663,40 @@ test("interrupção de verdade: a conversa guarda só o que foi ouvido e a próx
   await request("participant", `/lua/voice/calls/${call.callId}/end`, "POST");
 });
 
+test("ação de uma fala cortada não é feita na fala seguinte, e a resposta nova vem uma vez só", async () => {
+  const call = await openCall();
+  const outputs = () => call.sent("conversation.item.create").filter((event) => event.item.type === "function_call_output");
+  const remember = (id: string, texto: string) => call.side.emit({
+    type: "response.function_call_arguments.done", call_id: id, name: "lembrar", arguments: JSON.stringify({ tipo: "fato", texto }),
+  });
+  // The text is stored encrypted, so what counts is how many notes exist.
+  const saved = async () => (await db.select().from(lumeLuaMemories).where(eq(lumeLuaMemories.scope, scope))).length;
+  const before = await saved();
+
+  await call.sound("u1", "Guarda que eu trabalho melhor de manhã");
+  await call.says("a1", "Vou guardar que você trabalha melhor de manhã.", 2, false);
+  remember("cut-1", "Trabalha melhor de manhã.");
+  // She is cut before that reply closes; one more call from it still arrives late.
+  await call.sound("u2", "Espera, não guarda isso não", { itemId: "a1", ms: 500 });
+  remember("cut-2", "Trabalha melhor bem cedo.");
+  call.side.emit({ type: "response.done", response: { status: "cancelled", output: [{ type: "function_call" }, { type: "function_call" }] } });
+  await new Promise((r) => setTimeout(r, 250));
+  assert.equal(await saved(), before, "nada da fala cortada foi feito");
+  assert.deepEqual(outputs().map((event) => event.item.call_id), ["cut-1", "cut-2"], "ela fica sabendo que não foi feito");
+  assert.ok(outputs().every((event) => /não foi feita/.test(event.item.output)));
+  assert.equal(call.events("tool_result").length, 0);
+  assert.equal(call.sent("response.create").length, 2, "uma resposta para cada fala");
+
+  // What is asked in the new turn still happens.
+  call.side.emit({ type: "response.created" });
+  remember("new-1", "Gosta de reunião à tarde.");
+  call.side.emit({ type: "response.done", response: { status: "completed", output: [{ type: "function_call" }] } });
+  await new Promise((r) => setTimeout(r, 250));
+  assert.equal(await saved(), before + 1);
+  assert.equal(call.sent("response.create").length, 3);
+  await request("participant", `/lua/voice/calls/${call.callId}/end`, "POST");
+});
+
 test("recusa pequena da OpenAI e fala não entendida não derrubam a ligação", async () => {
   const call = await openCall();
   await call.sound("u1", "Oi Lua");
@@ -674,8 +741,10 @@ test("a ligação que cai é lembrada na próxima, com a saúde que a pessoa con
 
 test("na ligação ela pesquisa: o cuidado vem antes, a tela mostra as fontes e a página não vira anotação", async () => {
   process.env.COMPOSIO_API_KEY = "ak_teste";
-  const askSearch = (call: Awaited<ReturnType<typeof openCall>>, id: string, name = "pesquisar_internet", args: object = { pergunta: "Como ficou o último jogo do Corinthians?", palavrasChave: "Corinthians último jogo" }) =>
+  const askSearch = (call: Awaited<ReturnType<typeof openCall>>, id: string, name = "pesquisar_internet", args: object = { pergunta: "Como ficou o último jogo do Corinthians?", palavrasChave: "Corinthians último jogo" }) => {
     call.side.emit({ type: "response.function_call_arguments.done", call_id: id, name, arguments: JSON.stringify(args) });
+    call.side.emit({ type: "response.done", response: { status: "completed", output: [{ type: "function_call" }] } });
+  };
   const settle = () => new Promise((r) => setTimeout(r, 250));
   const outputs = (call: Awaited<ReturnType<typeof openCall>>) => call.sent("conversation.item.create").filter((event) => event.item.type === "function_call_output").map((event) => JSON.parse(event.item.output));
 

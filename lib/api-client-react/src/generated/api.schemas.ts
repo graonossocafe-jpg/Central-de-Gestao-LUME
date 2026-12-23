@@ -834,6 +834,16 @@ export interface LuaLatencyMetrics {
   actionCompleted: LuaLatencySummary;
 }
 
+export interface LuaLatencyStage {
+  metricName: string;
+  /** @minimum 0 */
+  p50Ms: number;
+  /** @minimum 0 */
+  p90Ms: number;
+  /** @minimum 1 */
+  samples: number;
+}
+
 export interface BetaPeriodMetrics {
   /** @minimum 0 */
   activeParticipants: number;
@@ -923,6 +933,7 @@ export interface BetaPeriodMetrics {
   /** @minimum 0 */
   luaTaskProposalsCancelled: number;
   luaLatency: LuaLatencyMetrics;
+  luaLatencyStages: LuaLatencyStage[];
   /** @minimum 0 */
   voiceCalls: number;
   /** @minimum 0 */

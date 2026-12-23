@@ -25,7 +25,7 @@ export type BetaInput = {
     kind: "conversation_started" | "task_proposal" | "latency";
     proposalKind: string | null;
     outcome: string;
-    metricName?: "chat_first_text" | "voice_first_speech" | "action_completed" | null;
+    metricName?: string | null;
     durationMs?: number | null;
   }>;
   voiceCalls: Array<{ participantHash: string; date: string; durationSeconds: number }>;
@@ -74,6 +74,7 @@ export type BetaPeriodMetrics = {
     voiceFirstSpeech: { averageMs: number | null; p90Ms: number | null };
     actionCompleted: { averageMs: number | null; p90Ms: number | null };
   };
+  luaLatencyStages: Array<{ metricName: string; p50Ms: number; p90Ms: number; samples: number }>;
   voiceCalls: number;
   voiceMinutes: number;
 };
@@ -222,6 +223,32 @@ function metricRange(input: BetaInput, range: BetaDateRange): BetaPeriodMetrics 
       p90Ms: Math.round(samples[Math.ceil(samples.length * 0.9) - 1]!),
     };
   };
+  // Stage samples use `text_`, `voice_`, or `dictation_` metric names in lume_beta_lua_usage.
+  // The dashboard reports nearest-median p50, nearest-rank p90 and sample count for the selected period.
+  const latencyStages = (() => {
+    if (privacySuppressed) return [];
+    const grouped = new Map<string, number[]>();
+    for (const row of usage) {
+      if (row.kind !== "latency" || !row.metricName?.match(/^(text|voice|dictation)_/u) ||
+          typeof row.durationMs !== "number" || row.durationMs < 0) continue;
+      const samples = grouped.get(row.metricName) ?? [];
+      samples.push(row.durationMs);
+      grouped.set(row.metricName, samples);
+    }
+    return [...grouped.entries()].map(([metricName, values]) => {
+      values.sort((a, b) => a - b);
+      const middle = Math.floor(values.length / 2);
+      const p50 = values.length % 2
+        ? values[middle]!
+        : (values[middle - 1]! + values[middle]!) / 2;
+      return {
+        metricName,
+        p50Ms: Math.round(p50),
+        p90Ms: Math.round(values[Math.ceil(values.length * 0.9) - 1]!),
+        samples: values.length,
+      };
+    }).sort((a, b) => a.metricName.localeCompare(b.metricName));
+  })();
   const voiceCalls = input.voiceCalls.filter((row) =>
     inRange(row.date, range) && participantIdsByHash.has(row.participantHash)
     && possibleKeys.has(`${participantIdsByHash.get(row.participantHash)}:${row.date}`));
@@ -262,6 +289,7 @@ function metricRange(input: BetaInput, range: BetaDateRange): BetaPeriodMetrics 
       voiceFirstSpeech: latencySummary("voice_first_speech"),
       actionCompleted: latencySummary("action_completed"),
     },
+    luaLatencyStages: latencyStages,
     voiceCalls: voiceCalls.length,
     voiceMinutes: rounded(voiceCalls.reduce((total, row) => total + row.durationSeconds, 0) / 60),
   };

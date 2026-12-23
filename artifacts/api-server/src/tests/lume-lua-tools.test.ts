@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { luaActionExplicitlyRequested } from "../lib/lume-lua-executor";
-import { LUA_TOOL_REGISTRY, parseLuaToolArguments } from "../lib/lume-lua-tools";
+import { runLuaCallsInReadBatches } from "../lib/lume-lua-tool-batches";
+import { isLuaParallelReadTool, LUA_PARALLEL_READ_TOOLS, LUA_TOOL_REGISTRY, parseLuaToolArguments } from "../lib/lume-lua-tools";
 
 test("o registro único expõe todas as ferramentas com nomes sem colisão", () => {
   const names = LUA_TOOL_REGISTRY.map(({ name }) => name);
@@ -12,6 +13,49 @@ test("o registro único expõe todas as ferramentas com nomes sem colisão", () 
     "mover_tarefa", "concluir_tarefa", "arquivar_tarefa", "organizar_dia",
   ]) assert.ok(names.includes(required as typeof names[number]));
   assert.ok(LUA_TOOL_REGISTRY.every(({ definition }) => definition.strict));
+});
+
+test("somente leituras puras paralelizam; resultados mantêm a ordem e escritas ficam sequenciais", async () => {
+  assert.deepEqual(LUA_PARALLEL_READ_TOOLS, [
+    "buscar_tarefas", "ver_quadro", "ver_agenda", "ver_sessoes", "ver_piso_e_semana",
+  ]);
+  assert.equal(isLuaParallelReadTool("organizar_dia"), false);
+  assert.equal(isLuaParallelReadTool("preparar_documento"), false);
+  assert.equal(isLuaParallelReadTool("lembrar"), false);
+
+  const calls = [
+    { name: "ver_quadro", id: "read-1" },
+    { name: "ver_agenda", id: "read-2" },
+    { name: "concluir_tarefa", id: "write-1" },
+    { name: "ver_sessoes", id: "read-3" },
+    { name: "arquivar_tarefa", id: "write-2" },
+  ];
+  let activeReads = 0;
+  let peakReads = 0;
+  const writes: string[] = [];
+  const results = await runLuaCallsInReadBatches(calls, (call) => isLuaParallelReadTool(call.name), async (call) => {
+    if (isLuaParallelReadTool(call.name)) {
+      activeReads += 1;
+      peakReads = Math.max(peakReads, activeReads);
+      try {
+        await new Promise((resolve) => setTimeout(resolve, 15));
+        if (call.id === "read-2") throw new Error("falha somente nesta leitura");
+        return { id: call.id, output: `resultado-${call.id}` };
+      } catch {
+        return { id: call.id, output: "erro individual da leitura" };
+      } finally {
+        activeReads -= 1;
+      }
+    }
+    assert.equal(activeReads, 0, "escritas só começam depois das leituras anteriores");
+    writes.push(call.id);
+    return { id: call.id, output: `resultado-${call.id}` };
+  });
+
+  assert.ok(peakReads >= 2);
+  assert.deepEqual(writes, ["write-1", "write-2"]);
+  assert.deepEqual(results.map((result) => result.id), calls.map((call) => call.id));
+  assert.equal(results[1]?.output, "erro individual da leitura");
 });
 
 test("argumentos são validados no servidor, inclusive datas impossíveis e campos extras", () => {

@@ -14,6 +14,7 @@ import { logger } from "./lib/logger";
 import { serve as serveInngest } from "inngest/express";
 import { inngest, schedulerConfigured } from "./lib/scheduler";
 import { schedulerFunctions } from "./lib/scheduler/functions";
+import { safeStackFrames } from "./lib/error-stack";
 
 const app: Express = express();
 app.set("trust proxy", 1);
@@ -84,7 +85,10 @@ app.use((error: unknown, req: express.Request, res: express.Response, _next: exp
   if (error instanceof HttpError) { res.status(error.status).json(error.code ? { error: error.message, code: error.code } : { error: error.message }); return; }
   if (error instanceof ZodError) { res.status(400).json({ error: "Confira os campos preenchidos.", fields: error.issues.map((i) => ({ path: i.path.join("."), message: i.message })) }); return; }
   if ((error as { code?: string })?.code === "23505") { res.status(409).json({ error: "Já existe um registro com estes dados. Recarregue para conferir." }); return; }
-  req.log.error({ errorName: error instanceof Error ? error.name : "UnknownError" }, "Falha ao processar solicitação");
+  req.log.error({
+    errorName: error instanceof Error ? error.name : "UnknownError",
+    stack: safeStackFrames(error),
+  }, "Falha ao processar solicitação");
   res.status(500).json({ error: "Não foi possível concluir. Seus dados anteriores foram preservados." });
 });
 
