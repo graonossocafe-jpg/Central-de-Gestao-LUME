@@ -261,6 +261,19 @@ export const LUA_EDIT_TOOLS: string[] = ["atualizar_tarefa", "remarcar_compromis
 
 export type LuaToolName = typeof LUA_TOOL_REGISTRY[number]["name"];
 
+/** Only these audited server-side tools are side-effect-free and safe to run concurrently. */
+export const LUA_PARALLEL_READ_TOOLS = [
+  "buscar_tarefas",
+  "ver_quadro",
+  "ver_agenda",
+  "ver_sessoes",
+  "ver_piso_e_semana",
+] as const satisfies readonly LuaToolName[];
+
+export function isLuaParallelReadTool(name: string): name is typeof LUA_PARALLEL_READ_TOOLS[number] {
+  return (LUA_PARALLEL_READ_TOOLS as readonly string[]).includes(name);
+}
+
 export function luaToolDefinitions(channel: "chat" | "voice" = "chat") {
   return LUA_TOOL_REGISTRY
     .filter(({ name }) => channel === "chat" || !SCREEN_ONLY_TOOLS.has(name))

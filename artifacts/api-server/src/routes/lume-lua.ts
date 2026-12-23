@@ -26,8 +26,9 @@ import { betaActorHash, betaParticipantHash } from "../lib/lume-beta-metrics";
 import { requireBetaConsent } from "../lib/lume-consent";
 import { logger } from "../lib/logger";
 import { executeLuaImmediateTool, executeLuaReadTool, listLuaUndoActions, luaActionExplicitlyRequested, taskWhen, undoLuaAction } from "../lib/lume-lua-executor";
+import { runLuaCallsInReadBatches } from "../lib/lume-lua-tool-batches";
 import { hasDate, mentionedRange, mentionedTimes, mondayOf, oneItemOnly, onlyDate, orderAcrossTurns, settleTime, shiftDate } from "../lib/lua-when";
-import { LUA_EDIT_TOOLS, LUA_SILENT_WRITE_REFUSAL, LUA_SILENT_WRITES, LUA_TOOL_REGISTRY, luaToolDefinitions, parseLuaToolArguments, type LuaChoicesInput, type LuaDocumentInput, type LuaStepsInput, type LuaToolName } from "../lib/lume-lua-tools";
+import { isLuaParallelReadTool, LUA_EDIT_TOOLS, LUA_SILENT_WRITE_REFUSAL, LUA_SILENT_WRITES, LUA_TOOL_REGISTRY, luaToolDefinitions, parseLuaToolArguments, type LuaChoicesInput, type LuaDocumentInput, type LuaStepsInput, type LuaToolName } from "../lib/lume-lua-tools";
 import {
   clearEpisodes,
   deleteEpisode,
@@ -981,19 +982,24 @@ async function answerLuaChat(
   }) : undefined);
   if (careInterruption) return careReply();
   let proposal: Proposal | null = null;
+  const currentProposal = (): Proposal | null => proposal;
   const actions: Array<NonNullable<LuaEvent["action"]>> = [];
   const documents: LuaDocument[] = [];
   const plans: LuaPlan[] = [];
   let choices: string[] = [];
   let actionCount = 0;
 
+  type LuaFunctionOutput = { type: "function_call_output"; call_id: string; output: string };
   for (let round = 0; round < mechanics.toolRounds; round++) {
     const output = Array.isArray(result.output) ? result.output as OpenAIOutputItem[] : [];
     const calls = output.filter((item) => item.type === "function_call");
     if (!calls.length) break;
-    const functionOutputs = [];
-    for (const toolCall of calls) {
-      if (!toolCall.name || !toolCall.call_id || typeof toolCall.arguments !== "string") continue;
+    const functionOutputs: LuaFunctionOutput[] = [];
+    const roundOutputs = await runLuaCallsInReadBatches(
+      calls,
+      (toolCall) => isLuaParallelReadTool(toolCall.name ?? ""),
+      async (toolCall) => {
+      if (careInterruption || !toolCall.name || !toolCall.call_id || typeof toolCall.arguments !== "string") return null;
       const toolStartedAt = performance.now();
       runOptions.trace?.tools.push(toolCall.name);
       let outputValue: unknown;
@@ -1018,16 +1024,15 @@ async function answerLuaChat(
           recordStage("text_care_write_wait", performance.now() - careWaitStartedAt);
           if (careCheck === true) {
             careInterruption = true;
-            break;
+            return null;
           }
           if (careCheck === null) {
             outputValue = { error: "Não consegui verificar sua mensagem com cuidado agora. A alteração não foi feita. Tente novamente." };
-            functionOutputs.push({
+            return {
               type: "function_call_output",
               call_id: toolCall.call_id,
               output: JSON.stringify(outputValue),
-            });
-            continue;
+            };
           }
         }
         const proposalTools = ["arquivar_tarefa", "organizar_dia"].includes(toolCall.name) ||
@@ -1117,12 +1122,13 @@ async function answerLuaChat(
         const safeToolName = LUA_TOOL_REGISTRY.some((tool) => tool.name === toolCall.name) ? toolCall.name : "unknown";
         recordStage(`text_tool_${safeToolName}_round_${round + 1}`, performance.now() - toolStartedAt);
       }
-      functionOutputs.push({
+      return {
         type: "function_call_output",
         call_id: toolCall.call_id,
         output: JSON.stringify(outputValue),
-      });
-    }
+      };
+    });
+    functionOutputs.push(...roundOutputs.filter((item): item is LuaFunctionOutput => item !== null));
     if (careInterruption) return careReply();
     if (!functionOutputs.length || !result.id) break;
     // On the last allowed round the new mechanics ask for the answer in text, so a broad request
@@ -1155,7 +1161,7 @@ async function answerLuaChat(
     pendingStreamText = "";
   }
   const action = actions.at(-1) ?? null;
-  const fullReply = (finalText || (proposal
+  const fullReply = (finalText || (currentProposal()
     ? "Preparei a proposta para você confirmar quando fizer sentido."
     : documents.length
     ? "Preparei pra você. Tá aqui embaixo, é só baixar."
@@ -1169,8 +1175,8 @@ async function answerLuaChat(
     onEvent({ type: "delta", text: reply });
   }
   await deleteLuaImageUploads(c, imageIds);
-  V.SendLuaMessageResponse.parse({ message: reply, proposal, careUrgent: false, action, actions, documents, plans, choices, sources });
-  return { message: reply, proposal, careUrgent: false, action, actions, documents, plans, choices, sources };
+  V.SendLuaMessageResponse.parse({ message: reply, proposal: currentProposal(), careUrgent: false, action, actions, documents, plans, choices, sources });
+  return { message: reply, proposal: currentProposal(), careUrgent: false, action, actions, documents, plans, choices, sources };
 }
 
 async function recordLuaProposal(c: ReturnType<typeof context>, proposal: Proposal) {

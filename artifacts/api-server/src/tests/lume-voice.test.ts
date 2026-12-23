@@ -418,15 +418,31 @@ test("consentimento único, ticket temporário de uso único, resposta segura e 
     name: "ver_piso_e_semana",
     arguments: "{}",
   });
-  await new Promise((r) => setTimeout(r, 80));
-  const toolOutput = lastSideband!.sent.find((event) =>
+  lastSideband!.emit({
+    type: "response.function_call_arguments.done",
+    call_id: "voice-agenda-tool-call",
+    name: "ver_agenda",
+    arguments: JSON.stringify({ dataInicial: today, dataFinal: today }),
+  });
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(lastSideband!.sent.some((event) =>
     event.type === "conversation.item.create" &&
-    (event.item as { type?: string; call_id?: string } | undefined)?.type === "function_call_output" &&
-    (event.item as { call_id?: string } | undefined)?.call_id === "voice-read-tool-call",
+    (event.item as { type?: string } | undefined)?.type === "function_call_output",
+  ), false, "as chamadas ficam em lote até response.done");
+  lastSideband!.emit({
+    type: "response.done",
+    response: { status: "completed", output: [{ type: "function_call" }, { type: "function_call" }] },
+  });
+  await new Promise((r) => setTimeout(r, 80));
+  const toolOutputs = lastSideband!.sent.filter((event) =>
+    event.type === "conversation.item.create" &&
+    (event.item as { type?: string } | undefined)?.type === "function_call_output",
   );
-  assert.ok(toolOutput, "Realtime function output is sent by the server");
-  assert.match(String((toolOutput!.item as { output: string }).output), /piso/);
-  lastSideband!.emit({ type: "response.done", response: { status: "completed", output: [{ type: "function_call" }] } });
+  assert.deepEqual(toolOutputs.map((event) => (event.item as { call_id: string }).call_id), [
+    "voice-read-tool-call",
+    "voice-agenda-tool-call",
+  ], "outputs simultâneos preservam a ordem original");
+  assert.match(String((toolOutputs[0]!.item as { output: string }).output), /piso/);
 
   // Transcrição, ferramenta e primeira fala ficam correlacionadas no painel do beta.
   lastSideband!.emit({ type: "response.output_audio.delta", delta: Buffer.alloc(32).toString("base64") });
@@ -440,6 +456,7 @@ test("consentimento único, ticket temporário de uso único, resposta segura e 
     "voice_first_audio",
     "voice_transcription",
     "voice_tool_ver_piso_e_semana",
+    "voice_tool_ver_agenda",
     "voice_turn_total",
   ].includes(row.metricName ?? ""));
   assert.deepEqual(new Set(voiceStages.map((row) => row.metricName)), new Set([
@@ -447,6 +464,7 @@ test("consentimento único, ticket temporário de uso único, resposta segura e 
     "voice_first_audio",
     "voice_transcription",
     "voice_tool_ver_piso_e_semana",
+    "voice_tool_ver_agenda",
     "voice_turn_total",
   ]), "tempos de transcrição, ferramenta, primeiro áudio e turno são registrados");
   assert.ok(voiceStages.every((row) => (row.durationMs ?? -1) >= 0));
@@ -688,8 +706,10 @@ test("a ligação que cai é lembrada na próxima, com a saúde que a pessoa con
 
 test("na ligação ela pesquisa: o cuidado vem antes, a tela mostra as fontes e a página não vira anotação", async () => {
   process.env.COMPOSIO_API_KEY = "ak_teste";
-  const askSearch = (call: Awaited<ReturnType<typeof openCall>>, id: string, name = "pesquisar_internet", args: object = { pergunta: "Como ficou o último jogo do Corinthians?", palavrasChave: "Corinthians último jogo" }) =>
+  const askSearch = (call: Awaited<ReturnType<typeof openCall>>, id: string, name = "pesquisar_internet", args: object = { pergunta: "Como ficou o último jogo do Corinthians?", palavrasChave: "Corinthians último jogo" }) => {
     call.side.emit({ type: "response.function_call_arguments.done", call_id: id, name, arguments: JSON.stringify(args) });
+    call.side.emit({ type: "response.done", response: { status: "completed", output: [{ type: "function_call" }] } });
+  };
   const settle = () => new Promise((r) => setTimeout(r, 250));
   const outputs = (call: Awaited<ReturnType<typeof openCall>>) => call.sent("conversation.item.create").filter((event) => event.item.type === "function_call_output").map((event) => JSON.parse(event.item.output));
 

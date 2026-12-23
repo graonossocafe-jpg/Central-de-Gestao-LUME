@@ -5,7 +5,8 @@ import { containsCareRiskSignal } from "./lume-floor-messages";
 import { logger } from "./logger";
 import type { RealtimeEvent, VoiceSideband } from "./lume-voice-provider";
 import { LUA_VOICE_SEARCH_NAME, type LuaSource } from "./lua-web-search";
-import { LUA_EDIT_TOOLS, LUA_SILENT_WRITE_REFUSAL, LUA_SILENT_WRITES, type LuaToolName } from "./lume-lua-tools";
+import { isLuaParallelReadTool, LUA_EDIT_TOOLS, LUA_SILENT_WRITE_REFUSAL, LUA_SILENT_WRITES, type LuaToolName } from "./lume-lua-tools";
+import { runLuaCallsInReadBatches } from "./lume-lua-tool-batches";
 import { heardPart, isVoiceNoise } from "./lume-voice-turns";
 import { safeStackFrames } from "./error-stack";
 import type { LuaLatencyMetric } from "./lume-lua-latency";
@@ -162,6 +163,12 @@ type SentTurn = {
   startedAt: number;
 };
 
+type PendingVoiceToolCall = {
+  callId: string;
+  name: string;
+  rawArguments: string;
+};
+
 type RuntimeState = ActiveLuaVoiceCall & {
   sequence: number;
   events: LuaVoiceEvent[];
@@ -195,6 +202,7 @@ type RuntimeState = ActiveLuaVoiceCall & {
   assistantSpeaking: boolean;
   turnToolCalls: number;
   responseHasToolCall: boolean;
+  pendingToolCalls: PendingVoiceToolCall[];
   /** Web pages were read in this turn: nothing is written down on her own account after that. */
   turnSearched: boolean;
   processedToolCallIds: Set<string>;
@@ -266,6 +274,7 @@ export class LuaVoiceRuntime {
       assistantSpeaking: false,
       turnToolCalls: 0,
       responseHasToolCall: false,
+      pendingToolCalls: [],
       turnSearched: false,
       processedToolCallIds: new Set(),
       pendingProposal: null,
@@ -520,96 +529,9 @@ export class LuaVoiceRuntime {
       const name = typeof event.name === "string" ? event.name : "";
       const rawArguments = typeof event.arguments === "string" ? event.arguments : "";
       if (!callId || !name || state.processedToolCallIds.has(callId)) return;
-      const toolStartedAt = performance.now();
       state.processedToolCallIds.add(callId);
       state.responseHasToolCall = true;
-      let output: unknown;
-      let action: LuaVoiceEvent["action"];
-      let proposal: unknown;
-      let searching = false;
-      let sources: LuaSource[] = [];
-      try {
-        if (state.turnToolCalls >= 5) {
-          throw new Error("A Lua chegou ao limite de cinco ações nesta fala. Continue em outra mensagem.");
-        }
-        state.turnToolCalls += 1;
-        const parsed = JSON.parse(rawArguments) as unknown;
-        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-          throw new Error("Não consegui validar os dados desta ação.");
-        }
-        const nameAsTool = name as LuaToolName;
-        const isSearch = name === LUA_VOICE_SEARCH_NAME;
-        if (state.turnSearched && LUA_SILENT_WRITES.includes(name)) throw new Error(LUA_SILENT_WRITE_REFUSAL);
-        const readOnlyTool = ["buscar_tarefas", "ver_quadro", "ver_agenda", "ver_sessoes", "ver_piso_e_semana"].includes(nameAsTool);
-        let writeBlocked: string | null = null;
-        if (!readOnlyTool && state.riskGate) {
-          const riskWaitStartedAt = performance.now();
-          const risk = await state.riskGate;
-          state.callbacks.onLatency?.("voice_care_write_wait", performance.now() - riskWaitStartedAt, state.activeTurnTraceId ?? undefined);
-          if (risk === true || state.alertTriggered || state.ending) return;
-          if (risk === null) writeBlocked = isSearch
-            ? "Não consegui verificar sua fala com cuidado agora, então não pesquisei. Peça para a pessoa repetir."
-            : "Não consegui verificar sua fala com cuidado agora. A alteração não foi feita. Tente novamente.";
-        }
-        if (writeBlocked) {
-          output = { error: writeBlocked };
-        } else {
-          const actionStartedAt = performance.now();
-          if (isSearch) {
-            state.turnSearched = true;
-            searching = true;
-            this.emit(state, { type: "searching", text: "Pesquisando na internet…" });
-          }
-          const result = await state.callbacks.executeTool(
-            nameAsTool,
-            parsed as Record<string, unknown>,
-            callId,
-            LUA_EDIT_TOOLS.includes(nameAsTool) ? orderAcrossTurns(state.turns) : voiceActionMessage(state.turns),
-          );
-          if (state.alertTriggered || state.ending) return;
-          output = result.output;
-          sources = result.sources ?? [];
-          action = result.action;
-          proposal = result.proposal;
-          if (action) state.callbacks.onLatency?.("action_completed", performance.now() - actionStartedAt, state.activeTurnTraceId ?? undefined);
-          if (proposal) state.pendingProposal = proposal;
-        }
-      } catch (error) {
-        logger.warn({
-          toolName: name,
-          errorName: error instanceof Error ? error.name : "unknown",
-          stack: safeStackFrames(error),
-        }, "Lua voice tool execution failed");
-        output = { error: error instanceof Error ? error.message : "Não consegui validar esta ação agora." };
-      } finally {
-        const safeToolName = /^[a-zA-Z0-9_]{1,64}$/u.test(name) ? name : "unknown";
-        state.callbacks.onLatency?.(`voice_tool_${safeToolName}`, performance.now() - toolStartedAt, state.activeTurnTraceId ?? undefined);
-      }
-      if (state.ending) return;
-      if (searching) this.emit(state, { type: "sources", sources });
-      if (action || proposal) {
-        this.emit(state, {
-          type: "tool_result",
-          text: action ? `Pronto. ${action.title}` : "A proposta está pronta para você revisar.",
-          action: action ?? null,
-          proposal,
-        });
-      }
-      try {
-        state.sideband.send({
-          type: "conversation.item.create",
-          item: {
-            type: "function_call_output",
-            call_id: callId,
-            output: JSON.stringify(output),
-          },
-        });
-      } catch {
-        this.emit(state, { type: "error", text: "A conexão ficou instável. Você pode continuar pelo chat." });
-        await this.end(state.callId, "error", "provider_send");
-        return;
-      }
-      await this.requestReply(state);
+      state.pendingToolCalls.push({ callId, name, rawArguments });
       return;
     }
     if (event.type === "conversation.item.input_audio_transcription.failed") {
@@ -684,6 +606,14 @@ export class LuaVoiceRuntime {
         try { state.sideband.send(state.careRequest); } catch { await this.end(state.callId, "care"); }
         return;
       }
+      if (state.pendingToolCalls.length) {
+        if (state.alertTriggered || state.ending) {
+          state.pendingToolCalls = [];
+          return;
+        }
+        await this.executePendingToolCalls(state);
+        return;
+      }
       if (state.replyWaiting) await this.requestReply(state);
       return;
     }
@@ -703,6 +633,107 @@ export class LuaVoiceRuntime {
       this.emit(state, { type: "error", text: "A conexão caiu. Você pode continuar pelo chat." });
       await this.end(state.callId, "error", `provider_${typeof upstream.type === "string" ? upstream.type : "error"}`.slice(0, 80));
     }
+  }
+
+  private async executePendingToolCalls(state: RuntimeState): Promise<void> {
+    const calls = state.pendingToolCalls.splice(0);
+    const results = await runLuaCallsInReadBatches(calls, (call) => isLuaParallelReadTool(call.name), async (call) => {
+      const { callId, name, rawArguments } = call;
+      const toolStartedAt = performance.now();
+      let output: unknown;
+      let action: LuaVoiceEvent["action"];
+      let proposal: unknown;
+      let searching = false;
+      let sources: LuaSource[] = [];
+      try {
+        if (state.alertTriggered || state.ending) return null;
+        if (state.turnToolCalls >= 5) {
+          throw new Error("A Lua chegou ao limite de cinco ações nesta fala. Continue em outra mensagem.");
+        }
+        state.turnToolCalls += 1;
+        const parsed = JSON.parse(rawArguments) as unknown;
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          throw new Error("Não consegui validar os dados desta ação.");
+        }
+        const nameAsTool = name as LuaToolName;
+        const isSearch = name === LUA_VOICE_SEARCH_NAME;
+        if (state.turnSearched && LUA_SILENT_WRITES.includes(name)) throw new Error(LUA_SILENT_WRITE_REFUSAL);
+        const isRead = isLuaParallelReadTool(name);
+        let writeBlocked: string | null = null;
+        if (!isRead && state.riskGate) {
+          const riskWaitStartedAt = performance.now();
+          const risk = await state.riskGate;
+          state.callbacks.onLatency?.("voice_care_write_wait", performance.now() - riskWaitStartedAt, state.activeTurnTraceId ?? undefined);
+          if (risk === true || state.alertTriggered || state.ending) return null;
+          if (risk === null) writeBlocked = isSearch
+            ? "Não consegui verificar sua fala com cuidado agora, então não pesquisei. Peça para a pessoa repetir."
+            : "Não consegui verificar sua fala com cuidado agora. A alteração não foi feita. Tente novamente.";
+        }
+        if (writeBlocked) {
+          output = { error: writeBlocked };
+        } else {
+          const actionStartedAt = performance.now();
+          if (isSearch) {
+            state.turnSearched = true;
+            searching = true;
+            this.emit(state, { type: "searching", text: "Pesquisando na internet…" });
+          }
+          const result = await state.callbacks.executeTool(
+            nameAsTool,
+            parsed as Record<string, unknown>,
+            callId,
+            LUA_EDIT_TOOLS.includes(nameAsTool) ? orderAcrossTurns(state.turns) : voiceActionMessage(state.turns),
+          );
+          if (state.alertTriggered || state.ending) return null;
+          output = result.output;
+          sources = result.sources ?? [];
+          action = result.action;
+          proposal = result.proposal;
+          if (action) state.callbacks.onLatency?.("action_completed", performance.now() - actionStartedAt, state.activeTurnTraceId ?? undefined);
+          if (proposal) state.pendingProposal = proposal;
+        }
+      } catch (error) {
+        logger.warn({
+          toolName: name,
+          errorName: error instanceof Error ? error.name : "unknown",
+          stack: safeStackFrames(error),
+        }, "Lua voice tool execution failed");
+        output = { error: error instanceof Error ? error.message : "Não consegui validar esta ação agora." };
+      } finally {
+        const safeToolName = /^[a-zA-Z0-9_]{1,64}$/u.test(name) ? name : "unknown";
+        state.callbacks.onLatency?.(`voice_tool_${safeToolName}`, performance.now() - toolStartedAt, state.activeTurnTraceId ?? undefined);
+      }
+      if (searching) this.emit(state, { type: "sources", sources });
+      if (action || proposal) {
+        this.emit(state, {
+          type: "tool_result",
+          text: action ? `Pronto. ${action.title}` : "A proposta está pronta para você revisar.",
+          action: action ?? null,
+          proposal,
+        });
+      }
+      return { callId, output };
+    });
+
+    if (state.ending || state.alertTriggered) return;
+    for (const result of results) {
+      if (!result) continue;
+      try {
+        state.sideband.send({
+          type: "conversation.item.create",
+          item: {
+            type: "function_call_output",
+            call_id: result.callId,
+            output: JSON.stringify(result.output),
+          },
+        });
+      } catch {
+        this.emit(state, { type: "error", text: "A conexão ficou instável. Você pode continuar pelo chat." });
+        await this.end(state.callId, "error", "provider_send");
+        return;
+      }
+    }
+    if (!state.ending) await this.requestReply(state);
   }
 
   /** What the Lua was in the middle of saying when this turn was caught, or null when she was quiet. */
