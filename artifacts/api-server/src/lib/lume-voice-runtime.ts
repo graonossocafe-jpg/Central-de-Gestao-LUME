@@ -571,7 +571,7 @@ export class LuaVoiceRuntime {
           sources = result.sources ?? [];
           action = result.action;
           proposal = result.proposal;
-          if (action) state.callbacks.onLatency?.("action_completed", performance.now() - actionStartedAt);
+          if (action) state.callbacks.onLatency?.("action_completed", performance.now() - actionStartedAt, state.activeTurnTraceId ?? undefined);
           if (proposal) state.pendingProposal = proposal;
         }
       } catch (error) {
